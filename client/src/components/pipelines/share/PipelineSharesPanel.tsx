@@ -4,6 +4,7 @@ import { Alert, App, Flex, Popconfirm, Table, Tag, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
 import type { PipelineProject } from '../../../api/hooks.ts';
 import {
+  CONFIRMABLE_SHARE_STATES,
   usePipelineShares,
   useWithdrawPipelineShare,
   type PipelineShare,
@@ -12,7 +13,7 @@ import {
 import Button from '../../Button.tsx';
 import { pipelineRequestErrorText, PIPELINE_REQUEST_ERROR_KEYS } from '../pipelineProblems.ts';
 import MakeShareDialog from './MakeShareDialog.tsx';
-import ShareMarks from './ShareMarks.tsx';
+import ShareMarks, { ProtectedCaveMark } from './ShareMarks.tsx';
 
 interface PipelineSharesPanelProps {
   caveId: string;
@@ -28,13 +29,11 @@ const STATE_COLOUR: Record<PipelineShareState, string> = {
   empty: 'orange',
   switchedOff: 'orange',
   closedProtected: 'orange',
+  closedConfirmationLapsed: 'orange',
   closedCaveGone: 'orange',
   closedCavesChanged: 'orange',
   closedAutomatic: 'orange',
 };
-
-/** The closed states a share leaves by being confirmed again over the repository's caves now. */
-const CONFIRMABLE: ReadonlySet<string> = new Set(['closedCavesChanged', 'closedCaveGone']);
 
 /** States that are over: nothing brings the share back, so only a new one can be made. */
 const OVER: ReadonlySet<string> = new Set(['withdrawn', 'ended']);
@@ -128,7 +127,12 @@ export default function PipelineSharesPanel({ caveId, project }: PipelineSharesP
             {
               title: t('pipelines.share.columnCaves'),
               key: 'caves',
-              render: (_, share) => share.confirmedCaves.join(', '),
+              render: (_, share) => (
+                <Flex vertical gap={2}>
+                  <span>{share.confirmedCaves.join(', ')}</span>
+                  <ProtectedCaveMark share={share} />
+                </Flex>
+              ),
             },
             {
               title: t('pipelines.share.columnFiles'),
@@ -139,11 +143,28 @@ export default function PipelineSharesPanel({ caveId, project }: PipelineSharesP
                     <Typography.Text key={item.slug} type={item.state === 'resolves' ? undefined : 'warning'}>
                       {item.label ?? item.fileName ?? `${item.targetId} / ${item.outputId}`}
                       {' — '}
-                      {item.state === 'resolves' ? t('pipelines.share.item.latest') : t(`pipelines.share.item.${item.state}`)}
+                      {item.state === 'resolves'
+                        ? t(share.version ? 'pipelines.share.item.resolves' : 'pipelines.share.item.latest')
+                        : t(`pipelines.share.item.${item.state}`)}
                     </Typography.Text>
                   ))}
                 </Flex>
               ),
+            },
+            {
+              title: t('pipelines.share.columnVersion'),
+              key: 'version',
+              render: (_, share) =>
+                share.version ? (
+                  <Flex vertical gap={2} data-testid={`pipeline-share-version-${share.id}`}>
+                    <span>{t('pipelines.share.versionKept', { n: share.version.releaseNumber })}</span>
+                    {share.version.newerExists && (
+                      <Typography.Text type="secondary">{t('pipelines.share.versionNewer')}</Typography.Text>
+                    )}
+                  </Flex>
+                ) : (
+                  t('pipelines.share.versionLatest')
+                ),
             },
             {
               title: t('pipelines.share.columnEnds'),
@@ -178,7 +199,7 @@ export default function PipelineSharesPanel({ caveId, project }: PipelineSharesP
                     )}
                     {project.can.share && (
                       <Button size="small" onClick={() => setDialog({ share })} data-testid={`pipeline-share-edit-${share.id}`}>
-                        {CONFIRMABLE.has(share.state) ? t('pipelines.share.confirmAgain') : t('pipelines.share.edit')}
+                        {CONFIRMABLE_SHARE_STATES.has(share.state) ? t('pipelines.share.confirmAgain') : t('pipelines.share.edit')}
                       </Button>
                     )}
                     <Popconfirm

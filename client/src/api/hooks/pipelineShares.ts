@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../client.ts';
 import type { components } from '../schema';
 import { queryKeys } from './queryKeys.ts';
@@ -12,6 +12,8 @@ export type PipelineShareRequest = components['schemas']['PipelineShareRequest']
 export type PipelineShareOpenRequest = components['schemas']['PipelineShareOpenRequest'];
 export type PipelineShareOptions = components['schemas']['PipelineShareOptionsDto'];
 export type PipelineShareOption = components['schemas']['PipelineShareOptionDto'];
+export type PipelineShareVersion = components['schemas']['PipelineShareVersionDto'];
+export type PipelineShareProtection = components['schemas']['PipelineShareProtectionDto'];
 export type PipelineShareAdminList = components['schemas']['PipelineShareAdminListDto'];
 export type PipelineShareAdminItem = components['schemas']['PipelineShareAdminItemDto'];
 export type PublicBuildShare = components['schemas']['PublicBuildShareDto'];
@@ -24,16 +26,25 @@ export type PipelineShareState =
   | 'withdrawn'
   | 'ended'
   | 'closedProtected'
+  | 'closedConfirmationLapsed'
   | 'closedCaveGone'
   | 'closedCavesChanged'
   | 'closedAutomatic'
   | 'switchedOff'
   | 'empty';
 
+/** The closed states a share leaves by being confirmed again, over its caves as they are now. */
+export const CONFIRMABLE_SHARE_STATES: ReadonlySet<string> = new Set([
+  'closedCavesChanged',
+  'closedCaveGone',
+  'closedProtected',
+  'closedConfirmationLapsed',
+]);
+
 /** The shares' own keys; under the pipelines' head so that a sweep of every pipeline answer reaches them too. */
 export const pipelineShareKeys = {
   list: (projectId: string) => ['pipelines', 'shares', projectId] as const,
-  options: (projectId: string) => ['pipelines', 'shares', projectId, 'options'] as const,
+  options: (projectId: string, publication: number | null = null) => ['pipelines', 'shares', projectId, 'options', publication] as const,
   admin: ['pipelines', 'admin', 'shares'] as const,
   public: (token: string) => ['public-build-share', token] as const,
 };
@@ -49,12 +60,22 @@ export function usePipelineShares(projectId: string | undefined, enabled = true)
   });
 }
 
-/** What the share dialog offers: the published files that may be shared, the caves the link covers now, the longest life. */
-export function usePipelineShareOptions(projectId: string, enabled: boolean) {
+/**
+ * What the share dialog offers: the files that may be shared, of the newest version or of one
+ * publication, the versions a share can be fixed to, the caves the link covers now, those of the
+ * files' caves whose location is protected, the longest life. While another version is asked for,
+ * the last answer stays on the screen, marked as a placeholder: nothing may be confirmed over it.
+ */
+export function usePipelineShareOptions(projectId: string, enabled: boolean, publication: number | null = null) {
   return useQuery({
-    queryKey: pipelineShareKeys.options(projectId),
+    queryKey: pipelineShareKeys.options(projectId, publication),
     queryFn: () =>
-      unwrap(api.GET('/api/v1/pipeline-projects/{projectId}/shares/options', { params: { path: { projectId } } })),
+      unwrap(
+        api.GET('/api/v1/pipeline-projects/{projectId}/shares/options', {
+          params: { path: { projectId }, query: publication === null ? {} : { publication } },
+        }),
+      ),
+    placeholderData: keepPreviousData,
     enabled,
     retry: retryUnlessRefused,
     // The caves are what the person confirms: always the server's word as the dialog opens.

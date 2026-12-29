@@ -4,7 +4,7 @@ import { Alert, App, Card, Flex, Input, Modal, Spin, Table, Tag, Typography } fr
 import { DownloadOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { downloadFile } from '../../../api/download.ts';
-import { pipelineLatestUrl } from '../../../api/hooks.ts';
+import { pipelineLatestUrl, pipelineReleaseOutputUrl } from '../../../api/hooks.ts';
 import {
   shareIsMarked,
   useOpenPipelineShare,
@@ -15,7 +15,7 @@ import {
 import Button from '../../Button.tsx';
 import { DOWNLOAD_BUTTON } from '../../../theme.ts';
 import { pipelineRequestErrorText } from '../pipelineProblems.ts';
-import ShareMarks from '../share/ShareMarks.tsx';
+import ShareMarks, { ProtectedCaveMark } from '../share/ShareMarks.tsx';
 
 /**
  * Public sharing for a full administrator: whether this server shares at all — the operator's
@@ -53,7 +53,13 @@ export default function PublicSharesAdmin() {
 
   const download = async (item: PipelineShareAdminItem, targetId: string, outputId: string) => {
     try {
-      await downloadFile(pipelineLatestUrl(item.projectId!, outputId, targetId));
+      // The file to look at is the one the share would serve: its own version's, for a share that keeps one.
+      const version = item.share?.version;
+      await downloadFile(
+        version
+          ? pipelineReleaseOutputUrl(item.projectId!, version.releaseNumber, outputId, targetId)
+          : pipelineLatestUrl(item.projectId!, outputId, targetId),
+      );
     } catch {
       message.error(t('admin.pipelines.shares.downloadFailed'));
     }
@@ -61,9 +67,27 @@ export default function PublicSharesAdmin() {
 
   const confirmOpen = (item: PipelineShareAdminItem) => {
     const again = marked(item);
+    const protection = item.share?.protection;
+    const help = t(again ? 'admin.pipelines.shares.lookAgainHelp' : 'admin.pipelines.shares.openHelp');
     return modal.confirm({
       title: t(again ? 'admin.pipelines.shares.lookAgainTitle' : 'admin.pipelines.shares.openTitle'),
-      content: t(again ? 'admin.pipelines.shares.lookAgainHelp' : 'admin.pipelines.shares.openHelp'),
+      content: protection ? (
+        <Flex vertical gap={8}>
+          <Alert
+            type="error"
+            showIcon
+            data-testid="public-share-open-protected"
+            title={t('admin.pipelines.shares.openProtected', {
+              caves: protection.caves.join(', '),
+              name: protection.confirmedBy?.name ?? t('admin.pipelines.shares.openProtectedNobody'),
+              interpolation: { escapeValue: false },
+            })}
+          />
+          <span>{help}</span>
+        </Flex>
+      ) : (
+        help
+      ),
       okText: t(again ? 'admin.pipelines.shares.lookAgainConfirm' : 'admin.pipelines.shares.openConfirm'),
       onOk: async () => {
         try {
@@ -108,6 +132,12 @@ export default function PublicSharesAdmin() {
               <Flex vertical gap={4}>
                 <Typography.Text strong>{item.share?.title ?? repository(item)}</Typography.Text>
                 {item.share && <ShareMarks share={item.share} />}
+                {item.share && <ProtectedCaveMark share={item.share} />}
+                {item.share?.version && (
+                  <Typography.Text type="secondary">
+                    {t('pipelines.share.versionKept', { n: item.share.version.releaseNumber })}
+                  </Typography.Text>
+                )}
                 <Typography.Text type="secondary">
                   {repository(item)}
                   {item.share && item.share.confirmedCaves.length > 0 ? ` · ${item.share.confirmedCaves.join(', ')}` : ''}
@@ -162,6 +192,11 @@ export default function PublicSharesAdmin() {
               render: (_, item) => (
                 <Flex vertical gap={2}>
                   <Tag data-testid={`public-share-state-${item.shareId}`}>{t(`pipelines.share.state.${item.state}`)}</Tag>
+                  {item.protectedCave && (
+                    <Tag color="red" data-testid={`public-share-protected-${item.shareId}`}>
+                      {t('pipelines.share.protected.mark')}
+                    </Tag>
+                  )}
                   {item.share && item.state === 'open' && <ShareMarks share={item.share} />}
                 </Flex>
               ),

@@ -25,6 +25,9 @@ vi.mock('../../../api/hooks/pipelineShares.ts', async () => {
   };
 });
 
+const downloadFile = vi.fn();
+vi.mock('../../../api/download.ts', () => ({ downloadFile: (url: string) => downloadFile(url) }));
+
 const { default: PublicSharesAdmin } = await import('./PublicSharesAdmin.tsx');
 
 function show() {
@@ -38,6 +41,7 @@ function show() {
 beforeEach(async () => {
   await i18n.changeLanguage('en');
   open.mockReset().mockResolvedValue({});
+  downloadFile.mockReset().mockResolvedValue(undefined);
   revokeAll.mockReset().mockResolvedValue({ revoked: 2 });
   list = {
     switchedOn: true,
@@ -52,6 +56,7 @@ beforeEach(async () => {
         projectId: 'p1',
         projectName: 'Invented repository',
         caveId: 'c1',
+        protectedCave: false,
         share: {
           id: 's1',
           title: 'Invented share',
@@ -80,9 +85,11 @@ beforeEach(async () => {
               sha256: 'a'.repeat(64),
             },
           ],
+          version: null,
+          protection: null,
         },
       },
-      { shareId: 's2', state: 'open', createdAt: '2026-12-19T10:00:00Z', expiresAt: null, projectId: null, projectName: null, caveId: null, share: null },
+      { shareId: 's2', state: 'open', createdAt: '2026-12-19T10:00:00Z', expiresAt: null, projectId: null, projectName: null, caveId: null, protectedCave: false, share: null },
     ],
   };
 });
@@ -161,5 +168,36 @@ describe('public shares for a full administrator', () => {
     expect(confirm().disabled).toBe(false);
     fireEvent.click(confirm());
     await waitFor(() => expect(revokeAll).toHaveBeenCalledTimes(1));
+  });
+
+  it('marks a share of a protected cave, also of a repository it cannot see, and warns before it is opened', async () => {
+    list.items[0]!.protectedCave = true;
+    list.items[0]!.share!.protection = {
+      caves: ['Invented cave'],
+      confirmedBy: { id: 'u1', name: 'Invented Person' },
+      confirmedAt: '2026-12-20T10:00:00Z',
+      lapsedAt: null,
+    };
+    list.items[1]!.protectedCave = true;
+    show();
+    expect(screen.getByTestId('public-share-protected-s1').textContent).toBe(i18n.t('pipelines.share.protected.mark'));
+    expect(screen.getByTestId('public-share-protected-s2')).toBeTruthy();
+    expect(screen.getByTestId('pipeline-share-protected-s1').textContent).toContain('Invented Person');
+    fireEvent.click(screen.getByTestId('public-share-open-s1'));
+    const warning = await screen.findByTestId('public-share-open-protected');
+    expect(warning.textContent).toContain('Invented cave');
+    expect(warning.textContent).toContain('Invented Person');
+    expect(screen.getByText(i18n.t('admin.pipelines.shares.openHelp'))).toBeTruthy();
+  });
+
+  it('gives the administrator the file the share would serve: of the version it keeps, or the newest', () => {
+    show();
+    fireEvent.click(screen.getByTestId('public-share-download-s1-main-plan'));
+    expect(downloadFile).toHaveBeenLastCalledWith('/api/v1/pipeline-projects/p1/latest/plan?target=main');
+    cleanup();
+    list.items[0]!.share!.version = { publication: 7, releaseNumber: 2, publishedAt: '2026-12-20T10:00:00Z', newerExists: true };
+    show();
+    fireEvent.click(screen.getByTestId('public-share-download-s1-main-plan'));
+    expect(downloadFile).toHaveBeenLastCalledWith('/api/v1/pipeline-projects/p1/releases/2/outputs/plan?target=main');
   });
 });

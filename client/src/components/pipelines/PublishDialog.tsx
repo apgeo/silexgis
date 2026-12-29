@@ -69,6 +69,8 @@ export default function PublishDialog({ caveId, project, release, rollback = fal
     setAllTargets(preview.data.live);
   }
 
+  // A share that keeps one version is not changed by publishing.
+  const following = (project.shares?.live ?? 0) - (project.shares?.fixed ?? 0);
   const powers = useMemo(() => distinctPowers(preview.data?.powersAsked ?? []), [preview.data]);
   const chosen = targets ?? allTargets?.map((l) => l.targetId) ?? [];
   // A release of sources alone — all an installation without a compiler records — has no target
@@ -127,11 +129,11 @@ export default function PublishDialog({ caveId, project, release, rollback = fal
     >
       <Flex vertical gap={12}>
         {rollback && <Alert type="error" showIcon title={t('pipelines.publish.rollbackStopsAuto')} data-testid="publish-rollback-warning" />}
-        {(project.shares?.live ?? 0) > 0 && (
+        {following > 0 && (
           <Alert
             type="warning"
             showIcon
-            title={t('pipelines.share.publishLine', { count: project.shares!.live })}
+            title={t('pipelines.share.publishLine', { count: following })}
             data-testid="publish-shares-line"
           />
         )}

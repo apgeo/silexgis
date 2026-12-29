@@ -242,6 +242,12 @@ describe('the publish dialog', () => {
       '2 public shares follow these files: what you publish is public at once.',
     );
     cleanup();
+    show(false, vi.fn(), { ...project, shares: { live: 3, waiting: 0, fixed: 1 } } as unknown as PipelineProject);
+    expect(screen.getByTestId('publish-shares-line').textContent, 'one of the three keeps its version').toContain('2 public shares');
+    cleanup();
+    show(false, vi.fn(), { ...project, shares: { live: 1, waiting: 0, fixed: 1 } } as unknown as PipelineProject);
+    expect(screen.queryByTestId('publish-shares-line')).toBeNull();
+    cleanup();
     show(false, vi.fn(), { ...project, shares: { live: 0, waiting: 1 } } as unknown as PipelineProject);
     expect(screen.queryByTestId('publish-shares-line')).toBeNull();
     cleanup();
