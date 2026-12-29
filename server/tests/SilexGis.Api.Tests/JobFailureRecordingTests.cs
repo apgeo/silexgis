@@ -157,6 +157,9 @@ public sealed class JobFailureRecordingTests : IAsyncLifetime, IDisposable, ICla
             // marked Queued rather than Failed while a retry is coming, and an attempt's evidence
             // is written in one transaction, so a second attempt reads the same export again.
             ProcessingJobKinds.PipelineDataRead,
+            // A publication's tag: the publication is the subject, which says the tag failed only when
+            // no retry is coming, and a second attempt finds the tag it wrote and leaves it.
+            ProcessingJobKinds.GitPublishTag,
             // A scan's run, for the database's failures only and by a bound of its own: the upload
             // goes on being processed, and the run is taken up with the step it was in still open, so
             // what the worker made is stored from its directory and no step is done twice.
@@ -233,6 +236,7 @@ public sealed class JobFailureRecordingTests : IAsyncLifetime, IDisposable, ICla
     [InlineData(ProcessingJobKinds.TerrainDerivative)]
     [InlineData(ProcessingJobKinds.TextExtraction)]
     [InlineData(ProcessingJobKinds.PipelineDataRead)]
+    [InlineData(ProcessingJobKinds.GitPublishTag)]
     [InlineData(ProcessingJobKinds.PointCloudPipeline)]
     [InlineData(ProcessingJobKinds.KarstAnalysisRun)]
     public void The_kinds_that_hold_their_failure_back_are_the_kinds_that_retry(string kind)
