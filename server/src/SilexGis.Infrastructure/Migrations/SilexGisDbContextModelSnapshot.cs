@@ -11750,6 +11750,158 @@ namespace SilexGis.Infrastructure.Migrations
                     b.ToTable("terrain_build_sources", (string)null);
                 });
 
+            modelBuilder.Entity("SilexGis.Domain.Entities.TerrainCandidate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<double>("AreaM2")
+                        .HasColumnType("double precision")
+                        .HasColumnName("area_m2");
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<Guid?>("DecidedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("decided_by_user_id");
+
+                    b.Property<double>("DepthM")
+                        .HasColumnType("double precision")
+                        .HasColumnName("depth_m");
+
+                    b.Property<double?>("DepthScore")
+                        .HasColumnType("double precision")
+                        .HasColumnName("depth_score");
+
+                    b.Property<double?>("DrainageScore")
+                        .HasColumnType("double precision")
+                        .HasColumnName("drainage_score");
+
+                    b.Property<double?>("DrainedM2")
+                        .HasColumnType("double precision")
+                        .HasColumnName("drained_m2");
+
+                    b.Property<Guid?>("FeatureId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("feature_id");
+
+                    b.Property<double>("FloorElevationM")
+                        .HasColumnType("double precision")
+                        .HasColumnName("floor_elevation_m");
+
+                    b.Property<Guid?>("ImportBatchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("import_batch_id");
+
+                    b.Property<short>("Kind")
+                        .HasColumnType("smallint")
+                        .HasColumnName("kind");
+
+                    b.Property<double?>("LongAxisAzimuthDegrees")
+                        .HasColumnType("double precision")
+                        .HasColumnName("long_axis_azimuth_degrees");
+
+                    b.Property<double?>("LongAxisM")
+                        .HasColumnType("double precision")
+                        .HasColumnName("long_axis_m");
+
+                    b.Property<Point>("LowestPoint")
+                        .IsRequired()
+                        .HasColumnType("geometry(Point, 4326)")
+                        .HasColumnName("lowest_point");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer")
+                        .HasColumnName("number");
+
+                    b.Property<Polygon>("Outline")
+                        .IsRequired()
+                        .HasColumnType("geometry(Polygon, 4326)")
+                        .HasColumnName("outline");
+
+                    b.Property<Guid?>("ParentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parent_id");
+
+                    b.Property<double>("PerimeterM")
+                        .HasColumnType("double precision")
+                        .HasColumnName("perimeter_m");
+
+                    b.Property<double>("RimElevationM")
+                        .HasColumnType("double precision")
+                        .HasColumnName("rim_elevation_m");
+
+                    b.Property<double>("Roundness")
+                        .HasColumnType("double precision")
+                        .HasColumnName("roundness");
+
+                    b.Property<double?>("Score")
+                        .HasColumnType("double precision")
+                        .HasColumnName("score");
+
+                    b.Property<double?>("ShortAxisM")
+                        .HasColumnType("double precision")
+                        .HasColumnName("short_axis_m");
+
+                    b.Property<short>("State")
+                        .HasColumnType("smallint")
+                        .HasColumnName("state");
+
+                    b.Property<double>("SteepnessDegrees")
+                        .HasColumnType("double precision")
+                        .HasColumnName("steepness_degrees");
+
+                    b.Property<double?>("SteepnessScore")
+                        .HasColumnType("double precision")
+                        .HasColumnName("steepness_score");
+
+                    b.Property<Guid>("TerrainSearchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("terrain_search_id");
+
+                    b.Property<bool>("TouchesEdge")
+                        .HasColumnType("boolean")
+                        .HasColumnName("touches_edge");
+
+                    b.Property<double?>("VolumeM3")
+                        .HasColumnType("double precision")
+                        .HasColumnName("volume_m3");
+
+                    b.HasKey("Id")
+                        .HasName("pk_terrain_candidates");
+
+                    b.HasIndex("DecidedByUserId")
+                        .HasDatabaseName("ix_terrain_candidates_decided_by_user_id");
+
+                    b.HasIndex("FeatureId")
+                        .HasDatabaseName("ix_terrain_candidates_feature_id");
+
+                    b.HasIndex("ImportBatchId")
+                        .HasDatabaseName("ix_terrain_candidates_import_batch_id");
+
+                    b.HasIndex("LowestPoint")
+                        .HasDatabaseName("ix_terrain_candidates_lowest_point");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("LowestPoint"), "gist");
+
+                    b.HasIndex("Outline")
+                        .HasDatabaseName("ix_terrain_candidates_outline");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Outline"), "gist");
+
+                    b.HasIndex("ParentId")
+                        .HasDatabaseName("ix_terrain_candidates_parent_id");
+
+                    b.HasIndex("TerrainSearchId", "Number")
+                        .IsUnique()
+                        .HasDatabaseName("ux_terrain_candidates_terrain_search_id_number");
+
+                    b.ToTable("terrain_candidates", (string)null);
+                });
+
             modelBuilder.Entity("SilexGis.Domain.Entities.TerrainDerivativeLayer", b =>
                 {
                     b.Property<Guid>("Id")
@@ -11914,6 +12066,111 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasDatabaseName("ix_terrain_derivative_rasters_terrain_derivative_layer_id_path");
 
                     b.ToTable("terrain_derivative_rasters", (string)null);
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.TerrainSearch", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AreaFeatureId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("area_feature_id");
+
+                    b.Property<double>("CellMeters")
+                        .HasColumnType("double precision")
+                        .HasColumnName("cell_meters");
+
+                    b.Property<DateTimeOffset?>("ComputedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("computed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("error_code");
+
+                    b.Property<int>("FoundCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("found_count");
+
+                    b.Property<Guid?>("ImportBatchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("import_batch_id");
+
+                    b.Property<short>("Kind")
+                        .HasColumnType("smallint")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Message")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("message");
+
+                    b.Property<string>("Parameters")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("parameters")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
+                    b.Property<long?>("ProcessingJobId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("processing_job_id");
+
+                    b.Property<Guid>("RequestedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_by_user_id");
+
+                    b.Property<double?>("ResolutionM")
+                        .HasColumnType("double precision")
+                        .HasColumnName("resolution_m");
+
+                    b.Property<bool>("ResolutionStated")
+                        .HasColumnType("boolean")
+                        .HasColumnName("resolution_stated");
+
+                    b.Property<short>("Status")
+                        .HasColumnType("smallint")
+                        .HasColumnName("status");
+
+                    b.Property<Guid?>("TerrainBuildId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("terrain_build_id");
+
+                    b.Property<string>("ToolVersion")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("tool_version");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_terrain_searches");
+
+                    b.HasIndex("AreaFeatureId")
+                        .HasDatabaseName("ix_terrain_searches_area_feature_id");
+
+                    b.HasIndex("ImportBatchId")
+                        .HasDatabaseName("ix_terrain_searches_import_batch_id");
+
+                    b.HasIndex("ProcessingJobId")
+                        .HasDatabaseName("ix_terrain_searches_processing_job_id");
+
+                    b.HasIndex("RequestedByUserId")
+                        .HasDatabaseName("ix_terrain_searches_requested_by_user_id");
+
+                    b.ToTable("terrain_searches", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_terrain_searches_cell_meters", "cell_meters > 0");
+                        });
                 });
 
             modelBuilder.Entity("SilexGis.Domain.Entities.TestDataRow", b =>
@@ -16253,6 +16510,40 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasConstraintName("fk_terrain_build_sources_terrain_builds_terrain_build_id");
                 });
 
+            modelBuilder.Entity("SilexGis.Domain.Entities.TerrainCandidate", b =>
+                {
+                    b.HasOne("SilexGis.Infrastructure.Identity.SilexGisUser", null)
+                        .WithMany()
+                        .HasForeignKey("DecidedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_terrain_candidates_users_decided_by_user_id");
+
+                    b.HasOne("SilexGis.Domain.Entities.Feature", null)
+                        .WithMany()
+                        .HasForeignKey("FeatureId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_terrain_candidates_features_feature_id");
+
+                    b.HasOne("SilexGis.Domain.Entities.ImportBatch", null)
+                        .WithMany()
+                        .HasForeignKey("ImportBatchId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_terrain_candidates_import_batches_import_batch_id");
+
+                    b.HasOne("SilexGis.Domain.Entities.TerrainCandidate", null)
+                        .WithMany()
+                        .HasForeignKey("ParentId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_terrain_candidates_terrain_candidates_parent_id");
+
+                    b.HasOne("SilexGis.Domain.Entities.TerrainSearch", null)
+                        .WithMany()
+                        .HasForeignKey("TerrainSearchId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_terrain_candidates_terrain_searches_terrain_search_id");
+                });
+
             modelBuilder.Entity("SilexGis.Domain.Entities.TerrainDerivativeLayer", b =>
                 {
                     b.HasOne("SilexGis.Domain.Entities.ProcessingJob", null)
@@ -16277,6 +16568,35 @@ namespace SilexGis.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_terrain_derivative_rasters_terrain_derivative_layers_terrai");
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.TerrainSearch", b =>
+                {
+                    b.HasOne("SilexGis.Domain.Entities.Feature", null)
+                        .WithMany()
+                        .HasForeignKey("AreaFeatureId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_terrain_searches_features_area_feature_id");
+
+                    b.HasOne("SilexGis.Domain.Entities.ImportBatch", null)
+                        .WithMany()
+                        .HasForeignKey("ImportBatchId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_terrain_searches_import_batches_import_batch_id");
+
+                    b.HasOne("SilexGis.Domain.Entities.ProcessingJob", null)
+                        .WithMany()
+                        .HasForeignKey("ProcessingJobId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_terrain_searches_processing_jobs_processing_job_id");
+
+                    b.HasOne("SilexGis.Infrastructure.Identity.SilexGisUser", null)
+                        .WithMany()
+                        .HasForeignKey("RequestedByUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_terrain_searches_users_requested_by_user_id");
                 });
 
             modelBuilder.Entity("SilexGis.Domain.Entities.TestDataRow", b =>
