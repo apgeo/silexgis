@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Shouldly;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain.Pipelines;
@@ -176,6 +177,118 @@ public sealed class CompileLauncherTests : IDisposable
                 ProcessSignals.Send(pid, ProcessSignals.SigKill);
             }
         }
+    }
+
+    /// <summary>
+    /// A compile that takes the launcher's descriptors away leaves it unable to list or count
+    /// processes. Its limits hold all the same: ending the group needs no descriptor.
+    /// </summary>
+    [Theory]
+    [InlineData("the time limit")]
+    [InlineData("the count of its processes")]
+    public async Task A_launcher_that_can_open_nothing_still_ends_its_compile(string by)
+    {
+        if (NativeLauncher.Path is not { } launcher || CompileLauncher.Probe(launcher) is null || !File.Exists("/usr/bin/prlimit"))
+        {
+            Assert.Skip("The launcher cannot be built here, or there is no prlimit.");
+            return;
+        }
+
+        var project = Directory.CreateDirectory(Path.Combine(root, "project")).FullName;
+        var counts = by != "the time limit";
+        var (exit, took, _) = await LaunchAsync(
+            launcher,
+            [
+                "run", "--report", CompileLauncher.NewReportPath(), "--stop-file", Path.Combine(root, "stop"), "--confine", "none", "--rw", project,
+                "--as", "4000000000", "--cpu", "100", "--fsize", "1000000", "--timeout", counts ? "50" : "2", "--kill-after", "1", "--chdir", project,
+                "--max-tasks", counts ? "20" : "0",
+                "--", "/usr/bin/sh", "-c", "trap '' TERM; echo $$ > pid; prlimit --pid $PPID --nofile=0:0; while :; do sleep 1; done",
+            ]);
+
+        took.ShouldBeLessThan(TimeSpan.FromSeconds(30));
+        exit.ShouldNotBe(0);
+        Running(int.Parse(File.ReadAllText(Path.Combine(project, "pid")).Trim(), System.Globalization.CultureInfo.InvariantCulture)).ShouldBeFalse();
+    }
+
+    /// <summary>
+    /// An access list set by path changes a mode as chmod does, so it is refused with it, in every
+    /// confinement; and a program that is a stranger's is kept from every other process besides, while
+    /// what it does to itself works.
+    /// </summary>
+    [Theory]
+    [InlineData("no")]
+    [InlineData("yes")]
+    public async Task What_landlock_leaves_open_is_refused(string apart)
+    {
+        if (OperatingSystem.IsWindows() || NativeLauncher.Path is not { } launcher
+            || CompileLauncher.Probe(launcher) is not { LandlockAbi: >= LauncherProbe.ScopedAbi }
+            || !File.Exists("/usr/bin/perl") || RuntimeInformation.ProcessArchitecture != Architecture.X64)
+        {
+            Assert.Skip("The launcher cannot be built here, finds no Landlock that fences signals, or there is no perl to make the calls with.");
+            return;
+        }
+
+        var project = Directory.CreateDirectory(Path.Combine(root, "project")).FullName;
+        var above = File.GetUnixFileMode(root);
+        const string Script = """
+            chmod 0700 . 2>/dev/null && echo "chmod accepted" || echo "chmod refused"
+            prlimit --pid $PPID --nofile=64:64 2>/dev/null && echo "other limited" || echo "other kept"
+            (ulimit -n 64) && prlimit --pid 0 --nofile=64:64 && nice -n 3 true && echo "itself limited"
+            perl -e 'my $p="$ARGV[0]\0"; my $n="system.posix_acl_access\0"; my $a=pack("L(SSL)3",2,1,0,0xffffffff,4,0,0xffffffff,32,0,0xffffffff);
+                print syscall(188,$p,$n,$a,28,0)==0 ? "list set\n" : "no list\n"; print syscall(294,0)<0 ? "no notices\n" : "notices\n";
+                my $r="\0"x120; print syscall(425,4,$r)<0 ? "no ring\n" : "ring\n"; print syscall(434,$ARGV[1]+0,0)<0 ? "no handle\n" : "handle\n";' .. $PPID
+            """;
+        var (exit, _, said) = await LaunchAsync(
+            launcher,
+            [
+                "run", "--report", CompileLauncher.NewReportPath(), "--stop-file", Path.Combine(root, "stop"), "--confine", "landlock", "--keep-apart", apart,
+                "--rw", project, "--rw-file", "/dev/null", "--ro", "/usr", "--ro", "/bin", "--ro", "/lib", "--ro", "/lib64", "--ro", "/etc",
+                "--as", "4000000000", "--cpu", "100", "--fsize", "1000000", "--timeout", "20", "--kill-after", "1", "--chdir", project,
+                "--", "/usr/bin/sh", "-c", Script,
+            ]);
+
+        exit.ShouldBe(0, said);
+        said.Split('\n', StringSplitOptions.RemoveEmptyEntries).ShouldBe(
+            apart == "yes"
+                ? ["chmod accepted", "other kept", "itself limited", "no list", "no notices", "no ring", "no handle"]
+                : ["chmod refused", "other limited", "itself limited", "no list", "notices", "no ring", "handle"]);
+        File.GetUnixFileMode(root).ShouldBe(above);
+        File.GetUnixFileMode(project).ShouldNotBe(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, "accepted, and not done");
+    }
+
+    [Fact]
+    public void A_process_whose_state_cannot_be_read_counts_as_running()
+    {
+        void Process(int pid, string? stat)
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(root, "proc", pid.ToString(System.Globalization.CultureInfo.InvariantCulture))).FullName;
+            if (stat is not null)
+            {
+                File.WriteAllText(Path.Combine(folder, "stat"), stat);
+            }
+        }
+
+        Process(1, "1 (init) S 0 1 1");
+        Process(2000001, "2000001 (a (b) c) S 1 1 1");
+        Process(2000002, "2000002 (dead) Z 1 1 1");
+        Process(2000003, null);
+
+        ProcessSignals.OthersAlive(Path.Combine(root, "proc")).Order().ShouldBe([2000001, 2000003]);
+    }
+
+    private static async Task<(int Exit, TimeSpan Took, string Said)> LaunchAsync(string launcher, IEnumerable<string> arguments)
+    {
+        var start = new ProcessStartInfo(launcher) { RedirectStandardOutput = true };
+        foreach (var argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        var clock = Stopwatch.StartNew();
+        using var process = Process.Start(start)!;
+        var said = await process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        await process.WaitForExitAsync(TestContext.Current.CancellationToken);
+        return (process.ExitCode, clock.Elapsed, said);
     }
 
     private static bool Running(int pid) => ProcessSignals.StateOf(pid) is { } state && state != 'Z' && state != 'X';

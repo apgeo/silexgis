@@ -190,7 +190,9 @@ internal sealed class LauncherEnding(string report, TimeSpan termWait)
             living = Descendants(launcher).Count;
         }
 
-        EndedByAncestry = living == 0;
+        // The launcher is stopped and there, so a parent that cannot be read for it says that nothing
+        // could be read for the others either, and none found then means nothing.
+        EndedByAncestry = living == 0 && ProcessSignals.ParentOf(launcher) is not null;
         ProcessSignals.Send(launcher, ProcessSignals.SigKill);
     }
 
