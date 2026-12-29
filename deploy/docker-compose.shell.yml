@@ -43,7 +43,8 @@
 # The runner has an account of its own (1655) in the application's group (1654). The kernel counts some
 # things per account for the whole server (what epoll watches, the pages of pipes, waiting signals):
 # commands that use them up take them from that account only, and it has them back when they end.
-# Give the runner no `user:` that something else on this server uses; it refuses the application's.
+# Give the runner no `user:` that something else on this server uses; it refuses the application's. Change
+# it only while no build runs, or remove the volume with it: what a job kept to the former account would stay.
 #
 # What does not hold them: the commands share the server's kernel, so a hole in the kernel is a hole
 # here. Keep the kernel up to date, and offer commands only to repositories whose writers you trust.

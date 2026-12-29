@@ -2418,6 +2418,14 @@ than its commands, and now and then a dozen seconds when many run one after anot
 container while commands run, the build waits a minute and a half and then fails, saying that the runner went
 away; what the commands wrote stays on the volume until the runner has started again.
 
+**When the runner does not start.** The build says that the runner shows no life, and
+`docker compose … logs shell` says why. `this account … may not use …` means that the volume was made by an
+earlier version of the runner or for another account, which Docker does not correct on a volume that is in use:
+stop the `api` and `shell` services, remove the volume (`docker volume rm silexgis_silexgis-shell-work`) and start
+them again. It holds only the files of steps that have not ended. Change the runner's `user:` only while no build
+runs, or remove the volume with it: files a job of the former account kept to itself can be removed by nobody
+else, and would stay on the disk.
+
 **What does not hold them.** The commands run on the server's own kernel, not in a virtual machine: a
 flaw in the kernel is a flaw in this sandbox, so install kernel updates. They can use the processor,
 memory and disk you allow them for as long as you allow it, and they see everything in the image and
