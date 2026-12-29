@@ -1538,6 +1538,10 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<bool?>("AllEntrancesRecorded")
+                        .HasColumnType("boolean")
+                        .HasColumnName("all_entrances_recorded");
+
                     b.Property<decimal?>("Altitude")
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)")
@@ -1575,6 +1579,10 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)")
                         .HasColumnName("discovery_date");
+
+                    b.Property<int?>("DiscoveryYear")
+                        .HasColumnType("integer")
+                        .HasColumnName("discovery_year");
 
                     b.Property<int>("EntranceCount")
                         .HasColumnType("integer")
