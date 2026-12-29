@@ -26,6 +26,7 @@ internal sealed class JoinMaps
 {
     private readonly Dictionary<string, OutlinedMap> maps = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> drawings;
+    private readonly JoinOutline outline;
 
     public JoinMaps(JoinSide side)
     {
@@ -35,6 +36,7 @@ internal sealed class JoinMaps
             maps.TryAdd(map.Name, map);
         }
 
+        outline = side.Outline;
         drawings = JoinScraps.Projections(side);
     }
 
@@ -49,11 +51,11 @@ internal sealed class JoinMaps
     }
 
     /// <summary>The full names of a map's members, whether they are maps or drawings; a member's lines about its place are none.</summary>
-    public static IEnumerable<string> MembersOf(OutlinedMap map) =>
+    public IEnumerable<string> MembersOf(OutlinedMap map) =>
         map.Block.Members
             .Select(m => m.Id)
             .Where(m => m is not "break" and not "preview" && JoinRequestRules.IsName(m))
-            .Select(m => JoinNames.Resolve(m, map.Scope));
+            .Select(m => outline.Resolve(m, map.Scope));
 
     /// <summary>Whether the map's members are drawings: none of them is a map. An empty map holds neither, and takes either.</summary>
     public bool HoldsDrawings(OutlinedMap map)
@@ -147,7 +149,7 @@ internal static class JoinScraps
                         return found;
                     }
 
-                    found.TryAdd(JoinNames.Point(id, brought.Scope), projection);
+                    found.TryAdd(side.Outline.NameOf(id, brought.Scope), projection);
                 }
             }
         }

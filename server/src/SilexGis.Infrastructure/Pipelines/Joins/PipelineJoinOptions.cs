@@ -27,6 +27,14 @@ public sealed class PipelineJoinOptions
     /// <summary>How long one check may take, in seconds; held to 5 to 3600.</summary>
     public int CheckTimeoutSeconds { get; set; } = 60;
 
+    /// <summary>Whether a survey may be joined to a linked repository here: repositories are built, and joining is on.</summary>
+    public static bool Offered(PipelineOptions pipelines, PipelineJoinOptions joins)
+    {
+        ArgumentNullException.ThrowIfNull(pipelines);
+        ArgumentNullException.ThrowIfNull(joins);
+        return pipelines.Enabled && joins.Enabled;
+    }
+
     /// <summary><see cref="KeepDays"/>, held to one to 90.</summary>
     public TimeSpan Keep => TimeSpan.FromDays(Math.Clamp(KeepDays, 1, 90));
 

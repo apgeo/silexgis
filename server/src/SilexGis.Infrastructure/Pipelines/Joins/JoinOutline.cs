@@ -16,11 +16,9 @@ public sealed record OutlinedSurvey(ImmutableArray<string> Path, string File, Im
 }
 
 /// <summary>One <c>map</c> of a side.</summary>
+/// <param name="Name">Its full name.</param>
 /// <param name="Scope">The survey it is in, outermost name first.</param>
-public sealed record OutlinedMap(ImmutableArray<string> Scope, string File, MapCommand Block)
-{
-    public string Name => JoinNames.Point(Block.Id, Scope);
-}
+public sealed record OutlinedMap(string Name, ImmutableArray<string> Scope, string File, MapCommand Block);
 
 /// <summary>One line that ties stations together.</summary>
 /// <param name="Scope">The survey it is in, outermost name first.</param>
@@ -41,8 +39,8 @@ public sealed record OutlinedDrawing(ImmutableArray<string> Scope, string File, 
 /// Therion does: every <c>input</c> read in the survey its line stands in.
 /// </summary>
 /// <remarks>
-/// A survey that says <c>-namespace off</c> gives its name to nothing inside it, and is left out of
-/// the names here as it is in a compiled model. How deep and how often the files are gone through was
+/// A survey that says <c>-namespace off</c> hands the stations, maps and drawings written in it to the
+/// survey around it, which they are named by; a survey inside it keeps the whole path. How deep and how often the files are gone through was
 /// held to its limits when they were scanned.
 /// </remarks>
 public sealed class JoinOutline
@@ -55,6 +53,9 @@ public sealed class JoinOutline
     private readonly List<OutlinedDrawing> drawings = [];
     private readonly Dictionary<string, List<ImmutableArray<string>>> scopes = new(StringComparer.Ordinal);
     private readonly HashSet<string> open = new(StringComparer.Ordinal);
+
+    /// <summary>The surveys, by their full names, that hand what is written in them to the one around them.</summary>
+    private readonly HashSet<string> silent = new(StringComparer.Ordinal);
 
     private JoinOutline(JoinScan scan) => this.scan = scan;
 
@@ -77,6 +78,24 @@ public sealed class JoinOutline
         var outline = new JoinOutline(scan);
         outline.Visit(scan.Entry, []);
         return outline;
+    }
+
+    /// <summary>
+    /// The full name a reference written in the survey of <paramref name="scope"/> means:
+    /// <c>12@inner.outer</c> goes down from there.
+    /// </summary>
+    public string Resolve(string reference, ImmutableArray<string> scope) =>
+        NameOf(JoinNames.PointOf(reference), scope.AddRange(JoinNames.ScopeOf(reference)));
+
+    /// <summary>The full name of what is written as <paramref name="point"/> in the survey of <paramref name="scope"/>.</summary>
+    public string NameOf(string point, ImmutableArray<string> scope)
+    {
+        while (!scope.IsEmpty && silent.Contains(JoinNames.Survey(scope)))
+        {
+            scope = scope.RemoveAt(scope.Length - 1);
+        }
+
+        return JoinNames.Point(point, scope);
     }
 
     private void Visit(string path, ImmutableArray<string> scope)
@@ -119,7 +138,12 @@ public sealed class JoinOutline
             switch (node)
             {
                 case SurveyCommand { Name.Length: > 0 } survey:
-                    var inside = HasNoNamespace(survey) ? scope : scope.Add(survey.Name);
+                    var inside = scope.Add(survey.Name);
+                    if (HasNoNamespace(survey))
+                    {
+                        silent.Add(JoinNames.Survey(inside));
+                    }
+
                     surveys.Add(new OutlinedSurvey(inside, source.Path, local.Add(survey.Name), survey));
                     Walk(survey.Children, source, inside, local.Add(survey.Name));
                     break;
@@ -130,7 +154,7 @@ public sealed class JoinOutline
                     equates.AddRange(Ties(centreline).Select(e => new OutlinedEquate(scope, source.Path, e)));
                     break;
                 case MapCommand map:
-                    maps.Add(new OutlinedMap(scope, source.Path, map));
+                    maps.Add(new OutlinedMap(NameOf(map.Id, scope), scope, source.Path, map));
                     break;
                 case EquateCommand equate:
                     equates.Add(new OutlinedEquate(scope, source.Path, equate));
@@ -212,12 +236,6 @@ internal static class JoinNames
         var at = name.IndexOf('@', StringComparison.Ordinal);
         return at < 0 ? name : name[..at];
     }
-
-    /// <summary>
-    /// The full name a reference written in the survey of <paramref name="scope"/> means:
-    /// <c>12@inner.outer</c> goes down from there.
-    /// </summary>
-    public static string Resolve(string reference, ImmutableArray<string> scope) => Point(PointOf(reference), scope.AddRange(ScopeOf(reference)));
 
     /// <summary>How the full name is written in the survey of <paramref name="scope"/>; null when that survey is not around it.</summary>
     public static string? From(string name, ImmutableArray<string> scope)

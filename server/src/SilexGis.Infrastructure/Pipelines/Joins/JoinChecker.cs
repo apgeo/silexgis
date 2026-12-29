@@ -194,7 +194,7 @@ public sealed class JoinChecker
             copies.AddRange(PlanInput(project, added, drawn, context, place, folder));
         }
 
-        var ties = Ties(place.Scope);
+        var ties = Ties(project.Outline, place.Scope);
         var spots = ties.Select(t => t.Asked.Kind == JoinTie.Equate ? PlanEquate(project, added, context, t, place, reader is not null) : PlanFix(project, t, place, reader)).ToList();
         choices = choices with { TiePlaces = [.. spots.Select(s => s?.Place)] };
         PlanMaps(project, added, place);
@@ -222,23 +222,24 @@ public sealed class JoinChecker
 
     // ---- What is asked of -------------------------------------------------------------------------
 
-    private IEnumerable<Tie> Equates() => Ties([]).Where(t => t.Asked.Kind == JoinTie.Equate);
+    private IEnumerable<Tie> Equates() => Ties(null, []).Where(t => t.Asked.Kind == JoinTie.Equate);
 
-    /// <summary>The ties with their stations' names once the survey is read in <paramref name="scope"/>.</summary>
-    private List<Tie> Ties(ImmutableArray<string> scope)
+    /// <summary>The ties with their stations' names once the survey is read in <paramref name="scope"/> of a project; their own names while there is none.</summary>
+    private List<Tie> Ties(JoinOutline? project, ImmutableArray<string> scope)
     {
         var asked = request.Ties ?? [];
+        string There(JoinStationRef station) => project?.Resolve(station.Name, scope) ?? station.Name;
         return [.. asked.Select((tie, i) => new Tie(
             string.Create(System.Globalization.CultureInfo.InvariantCulture, $"ties[{i}]"),
             tie.Kind == JoinTie.Equate
-                ? [.. tie.Stations!.Select(s => s.Side == JoinStationRef.New ? JoinNames.Resolve(s.Name, scope) : s.Name)]
-                : [JoinNames.Resolve(tie.Station!.Name, scope)],
+                ? [.. tie.Stations!.Select(s => s.Side == JoinStationRef.New ? There(s) : s.Name)]
+                : [There(tie.Station!)],
             tie))];
     }
 
     private void CheckStations(JoinSide project, JoinSide added)
     {
-        foreach (var tie in Ties([]))
+        foreach (var tie in Ties(null, []))
         {
             foreach (var station in tie.Asked.Stations ?? [tie.Asked.Station!])
             {
@@ -375,7 +376,7 @@ public sealed class JoinChecker
 
         foreach (var station in added.Stations.Keys.Where(s => !s.Contains('@', StringComparison.Ordinal)))
         {
-            if (project.Stations.ContainsKey(JoinNames.Point(station, place.Scope)))
+            if (project.Stations.ContainsKey(project.Outline.NameOf(station, place.Scope)))
             {
                 Find(JoinCodes.SurveyNameTaken, file: place.File, name: station);
                 break;
@@ -499,7 +500,7 @@ public sealed class JoinChecker
     private Spot? PlanEquate(JoinSide project, JoinSide added, LinkContext context, Tie tie, Spot place, bool alreadyRead)
     {
         if (project.Snapshot.Equates.Any(e => tie.Stations.All(e.Stations.Contains))
-            || added.Snapshot.Equates.Any(e => tie.Stations.All(s => e.Stations.Any(n => JoinNames.Resolve(n, place.Scope) == s)))
+            || added.Snapshot.Equates.Any(e => tie.Stations.All(s => e.Stations.Any(n => project.Outline.Resolve(n, place.Scope) == s)))
             || written.Any(w => w.Tie.Asked.Kind == JoinTie.Equate && w.Tie.Stations.ToHashSet(StringComparer.Ordinal).SetEquals(tie.Stations)))
         {
             Find(JoinCodes.TieExists, tie.Field);
@@ -601,7 +602,14 @@ public sealed class JoinChecker
                 continue;
             }
 
-            var joined = JoinNames.Resolve(asked[i].Map, place.Scope);
+            // First, whatever place was chosen: it names the way out, a map that can take this one.
+            if (theirs.HoldsDrawings(into))
+            {
+                Find(JoinCodes.MapMixed, field, into.File, theirs.Above(asked[i].Into));
+                continue;
+            }
+
+            var joined = project.Outline.Resolve(asked[i].Map, place.Scope);
             if (JoinNames.From(joined, into.Scope) is not { } member)
             {
                 Find(JoinCodes.PlaceOutside, field, into.File, asked[i].Into);
@@ -617,13 +625,6 @@ public sealed class JoinChecker
             if (theirs.Reaches(joined, asked[i].Into))
             {
                 Find(JoinCodes.MapCircle, field, into.File, asked[i].Into);
-                continue;
-            }
-
-            if (theirs.HoldsDrawings(into))
-            {
-                // Named with the map above it, which the new one can go into beside it.
-                Find(JoinCodes.MapMixed, field, into.File, theirs.Above(asked[i].Into));
                 continue;
             }
 

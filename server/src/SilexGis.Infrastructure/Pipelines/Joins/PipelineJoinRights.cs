@@ -165,6 +165,19 @@ public sealed class PipelineJoinRights(SilexGisDbContext db, IAccessService acce
         return cave is not null && await SurveyModelVisibility.VisibleAsync(access, protection, ctx, cave, ct);
     }
 
+    /// <summary>
+    /// Whether the account may open the upload's page: it sees the cave's surveys, or it sent this one
+    /// and may still read the cave. The second opens no join; it only makes the upload one that is there.
+    /// </summary>
+    public async Task<bool> OpensAsync(AccessContext ctx, SurveyUpload upload, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(upload);
+        var cave = await db.Features.AsNoTracking().FirstOrDefaultAsync(f => f.Id == upload.CaveFeatureId && f.Kind == FeatureKind.Cave, ct);
+        return cave is not null
+            && (await SurveyModelVisibility.VisibleAsync(access, protection, ctx, cave, ct)
+                || await SurveyModelVisibility.SentAsync(access, ctx, upload, cave, ct));
+    }
+
     private async Task<bool> HoldsAsync(AccessContext ctx, PipelineProject project, PipelineRight right, CancellationToken ct) =>
         (await access.DecideAsync(ctx, PipelineProjectRules.ActionFor(right), project, ct)).Allowed;
 }

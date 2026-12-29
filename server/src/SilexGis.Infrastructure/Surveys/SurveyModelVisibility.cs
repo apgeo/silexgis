@@ -26,6 +26,23 @@ public static class SurveyModelVisibility
         (await access.DecideAsync(ctx, AccessAction.Read, cave, ct)).Allowed
         && await LocationOpenAsync(protection, ctx, cave.Id, ct);
 
+    /// <summary>
+    /// Whether the account is the one who sent <paramref name="upload"/> and may still read its cave:
+    /// they keep sight of how their own upload went after losing the cave's exact position, and of
+    /// nothing that would tell it.
+    /// </summary>
+    public static async Task<bool> SentAsync(
+        IAccessService access, AccessContext ctx, SurveyUpload upload, Feature cave, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        ArgumentNullException.ThrowIfNull(upload);
+        ArgumentNullException.ThrowIfNull(cave);
+        return upload.RequestedBy == ctx.UserId
+            && upload.CaveFeatureId == cave.Id
+            && cave.DeletedAt is null
+            && (await access.DecideAsync(ctx, AccessAction.Read, cave, ct)).Allowed;
+    }
+
     /// <summary>The exact-location half on its own.</summary>
     public static async Task<bool> LocationOpenAsync(
         FeatureProtection protection, AccessContext? ctx, Guid caveFeatureId, CancellationToken ct) =>

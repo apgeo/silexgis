@@ -24,9 +24,10 @@ namespace SilexGis.Api.Features.Pipelines;
 /// Whether a link may be set to publish every successful build automatically, with nobody looking.
 /// Off unless the operator turns it on; publishing after an approval and by hand are always offered.
 /// </param>
+/// <param name="JoinsOffered">Whether a survey may be joined to a linked repository's project here.</param>
 public sealed record PipelineStatusDto(
     bool Enabled, bool CompilerAvailable, int PollMinutes, bool LocalRepositories, string FileSchema, string TemplateSchema,
-    bool PublishEveryBuildOffered);
+    bool PublishEveryBuildOffered, bool JoinsOffered);
 
 /// <summary>A repository linked to a cave. The token is never answered; only whether there is one.</summary>
 /// <param name="EveryCommit">

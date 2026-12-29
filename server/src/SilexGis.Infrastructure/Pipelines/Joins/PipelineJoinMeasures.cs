@@ -148,7 +148,8 @@ public sealed class PipelineJoinMeasures(
             new JoinMeasured(
                 new JoinFigures(length, depth, figures?.LoopCount, figures?.AverageLoopErrorPercent, figures?.ConnectedComponents),
                 [.. (figures?.Loops ?? []).Select(l => new JoinLoop(l.RelativeErrorPercent, l.AbsoluteErrorM, l.LengthM, l.Stations))],
-                figures?.HasNoControlPoints),
+                figures?.HasNoControlPoints,
+                figures?.TotalLengthM),
             surveys);
         cache.Set(key, read, Kept);
         return read;

@@ -2061,7 +2061,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The linked repositories the caller may join this upload's survey to; the others are left out without being counted. */
+        /** The linked repositories the caller may join this upload's survey to. An empty list gives no reason: none qualifies, the survey's cave is not placed exactly for the caller, or joining is switched off. */
         get: operations["listSurveyUploadJoinTargets"];
         put?: never;
         post?: never;
@@ -19525,6 +19525,7 @@ export interface components {
             fileSchema: string;
             templateSchema: string;
             publishEveryBuildOffered: boolean;
+            joinsOffered: boolean;
         };
         PipelineStepDto: {
             stepId: string;

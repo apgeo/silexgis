@@ -23,7 +23,11 @@ public sealed record JoinRemark(string Code, double? Value = null, double? Other
 /// <param name="Figures">Its figures.</param>
 /// <param name="Loops">Every loop its log lists.</param>
 /// <param name="NoFixedPoint">Whether the compiler had no fixed point and made one up; null when no log says.</param>
-public sealed record JoinMeasured(JoinFigures Figures, IReadOnlyList<JoinLoop> Loops, bool? NoFixedPoint);
+/// <param name="ShotsM">
+/// The length of its shots as they were measured, in metres: a model's length is taken after the
+/// errors of the loops were spread over the shots, which can shorten it by any amount. Null when no log says.
+/// </param>
+public sealed record JoinMeasured(JoinFigures Figures, IReadOnlyList<JoinLoop> Loops, bool? NoFixedPoint, double? ShotsM = null);
 
 /// <summary>The project before the join, the new survey alone and the two joined, side by side.</summary>
 /// <param name="Project">The project, from the ordinary build of the same commit; null when there is none.</param>
@@ -124,11 +128,11 @@ public static class JoinComparisons
             yield return new JoinRemark(JoinRemarks.MorePieces, pieces, piecesBefore);
         }
 
-        if (newLoops > 0 && WorstNew(project!, survey!, joined) is { } worst
-            && (worst.ErrorPercent > HighLoopErrorPercent
-                || (project!.Figures.AverageLoopErrorPercent is > 0 and var average && worst.ErrorPercent > HighLoopErrorTimesAverage * average)))
+        if (newLoops > 0 && ErrorOfNew(project!, survey!, joined) is { } worst
+            && (worst > HighLoopErrorPercent
+                || (project!.Figures.AverageLoopErrorPercent is > 0 and var average && worst > HighLoopErrorTimesAverage * average)))
         {
-            yield return new JoinRemark(JoinRemarks.LoopErrorHigh, worst.ErrorPercent, project!.Figures.AverageLoopErrorPercent);
+            yield return new JoinRemark(JoinRemarks.LoopErrorHigh, worst, project!.Figures.AverageLoopErrorPercent);
         }
 
         // A wrong station shows in no figure when nothing closes a loop over it.
@@ -138,8 +142,10 @@ public static class JoinComparisons
         }
 
         // Where the survey is not in the model at all, that is said and its length is missing for that reason.
+        var measured = project?.ShotsM is not null && survey?.ShotsM is not null && joined.ShotsM is not null;
+        double? Length(JoinMeasured? of) => measured ? of?.ShotsM : of?.Figures.LengthM;
         if (selected != false
-            && project?.Figures.LengthM is { } lengthBefore && survey?.Figures.LengthM is { } ownLength && joined.Figures.LengthM is { } length
+            && Length(project) is { } lengthBefore && Length(survey) is { } ownLength && Length(joined) is { } length
             && length < (lengthBefore + ownLength) * (1 - MissingLengthShare))
         {
             yield return new JoinRemark(JoinRemarks.PartMissing, Math.Round(lengthBefore + ownLength - length, 2));
@@ -155,6 +161,13 @@ public static class JoinComparisons
             yield return new JoinRemark(JoinRemarks.NoFixedPoint);
         }
     }
+
+    /// <summary>
+    /// The error of the worst loop the join closed, in percent. The compiler lists its loops last, so
+    /// the log of one that stopped at a map has none; the average of all loops stands in for it then.
+    /// </summary>
+    private static double? ErrorOfNew(JoinMeasured project, JoinMeasured survey, JoinMeasured joined) =>
+        joined.Loops.Count == 0 ? joined.Figures.AverageLoopErrorPercent : WorstNew(project, survey, joined)?.ErrorPercent;
 
     /// <summary>
     /// The worst of the loops neither side had alone. The project keeps its stations' names, so its
