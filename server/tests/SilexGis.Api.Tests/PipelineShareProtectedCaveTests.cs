@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
+using SilexGis.Api.Features.Pipelines;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines;
-using SilexGis.Domain.Pipelines.Publishing;
+using SilexGis.Domain.Pipelines.Sharing;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Pipelines.Sharing;
 using SilexGis.Infrastructure.Pipelines.Store;
 
 namespace SilexGis.Api.Tests;
@@ -169,6 +172,114 @@ public sealed class PipelineShareProtectedCaveTests(PostgresFixture postgres) : 
         await OpenToTheWorldAsync(token);
     }
 
+    /// <summary>
+    /// A right taken away and given back between two reads. The look that goes over every confirmed share
+    /// finds it, and so does a read or a manager's list while something else keeps the share closed.
+    /// </summary>
+    [Theory]
+    [InlineData("the periodic look")]
+    [InlineData("a read while every build is published")]
+    public async Task A_right_lost_and_given_back_with_nobody_reading_closes_the_share_all_the_same(string found)
+    {
+        var (shareId, token) = await OpenedAsync(linkId, [caveId], [caveId]);
+        await GrantCaveAsync("read, share");
+        if (found == "a read while every build is published")
+        {
+            await ModeAsync(PipelinePublishMode.EveryBuild);
+            await ClosedAsync(token, "publishing every build");
+        }
+        else
+        {
+            await ReviewAsync();
+        }
+
+        await GrantCaveAsync(Full);
+        await ModeAsync(PipelinePublishMode.Manual);
+
+        await ClosedAsync(token, $"found by {found}");
+        (await RowAsync(shareId)).ProtectedLapsedAt.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task The_periodic_look_leaves_a_confirmation_that_stands_one_whose_cave_is_in_the_bin_and_an_ended_share()
+    {
+        var (shareId, token) = await OpenedAsync(linkId, [caveId], [caveId]);
+        await ReviewAsync();
+        await OpenToTheWorldAsync(token);
+
+        await BinAsync(caveId, DateTimeOffset.UtcNow);
+        await ReviewAsync();
+        await BinAsync(caveId, null);
+        await OpenToTheWorldAsync(token);
+        (await RowAsync(shareId)).ProtectedCaves.ShouldBe([caveId]);
+
+        // An ended share is nobody's word any more: the look passes it by.
+        await world.DbAsync(db => db.PipelineShares.Where(s => s.Id == shareId)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.ExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1))));
+        await GrantCaveAsync("read, share");
+        await ReviewAsync();
+        (await RowAsync(shareId)).ProtectedLapsedAt.ShouldBeNull();
+    }
+
+    /// <summary>The rights reached through a club: leaving it takes them, as a rule on the person would.</summary>
+    [Fact]
+    public async Task A_right_the_person_held_through_a_club_goes_with_the_club()
+    {
+        await world.EnrolAsync("publisher");
+        (await world["owner"].Client.PutAsJsonAsync($"/api/v1/objects/feature/{caveId}/access", new
+        {
+            entries = new[] { new { subjectKind = "cavingGroup", subjectId = world.ClubId, effect = "allow", actions = Full, scopeKind = "object" } },
+        })).StatusCode.ShouldBe(HttpStatusCode.OK);
+        var (_, token) = await OpenedAsync(linkId, [caveId], [caveId]);
+        await OpenToTheWorldAsync(token);
+
+        var caver = await RosterHelper.CaverIdForAsync(world.Factory, world["publisher"].Id);
+        (await world["admin"].Client.DeleteAsync($"/api/v1/caving-groups/{world.ClubId}/members/{caver}")).IsSuccessStatusCode.ShouldBeTrue();
+
+        await ClosedAsync(token, "the club's rule reaches them no more");
+        await world.EnrolAsync("publisher");
+        await ClosedAsync(token, "back in the club, and not confirmed again");
+    }
+
+    [Fact]
+    public async Task A_right_the_person_held_through_a_permission_group_goes_with_the_group()
+    {
+        var admin = world["admin"].Client;
+        await world.GrantOnCaveAsync(caveId, (world["publisher"].Id, "read, share", "allow"));
+        var made = await admin.PostAsJsonAsync("/api/v1/permission-groups/", new { name = $"Invented group {Guid.NewGuid():N}" });
+        made.StatusCode.ShouldBe(HttpStatusCode.Created, await made.Content.ReadAsStringAsync());
+        var group = (await made.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        (await admin.PutAsJsonAsync($"/api/v1/permission-groups/{group}/entries", new
+        {
+            entries = new[] { new { effect = "allow", domain = "features", actions = "viewExactLocation", scopeKind = "all" } },
+        })).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await admin.PostAsJsonAsync($"/api/v1/permission-groups/{group}/members", new { memberKind = "user", memberId = world["publisher"].Id }))
+            .IsSuccessStatusCode.ShouldBeTrue();
+        var (_, token) = await OpenedAsync(linkId, [caveId], [caveId]);
+        await OpenToTheWorldAsync(token);
+
+        (await admin.DeleteAsync($"/api/v1/permission-groups/{group}/members/user/{world["publisher"].Id}")).IsSuccessStatusCode.ShouldBeTrue();
+
+        await ClosedAsync(token, "the group's rule reaches them no more");
+    }
+
+    [Fact]
+    public async Task A_right_lost_while_the_zip_is_being_sent_sends_no_further_file()
+    {
+        var (_, token) = await OpenedAsync(linkId, [caveId], [caveId]);
+        await using var scope = world.Factory.Services.CreateAsyncScope();
+        var gate = scope.ServiceProvider.GetRequiredService<PipelineShareGate>();
+        var (_, open) = await gate.ResolveAsync(token, CancellationToken.None);
+        using var body = new MemoryStream();
+        await using var watched = new ActingStream(body, "the published plan"u8.ToArray(), () => GrantCaveAsync("read, share"));
+
+        await new PublicShareArchive(gate, scope.ServiceProvider.GetRequiredService<PipelineArtefactStore>())
+            .WriteAsync(token, open.ShouldNotBeNull(), long.MaxValue, watched, CancellationToken.None);
+
+        await using var zip = new ZipArchive(new MemoryStream(body.ToArray()), ZipArchiveMode.Read);
+        zip.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal).ShouldBe([ShareArchiveNames.NotIncluded, "plan.pdf"]);
+    }
+
     [Fact]
     public async Task Another_person_who_holds_both_rights_can_confirm_it_and_answers_for_it_from_then_on()
     {
@@ -206,10 +317,11 @@ public sealed class PipelineShareProtectedCaveTests(PostgresFixture postgres) : 
         await LockAsync("publisher", null);
         await OpenToTheWorldAsync(token);
 
-        // What deleting the account leaves: the moment, and nobody.
-        await world.DbAsync(db => db.PipelineShares.Where(s => s.Id == shareId)
-            .ExecuteUpdateAsync(s => s.SetProperty(x => x.ProtectedAcknowledgedBy, (Guid?)null)));
+        (await world["admin"].Client.DeleteAsync($"/api/v1/users/{world["publisher"].Id}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         await ClosedAsync(token, "nobody answers for it any more");
+        var row = await RowAsync(shareId);
+        row.ProtectedAcknowledgedBy.ShouldBeNull();
+        row.ProtectedAcknowledgedAt.ShouldNotBeNull("the moment stays, and the log says who");
     }
 
     [Fact]
@@ -231,6 +343,55 @@ public sealed class PipelineShareProtectedCaveTests(PostgresFixture postgres) : 
         (await StateAsync(shareId)).ShouldBe("waitingForAdministrator");
         (await ShareOpening.OpenAsync(world["admin"].Client, shareId)).StatusCode.ShouldBe(HttpStatusCode.OK);
         await OpenToTheWorldAsync(token);
+    }
+
+    /// <summary>
+    /// The confirmation was given for a protected cave. Once the cave is found not to be one, it stands
+    /// for nothing; the share is an ordinary share, and protecting the cave again asks for a new one.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_cave_unprotected_and_protected_again_has_to_be_confirmed_again(bool readInBetween)
+    {
+        var (shareId, token) = await OpenedAsync(linkId, [caveId], [caveId]);
+
+        await ProtectAsync(caveId, on: false);
+        if (readInBetween)
+        {
+            await OpenToTheWorldAsync(token);
+        }
+        else
+        {
+            await ReviewAsync();
+        }
+
+        var row = await RowAsync(shareId);
+        row.ProtectedCaves.ShouldBeEmpty();
+        row.ProtectedAcknowledgedBy.ShouldBeNull();
+        row.ProtectedAcknowledgedAt.ShouldBeNull();
+        await OpenToTheWorldAsync(token);
+
+        await ProtectAsync(caveId, on: true);
+        await ClosedAsync(token, "protected again, and nobody confirmed that");
+        (await StateAsync(shareId)).ShouldBe("closedProtected");
+    }
+
+    [Fact]
+    public async Task One_of_two_caves_unprotected_leaves_the_confirmation_of_the_other()
+    {
+        var other = await CaveAsync(locationProtected: true);
+        await world.DbAsync(db => PublishingTestData.BindAsync(db, linkId, "south", other, world["owner"].Id));
+        var (shareId, token) = await OpenedAsync(linkId, [caveId, other], [caveId, other]);
+
+        await ProtectAsync(other, on: false);
+        await OpenToTheWorldAsync(token);
+        var row = await RowAsync(shareId);
+        row.ProtectedCaves.ShouldBe([caveId]);
+        row.ProtectedAcknowledgedBy.ShouldBe(world["publisher"].Id);
+
+        await ProtectAsync(other, on: true);
+        await ClosedAsync(token, "the confirmation stands for the first cave only");
     }
 
     [Fact]
@@ -270,7 +431,10 @@ public sealed class PipelineShareProtectedCaveTests(PostgresFixture postgres) : 
         var options = await world["publisher"].Client.GetFromJsonAsync<JsonElement>($"{Shares(linkId)}/options");
         options.GetProperty("protectedCaves").EnumerateArray().Select(c => c.GetProperty("id").GetGuid()).Order()
             .ShouldBe(new[] { caveId, other }.Order());
-        var (_, token) = await OpenedAsync(linkId, [caveId], [caveId, other]);
+        await RefusedAsync(
+            await world["publisher"].Client.PostAsJsonAsync(Shares(linkId), Request([caveId], [caveId, other])),
+            HttpStatusCode.Conflict, DataOutCodes.Share.CavesChanged);
+        var (_, token) = await OpenedAsync(linkId, [caveId], [caveId, other], held: [other]);
         await OpenToTheWorldAsync(token);
 
         // A later publication held to a protected cave nobody named closes it.
@@ -338,6 +502,43 @@ public sealed class PipelineShareProtectedCaveTests(PostgresFixture postgres) : 
         (await anonymous.GetAsync(Page(token))).StatusCode.ShouldBe(HttpStatusCode.OK, "the model is no sheet");
     }
 
+    /// <summary>
+    /// A plan published as the cave's document and as its map sheet is shown by the cave twice, and is
+    /// shared only while both are as they were published.
+    /// </summary>
+    [Theory]
+    [InlineData("the document replaced by hand", false)]
+    [InlineData("the sheet tied to another protected cave", false)]
+    [InlineData("the document replaced by hand", true)]
+    [InlineData("the sheet tied to another protected cave", true)]
+    public async Task A_plan_the_cave_shows_in_two_places_goes_when_either_changes(string change, bool fixedToIt)
+    {
+        var sheet = await SheetAsync(withDocument: true);
+        var publication = await world.DbAsync(db => db.PipelinePublications.Where(p => p.PipelineProjectId == linkId).Select(p => (int?)p.Number).SingleAsync());
+        var (_, token) = await OpenedAsync(linkId, [caveId], [caveId], publication: fixedToIt ? publication : null);
+        await OpenToTheWorldAsync(token);
+
+        if (change == "the document replaced by hand")
+        {
+            await world.DbAsync(async db =>
+            {
+                var document = await db.PipelineSlots.Where(s => s.PipelineProjectId == linkId && s.DocumentId != null).Select(s => s.DocumentId!.Value).SingleAsync();
+                await db.DocumentVersions.Where(v => v.DocumentId == document).ExecuteUpdateAsync(s => s.SetProperty(v => v.IsCurrent, false));
+                var version = new DocumentVersion { DocumentId = document, VersionNumber = 2, IsCurrent = true, UploadedBy = world["owner"].Id };
+                db.AddRange(version, SheetFile(version.Id, new string('b', 64)));
+                await db.SaveChangesAsync();
+            });
+        }
+        else
+        {
+            var other = await CaveAsync(locationProtected: true);
+            await world.DbAsync(db => db.GeoreferencedMaps.Where(m => m.Id == sheet).ExecuteUpdateAsync(s => s.SetProperty(m => m.CaveFeatureId, other)));
+        }
+
+        (await anonymous.GetAsync(File(token))).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await anonymous.GetAsync(Page(token))).StatusCode.ShouldBe(HttpStatusCode.OK, "the model is still as it was published");
+    }
+
     [Fact]
     public async Task Every_closed_share_of_a_protected_cave_answers_exactly_as_an_address_nobody_made()
     {
@@ -396,7 +597,6 @@ public sealed class PipelineShareProtectedCaveTests(PostgresFixture postgres) : 
     {
         var (shareId, token) = await OpenedAsync(linkId, [caveId], [caveId]);
         await ProtectAsync(caveId, on: false);
-        await OpenToTheWorldAsync(token);
         (await world["publisher"].Client.PutAsJsonAsync($"{Shares(linkId)}/{shareId}", Request([caveId]))).StatusCode.ShouldBe(HttpStatusCode.OK);
 
         var row = await RowAsync(shareId);
@@ -464,21 +664,29 @@ public sealed class PipelineShareProtectedCaveTests(PostgresFixture postgres) : 
         return list.GetProperty("shares").EnumerateArray().Single(s => s.GetProperty("id").GetGuid() == shareId).GetProperty("state").GetString();
     }
 
-    /// <summary>The cave's sheet as the publication of the link's plan left it, and the slot that wrote it.</summary>
-    private Task<Guid> SheetAsync() => world.DbAsync(async db =>
+    /// <summary>One look over every confirmed share, as the schedule makes it.</summary>
+    private async Task ReviewAsync()
     {
-        var sha = await db.PipelineReleaseOutputs.Where(o => o.OutputId == "plan").Select(o => o.Sha256).SingleAsync();
+        await using var scope = world.Factory.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<PipelineShareGate>().ReviewAllAsync(CancellationToken.None);
+    }
+
+    private Task BinAsync(Guid cave, DateTimeOffset? at) => world.DbAsync(db => db.Features.IgnoreQueryFilters().Where(f => f.Id == cave)
+        .ExecuteUpdateAsync(s => s.SetProperty(f => f.DeletedAt, at)));
+
+    /// <summary>
+    /// The cave's sheet as the publication of the link's plan left it, and the slot that wrote it; with
+    /// <paramref name="withDocument"/> the plan is the cave's document as well.
+    /// </summary>
+    private Task<Guid> SheetAsync(bool withDocument = false) => world.DbAsync(async db =>
+    {
+        var sha = await db.PipelineReleaseOutputs
+            .Where(o => o.OutputId == "plan" && db.PipelineReleases.Any(r => r.Id == o.PipelineReleaseId && r.PipelineProjectId == linkId))
+            .Select(o => o.Sha256).SingleAsync();
+        var publication = await db.PipelinePublications.AsNoTracking().SingleAsync(p => p.PipelineProjectId == linkId);
         var document = new Document { Title = "Invented sheet", OwnerUserId = world["owner"].Id, Visibility = Visibility.Private };
         var version = new DocumentVersion { DocumentId = document.Id, VersionNumber = 1, IsCurrent = true, UploadedBy = world["owner"].Id };
-        var file = new StoredFile
-        {
-            DocumentVersionId = version.Id,
-            StoragePath = Guid.NewGuid().ToString("N"),
-            OriginalName = "plan.pdf",
-            MimeType = "application/pdf",
-            SizeBytes = 1,
-            Sha256 = sha,
-        };
+        var file = SheetFile(version.Id, sha);
         var map = new GeoreferencedMap
         {
             Name = "Invented sheet",
@@ -490,19 +698,50 @@ public sealed class PipelineShareProtectedCaveTests(PostgresFixture postgres) : 
             OwnerUserId = world["owner"].Id,
             Visibility = Visibility.Authenticated,
         };
-        db.AddRange(document, version, file, map, new PipelineSlot
+        PipelineSlot Slot(PipelineSlotRole role) => new()
         {
             PipelineProjectId = linkId,
             TargetId = "main",
             OutputId = "plan",
-            Role = PipelineSlotRole.MapSheet,
+            Role = role,
             CaveFeatureId = caveId,
-            GeoreferencedMapId = map.Id,
+            GeoreferencedMapId = role == PipelineSlotRole.MapSheet ? map.Id : null,
+            DocumentId = role == PipelineSlotRole.Document ? document.Id : null,
             LastSha256 = sha,
-        });
+            LastReleaseId = publication.PipelineReleaseId,
+            LastPublicationId = publication.Id,
+        };
+        PipelineSlot[] slots = withDocument ? [Slot(PipelineSlotRole.MapSheet), Slot(PipelineSlotRole.Document)] : [Slot(PipelineSlotRole.MapSheet)];
+        db.AddRange(document, version, file, map);
+        db.AddRange(slots);
+
+        // What the publication says it did, as the apply writes it.
+        db.PipelinePublicationOutputs.RemoveRange(
+            await db.PipelinePublicationOutputs.Where(o => o.PipelinePublicationId == publication.Id && o.OutputId == "plan").ToListAsync());
+        await db.SaveChangesAsync();
+        db.AddRange(slots.Select(s => new PipelinePublicationOutput
+        {
+            PipelinePublicationId = publication.Id,
+            TargetId = "main",
+            OutputId = "plan",
+            Role = s.Role,
+            Outcome = PipelinePublishOutcome.Created,
+            Sha256 = sha,
+            PipelineSlotId = s.Id,
+        }));
         await db.SaveChangesAsync();
         return map.Id;
     });
+
+    private static StoredFile SheetFile(Guid versionId, string sha) => new()
+    {
+        DocumentVersionId = versionId,
+        StoragePath = Guid.NewGuid().ToString("N"),
+        OriginalName = "plan.pdf",
+        MimeType = "application/pdf",
+        SizeBytes = 1,
+        Sha256 = sha,
+    };
 
     private async Task<PipelinePublication> PublishAsync(Guid link, Guid[] caves, string words = "invented plan")
     {
@@ -515,18 +754,23 @@ public sealed class PipelineShareProtectedCaveTests(PostgresFixture postgres) : 
         return await PublishingTestData.PublicationAsync(db, release, world["owner"].Id);
     }
 
-    private async Task<(Guid ShareId, string Token)> MakeAsync(Guid link, Guid[] caves, Guid[]? protectedCaves)
+    private async Task<(Guid ShareId, string Token)> MakeAsync(
+        Guid link, Guid[] caves, Guid[]? protectedCaves, Guid[]? held = null, int? publication = null)
     {
-        var made = await world["publisher"].Client.PostAsJsonAsync(Shares(link), Request(caves, protectedCaves));
+        var body = Request(caves, protectedCaves);
+        body["heldCaves"] = held;
+        body["publication"] = publication;
+        var made = await world["publisher"].Client.PostAsJsonAsync(Shares(link), body);
         made.StatusCode.ShouldBe(HttpStatusCode.Created, await made.Content.ReadAsStringAsync());
         var share = await made.Content.ReadFromJsonAsync<JsonElement>();
         var address = share.GetProperty("address").GetString().ShouldNotBeNull();
         return (share.GetProperty("id").GetGuid(), address[(address.LastIndexOf('/') + 1)..]);
     }
 
-    private async Task<(Guid ShareId, string Token)> OpenedAsync(Guid link, Guid[] caves, Guid[]? protectedCaves)
+    private async Task<(Guid ShareId, string Token)> OpenedAsync(
+        Guid link, Guid[] caves, Guid[]? protectedCaves, Guid[]? held = null, int? publication = null)
     {
-        var made = await MakeAsync(link, caves, protectedCaves);
+        var made = await MakeAsync(link, caves, protectedCaves, held, publication);
         var opened = await ShareOpening.OpenAsync(world["admin"].Client, made.ShareId);
         opened.StatusCode.ShouldBe(HttpStatusCode.OK, await opened.Content.ReadAsStringAsync());
         return made;

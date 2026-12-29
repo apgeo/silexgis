@@ -131,13 +131,16 @@ public static class DataOutTestData
     {
         var token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(24));
         var now = DateTimeOffset.UtcNow;
+        var linked = coveredCaves ?? publication.CoveredCaves;
+        var made = await db.PipelineReleases.AsNoTracking().Where(r => r.Id == publication.PipelineReleaseId).Select(r => r.CoveredCaves).SingleAsync();
         var share = new PipelineShare
         {
             PipelineProjectId = publication.PipelineProjectId,
             TokenHash = HashOf(token),
             TokenProtected = "invented-protected-token",
             Title = "Invented share",
-            CoveredCaves = coveredCaves ?? publication.CoveredCaves,
+            CoveredCaves = linked,
+            HeldCaves = [.. publication.CoveredCaves.Union(made).Except(linked)],
             OpenedBy = openedBy,
             OpenedAt = openedBy is null ? null : now,
             ExpiresAt = expiresAt,

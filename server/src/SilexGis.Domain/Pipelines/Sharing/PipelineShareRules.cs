@@ -166,6 +166,13 @@ public static class PipelineShareRules
 /// </summary>
 public static class PipelineShareStates
 {
+    /// <summary>
+    /// The state as it is told to somebody who may not see one of the share's caves: every closing by
+    /// a rule about its caves reads the same.
+    /// </summary>
+    public static string WithCaveWithheld(string state) =>
+        state is ClosedProtected or ClosedConfirmationLapsed or ClosedCaveGone or ClosedCavesChanged ? Closed : state;
+
     public const string Open = "open";
     public const string WaitingForAdministrator = "waitingForAdministrator";
     public const string Withdrawn = "withdrawn";
@@ -179,6 +186,12 @@ public static class PipelineShareStates
     public const string ClosedCaveGone = "closedCaveGone";
     public const string ClosedCavesChanged = "closedCavesChanged";
     public const string ClosedAutomatic = "closedAutomatic";
+
+    /// <summary>
+    /// One of the caves' rules closed it, said to somebody who may not see one of its caves: which
+    /// rule it was would tell them something of that cave.
+    /// </summary>
+    public const string Closed = "closed";
     public const string SwitchedOff = "switchedOff";
 
     /// <summary>Nothing it lists can be served.</summary>

@@ -12,6 +12,13 @@ namespace SilexGis.Infrastructure.Migrations
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<Guid[]>(
+                name: "held_caves",
+                table: "pipeline_shares",
+                type: "uuid[]",
+                nullable: false,
+                defaultValueSql: "'{}'::uuid[]");
+
+            migrationBuilder.AddColumn<Guid[]>(
                 name: "protected_caves",
                 table: "pipeline_shares",
                 type: "uuid[]",
@@ -28,6 +35,10 @@ namespace SilexGis.Infrastructure.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.DropColumn(
+                name: "held_caves",
+                table: "pipeline_shares");
+
             migrationBuilder.DropColumn(
                 name: "protected_caves",
                 table: "pipeline_shares");

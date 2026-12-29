@@ -169,15 +169,18 @@ public static class PipelineReleases
     public static async Task<PublishedFile?> FileInPublicationAsync(
         SilexGisDbContext db, Guid projectId, Guid publicationId, string targetId, string outputId, CancellationToken ct)
     {
-        var row = await (
+        // One output may be written into two things of the cave, a document and a map sheet, one of
+        // them withheld: it is published when either was.
+        var rows = await (
                 from p in db.PipelinePublications.AsNoTracking()
                 join o in db.PipelinePublicationOutputs.AsNoTracking() on p.Id equals o.PipelinePublicationId
                 where p.Id == publicationId && p.PipelineProjectId == projectId
                     && p.Stage == PipelineStageNames.Live && p.Status == PipelinePublicationStatus.Applied
                     && o.TargetId == targetId && o.OutputId == outputId
+                orderby o.Role
                 select new { p.PipelineReleaseId, p.Number, o.Outcome, o.Sha256 })
-            .FirstOrDefaultAsync(ct);
-        if (row is null || !PipelineShareRules.WasPublished(row.Outcome))
+            .ToListAsync(ct);
+        if (rows.FirstOrDefault(r => PipelineShareRules.WasPublished(r.Outcome)) is not { } row)
         {
             return null;
         }

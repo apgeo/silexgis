@@ -17,7 +17,7 @@ public enum PipelineShareAudience : short
 /// <remarks>
 /// <para>
 /// It records the caves the repository was bound to when it was made or last confirmed, and is open
-/// only while the repository is bound to exactly those, each of them still there and publishable — or
+/// only while the repository is linked to exactly those, each of them still there and publishable — or
 /// named, as a cave whose location is protected, by somebody who may see where it is and may share it.
 /// A full administrator opens it before anybody can read it, and again after every confirmation or
 /// added item.
@@ -50,10 +50,18 @@ public class PipelineShare : ITimestamped
     public PipelineShareAudience Audience { get; set; } = PipelineShareAudience.Public;
 
     /// <summary>
-    /// The caves the link covered when the share was made or last confirmed — its own cave and
-    /// every target's bound cave, as written, unfiltered.
+    /// The caves the link covered when the share was made or last confirmed — its own cave, every
+    /// target's bound cave, and every cave another link holds the same hosted repository to, as
+    /// written, unfiltered.
     /// </summary>
     public Guid[] CoveredCaves { get; set; } = [];
+
+    /// <summary>
+    /// Caves beyond those that the shared files were made over when it was confirmed: the repository
+    /// was bound to them then and is not now. The person who shared was told of each, and a file made
+    /// over any other cave is not served.
+    /// </summary>
+    public Guid[] HeldCaves { get; set; } = [];
 
     /// <summary>The full administrator who opened it.</summary>
     public Guid? OpenedBy { get; set; }
@@ -86,8 +94,8 @@ public class PipelineShare : ITimestamped
     public DateTimeOffset? ProtectedAcknowledgedAt { get; set; }
 
     /// <summary>
-    /// The protected caves that confirmation named; empty when none was given. It stands for these
-    /// and for no other.
+    /// The protected caves that confirmation named, less those found unprotected since; empty when
+    /// none was given. It stands for these and for no other.
     /// </summary>
     public Guid[] ProtectedCaves { get; set; } = [];
 

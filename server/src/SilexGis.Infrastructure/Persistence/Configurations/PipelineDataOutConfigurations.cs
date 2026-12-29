@@ -153,6 +153,12 @@ public sealed class PipelineShareConfiguration : IEntityTypeConfiguration<Pipeli
         builder.Property(x => x.Text).HasMaxLength(TextLength);
         builder.Property(x => x.Audience).HasConversion<short>().HasDefaultValue(PipelineShareAudience.Public);
         builder.Property(x => x.ProtectedCaves).HasColumnType("uuid[]").HasDefaultValueSql("'{}'::uuid[]");
+        builder.Property(x => x.HeldCaves).HasColumnType("uuid[]").HasDefaultValueSql("'{}'::uuid[]");
+
+        // A person changing the share and an administrator opening it may each have read it before the
+        // other wrote: without this the second save would open to the public files the administrator
+        // never saw. With it the second is told that the share changed.
+        builder.Property(x => x.UpdatedAt).IsConcurrencyToken();
 
         builder.HasOne<PipelineProject>().WithMany().HasForeignKey(x => x.PipelineProjectId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<SilexGisUser>().WithMany().HasForeignKey(x => x.OpenedBy).OnDelete(DeleteBehavior.SetNull);

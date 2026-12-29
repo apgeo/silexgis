@@ -138,4 +138,16 @@ public class PipelineShareRulesTests
         var hyphened = PipelineShareRules.DefaultSlug("a-b-c-d-e-f-g-h-i-j-k-l-m-n-o-p", "q-r-s-t-u-v-w-x-y-z");
         PipelineShareRules.IsSlug(hyphened).ShouldBeTrue();
     }
+
+    [Theory]
+    [InlineData(PipelineShareStates.ClosedProtected, PipelineShareStates.Closed)]
+    [InlineData(PipelineShareStates.ClosedConfirmationLapsed, PipelineShareStates.Closed)]
+    [InlineData(PipelineShareStates.ClosedCaveGone, PipelineShareStates.Closed)]
+    [InlineData(PipelineShareStates.ClosedCavesChanged, PipelineShareStates.Closed)]
+    [InlineData(PipelineShareStates.ClosedAutomatic, PipelineShareStates.ClosedAutomatic)]
+    [InlineData(PipelineShareStates.Open, PipelineShareStates.Open)]
+    [InlineData(PipelineShareStates.Withdrawn, PipelineShareStates.Withdrawn)]
+    [InlineData(PipelineShareStates.WaitingForAdministrator, PipelineShareStates.WaitingForAdministrator)]
+    public void Every_closing_by_a_rule_about_its_caves_reads_the_same_to_somebody_who_may_not_see_one(string state, string told) =>
+        PipelineShareStates.WithCaveWithheld(state).ShouldBe(told);
 }

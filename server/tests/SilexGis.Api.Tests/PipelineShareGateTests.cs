@@ -353,6 +353,20 @@ public sealed class PipelineShareGateTests(PostgresFixture postgres) : IAsyncLif
         var first = await world.ReleaseAsync(projectId, [caveId], Plan("the first plan"));
         var pass = await world.Kit.Harness.RunAsync(first, await world.Kit.OutputAsync(first, "plan"), caveId, world.Kit.OwnerId, null, PublishActionKind.Create);
         var slot = pass.Slot.ShouldNotBeNull();
+        await world.Kit.DbAsync(db =>
+        {
+            db.PipelinePublicationOutputs.Add(new PipelinePublicationOutput
+            {
+                PipelinePublicationId = pass.Publication.Id,
+                TargetId = "main",
+                OutputId = "plan",
+                Role = PipelineSlotRole.Document,
+                Outcome = PipelinePublishOutcome.Created,
+                Sha256 = slot.LastSha256,
+                PipelineSlotId = slot.Id,
+            });
+            return db.SaveChangesAsync();
+        });
         var (share, token) = await world.Kit.DbAsync(db => DataOutTestData.ShareAsync(
             db, pass.Publication, world.Kit.OwnerId, [("main", "plan")], openedBy: world.Kit.OwnerId, coveredCaves: [caveId], pinned: true));
         var made = new MadeShare(caveId, projectId, first, pass.Publication, share, token);
@@ -365,7 +379,28 @@ public sealed class PipelineShareGateTests(PostgresFixture postgres) : IAsyncLif
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.RetiredAt, DateTimeOffset.UtcNow)));
         (await anonymous.GetStringAsync(made.File("main-plan"))).ShouldBe("the first plan", "the output left the file since, and the document is as it was written");
 
+        // The target is bound to another cave since, and writes its document there.
+        var elsewhere = await world.Kit.CaveAsync(locationProtected: false);
+        var third = await world.ReleaseAsync(projectId, [caveId], Plan("the third plan"));
+        var moved = await world.Kit.Harness.RunAsync(
+            third, await world.Kit.OutputAsync(third, "plan"), elsewhere, world.Kit.OwnerId, null, PublishActionKind.Create);
+        moved.Slot.ShouldNotBeNull().Id.ShouldNotBe(slot.Id);
+        (await anonymous.GetStringAsync(made.File("main-plan"))).ShouldBe("the first plan");
+
         await world.Kit.HandRevisionAsync(slot.DocumentId.ShouldNotBeNull(), "plan.pdf", "a correction made by hand"u8.ToArray());
+
+        (await anonymous.GetAsync(made.File("main-plan"))).StatusCode.ShouldBe(HttpStatusCode.NotFound, "the first cave's people replaced its document");
+    }
+
+    [Fact]
+    public async Task An_item_fixed_to_a_publication_goes_when_nothing_tells_any_more_what_it_was_written_into()
+    {
+        var made = await world.ShareAsync();
+        await FixAsync(made.Share.Id, made.Publication.Id);
+        (await anonymous.GetAsync(made.File("main-plan"))).StatusCode.ShouldBe(HttpStatusCode.OK, "given as a download, it was written into nothing");
+
+        await world.Kit.DbAsync(db => db.PipelinePublicationOutputs.Where(o => o.PipelinePublicationId == made.Publication.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(o => o.Role, PipelineSlotRole.Document).SetProperty(o => o.Outcome, PipelinePublishOutcome.Created)));
 
         (await anonymous.GetAsync(made.File("main-plan"))).StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }

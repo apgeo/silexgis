@@ -13,8 +13,9 @@ namespace SilexGis.Api.Features.Pipelines;
 /// <remarks>
 /// A zip of large models takes minutes to send, and a share can close, or lose a file, in the middle.
 /// So the gate is asked again before each file, by the token, as a single download of that file would
-/// ask it: what no longer passes is left out and named in a text at the end. The text gives no reason,
-/// because the reason would say something about a cave.
+/// ask it: what no longer passes is left out and named in a text at the end. Only a file the share
+/// listed when the download began is named: one that left it before is not the reader's to know of. The
+/// text gives no reason, because the reason would say something about a cave.
 /// </remarks>
 public sealed class PublicShareArchive(PipelineShareGate gate, PipelineArtefactStore store)
 {
@@ -43,7 +44,7 @@ public sealed class PublicShareArchive(PipelineShareGate gate, PipelineArtefactS
     {
         ArgumentNullException.ThrowIfNull(share);
         var names = ShareArchiveNames.Unique(share.Items.Select(i => i.File.Path));
-        var left = share.Missing.Select(NameOf).ToList();
+        var left = new List<string>();
         var written = 0L;
 
         await using var zip = await ZipArchive.CreateAsync(body, ZipArchiveMode.Create, leaveOpen: true, entryNameEncoding: null, ct);

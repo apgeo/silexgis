@@ -8,6 +8,7 @@ using SilexGis.Domain.Entities;
 using SilexGis.Domain.Permissions;
 using SilexGis.Domain.Pipelines;
 using SilexGis.Domain.Pipelines.Publishing;
+using SilexGis.Domain.Pipelines.Sharing;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines;
@@ -58,7 +59,7 @@ internal static class PipelineShareEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
-            .WithSummary("Changes a share and confirms it again over the repository's caves now. When those caves differ from the ones it was confirmed for, a file is added, or a protected cave is confirmed that was not before, it is closed until a full administrator opens it again. Its address does not change, nor whether it follows the newest version or keeps one (409 pipeline_share.version_fixed). A withdrawn or ended share is refused with pipeline_share.closed.");
+            .WithSummary("Changes a share and confirms it again over the repository's caves now. When those caves differ from the ones it was confirmed for, a file is added, or a protected cave or one the repository is no longer linked to is confirmed that was not before, it is closed until a full administrator opens it again. Its address does not change, nor whether it follows the newest version or keeps one (409 pipeline_share.version_fixed). A withdrawn or ended share is refused with pipeline_share.closed, and one somebody else changed or opened at the same moment with pipeline_share.changed_since_seen.");
         shares.MapDelete("/{shareId:guid}", WithdrawAsync)
             .WithName("withdrawPipelineShare")
             .ProducesProblem(StatusCodes.Status403Forbidden)
@@ -157,6 +158,7 @@ internal static class PipelineShareEndpoints
             [.. caves.Select(c => new PipelineShareCaveDto(c.Id, c.Name))],
             options.CurrentValue.EffectivePublicSharingMaxLifetimeDays,
             [.. offer.ProtectedCaves.Select(c => new PipelineShareCaveDto(c.Id, c.Name))],
+            [.. offer.HeldCaves.Select(c => new PipelineShareCaveDto(c.Id, c.Name))],
             [.. offer.Versions.Select(v => new PipelineShareVersionOptionDto(v.PublicationNumber, v.ReleaseNumber, v.PublishedAt))]));
     }
 
@@ -314,29 +316,30 @@ internal static class PipelineShareEndpoints
     {
         var judgement = await gate.JudgeAsync(share, ct);
 
-        // A cave the share was confirmed for is named only to a caller who may see it: a cave the
-        // repository was unbound from may be one they may not place.
-        async Task<List<string>> NamesAsync(IEnumerable<Guid> caves)
+        // A cave is named only to a caller who may see it: one the repository was unbound from may be
+        // one they may not place. While there is such a cave, nothing is said that would tell them
+        // something of it — not that a cave of the share is protected, nor which rule closed it.
+        var names = new Dictionary<Guid, string>();
+        foreach (var caveId in judgement.Caves)
         {
-            var names = new List<string>();
-            foreach (var caveId in caves)
+            if ((await PipelineAccess.SeeCaveAsync(db, access, protection, ctx, caveId, ct)).Value is { } cave)
             {
-                if ((await PipelineAccess.SeeCaveAsync(db, access, protection, ctx, caveId, ct)).Value is { } cave)
-                {
-                    names.Add(cave.Name ?? string.Empty);
-                }
+                names[caveId] = cave.Name ?? string.Empty;
             }
-
-            return names;
         }
 
-        var people = new[] { share.CreatedBy, share.ProtectedAcknowledgedBy }.OfType<Guid>().Distinct().ToArray();
+        List<string> NamesOf(IEnumerable<Guid> caves) => [.. caves.Where(names.ContainsKey).Select(id => names[id])];
+
+        // A cave in the bin or gone is seen by nobody: the state says that there is one, and it is the
+        // confirmation that must not say it was protected.
+        var unseen = judgement.Caves.Where(id => !names.ContainsKey(id)).ToList();
+        var withheld = unseen.Count > 0 && await db.Features.AsNoTracking().AnyAsync(f => unseen.Contains(f.Id) && f.Kind == FeatureKind.Cave, ct);
+        var confirmation = withheld || judgement.Confirmation.Caves.Any(unseen.Contains) ? ShareConfirmation.None : judgement.Confirmation;
+
+        var people = new[] { share.CreatedBy, confirmation.By }.OfType<Guid>().Distinct().ToArray();
         var labels = people.Length > 0 ? await ProfileDirectory.ResolveLabelsAsync(db, user, people, ct) : [];
         PipelineOwnerDto? Person(Guid? id) => id is { } known && labels.TryGetValue(known, out var label) ? new PipelineOwnerDto(known, label) : null;
 
-        // Read again: the judgement just made may be the one that found the confirmation lapsed.
-        var lapsedAt = share.ProtectedLapsedAt ?? await db.PipelineShares.AsNoTracking()
-            .Where(s => s.Id == share.Id).Select(s => s.ProtectedLapsedAt).FirstOrDefaultAsync(ct);
         return new PipelineShareDto(
             share.Id,
             share.Title,
@@ -349,9 +352,11 @@ internal static class PipelineShareEndpoints
             share.UpdatedAt,
             judgement.PublishedSinceOpenedAt,
             share.ChangedSinceOpenedAt,
-            judgement.State,
+            withheld ? PipelineShareStates.WithCaveWithheld(judgement.State) : judgement.State,
             showAddress ? shares.AddressOf(share) : null,
-            await NamesAsync(share.CoveredCaves),
+            NamesOf(share.CoveredCaves),
+            NamesOf(share.HeldCaves),
+            withheld,
             [.. judgement.Items.Select(i => new PipelineShareItemDto(
                 i.Item.Slug,
                 i.Item.Label,
@@ -365,8 +370,8 @@ internal static class PipelineShareEndpoints
             judgement.Fixed is { } version
                 ? new PipelineShareVersionDto(version.PublicationNumber, version.ReleaseNumber, version.PublishedAt, version.NewerExists)
                 : null,
-            share.ProtectedAcknowledgedAt is { } confirmedAt
-                ? new PipelineShareProtectionDto(await NamesAsync(share.ProtectedCaves), Person(share.ProtectedAcknowledgedBy), confirmedAt, lapsedAt)
+            confirmation.At is { } confirmedAt
+                ? new PipelineShareProtectionDto(NamesOf(confirmation.Caves), Person(confirmation.By), confirmedAt, confirmation.LapsedAt)
                 : null);
     }
 
@@ -383,7 +388,8 @@ internal static class PipelineShareEndpoints
         request.Checked,
         request.CoveredCaves,
         request.Publication,
-        request.ProtectedCaves);
+        request.ProtectedCaves,
+        request.HeldCaves);
 
     private static ProblemHttpResult Refused(ShareRefusal refusal) => refusal.Status switch
     {

@@ -125,9 +125,11 @@ public sealed class PipelineRetentionReleaseTests : IAsyncLifetime, IDisposable,
         // One that follows the newest holds nothing; the same share fixed to the version does.
         var (following, _) = await WithDbAsync(db => DataOutTestData.ShareAsync(db, publication, ownerId, [("main", "plan")]));
         (await OfferedAsync()).ShouldBeTrue();
+        var before = await WithDbAsync(db => PipelineStoreSql.DroppableAsync(db, 0, CancellationToken.None));
         var (share, _) = await WithDbAsync(db => DataOutTestData.ShareAsync(db, publication, ownerId, [("main", "plan")], pinned: true));
         (await OfferedAsync()).ShouldBeFalse("not opened yet, and it may be");
-        (await WithDbAsync(db => PipelineStoreSql.DroppableAsync(db, 0, CancellationToken.None))).Runs.ShouldBe(0);
+        (await WithDbAsync(db => PipelineStoreSql.DroppableAsync(db, 0, CancellationToken.None))).Runs
+            .ShouldBe(before.Runs - 1, "the storage report counts every link's");
         (await WithDbAsync(db => PipelineStoreSql.DeleteRunsAsync(db, [build.Id], CancellationToken.None))).ShouldBe(0);
         await RetentionAsync();
         (await RunsOfAsync(projectId)).ShouldContain(build.Id, "the daily clean-up, by count and for space");

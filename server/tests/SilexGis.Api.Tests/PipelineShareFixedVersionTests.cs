@@ -9,6 +9,7 @@ using SilexGis.Api.Tests.Support;
 using SilexGis.Domain;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines;
+using SilexGis.Domain.Pipelines.Publishing;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines.Store;
 
@@ -214,13 +215,130 @@ public sealed class PipelineShareFixedVersionTests(PostgresFixture postgres) : I
         var options = await world["publisher"].Client.GetFromJsonAsync<JsonElement>($"{Shares}/options?publication={older.Number}");
         options.GetProperty("protectedCaves").EnumerateArray().Single().GetProperty("id").GetGuid().ShouldBe(other);
 
-        // Somebody who may not see that cave is not told its name, and cannot confirm it.
+        // Somebody who may not see that cave is offered nothing of the version, and is refused for the
+        // right they lack before anything is said of the cave: not that it is protected.
         await world.GrantOnCaveAsync(other, (world["publisher"].Id, "read", "deny"));
-        options = await world["publisher"].Client.GetFromJsonAsync<JsonElement>($"{Shares}/options?publication={older.Number}");
-        options.GetProperty("protectedCaves").GetArrayLength().ShouldBe(0);
-        var body = Request(older.Number);
-        body["protectedCaves"] = new[] { other };
-        (await PostAsync(body)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        await RefusedAsync(
+            await world["publisher"].Client.GetAsync($"{Shares}/options?publication={older.Number}"),
+            HttpStatusCode.Conflict, DataOutCodes.Share.VersionNotAvailable);
+        await RefusedAsync(await PostAsync(Request(older.Number)), HttpStatusCode.Forbidden, PublishCodes.PublisherUnfit);
+        await RefusedAsync(
+            await PostAsync(With(Request(older.Number), [other], [other])), HttpStatusCode.Forbidden, PublishCodes.PublisherUnfit);
+    }
+
+    [Theory]
+    [InlineData("read, share, viewExactLocation", "read", PublishCodes.PublisherUnfit)]
+    [InlineData("read, viewExactLocation", null, DataOutCodes.Share.CaveShareRequired)]
+    public async Task A_version_made_over_a_cave_the_person_could_not_share_is_neither_offered_nor_accepted(string given, string? denied, string code)
+    {
+        // The repository was bound to that cave, whose place nobody protects, when the version was made.
+        var other = await world.CreateCaveAsync(visibility: "private");
+        var publisher = world["publisher"];
+        await world.GrantOnCaveAsync(other, denied is null
+            ? [(publisher.Id, given, "allow")]
+            : [(publisher.Id, given, "allow"), (publisher.Id, denied, "deny")]);
+        var older = await PublishAsync("the first plan", caves: [caveId, other]);
+        var newer = await PublishAsync("the second plan");
+
+        var options = await publisher.Client.GetFromJsonAsync<JsonElement>($"{Shares}/options");
+        options.GetProperty("versions").EnumerateArray().Select(v => v.GetProperty("publication").GetInt32()).ShouldBe([newer.Number]);
+        options.GetProperty("heldCaves").GetArrayLength().ShouldBe(0);
+        await RefusedAsync(
+            await publisher.Client.GetAsync($"{Shares}/options?publication={older.Number}"), HttpStatusCode.Conflict, DataOutCodes.Share.VersionNotAvailable);
+        await RefusedAsync(await PostAsync(Request(older.Number)), HttpStatusCode.Forbidden, code);
+        await RefusedAsync(await PostAsync(With(Request(older.Number), [other])), HttpStatusCode.Forbidden, code);
+        (await world.DbAsync(db => db.PipelineShares.CountAsync(s => s.PipelineProjectId == linkId))).ShouldBe(0);
+
+        // The same for a share that follows the newest, while the newest was made over that cave.
+        await PublishAsync("the third plan", caves: [caveId, other]);
+        Outputs(await publisher.Client.GetFromJsonAsync<JsonElement>($"{Shares}/options")).ShouldBeEmpty();
+        await RefusedAsync(await PostAsync(Request(null)), HttpStatusCode.Forbidden, code);
+        (await PostAsync(Request(newer.Number))).StatusCode.ShouldBe(HttpStatusCode.Created, "the version between them has nothing of it");
+    }
+
+    [Fact]
+    public async Task A_cave_the_repository_was_unbound_from_is_named_to_whoever_shares_a_version_made_over_it_and_to_whoever_opens_it()
+    {
+        var other = await world.CreateCaveAsync();
+        await world.GrantOnCaveAsync(other, (world["publisher"].Id, "read, share, viewExactLocation", "allow"));
+        var name = await world.DbAsync(db => db.Features.Where(f => f.Id == other).Select(f => f.Name).SingleAsync());
+        var older = await PublishAsync("the first plan", caves: [caveId, other]);
+        await PublishAsync("the second plan");
+        var options = await world["publisher"].Client.GetFromJsonAsync<JsonElement>($"{Shares}/options?publication={older.Number}");
+        options.GetProperty("heldCaves").EnumerateArray().Single().GetProperty("id").GetGuid().ShouldBe(other);
+
+        await RefusedAsync(await PostAsync(Request(older.Number)), HttpStatusCode.Conflict, DataOutCodes.Share.CavesChanged);
+        var (shareId, token) = await OpenedAsync(older.Number, other);
+
+        (await anonymous.GetStringAsync(File(token))).ShouldBe("the first plan");
+        (await PageAsync(token)).GetRawText().ShouldNotContain(name!, Case.Insensitive, "the public is told the caves the repository is of");
+        var admin = (await world["admin"].Client.GetFromJsonAsync<JsonElement>(ShareOpening.AdminShares)).GetProperty("items").EnumerateArray()
+            .Single(i => i.GetProperty("shareId").GetGuid() == shareId).GetProperty("share");
+        admin.GetProperty("heldCaves").EnumerateArray().Select(c => c.GetString()).ShouldBe([name]);
+        admin.GetProperty("caveWithheld").GetBoolean().ShouldBeFalse();
+        var audit = await world.DbAsync(db => db.AuditEntries.AsNoTracking()
+            .SingleAsync(a => a.Action == AuditActions.PipelineShareChanged && a.EntityId == shareId.ToString()));
+        JsonDocument.Parse(audit.Changes!).RootElement.GetProperty("heldCaves").EnumerateArray().Single().GetGuid().ShouldBe(other);
+
+        // Closed to the person later, it closes nothing: the rule of a linked cave nobody protects.
+        await world.GrantOnCaveAsync(other, (world["publisher"].Id, "read", "deny"));
+        (await anonymous.GetStringAsync(File(token))).ShouldBe("the first plan");
+        await RefusedAsync(await PutAsync(shareId, With(Request(older.Number), [other])), HttpStatusCode.Forbidden, PublishCodes.PublisherUnfit);
+    }
+
+    [Fact]
+    public async Task A_share_that_follows_the_newest_closes_when_that_was_made_over_a_cave_nobody_named()
+    {
+        await PublishAsync("the first plan");
+        var (shareId, token) = await OpenedAsync(null);
+        var other = await world.CreateCaveAsync();
+        await PublishAsync("the second plan", caves: [caveId, other]);
+        await ClosedAsync(token, "made over a cave the repository is not bound to, and nobody said so");
+
+        // Named, it waits for an administrator again: they never looked at files of that cave.
+        await world.GrantOnCaveAsync(other, (world["publisher"].Id, "read, share, viewExactLocation", "allow"));
+        (await PutAsync(shareId, With(Request(null), [other]))).StatusCode.ShouldBe(HttpStatusCode.OK);
+        await ClosedAsync(token, "nobody looked at it since");
+        (await ShareOpening.OpenAsync(world["admin"].Client, shareId)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await anonymous.GetStringAsync(File(token))).ShouldBe("the second plan");
+    }
+
+    /// <summary>
+    /// A person who manages the link and may not see a cave one of its shares was made over is told that
+    /// there is one, and nothing from which they could tell that it is protected.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Somebody_who_may_not_see_a_cave_of_the_share_learns_nothing_of_it(bool locationProtected)
+    {
+        var other = await world.CreateCaveAsync(locationProtected: locationProtected);
+        var manager = await world.AddAsync("manager", GlobalRoles.Viewer);
+        await world.GrantOnLinkAsync(linkId, (world["publisher"].Id, "read, share"), (manager.Id, "read, share"));
+        await world.GrantOnCaveAsync(caveId,
+            (world["publisher"].Id, "read, share, viewExactLocation", "allow"), (manager.Id, "read, share, viewExactLocation", "allow"));
+        await world.GrantOnCaveAsync(other,
+            (world["publisher"].Id, "read, share, viewExactLocation", "allow"), (manager.Id, "read", "deny"));
+        var older = await PublishAsync("the first plan", caves: [caveId, other]);
+        var (shareId, _) = await OpenedAsync(older.Number, other, locationProtected);
+        var name = await world.DbAsync(db => db.Features.Where(f => f.Id == other).Select(f => f.Name).SingleAsync());
+
+        async Task<JsonElement> SeenAsync() => (await manager.Client.GetFromJsonAsync<JsonElement>(Shares)).GetProperty("shares")
+            .EnumerateArray().Single(s => s.GetProperty("id").GetGuid() == shareId);
+        var seen = await SeenAsync();
+        seen.GetProperty("caveWithheld").GetBoolean().ShouldBeTrue();
+        seen.GetProperty("heldCaves").GetArrayLength().ShouldBe(0);
+        seen.GetProperty("protection").ValueKind.ShouldBe(JsonValueKind.Null);
+        seen.GetProperty("state").GetString().ShouldBe("open");
+        seen.GetRawText().ShouldNotContain(name!);
+
+        // Whatever about its caves closes it, they are told the same.
+        await world.DbAsync(db => locationProtected
+            ? db.PipelineShares.Where(s => s.Id == shareId).ExecuteUpdateAsync(s => s.SetProperty(x => x.ProtectedLapsedAt, DateTimeOffset.UtcNow))
+            : db.PipelineShares.Where(s => s.Id == shareId).ExecuteUpdateAsync(s => s.SetProperty(x => x.HeldCaves, Array.Empty<Guid>())));
+        seen = await SeenAsync();
+        seen.GetProperty("state").GetString().ShouldBe("closed");
+        seen.GetProperty("protection").ValueKind.ShouldBe(JsonValueKind.Null);
     }
 
     private string Shares => $"/api/v1/pipeline-projects/{linkId}/shares";
@@ -268,15 +386,30 @@ public sealed class PipelineShareFixedVersionTests(PostgresFixture postgres) : I
         return await PublishingTestData.PublicationAsync(db, release, world["owner"].Id, status: status);
     }
 
-    private async Task<(Guid ShareId, string Token)> OpenedAsync(int? publication)
+    /// <param name="held">A cave the version was made over and the repository is not bound to.</param>
+    /// <param name="heldProtected">Whether that cave's location is protected, so that it is confirmed as well.</param>
+    private async Task<(Guid ShareId, string Token)> OpenedAsync(int? publication, Guid? held = null, bool heldProtected = false)
     {
-        var made = await PostAsync(Request(publication));
+        var body = held is { } other ? With(Request(publication), [other], heldProtected ? [other] : null) : Request(publication);
+        var made = await PostAsync(body);
         made.StatusCode.ShouldBe(HttpStatusCode.Created, await made.Content.ReadAsStringAsync());
         var share = await made.Content.ReadFromJsonAsync<JsonElement>();
         var address = share.GetProperty("address").GetString().ShouldNotBeNull();
         var id = share.GetProperty("id").GetGuid();
         (await ShareOpening.OpenAsync(world["admin"].Client, id)).StatusCode.ShouldBe(HttpStatusCode.OK);
         return (id, address[(address.LastIndexOf('/') + 1)..]);
+    }
+
+    /// <summary>The request naming the caves its files were made over beyond the linked ones, and the protected ones.</summary>
+    private static Dictionary<string, object?> With(Dictionary<string, object?> body, Guid[] held, Guid[]? protectedCaves = null)
+    {
+        body["heldCaves"] = held;
+        if (protectedCaves is not null)
+        {
+            body["protectedCaves"] = protectedCaves;
+        }
+
+        return body;
     }
 
     /// <summary>The request a dialog sends; a share that follows the newest leaves the version out.</summary>

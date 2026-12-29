@@ -39,6 +39,10 @@ public sealed record ShareItemDraft(string TargetId, string OutputId, string? La
 /// The protected caves whose files the person confirmed sharing, each named by the dialog's warning;
 /// null or empty when they confirmed none.
 /// </param>
+/// <param name="HeldCaves">
+/// The caves the repository is not linked to now and whose files the share gives out all the same,
+/// each named by the dialog; null or empty when it named none.
+/// </param>
 public sealed record ShareDraft(
     string Title,
     string? Text,
@@ -48,17 +52,20 @@ public sealed record ShareDraft(
     bool Checked,
     IReadOnlyList<Guid> CoveredCaves,
     int? Publication = null,
-    IReadOnlyList<Guid>? ProtectedCaves = null);
+    IReadOnlyList<Guid>? ProtectedCaves = null,
+    IReadOnlyList<Guid>? HeldCaves = null);
 
 /// <summary>One published version a share can be fixed to.</summary>
 public sealed record ShareVersionOption(int PublicationNumber, int ReleaseNumber, DateTimeOffset PublishedAt);
 
 /// <summary>What the share dialog offers for the newest version, or for one publication.</summary>
-/// <param name="ProtectedCaves">The caves the dialog's warning has to name, of those the caller sees.</param>
+/// <param name="ProtectedCaves">The caves the dialog's warning has to name.</param>
+/// <param name="HeldCaves">The caves the files were made over that the repository is not linked to now.</param>
 public sealed record ShareOffer(
     IReadOnlyList<ShareOption> Outputs,
     IReadOnlyList<ShareVersionOption> Versions,
-    IReadOnlyList<(Guid Id, string Name)> ProtectedCaves);
+    IReadOnlyList<(Guid Id, string Name)> ProtectedCaves,
+    IReadOnlyList<(Guid Id, string Name)> HeldCaves);
 
 /// <summary>What making or changing a share answers: the share, or the refusal.</summary>
 public sealed record ShareResult(PipelineShare? Share, ShareRefusal? Refusal);
@@ -78,8 +85,9 @@ public sealed record ShareSeen(DateTimeOffset UpdatedAt, IReadOnlyDictionary<str
 /// other caves, or giving it another file, closes it until they open it again. A withdrawal is final.
 /// A share over a protected cave asks for one thing more: that the person name each such cave, holding
 /// the exact view of it and Share on it. Nothing but these two acts writes that, so no template, no
-/// file of the repository and no publication can. Whether a share follows the newest version or is
-/// fixed to one is chosen when it is made and never changed.
+/// file of the repository and no publication can. A file made over a cave the repository was unbound
+/// from since is offered only to somebody who could share that cave, and the share names it. Whether a
+/// share follows the newest version or is fixed to one is chosen when it is made and never changed.
 /// What they looked at is recorded — each file's hash — so that an open share that serves a file
 /// published later, or whose words changed, is marked until one of them looks again; neither closes it.
 /// The token is shown once at making and afterwards only to somebody who may share now; it is stored
@@ -132,7 +140,7 @@ public sealed class PipelineShares(
                 verdict == PublisherVerdict.NotGivenPublish ? PublishCodes.PublishRightRequired : PublishCodes.PublisherUnfit, 403);
         }
 
-        var caveIds = await PipelineCaves.UnfilteredAsync(db, project, ct);
+        var caveIds = await PipelineShareCaves.LinkedAsync(db, project, ct);
         var caves = await db.Features.AsNoTracking()
             .Where(f => caveIds.Contains(f.Id) && f.Kind == FeatureKind.Cave)
             .ToListAsync(ct);
@@ -158,7 +166,7 @@ public sealed class PipelineShares(
     public async Task<IReadOnlyList<(Guid Id, string Name)>> CavesNowAsync(PipelineProject project, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(project);
-        var ids = await PipelineCaves.UnfilteredAsync(db, project, ct);
+        var ids = await PipelineShareCaves.LinkedAsync(db, project, ct);
         var names = await db.Features.AsNoTracking()
             .Where(f => ids.Contains(f.Id))
             .ToDictionaryAsync(f => f.Id, f => f.Name ?? string.Empty, ct);
@@ -174,8 +182,8 @@ public sealed class PipelineShares(
         AccessContext ctx, PipelineProject project, ShareDraft draft, string actorName, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(draft);
-        var (refusal, publicationId, protectedCaves) = await CheckAsync(ctx, project, draft, ct);
-        if (refusal is not null)
+        var found = await CheckAsync(ctx, project, draft, ct);
+        if (found.Refusal is { } refusal)
         {
             return (new ShareResult(null, refusal), null);
         }
@@ -191,11 +199,12 @@ public sealed class PipelineShares(
             Text = string.IsNullOrWhiteSpace(draft.Text) ? null : draft.Text.Trim(),
             ExpiresAt = EndOf(draft, now),
             CoveredCaves = [.. draft.CoveredCaves.Distinct()],
+            HeldCaves = [.. found.HeldCaves],
             CreatedBy = ctx.UserId,
         };
-        Confirm(share, ctx.UserId, protectedCaves, now);
+        Confirm(share, ctx.UserId, found.ProtectedCaves, now);
         db.PipelineShares.Add(share);
-        AddItems(share, draft.Items, publicationId);
+        AddItems(share, draft.Items, found.PublicationId);
         Audit(ctx.UserId, AuditActions.PipelineShareChanged, share, "made", draft, share.ExpiresAt);
         await TellAsync(ctx.UserId, actorName, project, ct);
         await db.SaveChangesAsync(ct);
@@ -206,9 +215,12 @@ public sealed class PipelineShares(
     /// Changes a share and confirms it again: the caves the link covers now are written as the caves it
     /// was confirmed for. When they differ from the ones it held, or a file is added, the opening is
     /// cleared — what a full administrator looked at is no longer what is shared — and the people who
-    /// may open it are told again; the same when a protected cave is confirmed that was not before.
+    /// may open it are told again; the same when a protected cave, or one the repository is no longer
+    /// linked to, is confirmed that was not before.
     /// Confirming the same protected caves again, by the same person or another, leaves the opening:
-    /// the files are the ones the administrator saw. Its address and its version stay.
+    /// the files are the ones the administrator saw. Its address and its version stay. Refused when
+    /// somebody else changed or opened the share since it was read: they acted on another share than
+    /// the one this makes.
     /// </summary>
     /// <param name="actorName">The person's name as the notice says it.</param>
     public async Task<ShareResult> ChangeAsync(
@@ -227,8 +239,8 @@ public sealed class PipelineShares(
         var fixedNumber = fixedTo is null
             ? null
             : await db.PipelinePublications.AsNoTracking().Where(p => p.Id == fixedTo).Select(p => (int?)p.Number).FirstOrDefaultAsync(ct);
-        var (refusal, publicationId, protectedCaves) = await CheckAsync(ctx, project, draft, ct, fixedNumber, changing: true);
-        if (refusal is not null)
+        var found = await CheckAsync(ctx, project, draft, ct, fixedNumber, changing: true);
+        if (found.Refusal is { } refusal)
         {
             return new ShareResult(null, refusal);
         }
@@ -237,7 +249,8 @@ public sealed class PipelineShares(
         var added = draft.Items.Any(i => !had.ContainsKey((i.TargetId, i.OutputId)));
         var caves = draft.CoveredCaves.Distinct().ToArray();
         var closedAgain = added || !PipelineShareRules.SameCaves(caves, share.CoveredCaves)
-            || protectedCaves.Any(c => !share.ProtectedCaves.Contains(c));
+            || found.ProtectedCaves.Except(share.ProtectedCaves).Any()
+            || found.HeldCaves.Except(share.HeldCaves).Any();
         if (closedAgain)
         {
             share.OpenedAt = null;
@@ -255,13 +268,18 @@ public sealed class PipelineShares(
         share.Text = text;
         share.ExpiresAt = expiresAt;
         share.CoveredCaves = caves;
-        Confirm(share, ctx.UserId, protectedCaves, now);
+        share.HeldCaves = [.. found.HeldCaves];
+        Confirm(share, ctx.UserId, found.ProtectedCaves, now);
 
-        // Written whatever this context read: a public read may have found a right gone since, and the
-        // confirmation just given stands in its place.
-        db.Entry(share).Property(s => s.ProtectedLapsedAt).IsModified = true;
+        // Written whatever this context read: a public read may have changed the confirmation since,
+        // which moves no version of the share, and the one just given stands in its place.
+        var row = db.Entry(share);
+        row.Property(s => s.ProtectedCaves).IsModified = true;
+        row.Property(s => s.ProtectedAcknowledgedBy).IsModified = true;
+        row.Property(s => s.ProtectedAcknowledgedAt).IsModified = true;
+        row.Property(s => s.ProtectedLapsedAt).IsModified = true;
         db.PipelineShareItems.RemoveRange(items);
-        foreach (var item in AddItems(share, draft.Items, publicationId))
+        foreach (var item in AddItems(share, draft.Items, found.PublicationId))
         {
             if (closedAgain || !had.TryGetValue((item.TargetId, item.OutputId), out var was))
             {
@@ -287,8 +305,27 @@ public sealed class PipelineShares(
             await TellAsync(ctx.UserId, actorName, project, ct);
         }
 
-        await db.SaveChangesAsync(ct);
-        return new ShareResult(share, null);
+        return await SavedAsync(ct)
+            ? new ShareResult(share, null)
+            : new ShareResult(null, new ShareRefusal(DataOutCodes.Share.ChangedSinceSeen, 409));
+    }
+
+    /// <summary>
+    /// Saves an act on a share that was read before; false, with nothing written and nothing left to
+    /// write, when somebody else changed, opened or withdrew it in between.
+    /// </summary>
+    private async Task<bool> SavedAsync(CancellationToken ct)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            db.ChangeTracker.Clear();
+            return false;
+        }
     }
 
     /// <summary>
@@ -353,24 +390,22 @@ public sealed class PipelineShares(
                 ["act"] = again ? "lookedAgain" : "opened",
                 ["title"] = share.Title,
                 ["coveredCaves"] = share.CoveredCaves,
+                ["heldCaves"] = share.HeldCaves,
                 ["items"] = judgement.Items.Select(i => i.Item.Slug).ToArray(),
             }),
         });
-        await db.SaveChangesAsync(ct);
-        return null;
+        return await SavedAsync(ct) ? null : new ShareRefusal(DataOutCodes.Share.ChangedSinceSeen, 409);
     }
 
-    /// <summary>Withdraws every share of the installation that is not withdrawn yet, in one audited act. Answers how many.</summary>
+    /// <summary>
+    /// Withdraws every share of the installation that is not withdrawn yet, in one audited act, whatever
+    /// anybody is doing to one of them meanwhile. Answers how many.
+    /// </summary>
     public async Task<int> RevokeAllAsync(Guid actorId, CancellationToken ct)
     {
-        var now = clock.GetUtcNow();
-        var live = await db.PipelineShares.Where(s => s.RevokedAt == null).ToListAsync(ct);
-        foreach (var share in live)
-        {
-            share.RevokedAt = now;
-            share.RevokedBy = actorId;
-        }
-
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var live = await db.PipelineShares.AsNoTracking().Where(s => s.RevokedAt == null).Select(s => s.Id).ToListAsync(ct);
+        await EndAsync(actorId, db.PipelineShares.Where(s => live.Contains(s.Id)), ct);
         db.AuditEntries.Add(new AuditEntry
         {
             UserId = actorId,
@@ -380,11 +415,26 @@ public sealed class PipelineShares(
             {
                 ["act"] = "revokedAll",
                 ["count"] = live.Count,
-                ["shares"] = live.Select(s => s.Id).ToList(),
+                ["shares"] = live,
             }),
         });
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         return live.Count;
+    }
+
+    /// <summary>
+    /// Writes the withdrawal of those of <paramref name="shares"/> that are not withdrawn yet, straight
+    /// to the rows: a withdrawal never gives way to somebody changing or opening the share at the same
+    /// moment, and theirs is refused, because the share's version moves with it. Answers how many.
+    /// </summary>
+    private Task<int> EndAsync(Guid actorId, IQueryable<PipelineShare> shares, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        return shares.Where(s => s.RevokedAt == null).ExecuteUpdateAsync(set => set
+            .SetProperty(s => s.RevokedAt, now)
+            .SetProperty(s => s.RevokedBy, actorId)
+            .SetProperty(s => s.UpdatedAt, now), ct);
     }
 
     /// <summary>
@@ -396,11 +446,15 @@ public sealed class PipelineShares(
     {
         ArgumentNullException.ThrowIfNull(ctx);
         ArgumentNullException.ThrowIfNull(project);
-        var versions = await VersionsAsync(project, ct);
+        var linked = await PipelineShareCaves.LinkedAsync(db, project, ct);
+        var standing = new Dictionary<Guid, ProtectedCaveStanding>();
+        var versions = await VersionsAsync(ctx, project, linked, standing, ct);
         IReadOnlyList<ShareOption> outputs;
         if (publication is { } number)
         {
-            if (await VersionAsync(project, number, ct) is not { } version)
+            // One the caller could not share is answered as one there is not.
+            if (await VersionAsync(project, number, ct) is not { } version
+                || await BeyondRefusalAsync(ctx, await BeyondAsync(project, linked, [number], ct), standing, ct) is not null)
             {
                 return null;
             }
@@ -409,42 +463,72 @@ public sealed class PipelineShares(
         }
         else
         {
-            outputs = await OptionsAsync(project, ct);
+            outputs = await OptionsAsync(ctx, project, linked, standing, ct);
         }
 
-        var caves = new List<(Guid Id, string Name)>();
-        foreach (var caveId in await ProtectedOfAsync(project, publication, ct))
+        var held = await BeyondAsync(project, linked, [.. outputs.Select(o => o.PublicationNumber).Distinct()], ct);
+        var protectedCaves = await gate.ProtectedAsync([.. linked.Concat(held)], ct);
+        var names = await db.Features.AsNoTracking()
+            .Where(f => protectedCaves.Contains(f.Id) || held.Contains(f.Id))
+            .ToDictionaryAsync(f => f.Id, f => f.Name ?? string.Empty, ct);
+        var warned = new List<(Guid Id, string Name)>();
+        foreach (var caveId in protectedCaves)
         {
-            // A cave only an older version was held to may be one the caller may not see: it is not
-            // named, and the request is refused for the right they lack.
-            if (await gate.StandingAsync(ctx, [caveId], ct) != ProtectedCaveStanding.CannotPlace)
+            // Not named to somebody who may not place it, whose request is refused for the right
+            // they lack.
+            if (await StandingOfAsync(ctx, caveId, standing, ct) != ProtectedCaveStanding.CannotPlace)
             {
-                caves.Add((caveId, await db.Features.AsNoTracking().Where(f => f.Id == caveId).Select(f => f.Name).FirstOrDefaultAsync(ct) ?? string.Empty));
+                warned.Add((caveId, names[caveId]));
             }
         }
 
-        return new ShareOffer(outputs, versions, caves);
+        return new ShareOffer(outputs, versions, warned, [.. held.Select(id => (id, names[id]))]);
+    }
+
+    /// <summary>The caves the publications' files were made over that are not among <paramref name="linked"/>, each once.</summary>
+    private async Task<IReadOnlyList<Guid>> BeyondAsync(
+        PipelineProject project, IReadOnlyList<Guid> linked, IReadOnlyCollection<int> publications, CancellationToken ct) =>
+        [.. (await PipelineShareCaves.HeldAsync(db, project.Id, publications, ct)).OrderBy(h => h.Key).SelectMany(h => h.Value).Distinct().Except(linked)];
+
+    /// <summary>
+    /// Why <paramref name="ctx"/> may not give out files made over <paramref name="beyond"/>, caves the
+    /// repository is not linked to now; null when they may. What is asked is what is asked of a linked
+    /// cave: that they read it, may see exactly where it is, and may share it — protected or not,
+    /// because the files show it to everybody.
+    /// </summary>
+    private async Task<ShareRefusal?> BeyondRefusalAsync(
+        AccessContext ctx, IReadOnlyList<Guid> beyond, Dictionary<Guid, ProtectedCaveStanding> standing, CancellationToken ct)
+    {
+        var all = new List<ProtectedCaveStanding>(beyond.Count);
+        foreach (var caveId in beyond)
+        {
+            all.Add(await StandingOfAsync(ctx, caveId, standing, ct));
+        }
+
+        return all.Contains(ProtectedCaveStanding.CannotPlace) ? new ShareRefusal(PublishCodes.PublisherUnfit, 403)
+            : all.Contains(ProtectedCaveStanding.CannotShare) ? new ShareRefusal(DataOutCodes.Share.CaveShareRequired, 403)
+            : null;
+    }
+
+    /// <summary>The caller's standing for one cave, asked once for each.</summary>
+    private async Task<ProtectedCaveStanding> StandingOfAsync(
+        AccessContext ctx, Guid caveId, Dictionary<Guid, ProtectedCaveStanding> known, CancellationToken ct)
+    {
+        if (!known.TryGetValue(caveId, out var standing))
+        {
+            standing = await gate.StandingAsync(ctx, [caveId], ct);
+            known[caveId] = standing;
+        }
+
+        return standing;
     }
 
     /// <summary>
-    /// The protected caves a share of the version has to be confirmed for: of the caves the link covers
-    /// now, and of those the publications of its offered files were held to.
+    /// The versions a share can be fixed to, newest first: applied, with a file that may be shared,
+    /// with every file still there, and made over no cave the caller could not share.
     /// </summary>
-    private async Task<IReadOnlyList<Guid>> ProtectedOfAsync(PipelineProject project, int? publication, CancellationToken ct)
-    {
-        var numbers = publication is { } number
-            ? [number]
-            : (await OptionsAsync(project, ct)).Select(o => o.PublicationNumber).Distinct().ToList();
-        var held = await db.PipelinePublications.AsNoTracking()
-            .Where(p => p.PipelineProjectId == project.Id && p.Stage == PipelineStageNames.Live && numbers.Contains(p.Number))
-            .Select(p => p.CoveredCaves)
-            .ToListAsync(ct);
-        var now = await PipelineCaves.UnfilteredAsync(db, project, ct);
-        return await gate.ProtectedAsync([.. now.Concat(held.SelectMany(c => c))], ct);
-    }
-
-    /// <summary>The versions a share can be fixed to, newest first: applied, with a file that may be shared, and with every file still there.</summary>
-    private async Task<IReadOnlyList<ShareVersionOption>> VersionsAsync(PipelineProject project, CancellationToken ct)
+    private async Task<IReadOnlyList<ShareVersionOption>> VersionsAsync(
+        AccessContext ctx, PipelineProject project, IReadOnlyList<Guid> linked, Dictionary<Guid, ProtectedCaveStanding> standing, CancellationToken ct)
     {
         var publications = await (
                 from p in db.PipelinePublications.AsNoTracking()
@@ -465,12 +549,17 @@ public sealed class PipelineShares(
             .ToListAsync(ct);
         var offering = files.Where(f => PipelineShareRules.WasPublished(f.Outcome) && PublicOutputs.Shareable(f.Export, f.Path)).Select(f => f.Id).ToHashSet();
         var whole = await PipelineReleasesSql.FilesAvailableAsync(db, [.. publications.Select(p => p.ReleaseId).Distinct()], ct);
-        return
-        [
-            .. publications
-                .Where(p => offering.Contains(p.Id) && whole.Contains(p.ReleaseId))
-                .Select(p => new ShareVersionOption(p.Number, p.Release, p.PublishedAt)),
-        ];
+        var held = await PipelineShareCaves.HeldAsync(db, project.Id, [.. publications.Select(p => p.Number)], ct);
+        var offered = new List<ShareVersionOption>(publications.Count);
+        foreach (var p in publications.Where(p => offering.Contains(p.Id) && whole.Contains(p.ReleaseId)))
+        {
+            if (await BeyondRefusalAsync(ctx, [.. held[p.Number].Except(linked)], standing, ct) is null)
+            {
+                offered.Add(new ShareVersionOption(p.Number, p.Release, p.PublishedAt));
+            }
+        }
+
+        return offered;
     }
 
     /// <summary>One publication as a share can be fixed to it, with the files it may list; null when it cannot be.</summary>
@@ -510,9 +599,11 @@ public sealed class PipelineShares(
 
     /// <summary>
     /// Every output of each target's Live release that may be shared publicly and is published now, as
-    /// the public read of a following share would serve it.
+    /// the public read of a following share would serve it, but for a file made over a cave the caller
+    /// could not share.
     /// </summary>
-    private async Task<IReadOnlyList<ShareOption>> OptionsAsync(PipelineProject project, CancellationToken ct)
+    private async Task<IReadOnlyList<ShareOption>> OptionsAsync(
+        AccessContext ctx, PipelineProject project, IReadOnlyList<Guid> linked, Dictionary<Guid, ProtectedCaveStanding> standing, CancellationToken ct)
     {
         var offered = new List<ShareOption>();
         foreach (var target in (await PipelineReleases.LiveAsync(db, project.Id, ct)).OrderBy(t => t.TargetId, StringComparer.Ordinal))
@@ -532,7 +623,16 @@ public sealed class PipelineShares(
             }
         }
 
-        return offered;
+        var allowed = new HashSet<int>();
+        foreach (var (number, caves) in await PipelineShareCaves.HeldAsync(db, project.Id, [.. offered.Select(o => o.PublicationNumber).Distinct()], ct))
+        {
+            if (await BeyondRefusalAsync(ctx, [.. caves.Except(linked)], standing, ct) is null)
+            {
+                allowed.Add(number);
+            }
+        }
+
+        return [.. offered.Where(o => allowed.Contains(o.PublicationNumber))];
     }
 
     /// <summary>
@@ -568,8 +668,12 @@ public sealed class PipelineShares(
             return;
         }
 
-        share.RevokedAt = clock.GetUtcNow();
-        share.RevokedBy = actorId;
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (await EndAsync(actorId, db.PipelineShares.Where(s => s.Id == share.Id), ct) == 0)
+        {
+            return;
+        }
+
         db.AuditEntries.Add(new AuditEntry
         {
             UserId = actorId,
@@ -581,6 +685,7 @@ public sealed class PipelineShares(
             Changes = JsonSerializer.Serialize(new Dictionary<string, object?> { ["act"] = "withdrawn", ["title"] = share.Title }),
         });
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
     }
 
     /// <summary>The share's page address, when its token can still be read; never stored, never logged.</summary>
@@ -651,49 +756,99 @@ public sealed class PipelineShares(
         }
     }
 
+    /// <summary>What the checks of a request found: why it is refused, or what the share is written with.</summary>
+    /// <param name="PublicationId">The publication the share is fixed to; null for one that follows.</param>
+    /// <param name="ProtectedCaves">The protected caves it is confirmed for.</param>
+    /// <param name="HeldCaves">The caves the repository is not linked to now that its files were made over.</param>
+    private sealed record Checked(ShareRefusal? Refusal, Guid? PublicationId, IReadOnlyList<Guid> ProtectedCaves, IReadOnlyList<Guid> HeldCaves)
+    {
+        public static Checked Refused(ShareRefusal refusal) => new(refusal, null, [], []);
+
+        public static Checked Refused(string code, int status) => Refused(new ShareRefusal(code, status));
+    }
+
     /// <summary>
-    /// The checks making and changing share, in the order a person is told them, with what they found
-    /// on the way: the publication the share is fixed to, and the protected caves it is confirmed for.
+    /// The checks making and changing share, in the order a person is told them. What a person may not
+    /// do about a cave is said before anything that would tell them something of it.
     /// </summary>
     /// <param name="fixedNumber">For a share being changed, the publication it is fixed to; null for one that follows.</param>
     /// <param name="changing">Whether the share exists: its version is then the one it was made with.</param>
-    private async Task<(ShareRefusal? Refusal, Guid? PublicationId, IReadOnlyList<Guid> ProtectedCaves)> CheckAsync(
+    private async Task<Checked> CheckAsync(
         AccessContext ctx, PipelineProject project, ShareDraft draft, CancellationToken ct, int? fixedNumber = null, bool changing = false)
     {
         if (await MayShareAsync(ctx, project, ct) is { } refusal)
         {
-            return (refusal, null, []);
+            return Checked.Refused(refusal);
         }
 
-        var now = await PipelineCaves.UnfilteredAsync(db, project, ct);
-        if (!PipelineShareRules.SameCaves(now, draft.CoveredCaves))
+        var linked = await PipelineShareCaves.LinkedAsync(db, project, ct);
+        if (!PipelineShareRules.SameCaves(linked, draft.CoveredCaves))
         {
-            return (new ShareRefusal(DataOutCodes.Share.CavesChanged, 409), null, []);
+            return Checked.Refused(DataOutCodes.Share.CavesChanged, 409);
         }
 
         if (changing && draft.Publication != fixedNumber)
         {
-            return (new ShareRefusal(DataOutCodes.Share.VersionFixed, 409), null, []);
+            return Checked.Refused(DataOutCodes.Share.VersionFixed, 409);
         }
 
+        var standing = new Dictionary<Guid, ProtectedCaveStanding>();
         Guid? publicationId = null;
+        IReadOnlyCollection<int> asked;
+        IReadOnlyList<Guid> held;
         if (draft.Publication is { } number)
         {
             if (await VersionAsync(project, number, ct) is not { } version)
             {
-                return (new ShareRefusal(DataOutCodes.Share.VersionNotAvailable, 409), null, []);
+                return Checked.Refused(DataOutCodes.Share.VersionNotAvailable, 409);
             }
 
             publicationId = version.PublicationId;
+            asked = [number];
+            held = await BeyondAsync(project, linked, asked, ct);
+        }
+        else
+        {
+            // The caves named are the ones of every file offered, chosen or not: the share follows
+            // what is published, and the dialog names them before a file is chosen.
+            asked = await PublicationsOfAsync(project, draft.Items, ct);
+            var offered = (await OptionsAsync(ctx, project, linked, standing, ct)).Select(o => o.PublicationNumber).Distinct().ToList();
+            held = await BeyondAsync(project, linked, offered, ct);
         }
 
-        var protectedCaves = await ProtectedOfAsync(project, draft.Publication, ct);
+        if (await BeyondRefusalAsync(ctx, await BeyondAsync(project, linked, asked, ct), standing, ct) is { } beyond)
+        {
+            return Checked.Refused(beyond);
+        }
+
+        var protectedCaves = await gate.ProtectedAsync([.. linked.Concat(held)], ct);
         if (await ConfirmationRefusalAsync(ctx, protectedCaves, draft.ProtectedCaves ?? [], ct) is { } unconfirmed)
         {
-            return (unconfirmed, null, []);
+            return Checked.Refused(unconfirmed);
         }
 
-        return (await CheckWordsAsync(project, draft, publicationId, ct), publicationId, protectedCaves);
+        if (!PipelineShareRules.SameCaves(held, draft.HeldCaves ?? []))
+        {
+            return Checked.Refused(DataOutCodes.Share.CavesChanged, 409);
+        }
+
+        return new Checked(await CheckWordsAsync(project, draft, publicationId, ct), publicationId, protectedCaves, held);
+    }
+
+    /// <summary>The publications the files asked for are served from now, for a share that follows the newest.</summary>
+    private async Task<IReadOnlyCollection<int>> PublicationsOfAsync(
+        PipelineProject project, IReadOnlyList<ShareItemDraft> items, CancellationToken ct)
+    {
+        var numbers = new HashSet<int>();
+        foreach (var item in items)
+        {
+            if (await PipelineReleases.PublishedFileAsync(db, project.Id, item.TargetId, item.OutputId, ct) is { PublicationNumber: { } number })
+            {
+                numbers.Add(number);
+            }
+        }
+
+        return numbers;
     }
 
     /// <summary>
@@ -704,11 +859,6 @@ public sealed class PipelineShares(
     private async Task<ShareRefusal?> ConfirmationRefusalAsync(
         AccessContext ctx, IReadOnlyList<Guid> protectedCaves, IReadOnlyList<Guid> named, CancellationToken ct)
     {
-        if (protectedCaves.Count > 0 && named.Count == 0)
-        {
-            return new ShareRefusal(DataOutCodes.Share.CaveProtected, 409);
-        }
-
         switch (await gate.StandingAsync(ctx, protectedCaves, ct))
         {
             case ProtectedCaveStanding.CannotPlace:
@@ -716,9 +866,8 @@ public sealed class PipelineShares(
             case ProtectedCaveStanding.CannotShare:
                 return new ShareRefusal(DataOutCodes.Share.CaveShareRequired, 403);
             default:
-                return PipelineShareRules.SameCaves(protectedCaves, named)
-                    ? null
-                    : new ShareRefusal(DataOutCodes.Share.ProtectedCavesChanged, 409);
+                return PipelineShareRules.SameCaves(protectedCaves, named) ? null
+                    : new ShareRefusal(named.Count == 0 ? DataOutCodes.Share.CaveProtected : DataOutCodes.Share.ProtectedCavesChanged, 409);
         }
     }
 
@@ -832,6 +981,7 @@ public sealed class PipelineShares(
                 ["checked"] = draft.Checked,
                 ["coveredCaves"] = draft.CoveredCaves.Distinct().ToArray(),
                 ["protectedCaves"] = share.ProtectedCaves,
+                ["heldCaves"] = share.HeldCaves,
                 ["publication"] = draft.Publication,
             }),
         });

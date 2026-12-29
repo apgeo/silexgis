@@ -23,15 +23,11 @@ public enum ShareAnswer
 
 /// <summary>A share that is open to the public, with the caves' names and the files it serves now.</summary>
 /// <param name="Fixed">The version it is fixed to; null for one that follows what is published now.</param>
-/// <param name="Missing">
-/// The files a full administrator saw it serve when they last looked, and it serves no longer.
-/// </param>
 public sealed record OpenShare(
     PipelineShare Share,
     IReadOnlyList<string> CaveNames,
     IReadOnlyList<OpenShareItem> Items,
-    ShareVersion? Fixed,
-    IReadOnlyList<PipelineShareItem> Missing);
+    ShareVersion? Fixed);
 
 /// <summary>The published version a share is fixed to.</summary>
 /// <param name="NewerExists">Whether what is published now, for a target the share lists, is of a later release.</param>
@@ -48,6 +44,19 @@ public enum ProtectedCaveStanding
 
     /// <summary>It may not share one of them.</summary>
     CannotShare,
+}
+
+/// <summary>The confirmation of a share's protected caves, as it stands after it was looked at again.</summary>
+/// <param name="Caves">The caves it stands for: the ones it named, less those found unprotected since.</param>
+/// <param name="By">Who gave it; null when nobody did, or that account is gone.</param>
+/// <param name="At">When it was given; null when it stands for no cave.</param>
+/// <param name="LapsedAt">When whoever gave it was found without one of the rights it needs.</param>
+/// <param name="Holder">That account as the access rules see it now, holding every right it needs; null when it does not count.</param>
+public sealed record ShareConfirmation(
+    IReadOnlyList<Guid> Caves, Guid? By, DateTimeOffset? At, DateTimeOffset? LapsedAt, AccessContext? Holder)
+{
+    /// <summary>No confirmation at all.</summary>
+    public static readonly ShareConfirmation None = new([], null, null, null, null);
 }
 
 /// <summary>One file a share serves now: the newest published file of its output, or the one of the version it is fixed to.</summary>
@@ -68,12 +77,20 @@ public sealed record ShareItemJudgement(PipelineShareItem Item, string State, Op
 /// did not look at was published; null when it serves only files that were looked at.
 /// </param>
 /// <param name="Fixed">The version the share is fixed to; null for one that follows what is published now.</param>
+/// <param name="Confirmation">The confirmation of its protected caves as it stands now.</param>
+/// <param name="Caves">
+/// Every cave its state may rest on: the ones the repository is linked to, the ones it was confirmed
+/// for, and the ones its files were made over. A caller who may not see one of them is not told which
+/// of the caves' rules closed it.
+/// </param>
 public sealed record ShareJudgement(
     string State,
     IReadOnlyList<ShareItemJudgement> Items,
     OpenShare? Open,
-    DateTimeOffset? PublishedSinceOpenedAt = null,
-    ShareVersion? Fixed = null);
+    DateTimeOffset? PublishedSinceOpenedAt,
+    ShareVersion? Fixed,
+    ShareConfirmation Confirmation,
+    IReadOnlyList<Guid> Caves);
 
 /// <summary>
 /// The one place that decides whether a share answers the public, read at every request of its page
@@ -90,14 +107,21 @@ public sealed record ShareJudgement(
 /// <para>
 /// A cave that is there and not publishable — its location is protected — passes only on a
 /// confirmation that named it, given by somebody who still reads the cave, sees exactly where it is
-/// and may share it, each asked at every read. The first read that finds one of those rights gone
-/// writes that down, and the share stays closed until it is confirmed again: a right given back later
-/// does not open to the public what was closed. A locked account closes it as well and is not written
-/// down, because a stranger typing wrong passwords locks one.
+/// and may share it, each asked at every read, whatever else keeps the share closed, and every few
+/// minutes when nobody reads it (<see cref="ReviewAllAsync"/>). The first look that finds one of those
+/// rights gone writes that down, and the share stays closed until it is confirmed again: a right given
+/// back later does not open to the public what was closed. The same look takes a cave found
+/// unprotected out of the confirmation, so protecting it again asks for a new one. A locked account
+/// closes the share as well and is not written down, because a stranger typing wrong passwords locks
+/// one.
 /// </para>
 /// <para>
-/// An item whose output is written into a thing of the cave — a document, a model, a sheet — is
-/// served only while that thing still holds the file the publication wrote into it. Somebody who
+/// A file made over a cave the repository is no longer bound to — an older version, or one published
+/// before the unbinding — is served only when the share was confirmed for that cave too.
+/// </para>
+/// <para>
+/// An item whose output is written into things of the cave — a document, a model, a sheet — is
+/// served only while each of them still holds the file last published into it. Somebody who
 /// replaces or deletes the cave's document takes it out of the share: that is the remedy a person who
 /// may edit the cave has, and they need not know the share exists.
 /// </para>
@@ -156,27 +180,36 @@ public sealed class PipelineShareGate(
         var project = await db.PipelineProjects.AsNoTracking().FirstOrDefaultAsync(p => p.Id == share.PipelineProjectId, ct);
         if (project is null)
         {
-            return new ShareJudgement(PipelineShareStates.Withdrawn, [.. items.Select(i => new ShareItemJudgement(i, PipelineShareItemStates.NotPublished, null))], null);
+            return new ShareJudgement(
+                PipelineShareStates.Withdrawn,
+                [.. items.Select(i => new ShareItemJudgement(i, PipelineShareItemStates.NotPublished, null))],
+                null, null, null, ShareConfirmation.None, []);
         }
 
+        // Before anything that may keep the share closed for another reason, so that a right lost and
+        // given back meanwhile is not missed.
+        var confirmation = await ReviewAsync(share, ct);
         var live = (await PipelineReleases.LiveAsync(db, project.Id, ct)).ToDictionary(t => t.TargetId, StringComparer.Ordinal);
-        var confirmer = await ConfirmerAsync(share, ct);
-        var judged = await JudgeItemsAsync(project, share, confirmer, items, live, ct);
-        var state = await StateAsync(share, project, confirmer, judged, ct);
+        var judged = await JudgeItemsAsync(project, confirmation, items, live, ct);
+        var bound = await PipelineCaves.UnfilteredAsync(db, project, ct);
+        var linked = await PipelineShareCaves.LinkedAsync(db, project, ct);
+        var served = judged.Where(i => i.Resolved is not null).Select(i => i.Resolved!.PublicationNumber).Distinct().ToList();
+        var held = (await PipelineShareCaves.HeldAsync(db, project.Id, served, ct)).Values.SelectMany(c => c).Distinct().ToList();
+        var state = await StateAsync(share, project, confirmation, new CavesNow(bound, linked, held), judged, ct);
+        IReadOnlyList<Guid> caves = [.. linked.Union(share.CoveredCaves).Union(held).Union(share.HeldCaves).Union(share.ProtectedCaves)];
         var since = PublishedSinceOpened(share, judged);
         var version = await FixedVersionAsync(items, live, ct);
         if (state.State != PipelineShareStates.Open)
         {
-            return new ShareJudgement(state.State, judged, null, since, version);
+            return new ShareJudgement(state.State, judged, null, since, version, confirmation, caves);
         }
 
         var open = new OpenShare(
             share,
             state.CaveNames,
             [.. judged.Where(j => j.Resolved is not null).Select(j => j.Resolved!)],
-            version,
-            [.. judged.Where(j => j.Resolved is null && j.Item.OpenedSha256 is not null).Select(j => j.Item)]);
-        return new ShareJudgement(PipelineShareStates.Open, judged, open, since, version);
+            version);
+        return new ShareJudgement(PipelineShareStates.Open, judged, open, since, version, confirmation, caves);
     }
 
     /// <summary>
@@ -221,14 +254,95 @@ public sealed class PipelineShareGate(
     }
 
     /// <summary>
-    /// The account that confirmed the share's protected caves, as the access rules see it now; null
-    /// when nobody did, the account is deleted or locked, or the confirmation lapsed.
+    /// Looks again at the confirmation of every share of the installation that is neither withdrawn
+    /// nor ended, as a read of each would, also while sharing is switched off. Answers how many it
+    /// looked at.
     /// </summary>
-    private async Task<AccessContext?> ConfirmerAsync(PipelineShare share, CancellationToken ct) =>
-        share is { ProtectedAcknowledgedBy: { } by, ProtectedAcknowledgedAt: not null, ProtectedLapsedAt: null, ProtectedCaves.Length: > 0 }
-            && await AccountStanding.IsOpenAsync(db, by, clock.GetUtcNow(), ct)
-            ? await AccessContextResolver.ResolveAsync(db, by, ct)
-            : null;
+    /// <remarks>
+    /// A read looks at one share. Between two reads a right could be taken away and given back, or a
+    /// cave unprotected and protected again, with nobody the wiser; this bounds how long that can go
+    /// unseen.
+    /// </remarks>
+    public async Task<int> ReviewAllAsync(CancellationToken ct)
+    {
+        var shares = await db.PipelineShares.AsNoTracking()
+            .Where(s => s.RevokedAt == null && s.ProtectedAcknowledgedAt != null && s.ProtectedLapsedAt == null)
+            .OrderBy(s => s.Id)
+            .ToListAsync(ct);
+        foreach (var share in shares)
+        {
+            await ReviewAsync(share, ct);
+        }
+
+        return shares.Count;
+    }
+
+    /// <summary>
+    /// The share's confirmation as it stands now, with what this look found written down: a cave it
+    /// named that is not protected any more is taken out of it, and one of the rights it needs gone
+    /// makes it lapse. A cave in the bin is left as it was — nobody sees one, and it closes the share
+    /// by itself.
+    /// </summary>
+    private async Task<ShareConfirmation> ReviewAsync(PipelineShare share, CancellationToken ct)
+    {
+        if (share.ProtectedAcknowledgedAt is not { } at || share.ProtectedCaves.Length == 0)
+        {
+            return ShareConfirmation.None;
+        }
+
+        var asWritten = new ShareConfirmation(share.ProtectedCaves, share.ProtectedAcknowledgedBy, at, share.ProtectedLapsedAt, null);
+        var now = clock.GetUtcNow();
+        if (share.ProtectedLapsedAt is not null
+            || !PipelineShareRules.Live(share.RevokedAt, share.ExpiresAt, share.CreatedAt, options.CurrentValue.EffectivePublicSharingMaxLifetimeDays, now))
+        {
+            return asWritten;
+        }
+
+        var present = await db.Features.AsNoTracking()
+            .Where(f => share.ProtectedCaves.Contains(f.Id) && f.Kind == FeatureKind.Cave)
+            .Select(f => f.Id)
+            .ToListAsync(ct);
+        var stillProtected = await ProtectedAsync(present, ct);
+        Guid[] named = [.. share.ProtectedCaves.Where(id => !present.Contains(id) || stillProtected.Contains(id))];
+        if (named.Length < share.ProtectedCaves.Length)
+        {
+            var by = named.Length > 0 ? share.ProtectedAcknowledgedBy : null;
+            var since = named.Length > 0 ? at : (DateTimeOffset?)null;
+            await Judged(share).ExecuteUpdateAsync(set => set
+                .SetProperty(s => s.ProtectedCaves, named)
+                .SetProperty(s => s.ProtectedAcknowledgedBy, by)
+                .SetProperty(s => s.ProtectedAcknowledgedAt, since), ct);
+            if (named.Length == 0)
+            {
+                return ShareConfirmation.None;
+            }
+
+            asWritten = asWritten with { Caves = named };
+        }
+
+        if (share.ProtectedAcknowledgedBy is not { } account || !await AccountStanding.IsOpenAsync(db, account, now, ct))
+        {
+            return asWritten;
+        }
+
+        var holder = await AccessContextResolver.ResolveAsync(db, account, ct);
+        if (await StandingAsync(holder, stillProtected, ct) == ProtectedCaveStanding.Holds)
+        {
+            return asWritten with { Holder = holder };
+        }
+
+        await Judged(share).ExecuteUpdateAsync(set => set.SetProperty(s => s.ProtectedLapsedAt, now), ct);
+        return asWritten with { LapsedAt = now };
+    }
+
+    /// <summary>
+    /// The share's row while it still carries the confirmation this look judged: one given meanwhile
+    /// is another person's word, or the same person's newer one.
+    /// </summary>
+    private IQueryable<PipelineShare> Judged(PipelineShare share) => db.PipelineShares
+        .Where(s => s.Id == share.Id && s.ProtectedLapsedAt == null
+            && s.ProtectedAcknowledgedBy == share.ProtectedAcknowledgedBy
+            && s.ProtectedAcknowledgedAt == share.ProtectedAcknowledgedAt);
 
     /// <summary>
     /// The version the items are fixed to, with whether a later release is published now for one of
@@ -279,7 +393,12 @@ public sealed class PipelineShareGate(
     /// waits for a full administrator only when nothing else keeps it closed.
     /// </summary>
     private async Task<(string State, IReadOnlyList<string> CaveNames)> StateAsync(
-        PipelineShare share, PipelineProject project, AccessContext? confirmer, IReadOnlyList<ShareItemJudgement> items, CancellationToken ct)
+        PipelineShare share,
+        PipelineProject project,
+        ShareConfirmation confirmation,
+        CavesNow now,
+        IReadOnlyList<ShareItemJudgement> items,
+        CancellationToken ct)
     {
         var settings = options.CurrentValue;
         if (!SwitchedOn)
@@ -302,7 +421,7 @@ public sealed class PipelineShareGate(
             return (PipelineShareStates.ClosedAutomatic, []);
         }
 
-        var caves = await CavesAsync(share, project, confirmer, items, ct);
+        var caves = await CavesAsync(share, confirmation, now, ct);
         if (caves.State is { } closed)
         {
             return (closed, []);
@@ -321,26 +440,20 @@ public sealed class PipelineShareGate(
         return (PipelineShareStates.Open, caves.Names);
     }
 
+    /// <summary>The caves a share is judged by: bound now, linked now, and those its served files were made over.</summary>
+    private sealed record CavesNow(IReadOnlyList<Guid> Bound, IReadOnlyList<Guid> Linked, IReadOnlyList<Guid> Held);
+
     /// <summary>
-    /// The caves' step: every cave the repository is bound to now, every cave the share was confirmed
-    /// for, and every cave the publication of each served file was held to — each existing, the first
-    /// two lists the same set, and all publishable or confirmed though protected. Null state when
-    /// they pass, with the caves' names.
+    /// The caves' step: every cave the repository is linked to now, every cave the share was confirmed
+    /// for, and every cave a served file was made over — each existing, the first two lists the same
+    /// set, none in the third that was not confirmed, and all publishable or confirmed though
+    /// protected. Null state when they pass, with the names of the caves the repository is bound to:
+    /// a cave linked in another way is not named to the public.
     /// </summary>
     private async Task<(string? State, IReadOnlyList<string> Names)> CavesAsync(
-        PipelineShare share, PipelineProject project, AccessContext? confirmer, IReadOnlyList<ShareItemJudgement> items, CancellationToken ct)
+        PipelineShare share, ShareConfirmation confirmation, CavesNow now, CancellationToken ct)
     {
-        var now = await PipelineCaves.UnfilteredAsync(db, project, ct);
-        var published = items.Where(i => i.Resolved is not null).Select(i => i.Resolved!.PublicationNumber).Distinct().ToList();
-        var publishedCaves = published.Count == 0
-            ? []
-            : (await db.PipelinePublications.AsNoTracking()
-                    .Where(p => p.PipelineProjectId == project.Id && p.Stage == PipelineStageNames.Live && published.Contains(p.Number))
-                    .Select(p => p.CoveredCaves)
-                    .ToListAsync(ct))
-                .SelectMany(c => c)
-                .ToList();
-        var all = now.Concat(share.CoveredCaves).Concat(publishedCaves).Distinct().ToList();
+        var all = now.Linked.Concat(share.CoveredCaves).Concat(now.Held).Distinct().ToList();
 
         // An id that names no cave — purged for good, or a binding whose cave is gone — fails the
         // step, and so does a cave in the bin: neither may be named, and nobody can say any more
@@ -354,62 +467,31 @@ public sealed class PipelineShareGate(
             return (PipelineShareStates.ClosedCaveGone, []);
         }
 
-        if (!PipelineShareRules.SameCaves(now, share.CoveredCaves))
+        if (!PipelineShareRules.SameCaves(now.Linked, share.CoveredCaves)
+            || now.Held.Except(share.CoveredCaves).Except(share.HeldCaves).Any())
         {
             return (PipelineShareStates.ClosedCavesChanged, []);
         }
 
-        if (await ConfirmationStateAsync(share, confirmer, await ProtectedAsync(all, ct), ct) is { } unconfirmed)
+        var protectedCaves = await ProtectedAsync(all, ct);
+        if (!PipelineShareRules.ConfirmationNames(protectedCaves, confirmation.At, confirmation.Caves))
         {
-            return (unconfirmed, []);
+            return (PipelineShareStates.ClosedProtected, []);
+        }
+
+        if (protectedCaves.Count > 0 && confirmation.Holder is null)
+        {
+            return (PipelineShareStates.ClosedConfirmationLapsed, []);
         }
 
         var names = present.ToDictionary(c => c.Id, c => c.Name ?? string.Empty);
-        return (null, [.. now.Select(id => names[id])]);
-    }
-
-    /// <summary>
-    /// What keeps a share over protected caves closed: that nobody confirmed it for one of them, or
-    /// that whoever did no longer may. Null when neither does.
-    /// </summary>
-    private async Task<string?> ConfirmationStateAsync(
-        PipelineShare share, AccessContext? confirmer, IReadOnlyList<Guid> protectedCaves, CancellationToken ct)
-    {
-        if (protectedCaves.Count == 0)
-        {
-            return null;
-        }
-
-        if (!PipelineShareRules.ConfirmationNames(protectedCaves, share.ProtectedAcknowledgedAt, share.ProtectedCaves))
-        {
-            return PipelineShareStates.ClosedProtected;
-        }
-
-        if (confirmer is null)
-        {
-            return PipelineShareStates.ClosedConfirmationLapsed;
-        }
-
-        if (await StandingAsync(confirmer, protectedCaves, ct) == ProtectedCaveStanding.Holds)
-        {
-            return null;
-        }
-
-        // Only the confirmation this read judged: one given meanwhile is another person's word, or
-        // the same person's newer one.
-        await db.PipelineShares
-            .Where(s => s.Id == share.Id && s.ProtectedLapsedAt == null
-                && s.ProtectedAcknowledgedBy == share.ProtectedAcknowledgedBy
-                && s.ProtectedAcknowledgedAt == share.ProtectedAcknowledgedAt)
-            .ExecuteUpdateAsync(set => set.SetProperty(s => s.ProtectedLapsedAt, clock.GetUtcNow()), ct);
-        return PipelineShareStates.ClosedConfirmationLapsed;
+        return (null, [.. now.Bound.Select(id => names[id])]);
     }
 
     /// <summary>Each item, judged: published, shareable now, and still shown by the cave.</summary>
     private async Task<IReadOnlyList<ShareItemJudgement>> JudgeItemsAsync(
         PipelineProject project,
-        PipelineShare share,
-        AccessContext? confirmer,
+        ShareConfirmation confirmation,
         IReadOnlyList<PipelineShareItem> items,
         Dictionary<string, TargetLive> live,
         CancellationToken ct)
@@ -418,7 +500,7 @@ public sealed class PipelineShareGate(
         var available = new Dictionary<Guid, bool>();
         foreach (var item in items)
         {
-            var (state, resolved) = await ItemStateAsync(project, share, confirmer, item, live, available, ct);
+            var (state, resolved) = await ItemStateAsync(project, confirmation, item, live, available, ct);
             judged.Add(new ShareItemJudgement(item, state, resolved));
         }
 
@@ -427,8 +509,7 @@ public sealed class PipelineShareGate(
 
     private async Task<(string State, OpenShareItem? Resolved)> ItemStateAsync(
         PipelineProject project,
-        PipelineShare share,
-        AccessContext? confirmer,
+        ShareConfirmation confirmation,
         PipelineShareItem item,
         Dictionary<string, TargetLive> live,
         Dictionary<Guid, bool> available,
@@ -461,18 +542,18 @@ public sealed class PipelineShareGate(
             return (PipelineShareItemStates.NotPublished, null);
         }
 
-        if (!await StillShownAsync(project, share, confirmer, item, ct))
-        {
-            return (PipelineShareItemStates.ChangedByHand, null);
-        }
-
         var publication = await db.PipelinePublications.AsNoTracking()
             .Where(p => p.PipelineProjectId == project.Id && p.Stage == PipelineStageNames.Live && p.Number == publicationNumber)
-            .Select(p => new { p.Status, PublishedAt = p.FinishedAt ?? p.CreatedAt })
+            .Select(p => new { p.Id, p.Status, PublishedAt = p.FinishedAt ?? p.CreatedAt })
             .FirstOrDefaultAsync(ct);
         if (publication is not { Status: PipelinePublicationStatus.Applied })
         {
             return (PipelineShareItemStates.NotPublished, null);
+        }
+
+        if (!await StillShownAsync(project, confirmation, item, publication.Id, ct))
+        {
+            return (PipelineShareItemStates.ChangedByHand, null);
         }
 
         return (PipelineShareItemStates.Resolves, new OpenShareItem(
@@ -496,28 +577,51 @@ public sealed class PipelineShareGate(
     }
 
     /// <summary>
-    /// Whether the cave still shows the item's file: an output written into a thing of the cave is
-    /// served only while that thing is there, out of the bin, and holds the file the slot last wrote.
-    /// An output with no thing of the cave is served as published. For an item fixed to a version the
-    /// thing need not hold that version's file — later publications write into it — but somebody who
-    /// replaced or deleted it by hand takes the item out all the same, and so does one whose slot was
-    /// retired since: the thing is still the cave's.
+    /// Whether the caves still show the item's file: every thing of a cave the publication wrote it
+    /// into — a document, a model, a sheet, or two of them — has to be there, out of the bin, and hold
+    /// the file last published into it. An output with no such thing is served as published.
     /// </summary>
+    /// <remarks>
+    /// The things are the ones the publication's own rows name, not the ones the target is written
+    /// into now: a target bound to another cave since writes there, and the older version is still the
+    /// first cave's document, whose people take it out by replacing or deleting it. Later publications
+    /// may have written into the same thing, so it need not hold this very file. For an item that
+    /// follows the newest, the things its output is written into now are asked too.
+    /// </remarks>
     private async Task<bool> StillShownAsync(
-        PipelineProject project, PipelineShare share, AccessContext? confirmer, PipelineShareItem item, CancellationToken ct)
+        PipelineProject project, ShareConfirmation confirmation, PipelineShareItem item, Guid publicationId, CancellationToken ct)
     {
-        var fixedToOne = item.PipelinePublicationId is not null;
-        var slot = await db.PipelineSlots.AsNoTracking()
-            .Where(s => s.PipelineProjectId == project.Id && s.TargetId == item.TargetId && s.OutputId == item.OutputId
-                && (fixedToOne || s.RetiredAt == null))
-            .OrderBy(s => s.RetiredAt != null)
-            .ThenByDescending(s => s.UpdatedAt)
-            .FirstOrDefaultAsync(ct);
-        if (slot is null || slot.Role == PipelineSlotRole.Download)
+        var rows = await db.PipelinePublicationOutputs.AsNoTracking()
+            .Where(o => o.PipelinePublicationId == publicationId && o.TargetId == item.TargetId && o.OutputId == item.OutputId
+                && o.Role != PipelineSlotRole.Download)
+            .Select(o => new { o.Outcome, o.PipelineSlotId })
+            .ToListAsync(ct);
+        var written = rows.Where(o => PipelineShareRules.WasPublished(o.Outcome)).Select(o => o.PipelineSlotId).Distinct().ToList();
+        if (written.Contains(null))
         {
-            return true;
+            return false;
         }
 
+        var follows = item.PipelinePublicationId is null;
+        var slots = await db.PipelineSlots.AsNoTracking()
+            .Where(s => s.PipelineProjectId == project.Id && (written.Contains(s.Id)
+                || (follows && s.TargetId == item.TargetId && s.OutputId == item.OutputId && s.RetiredAt == null)))
+            .OrderBy(s => s.Id)
+            .ToListAsync(ct);
+        foreach (var slot in slots.Where(s => s.Role != PipelineSlotRole.Download))
+        {
+            if (!await ShowsAsync(slot, confirmation, ct))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Whether one thing of a cave is there, holds the file last published into it, and may be read by the public.</summary>
+    private async Task<bool> ShowsAsync(PipelineSlot slot, ShareConfirmation confirmation, CancellationToken ct)
+    {
         if (!byRole.TryGetValue(slot.Role, out var writer))
         {
             return false;
@@ -547,8 +651,8 @@ public sealed class PipelineShareGate(
             return true;
         }
 
-        return confirmer is not null
-            && await GeoreferencedMapReads.FindAsync(db, protection, confirmer, mapId, tracked: false, ct) is { CaveFeatureId: { } cave }
-            && share.ProtectedCaves.Contains(cave);
+        return confirmation.Holder is { } holder
+            && await GeoreferencedMapReads.FindAsync(db, protection, holder, mapId, tracked: false, ct) is { CaveFeatureId: { } cave }
+            && confirmation.Caves.Contains(cave);
     }
 }

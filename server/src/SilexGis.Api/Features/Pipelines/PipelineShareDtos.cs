@@ -42,12 +42,14 @@ public sealed record PipelineSharesDto(int Count, IReadOnlyList<PipelineShareDto
 /// <param name="CoveredCaves">The caves the link covers now, its own first — the dialog's second box names them and sends their ids back.</param>
 /// <param name="MaxLifetimeDays">The longest a share may stay open on this server, in days; null when it sets no limit.</param>
 /// <param name="ProtectedCaves">The caves whose location is protected that the files belong to; not empty, the dialog's warning names them and sends their ids back.</param>
+/// <param name="HeldCaves">The caves some of the files were made over that the link does not cover now; not empty, the dialog names them and sends their ids back.</param>
 /// <param name="Versions">The published versions a share can be fixed to instead of following the newest, newest first.</param>
 public sealed record PipelineShareOptionsDto(
     IReadOnlyList<PipelineShareOptionDto> Outputs,
     IReadOnlyList<PipelineShareCaveDto> CoveredCaves,
     int? MaxLifetimeDays,
     IReadOnlyList<PipelineShareCaveDto> ProtectedCaves,
+    IReadOnlyList<PipelineShareCaveDto> HeldCaves,
     IReadOnlyList<PipelineShareVersionOptionDto> Versions);
 
 /// <summary>One published version a share can be fixed to.</summary>
@@ -61,14 +63,16 @@ public sealed record PipelineShareOptionDto(string TargetId, string OutputId, st
 public sealed record PipelineShareCaveDto(Guid Id, string Name);
 
 /// <summary>One public share of a link's published files, for the people who may manage it.</summary>
-/// <param name="State">Where it stands, as the public read would decide now: open, waiting for a full administrator, withdrawn, ended, closed for a reason, switched off, or empty.</param>
+/// <param name="State">Where it stands, as the public read would decide now: open, waiting for a full administrator, withdrawn, ended, closed for a reason, switched off, or empty. Closed by a rule about its caves, it says which rule only to a caller who may see every one of them.</param>
 /// <param name="Address">Its page's address, only for a caller who may share the link now.</param>
-/// <param name="ConfirmedCaves">The names of the caves it was confirmed for.</param>
+/// <param name="ConfirmedCaves">The names of the caves it was confirmed for, of those the caller may see.</param>
+/// <param name="HeldCaves">The names of the caves the repository is not linked to now and whose files it gives out, of those the caller may see.</param>
+/// <param name="CaveWithheld">Whether one of the share's caves is one the caller may not see. Nothing more is said of that cave, and <c>Protection</c> is null.</param>
 /// <param name="OpenedAt">When a full administrator opened it, or last looked at it again.</param>
 /// <param name="UpdatedAt">When it was last changed: an opening sends it back, and is refused when it changed since.</param>
 /// <param name="PublishedSinceOpenedAt">For a share that was opened, when the newest file it serves that no full administrator looked at was published; null when there is none. Public already: it marks the share, it does not close it.</param>
 /// <param name="Version">The published version it is fixed to; null for a share that follows the newest.</param>
-/// <param name="Protection">Who confirmed sharing the files of its protected caves, when, and for which; null when nobody did.</param>
+/// <param name="Protection">Who confirmed sharing the files of its protected caves, when, and for which; null when nobody did, or the caller may not see one of the share's caves.</param>
 /// <param name="ChangedSinceOpenedAt">When its title, text, end date or a file's name on the page changed after it was opened; null when nothing did, or somebody looked again since.</param>
 public sealed record PipelineShareDto(
     Guid Id,
@@ -85,6 +89,8 @@ public sealed record PipelineShareDto(
     string State,
     string? Address,
     IReadOnlyList<string> ConfirmedCaves,
+    IReadOnlyList<string> HeldCaves,
+    bool CaveWithheld,
     IReadOnlyList<PipelineShareItemDto> Items,
     PipelineShareVersionDto? Version,
     PipelineShareProtectionDto? Protection);
@@ -94,7 +100,7 @@ public sealed record PipelineShareDto(
 public sealed record PipelineShareVersionDto(int Publication, int ReleaseNumber, DateTimeOffset PublishedAt, bool NewerExists);
 
 /// <summary>The confirmation that files of protected caves are shared.</summary>
-/// <param name="Caves">The caves it named, of those the caller may see.</param>
+/// <param name="Caves">The caves it stands for: the ones it named, less any found unprotected since.</param>
 /// <param name="ConfirmedBy">Who gave it; null once that account is gone, which closes the share.</param>
 /// <param name="LapsedAt">When that person was found without the exact location of one of the caves or the right to share it; null while they hold both. The share is closed until somebody confirms it again.</param>
 public sealed record PipelineShareProtectionDto(
@@ -161,6 +167,10 @@ public sealed record PipelineShareItemRequest(string Target, string Output, stri
 /// anybody with the address learns where they are and that a download cannot be taken back. Exactly
 /// the protected caves the files belong to; left out, a share of a protected cave is refused.
 /// </param>
+/// <param name="HeldCaves">
+/// The caves the files were made over that the repository is not linked to now, each one the dialog
+/// named; left out when there are none.
+/// </param>
 public sealed record PipelineShareRequest(
     string Title,
     string? Text,
@@ -170,7 +180,8 @@ public sealed record PipelineShareRequest(
     bool Checked,
     IReadOnlyList<Guid> CoveredCaves,
     int? Publication = null,
-    IReadOnlyList<Guid>? ProtectedCaves = null);
+    IReadOnlyList<Guid>? ProtectedCaves = null,
+    IReadOnlyList<Guid>? HeldCaves = null);
 
 public sealed class PipelineShareRequestValidator : AbstractValidator<PipelineShareRequest>
 {

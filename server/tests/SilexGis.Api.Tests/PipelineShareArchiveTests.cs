@@ -72,7 +72,7 @@ public sealed class PipelineShareArchiveTests(PostgresFixture postgres) : IAsync
     }
 
     [Fact]
-    public async Task A_file_shared_no_longer_is_left_out_and_named_and_nothing_says_why()
+    public async Task A_file_that_left_the_share_before_the_visitor_came_is_neither_in_it_nor_named()
     {
         var made = await ThreeAsync();
         await world.Kit.DbAsync(db => db.PipelineShareItems
@@ -81,7 +81,21 @@ public sealed class PipelineShareArchiveTests(PostgresFixture postgres) : IAsync
         var newer = await world.ReleaseAsync(made.ProjectId, [made.CaveId], ShareWorld.Plan("the plan"), Atlas());
         await world.PublishAsync(newer);
 
-        var entries = await EntriesAsync(await anonymous.GetByteArrayAsync(Archive(made)));
+        (await anonymous.GetStringAsync(made.Page)).ShouldNotContain("The 3D model");
+        (await EntriesAsync(await anonymous.GetByteArrayAsync(Archive(made)))).Keys.Order(StringComparer.Ordinal).ToArray()
+            .ShouldBe(["atlas.pdf", "plan.pdf"], customMessage: "the visitor was never shown it, so its name is not said");
+    }
+
+    [Fact]
+    public async Task A_file_that_leaves_the_share_while_the_zip_is_being_sent_is_left_out_and_named_and_nothing_says_why()
+    {
+        var made = await ThreeAsync();
+        await world.Kit.DbAsync(db => db.PipelineShareItems
+            .Where(i => i.PipelineShareId == made.Share.Id && i.OutputId == "model")
+            .ExecuteUpdateAsync(s => s.SetProperty(i => i.Label, "The 3D model")));
+
+        var entries = await EntriesAsync(await SentAsync(made, async () => await world.PublishAsync(
+            await world.ReleaseAsync(made.ProjectId, [made.CaveId], ShareWorld.Plan("the plan"), Atlas()))));
 
         entries.Keys.Order(StringComparer.Ordinal).ShouldBe([ShareArchiveNames.NotIncluded, "atlas.pdf", "plan.pdf"]);
         entries[ShareArchiveNames.NotIncluded].ShouldContain("- The 3D model\r\n");
@@ -92,18 +106,9 @@ public sealed class PipelineShareArchiveTests(PostgresFixture postgres) : IAsync
     public async Task A_share_that_closes_while_the_zip_is_being_sent_sends_no_further_file()
     {
         var made = await ThreeAsync();
-        await using var scope = world.Kit.Factory.Services.CreateAsyncScope();
-        var gate = scope.ServiceProvider.GetRequiredService<PipelineShareGate>();
-        var (_, open) = await gate.ResolveAsync(made.Token, CancellationToken.None);
-        using var body = new MemoryStream();
 
-        // The share closes as soon as the first file's bytes have gone out.
-        await using var watched = new ActingStream(
-            body, "the plan"u8.ToArray(), () => world.ShareRowAsync(made.Share.Id, s => s.RevokedAt = DateTimeOffset.UtcNow));
-        await new PublicShareArchive(gate, scope.ServiceProvider.GetRequiredService<PipelineArtefactStore>())
-            .WriteAsync(made.Token, open.ShouldNotBeNull(), long.MaxValue, watched, CancellationToken.None);
+        var entries = await EntriesAsync(await SentAsync(made, () => world.ShareRowAsync(made.Share.Id, s => s.RevokedAt = DateTimeOffset.UtcNow)));
 
-        var entries = await EntriesAsync(body.ToArray());
         entries.Keys.Order(StringComparer.Ordinal).ShouldBe([ShareArchiveNames.NotIncluded, "plan.pdf"]);
         entries[ShareArchiveNames.NotIncluded].ShouldContain("- main-model\r\n- main-atlas\r\n");
     }
@@ -158,6 +163,19 @@ public sealed class PipelineShareArchiveTests(PostgresFixture postgres) : IAsync
         (await client.GetAsync(Archive(share))).StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
     }
 
+    /// <summary>The share's zip as a visitor is sent it while <paramref name="act"/> happens, once the first file's bytes have gone out.</summary>
+    private async Task<byte[]> SentAsync(MadeShare made, Func<Task> act)
+    {
+        await using var scope = world.Kit.Factory.Services.CreateAsyncScope();
+        var gate = scope.ServiceProvider.GetRequiredService<PipelineShareGate>();
+        var (_, open) = await gate.ResolveAsync(made.Token, CancellationToken.None);
+        using var body = new MemoryStream();
+        await using var watched = new ActingStream(body, "the plan"u8.ToArray(), act);
+        await new PublicShareArchive(gate, scope.ServiceProvider.GetRequiredService<PipelineArtefactStore>())
+            .WriteAsync(made.Token, open.ShouldNotBeNull(), long.MaxValue, watched, CancellationToken.None);
+        return body.ToArray();
+    }
+
     private static string Archive(MadeShare made) => $"{made.Page}/archive";
 
     private static MadeUpOutput Atlas() => new("main", "atlas", "none", "the atlas"u8.ToArray(), "atlas.pdf");
@@ -176,44 +194,5 @@ public sealed class PipelineShareArchiveTests(PostgresFixture postgres) : IAsync
         }
 
         return entries;
-    }
-
-    /// <summary>A body that runs an act once, after the bytes it waits for were written to it.</summary>
-    private sealed class ActingStream(Stream inner, byte[] after, Func<Task> act) : Stream
-    {
-        private bool acted;
-
-        public override bool CanRead => false;
-
-        public override bool CanSeek => false;
-
-        public override bool CanWrite => true;
-
-        public override long Length => throw new NotSupportedException();
-
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-
-        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
-        {
-            await inner.WriteAsync(buffer, cancellationToken);
-            if (!acted && buffer.Span.IndexOf(after) >= 0)
-            {
-                acted = true;
-                await act();
-            }
-        }
-
-        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
-            WriteAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
-
-        public override void Write(byte[] buffer, int offset, int count) => inner.Write(buffer, offset, count);
-
-        public override void Flush() => inner.Flush();
-
-        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-
-        public override void SetLength(long value) => throw new NotSupportedException();
     }
 }

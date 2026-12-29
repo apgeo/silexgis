@@ -11065,7 +11065,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Changes a share and confirms it again over the repository's caves now. When those caves differ from the ones it was confirmed for, a file is added, or a protected cave is confirmed that was not before, it is closed until a full administrator opens it again. Its address does not change, nor whether it follows the newest version or keeps one (409 pipeline_share.version_fixed). A withdrawn or ended share is refused with pipeline_share.closed. */
+        /** Changes a share and confirms it again over the repository's caves now. When those caves differ from the ones it was confirmed for, a file is added, or a protected cave or one the repository is no longer linked to is confirmed that was not before, it is closed until a full administrator opens it again. Its address does not change, nor whether it follows the newest version or keeps one (409 pipeline_share.version_fixed). A withdrawn or ended share is refused with pipeline_share.closed, and one somebody else changed or opened at the same moment with pipeline_share.changed_since_seen. */
         put: operations["changePipelineShare"];
         post?: never;
         /** Withdraws a share for good: its address stops working at once. Withdrawing a withdrawn share changes nothing. */
@@ -18928,6 +18928,8 @@ export interface components {
             state: string;
             address: null | string;
             confirmedCaves: string[];
+            heldCaves: string[];
+            caveWithheld: boolean;
             items: components["schemas"]["PipelineShareItemDto"][];
             version: null | components["schemas"]["PipelineShareVersionDto"];
             protection: null | components["schemas"]["PipelineShareProtectionDto"];
@@ -18969,6 +18971,7 @@ export interface components {
             /** Format: int32 */
             maxLifetimeDays: null | number;
             protectedCaves: components["schemas"]["PipelineShareCaveDto"][];
+            heldCaves: components["schemas"]["PipelineShareCaveDto"][];
             versions: components["schemas"]["PipelineShareVersionOptionDto"][];
         };
         PipelineShareProtectionDto: {
@@ -18991,6 +18994,7 @@ export interface components {
             /** Format: int32 */
             publication?: null | number;
             protectedCaves?: null | string[];
+            heldCaves?: null | string[];
         };
         PipelineSharesDto: {
             /** Format: int32 */
