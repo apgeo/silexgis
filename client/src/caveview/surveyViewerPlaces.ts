@@ -24,11 +24,12 @@ import {
  * - `mapPane` — the model docked beside the map.
  * - `popOutWindow` — the model in a browser window of its own, following the main window.
  * - `uploadResult` — the page of an upload's results, signed in or by its public link.
+ * - `joinPick` — the two surveys of a join, where a station is chosen by pointing at it.
  *
  * A place that draws a party on the model, plays a trip back or renders a movie is not listed: it
  * mounts the embedded viewer, and is added here by the change that teaches it to mount either.
  */
-export type SurveyViewerPlace = 'modelWindow' | 'mapPane' | 'popOutWindow' | 'uploadResult';
+export type SurveyViewerPlace = 'modelWindow' | 'mapPane' | 'popOutWindow' | 'uploadResult' | 'joinPick';
 
 interface PlaceNeeds {
   /** What the place cannot do without: a viewer lacking any of it is not offered here. */
@@ -52,6 +53,9 @@ interface PlaceNeeds {
  *   leads, which is half of what it is for, so that is required there too.
  * - The page of an upload's results only shows what a run produced. The viewer's controls are
  *   used where it has them.
+ * - A join's models are there to be pointed at: a station pressed is offered as one end of the tie,
+ *   and one chosen in the list is flown to. A viewer that can do neither helps nobody there, since
+ *   the list does the whole job without it.
  */
 export const PLACE_NEEDS: Readonly<Record<SurveyViewerPlace, PlaceNeeds>> = {
   modelWindow: {
@@ -69,6 +73,10 @@ export const PLACE_NEEDS: Readonly<Record<SurveyViewerPlace, PlaceNeeds>> = {
   uploadResult: {
     required: ['view'],
     used: ['toolbar', 'labelScale', 'fullscreen'],
+  },
+  joinPick: {
+    required: ['view', 'stationPick', 'focus'],
+    used: ['toolbar', 'legPick', 'stationList', 'labelScale', 'fullscreen'],
   },
 };
 

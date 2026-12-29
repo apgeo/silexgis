@@ -30,6 +30,9 @@ vi.mock('../../api/download.ts', async () => {
   return { ...actual, downloadFile: (url: string) => downloadFile(url) as Promise<void> };
 });
 
+// The page's own work is under test here; the models are tested with a viewer of their own.
+vi.mock('../../caveview/webglAvailable.ts', () => ({ webglAvailable: () => false }));
+
 vi.stubGlobal('Request', relativeRequest(globalThis.Request));
 
 const { default: PipelineJoinPage } = await import('./PipelineJoinPage.tsx');
@@ -272,5 +275,11 @@ describe('joining a survey to a project', () => {
     fireEvent.click((await screen.findAllByRole('button', { name: 'Remove' })).at(-1)!);
     expect(await screen.findByText('the cave')).toBeInTheDocument();
     expect(server.asked).toContain(`DELETE /api/v1/pipeline-joins/${JOIN_ID}`);
+  });
+
+  it('goes on by the list where 3D cannot be shown, and says so', async () => {
+    show(aJoin());
+    expect(await screen.findByTestId('join-no-3d')).toHaveTextContent('Choose the stations in the list');
+    expect(await field(NEW)).toBeEnabled();
   });
 });

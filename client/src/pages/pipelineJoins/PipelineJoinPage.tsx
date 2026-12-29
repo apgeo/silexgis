@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { useState } from 'react';
 import { Alert, App, Breadcrumb, Card, Descriptions, Flex, Popconfirm, Select, Skeleton, Spin, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -8,6 +9,7 @@ import {
   useDeletePipelineJoin,
   usePipelineJoin,
   useRefreshPipelineJoin,
+  type JoinSide,
   type PipelineJoin,
 } from '../../api/hooks.ts';
 import Button from '../../components/Button.tsx';
@@ -16,10 +18,13 @@ import JoinChanges from '../../components/pipelines/joins/JoinChanges.tsx';
 import JoinDownload from '../../components/pipelines/joins/JoinDownload.tsx';
 import JoinFindings from '../../components/pipelines/joins/JoinFindings.tsx';
 import JoinTrial from '../../components/pipelines/joins/JoinTrial.tsx';
+import JoinModels from '../../components/pipelines/joins/JoinModels.tsx';
 import SimpleTieForm from '../../components/pipelines/joins/SimpleTieForm.tsx';
 import { isSendable } from '../../components/pipelines/joins/joinForm.ts';
+import { tiedStations, withStation } from '../../components/pipelines/joins/joinRequest.ts';
 import { joinFailureText, joinRequestErrorText } from '../../components/pipelines/joins/joinTexts.ts';
 import { useJoinDraft } from '../../components/pipelines/joins/useJoinDraft.ts';
+import { MODELS_ID, useJoinModels, type JoinModel } from '../../components/pipelines/joins/useJoinModels.ts';
 import { useNow } from '../../hooks/useNow.ts';
 
 /** How often the page looks whether the branch may be read again, in milliseconds. */
@@ -67,6 +72,9 @@ function JoinBody({ join }: { join: PipelineJoin }) {
   const refresh = useRefreshPipelineJoin(join.id);
   const draft = useJoinDraft(join, isSendable);
   const now = useNow(REFRESH_TICK_MS);
+  const models = useJoinModels();
+  // A text to look for in one of the station fields, from a station of the model the list alone can settle.
+  const [proposals, setProposals] = useState<Partial<Record<JoinSide, { text: string }>>>({});
 
   const reading = join.reading;
   const preparing = join.state === 'preparing';
@@ -97,6 +105,24 @@ function JoinBody({ join }: { join: PipelineJoin }) {
     } catch (error) {
       message.error(joinRequestErrorText(error, t));
     }
+  };
+
+  const showStation = (model: JoinModel, name?: string) => {
+    models.show(model, name);
+    document.getElementById(MODELS_ID)?.scrollIntoView({ block: 'nearest' });
+  };
+
+  const stations = {
+    join,
+    proposals,
+    onChosen: models.follow,
+    extra: (side: JoinSide, name: string) => (
+      <div>
+        <Button size="small" onClick={() => showStation(side, name)} data-testid={`join-show-${side}`}>
+          {t('pipelineJoin.show3dStation', { name })}
+        </Button>
+      </div>
+    ),
   };
 
   const refreshButton = (label: string) => (
@@ -216,7 +242,7 @@ function JoinBody({ join }: { join: PipelineJoin }) {
               }
             >
               <Flex vertical gap={12}>
-                <SimpleTieForm join={join} draft={draft} />
+                <SimpleTieForm {...stations} draft={draft} />
                 {draft.error !== null && (
                   <Alert
                     type="error"
@@ -228,9 +254,28 @@ function JoinBody({ join }: { join: PipelineJoin }) {
                 )}
               </Flex>
             </Card>
+            <JoinModels
+              join={join}
+              request={draft.request}
+              view={models}
+              onUse={(side, name) => draft.edit(withStation(draft.request, 0, side, name))}
+              onSearch={(side, text) => setProposals({ [side]: { text } })}
+            />
             <JoinFindings join={join} stale={stale && join.check !== null} />
             <JoinChanges join={join} stale={stale} />
-            <JoinTrial join={join} held={held} />
+            <JoinTrial
+              join={join}
+              held={held}
+              model={
+                join.trial?.modelArtefactId ? (
+                  <div>
+                    <Button onClick={() => showStation('joined', tiedStations(draft.request, 'project')[0])} data-testid="join-show-joined">
+                      {t('pipelineJoin.showJoined')}
+                    </Button>
+                  </div>
+                ) : undefined
+              }
+            />
             <JoinDownload join={join} held={held} />
           </>
         )}
