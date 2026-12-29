@@ -193,7 +193,12 @@ public sealed class JoinOutline
         {
             if (JoinScan.IsDrawing(relative))
             {
-                drawings.Add(new OutlinedDrawing(scope, source.Path, relative));
+                // One that is not there has nothing to be named by.
+                if (scan.Tree.Has(relative))
+                {
+                    drawings.Add(new OutlinedDrawing(scope, source.Path, relative));
+                }
+
                 return null;
             }
 
