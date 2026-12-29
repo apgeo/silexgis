@@ -579,6 +579,14 @@ public static class PipelineJoinEndpoints
         });
         await db.SaveChangesAsync(ct);
         http.Response.Headers.CacheControl = NoStore;
+
+        // The zip writer finishes each entry with synchronous writes even through its asynchronous
+        // calls, which the web server refuses by default. Allowed for this one response.
+        if (http.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpBodyControlFeature>() is { } control)
+        {
+            control.AllowSynchronousIO = true;
+        }
+
         return TypedResults.Stream(
             target => PipelineJoinDownloads.WriteZipAsync(set, target, note, ct), "application/zip", PipelineJoinDownloads.NameOf(own.Join));
     }
