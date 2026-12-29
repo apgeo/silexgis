@@ -285,13 +285,16 @@ export const RegistryMeasureNames = [
 
 export type RegistryMeasureName = (typeof RegistryMeasureNames)[number];
 
+/** Where a measurement's figure comes from; each has its own heading. */
+export type RegistryMeasureSource = 'record' | 'network' | 'survey';
+
 /**
  * Where each measurement comes from, which is the heading it stands under in a list of them: typed
  * into the cave's record, read from the passage network of its survey, or measured along the
  * survey's legs and between its walls. The last group is only there for a cave the reader may
  * place exactly, as on the cave's own page.
  */
-export const RegistryMeasureSources: Record<RegistryMeasureName, 'record' | 'network' | 'survey'> = {
+export const RegistryMeasureSources: Record<RegistryMeasureName, RegistryMeasureSource> = {
   surveyedLength: 'record',
   estimatedLength: 'record',
   depth: 'record',

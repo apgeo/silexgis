@@ -70,12 +70,15 @@ interface TileRead {
   refetch: () => unknown;
 }
 
+/** The tiles there are; each one's title is looked up under its name. */
+export type RegistryTileName = 'lengths' | 'lengthDepth' | 'boxes' | 'discoveries' | 'trips';
+
 /**
  * One tile. A reader the server refuses gets no tile at all — an empty frame would announce
  * figures they may not have — while a read that merely failed says so and can be asked again.
  */
 function Tile({ name, to, read, loaded, empty, note, children }: {
-  name: string;
+  name: RegistryTileName;
   to: string;
   read: TileRead;
   loaded: boolean;

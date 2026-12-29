@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { App, ConfigProvider } from 'antd';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -223,7 +223,7 @@ describe('a failed read of the registry figures', () => {
 });
 
 describe('RegistryDistributionPage while the router is late', () => {
-  it('keeps the region asked for, and the words typed since, when another control is turned', () => {
+  it('keeps the region asked for, and the words typed since, when another control is turned', async () => {
     distributionSpy.mockReturnValue({ data: answer(), isError: false, error: null });
     const { LateRouter, written, arrive } = lateRouter('/statistics/distribution');
     render(
@@ -237,6 +237,8 @@ describe('RegistryDistributionPage while the router is late', () => {
 
     fireEvent.change(region(), { target: { value: 'Apuseni' } });
     fireEvent.keyDown(region(), { key: 'Enter', code: 'Enter', keyCode: 13 });
+    // The box answers Enter a moment later, once its list has had its say.
+    await act(async () => {});
     expect(written).toEqual(['/statistics/distribution?region=Apuseni']);
 
     // Leaving the count of intervals for the scale asks two things in one press.
