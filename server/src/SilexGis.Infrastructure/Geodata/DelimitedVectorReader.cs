@@ -127,6 +127,19 @@ public static class DelimitedVectorReader
         string absolutePath, string? delimiter, TripCsvEncoding? encoding = null) =>
         ReadRows(absolutePath, delimiter, encoding, headerOnly: true).Header;
 
+    /// <summary>
+    /// The columns <paramref name="options"/> name that <paramref name="header"/> does not have. Read all
+    /// the same, a file without the named height would lose its heights and one without the named shapes
+    /// would be read by whichever other columns look like a position.
+    /// </summary>
+    public static IReadOnlyList<string> MissingColumns(IReadOnlyList<string> header, DelimitedSourceOptions? options)
+    {
+        ArgumentNullException.ThrowIfNull(header);
+        return [.. new[] { options?.WktColumn, options?.LatitudeColumn, options?.LongitudeColumn, options?.ElevationColumn }
+            .OfType<string>()
+            .Where(name => !string.IsNullOrWhiteSpace(name) && Resolve(header, name, []) < 0)];
+    }
+
     private static Geometry? ParseWkt(WKTReader reader, string? value)
     {
         if (string.IsNullOrWhiteSpace(value))

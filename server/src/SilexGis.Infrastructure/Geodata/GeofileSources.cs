@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SilexGis.Domain;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Import;
 using SilexGis.Infrastructure.Documents;
 using SilexGis.Infrastructure.Jobs;
 using SilexGis.Infrastructure.Persistence;
@@ -48,6 +49,12 @@ public sealed class GeofileSources(SilexGisDbContext db, DocumentWriteService do
 {
     public const string ImportInProgressCode = "geofile.import_in_progress";
     public const string FormatChangedCode = "geofile.format_changed";
+
+    /// <summary>The new table lacks a column the geofile is read by.</summary>
+    public const string ColumnsMissingCode = "geofile.columns_missing";
+
+    /// <summary>The new table's header cannot be read.</summary>
+    public const string UnreadableCode = "geofile.unreadable";
 
     /// <summary>An upload's format, by its extension.</summary>
     private static readonly Dictionary<string, GeofileFormat> FormatByExtension = new(StringComparer.OrdinalIgnoreCase)
@@ -119,16 +126,22 @@ public sealed class GeofileSources(SilexGisDbContext db, DocumentWriteService do
     }
 
     /// <summary>
-    /// Reads the same geofile from another file: a new revision of its document, the row pointed at it,
-    /// and an import queued, which replaces the rows the old file gave in one transaction when it runs.
-    /// Until then the old rows stay. Locks the row first; saves.
+    /// Reads the same geofile from another file: queues an import that reads the new file first and, only
+    /// when it could be read, puts it in the old one's place together with its rows. Until then, and for
+    /// good when it cannot be read, the geofile keeps its file, its rows and its status, and says beside
+    /// them that a new file is being read or why it was not taken. Locks the row first; saves.
     /// </summary>
+    /// <remarks>
+    /// Once this has saved, the content is the import's: it makes it a revision of the geofile's
+    /// document, or removes it from the file store when it was not taken.
+    /// </remarks>
     /// <exception cref="GeofileSourceRefused">
     /// <see cref="ImportInProgressCode"/> while an import of the geofile is queued or running;
-    /// <see cref="FormatChangedCode"/> for a file of another format than the geofile's. Nothing is
-    /// changed then.
+    /// <see cref="FormatChangedCode"/> for a file of another format than the geofile's;
+    /// <see cref="ColumnsMissingCode"/> for a table without a column the geofile's own reading names.
+    /// Nothing is changed then.
     /// </exception>
-    public async Task<StoredFile> ReplaceAsync(Geofile geofile, StoredContent content, Guid? by, CancellationToken ct)
+    public async Task ReplaceAsync(Geofile geofile, StoredContent content, Guid? by, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(geofile);
         ArgumentNullException.ThrowIfNull(content);
@@ -150,31 +163,16 @@ public sealed class GeofileSources(SilexGisDbContext db, DocumentWriteService do
                 throw new GeofileSourceRefused(FormatChangedCode, "Replace a file with one of the same format.");
             }
 
-            // Stacked on the document's current revision, whoever added it: the new file is what the
-            // geofile reads from now.
-            var documentId = await (
-                    from file in db.StoredFiles.AsNoTracking()
-                    join version in db.DocumentVersions.AsNoTracking() on file.DocumentVersionId equals version.Id
-                    where file.Id == geofile.FileId
-                    select version.DocumentId)
-                .FirstAsync(ct);
-            var head = await db.DocumentVersions.AsNoTracking()
-                .Where(v => v.DocumentId == documentId && v.IsCurrent)
-                .Select(v => v.Id)
-                .FirstAsync(ct);
-            var made = await documents.AddVersionAsync(head, content, by, ct);
+            RequireNamedColumns(geofile, content);
 
-            geofile.FileId = made.File.Id;
-            geofile.ImportStatus = GeofileImportStatus.Uploaded;
-            geofile.ImportError = null;
-            QueueImport(geofile, by);
+            geofile.ReplacementSha256 = content.Sha256;
+            geofile.ReplacementError = null;
+            QueueImport(geofile, by, content);
             await db.SaveChangesAsync(ct);
             if (owned is not null)
             {
                 await owned.CommitAsync(ct);
             }
-
-            return made.File;
         }
         finally
         {
@@ -185,11 +183,86 @@ public sealed class GeofileSources(SilexGisDbContext db, DocumentWriteService do
         }
     }
 
-    private void QueueImport(Geofile geofile, Guid? by) =>
+    /// <summary>
+    /// Refuses a table without a column somebody chose for this geofile: the choice stays with the geofile,
+    /// and is made by name.
+    /// </summary>
+    private void RequireNamedColumns(Geofile geofile, StoredContent content)
+    {
+        if (geofile.Format != GeofileFormat.Csv || OptionsOf(geofile)?.Delimited is not { } options)
+        {
+            return;
+        }
+
+        IReadOnlyList<string> missing;
+        try
+        {
+            missing = DelimitedVectorReader.MissingColumns(
+                DelimitedVectorReader.ReadHeader(fileStore.GetAbsolutePath(content.StoragePath), options.Delimiter, options.Encoding), options);
+        }
+        catch (VectorIOException e)
+        {
+            throw new GeofileSourceRefused(UnreadableCode, e.Message);
+        }
+
+        if (missing.Count > 0)
+        {
+            throw new GeofileSourceRefused(
+                ColumnsMissingCode, $"The layer is read by columns this file does not have: {string.Join(", ", missing)}.");
+        }
+    }
+
+    /// <summary>
+    /// The stored parse options, or none. Unreadable options are treated as absent rather than
+    /// as a failure: the reader's own detection is a working answer, and refusing to read a
+    /// file because a settings blob got mangled would be a worse outcome than reading it the
+    /// way the file describes itself.
+    /// </summary>
+    internal static GeofileSourceOptions? OptionsOf(Geofile geofile)
+    {
+        if (string.IsNullOrWhiteSpace(geofile.SourceOptions))
+        {
+            return null;
+        }
+
+        try
+        {
+            return ImportJson.Deserialize<GeofileSourceOptions>(geofile.SourceOptions);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Makes a replacement that has been read the geofile's file: a new revision of its document, stacked
+    /// on the current one whoever added that. Called by the import, inside the transaction that replaces
+    /// the rows and with the geofile's row locked; the caller saves.
+    /// </summary>
+    internal async Task TakeAsync(Geofile geofile, StoredContent content, Guid? by, CancellationToken ct)
+    {
+        var documentId = await (
+                from file in db.StoredFiles.AsNoTracking()
+                join version in db.DocumentVersions.AsNoTracking() on file.DocumentVersionId equals version.Id
+                where file.Id == geofile.FileId
+                select version.DocumentId)
+            .FirstAsync(ct);
+        var head = await db.DocumentVersions.AsNoTracking()
+            .Where(v => v.DocumentId == documentId && v.IsCurrent)
+            .Select(v => v.Id)
+            .FirstAsync(ct);
+        var made = await documents.AddVersionAsync(head, content, by, ct);
+        geofile.FileId = made.File.Id;
+        geofile.ReplacementSha256 = null;
+        geofile.ReplacementError = null;
+    }
+
+    private void QueueImport(Geofile geofile, Guid? by, StoredContent? replacement = null) =>
         db.ProcessingJobs.Add(new ProcessingJob
         {
             Kind = ProcessingJobKinds.GeofileImport,
-            Payload = JsonSerializer.Serialize(new GeofileImportPayload(geofile.Id), JsonSerializerOptions.Web),
+            Payload = JsonSerializer.Serialize(new GeofileImportPayload(geofile.Id, replacement), JsonSerializerOptions.Web),
             RequestedBy = by,
         });
 }

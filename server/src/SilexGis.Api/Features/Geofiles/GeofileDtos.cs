@@ -7,6 +7,8 @@ using SilexGis.Domain.Import;
 
 namespace SilexGis.Api.Features.Geofiles;
 
+/// <param name="ReplacementPending">Another file is being read to take this one's place; everything else here is of the file the layer still holds.</param>
+/// <param name="ReplacementError">Why the last file meant to replace this one was not taken; null when none was refused since.</param>
 public sealed record GeofileDto(
     Guid Id,
     string Name,
@@ -16,6 +18,8 @@ public sealed record GeofileDto(
     int? Srid,
     GeofileImportStatus ImportStatus,
     string? ImportError,
+    bool ReplacementPending,
+    string? ReplacementError,
     int FeatureCount,
     GeoJsonGeometry? Bbox,
     JsonElement? Style,
@@ -40,6 +44,8 @@ public sealed record GeofileStatusDto(
     Guid Id,
     GeofileImportStatus ImportStatus,
     string? ImportError,
+    bool ReplacementPending,
+    string? ReplacementError,
     int FeatureCount);
 
 /// <summary>Metadata update; the file is replaced by a route of its own.</summary>
@@ -61,6 +67,8 @@ internal static class GeofileMapping
         g.Srid,
         g.ImportStatus,
         g.ImportError,
+        g.ReplacementPending,
+        g.ReplacementError,
         g.FeatureCount,
         g.Bbox is null ? null : GeoJsonGeometry.From(g.Bbox),
         g.Style is null ? null : JsonSerializer.Deserialize<JsonElement>(g.Style),
@@ -72,7 +80,7 @@ internal static class GeofileMapping
         g.UpdatedAt);
 
     public static GeofileStatusDto ToStatusDto(this Geofile g) =>
-        new(g.Id, g.ImportStatus, g.ImportError, g.FeatureCount);
+        new(g.Id, g.ImportStatus, g.ImportError, g.ReplacementPending, g.ReplacementError, g.FeatureCount);
 
     /// <summary>
     /// Parse options as stored. Unreadable JSON reads as none rather than throwing: the list

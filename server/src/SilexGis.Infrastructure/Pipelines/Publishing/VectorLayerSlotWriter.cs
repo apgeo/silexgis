@@ -72,6 +72,10 @@ public sealed class VectorLayerSlotWriter(
         // the next publication replaces, never "unchanged".
         var current = await db.StoredFiles.AsNoTracking()
             .Where(f => f.Id == layer.FileId).Select(f => f.Sha256).FirstOrDefaultAsync(ct);
+
+        // The file the pipeline last sent may have been one the layer could not take: what the layer
+        // holds then is the file before it, and nobody changed it by hand.
+        var last = layer.ReplacementSha256 is not null && layer.ReplacementSha256 == slot.LastSha256 ? current : slot.LastSha256;
         return new SlotFacts(
             slot.Id,
             slot.TargetId,
@@ -188,8 +192,11 @@ public sealed class VectorLayerSlotWriter(
 
         try
         {
-            var file = await sources.ReplaceAsync(layer, content, write.Publisher.UserId, ct);
-            return new SlotWritten(layer.Id, file.Id, new SlotNotes());
+            await sources.ReplaceAsync(layer, content, write.Publisher.UserId, ct);
+
+            // The layer goes on being drawn from the file it holds until the new one has been read, so
+            // there is no stored file of this publication to name yet.
+            return new SlotWritten(layer.Id, null, new SlotNotes());
         }
         catch (GeofileSourceRefused refusal)
         {
