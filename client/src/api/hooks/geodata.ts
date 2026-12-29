@@ -63,6 +63,23 @@ export function useUploadGeofile() {
   });
 }
 
+/** Reads a layer from another file of the same format in place: its id, style, audience and cave stay. */
+export function useReplaceGeofileFile() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, file }: { id: string; file: File }): Promise<GeofileInfo> => {
+      const form = new FormData();
+      form.append('file', file, file.name);
+      return uploadWithProgress<GeofileInfo>(`/api/v1/geofiles/${encodeURIComponent(id)}/file`, form);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['geofiles'] });
+      void queryClient.invalidateQueries({ queryKey: ['import-preview'] });
+      void queryClient.invalidateQueries({ queryKey: ['geofile-columns'] });
+    },
+  });
+}
+
 /**
  * A record read afresh for an edit form, with the version the form's save has to carry.
  *

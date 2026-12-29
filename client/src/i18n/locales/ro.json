@@ -1931,6 +1931,10 @@
         "nameTooLong": "Numele fișierului este prea lung. Redenumește fișierul și încearcă din nou.",
         "unreadable": "Fișierul nu a putut fi citit în formatul indicat de numele lui.",
         "notDelimited": "Fișierul nu este un tabel cu un separator recunoscut de server.",
+        "shapefileIncomplete": "Arhiva nu conține un shapefile complet. Pune fișierele .shp, .shx, .dbf și .prj ale fiecărui strat împreună, direct în rădăcina unui .zip.",
+        "shapefileNoCrs": "Shapefile-ul nu spune în ce sistem de coordonate este. Adaugă fișierul lui .prj în .zip.",
+        "shapefileNotAccepted": "Arhiva nu poate fi citită sau conține mai multe fișiere ori mai multe date decât poate avea un strat.",
+        "formatChanged": "Înlocuiește fișierul cu unul în același format.",
         "stopped": "Încărcarea a fost oprită.",
         "connection": "Legătura cu serverul s-a pierdut înainte ca fișierul să fie trimis. Încearcă din nou.",
         "signedOut": "Autentificarea a expirat. Autentifică-te din nou și reîncearcă.",
@@ -2111,6 +2115,7 @@
     "tabImports": "Importuri",
     "replaceFile": "Înlocuiește fișierul…",
     "replaceQueued": "Planșa se desenează din noul fișier.",
+    "layerReplaceQueued": "{{name}} se citește din noul fișier. Stilul, cine îl vede și peștera rămân neschimbate.",
     "sourceKindChanged": "Înlocuiți un PDF cu un PDF și o imagine cu o imagine.",
     "replacedByRepository": "Acesta este scris de un depozit. Următoarea publicare îl va înlocui din nou."
   },

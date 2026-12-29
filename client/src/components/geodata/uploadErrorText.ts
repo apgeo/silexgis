@@ -13,6 +13,11 @@ const BY_CODE: Record<string, string> = {
   'georeferenced_map.file_name_too_long': 'geodata.upload.errors.nameTooLong',
   'geofile.unreadable': 'geodata.upload.errors.unreadable',
   'geofile.not_delimited': 'geodata.upload.errors.notDelimited',
+  'geofile.shapefile_incomplete': 'geodata.upload.errors.shapefileIncomplete',
+  'geofile.shapefile_no_crs': 'geodata.upload.errors.shapefileNoCrs',
+  'geofile.shapefile_not_accepted': 'geodata.upload.errors.shapefileNotAccepted',
+  'geofile.format_changed': 'geodata.upload.errors.formatChanged',
+  'geofile.import_in_progress': 'geodata.refusals.busy',
   'georeferenced_map.busy': 'geodata.refusals.busy',
   'georeferenced_map.source_kind_changed': 'geodata.sourceKindChanged',
 };

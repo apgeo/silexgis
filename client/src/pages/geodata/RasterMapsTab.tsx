@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AimOutlined,
   DeleteOutlined,
@@ -35,7 +35,6 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate, type NavigateOptions } from 'react-router-dom';
 import {
   useCan,
-  usePipelineSlotByEntity,
   useDeleteRasterMap,
   useRasterMapForEdit,
   useRasterMaps,
@@ -54,6 +53,7 @@ import type { SelectorScope } from '../../filters/selection.ts';
 import { fitGeoJsonGeometry } from '../../map/mapContext.ts';
 import { useWorkspaceStore } from '../../stores/workspaceStore.ts';
 import HiddenTitle from '../../components/a11y/HiddenTitle.tsx';
+import ReplaceFileTooltip from './ReplaceFileTooltip.tsx';
 import { EntityWrittenBy } from '../../components/pipelines/WrittenByRepository.tsx';
 
 const statusColor: Record<string, string> = {
@@ -359,7 +359,7 @@ export default function RasterMapsTab({ searchParams, onSearchParams }: Props) {
                       </Tooltip>
                     )}
                     {isSheet(record) && (
-                      <ReplaceTooltip id={record.id}>
+                      <ReplaceFileTooltip kind="map-sheet" id={record.id}>
                         <Upload
                           accept={SHEET_FILES}
                           showUploadList={false}
@@ -377,7 +377,7 @@ export default function RasterMapsTab({ searchParams, onSearchParams }: Props) {
                             data-testid="raster-replace-file"
                           />
                         </Upload>
-                      </ReplaceTooltip>
+                      </ReplaceFileTooltip>
                     )}
                     {isSheet(record) && (
                       <Tooltip title={t('geodata.redraw.action')}>
@@ -495,29 +495,5 @@ export default function RasterMapsTab({ searchParams, onSearchParams }: Props) {
         </Spin>
       </Modal>
     </>
-  );
-}
-
-/**
- * The replace button's hint: of a sheet a repository writes, also that the next publication puts
- * the repository's file back — the change made here lasts only until then.
- */
-function ReplaceTooltip({ id, children }: { id: string; children: ReactNode }) {
-  const { t } = useTranslation();
-  const { data: writtenBy } = usePipelineSlotByEntity('map-sheet', id);
-  return (
-    <Tooltip
-      title={
-        writtenBy ? (
-          <span data-testid="raster-replaced-by-repository">
-            {t('geodata.replaceFile')} — {t('geodata.replacedByRepository')}
-          </span>
-        ) : (
-          t('geodata.replaceFile')
-        )
-      }
-    >
-      {children}
-    </Tooltip>
   );
 }

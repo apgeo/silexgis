@@ -8,6 +8,7 @@ import {
   EditOutlined,
   FontColorsOutlined,
   ImportOutlined,
+  SwapOutlined,
 } from '@ant-design/icons';
 import {
   Alert,
@@ -25,11 +26,13 @@ import {
   Tag,
   Tooltip,
   Typography,
+  Upload,
 } from 'antd';
 import Button from '../../components/Button.tsx';
 import UploadDropzone from '../../components/geodata/UploadDropzone.tsx';
 import { geofileUploadLine } from '../../components/geodata/uploadFollowUp.ts';
 import CavingGroupPicker from '../../components/cavingGroups/CavingGroupPicker.tsx';
+import { uploadErrorText } from '../../components/geodata/uploadErrorText.ts';
 import { refusalText } from '../../components/geodata/refusalText.ts';
 import { isConcurrencyConflict } from '../../api/client.ts';
 import { useTranslation } from 'react-i18next';
@@ -40,6 +43,7 @@ import {
   useDeleteGeofile,
   useGeofileForEdit,
   useGeofiles,
+  useReplaceGeofileFile,
   useUpdateGeofile,
   useUploadGeofile,
   type GeofileInfo,
@@ -53,6 +57,7 @@ import { readWorldFilter, worldToken, writeWorldFilter, type WorldFilter } from 
 import GeofileEncodingDialog from './GeofileEncodingDialog.tsx';
 import ImportBatchesTab from './ImportBatchesTab.tsx';
 import RasterMapsTab from './RasterMapsTab.tsx';
+import ReplaceFileTooltip from './ReplaceFileTooltip.tsx';
 import HiddenTitle from '../../components/a11y/HiddenTitle.tsx';
 import { EntityWrittenBy } from '../../components/pipelines/WrittenByRepository.tsx';
 
@@ -67,6 +72,20 @@ const statusColor: Record<string, string> = {
   imported: 'success',
   failed: 'error',
 };
+
+/** What a layer's file may be replaced with: a file of the format it has, which the server holds to as well. */
+const REPLACEMENT_FILES: Record<GeofileInfo['format'], string> = {
+  gpx: '.gpx',
+  kml: '.kml',
+  kmz: '.kmz',
+  geoJson: '.geojson,.json',
+  shapefile: '.zip',
+  csv: '.csv,.tsv,.txt',
+  wkt: '.wkt',
+  wkb: '.wkb',
+};
+
+const isBeingRead = (geofile: GeofileInfo) => geofile.importStatus === 'uploaded' || geofile.importStatus === 'importing';
 
 interface EditFormValues {
   name: string;
@@ -104,6 +123,7 @@ export default function GeodataPage() {
   const upload = useUploadGeofile();
   const update = useUpdateGeofile();
   const remove = useDeleteGeofile();
+  const replaceFile = useReplaceGeofileFile();
   const setGeofileVisible = useWorkspaceStore((s) => s.setGeofileVisible);
   const [editing, setEditing] = useState<GeofileInfo | null>(null);
   const [encodingOf, setEncodingOf] = useState<GeofileInfo | null>(null);
@@ -188,6 +208,15 @@ export default function GeodataPage() {
       if (!isConcurrencyConflict(error)) {
         message.error(refusalText(error, t, 'common.saveFailed'));
       }
+    }
+  };
+
+  const onReplaceFile = async (geofile: GeofileInfo, file: File) => {
+    try {
+      await replaceFile.mutateAsync({ id: geofile.id, file });
+      message.success(t('geodata.layerReplaceQueued', { name: geofile.name }));
+    } catch (error) {
+      message.error(uploadErrorText(error, t));
     }
   };
 
@@ -377,13 +406,32 @@ export default function GeodataPage() {
                     <Tooltip title={t('geodata.edit')}>
                       <Button size="small" icon={<EditOutlined />} aria-label={t('geodata.edit')} onClick={() => onEditOpen(record)} />
                     </Tooltip>
+                    <ReplaceFileTooltip kind="vector-layer" id={record.id}>
+                      <Upload
+                        accept={REPLACEMENT_FILES[record.format]}
+                        showUploadList={false}
+                        disabled={isBeingRead(record)}
+                        beforeUpload={(file) => {
+                          void onReplaceFile(record, file);
+                          return false;
+                        }}
+                      >
+                        <Button
+                          size="small"
+                          icon={<SwapOutlined />}
+                          aria-label={t('geodata.replaceFile')}
+                          disabled={isBeingRead(record)}
+                          data-testid={`geodata-replace-file-${record.id}`}
+                        />
+                      </Upload>
+                    </ReplaceFileTooltip>
                     {/* Only a delimited table is decoded from bytes by this application; every
                         other format states its own encoding. A file still queued or being read
                         cannot be re-read yet, and the server would refuse it. */}
                     {record.format === 'csv' && (
                       <Tooltip
                         title={
-                          record.importStatus === 'uploaded' || record.importStatus === 'importing'
+                          isBeingRead(record)
                             ? t('geodata.encoding.busy')
                             : t('geodata.encoding.action')
                         }
@@ -392,7 +440,7 @@ export default function GeodataPage() {
                           size="small"
                           icon={<FontColorsOutlined />}
                           aria-label={t('geodata.encoding.action')}
-                          disabled={record.importStatus === 'uploaded' || record.importStatus === 'importing'}
+                          disabled={isBeingRead(record)}
                           data-testid={`geodata-encoding-open-${record.id}`}
                           onClick={() => setEncodingOf(record)}
                         />

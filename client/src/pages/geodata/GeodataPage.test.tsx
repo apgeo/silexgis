@@ -12,6 +12,8 @@ const listCalls: { page?: number; pageSize?: number; search?: string }[] = [];
 const updateMutate = vi.fn();
 const deleteMutate = vi.fn();
 const downloadFile = vi.fn();
+const replaceMutate = vi.fn();
+let writtenBy: { projectName: string; lastRelease: number } | null = null;
 let rows: ((page: number) => GeofileInfo[]) | null = null;
 let forEdit: { data?: { value: GeofileInfo; version?: string }; isLoading: boolean; isError: boolean } = {
   isLoading: true,
@@ -35,7 +37,8 @@ const row = (n: number): GeofileInfo =>
   }) as unknown as GeofileInfo;
 
 vi.mock('../../api/hooks.ts', () => ({
-  usePipelineSlotByEntity: () => ({ data: null }),
+  usePipelineSlotByEntity: () => ({ data: writtenBy }),
+  useReplaceGeofileFile: () => ({ mutateAsync: replaceMutate, isPending: false }),
   useCan: () => true,
   useGeofiles: (params: { page?: number; pageSize?: number; search?: string }) => {
     listCalls.push(params);
@@ -105,6 +108,8 @@ describe('GeodataPage', () => {
     updateMutate.mockReset();
     deleteMutate.mockReset();
     downloadFile.mockReset();
+    replaceMutate.mockReset();
+    writtenBy = null;
     rows = null;
     forEdit = { isLoading: true, isError: false };
   });
@@ -211,6 +216,44 @@ describe('GeodataPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /ok/i }));
 
     expect(await screen.findByText(i18n.t('geodata.refusals.groupNotAllowed'))).toBeInTheDocument();
+  });
+
+  const chooseFile = async (id: string, file: File) => {
+    const input = (await screen.findByTestId(`geodata-replace-file-${id}`)).closest('.ant-upload')?.querySelector('input[type="file"]');
+    fireEvent.change(input as HTMLInputElement, { target: { files: [file] } });
+    return input as HTMLInputElement;
+  };
+
+  it("replaces a layer's file in place with one of the same format", async () => {
+    rows = () => [{ ...row(1), format: 'shapefile' } as GeofileInfo];
+    replaceMutate.mockResolvedValue(row(1));
+    show();
+    const file = new File(['x'], 'plan.zip');
+    const input = await chooseFile('geo-1', file);
+    expect(input.accept).toBe('.zip');
+    await waitFor(() => expect(replaceMutate).toHaveBeenCalledWith({ id: 'geo-1', file }));
+    expect(await screen.findByText(i18n.t('geodata.layerReplaceQueued', { name: 'Fișier 1' }))).toBeTruthy();
+  });
+
+  it.each([
+    ['geofile.shapefile_no_crs', 'shapefileNoCrs'],
+    ['geofile.shapefile_incomplete', 'shapefileIncomplete'],
+    ['geofile.shapefile_not_accepted', 'shapefileNotAccepted'],
+    ['geofile.format_changed', 'formatChanged'],
+  ])('says in plain words why a file was not taken: %s', async (code, key) => {
+    replaceMutate.mockRejectedValue(new ApiError(400, code));
+    show();
+    await chooseFile('geo-11', new File(['x'], 'a.gpx'));
+    expect(await screen.findByText(i18n.t(`geodata.upload.errors.${key}`))).toBeTruthy();
+  });
+
+  it('holds the replacement back while the layer is being read, and says when a repository will replace the file again', async () => {
+    rows = () => [{ ...row(1), importStatus: 'importing' } as GeofileInfo, row(2)];
+    writtenBy = { projectName: 'Survey repository', lastRelease: 3 };
+    show();
+    expect(await screen.findByTestId('geodata-replace-file-geo-1')).toBeDisabled();
+    fireEvent.mouseEnter(screen.getByTestId('geodata-replace-file-geo-2'));
+    expect((await screen.findByTestId('replaced-by-repository')).textContent).toContain(i18n.t('geodata.replacedByRepository'));
   });
 
   it('offers the character encoding only on a delimited file that has finished being read', async () => {

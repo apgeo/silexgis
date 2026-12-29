@@ -1931,6 +1931,10 @@
         "nameTooLong": "The file name is too long. Rename the file and try again.",
         "unreadable": "The file could not be read in the format its name says.",
         "notDelimited": "The file is not a table with a separator the server recognises.",
+        "shapefileIncomplete": "The archive has no complete shapefile. Put the .shp, .shx, .dbf and .prj files of each layer together at the top of one .zip.",
+        "shapefileNoCrs": "The shapefile does not say which coordinate system it is in. Add its .prj file to the .zip.",
+        "shapefileNotAccepted": "The archive cannot be read, or it holds more files or more data than a layer may.",
+        "formatChanged": "Replace the file with one of the same format.",
         "stopped": "The upload was stopped.",
         "connection": "The connection to the server was lost before the file was sent. Try again.",
         "signedOut": "Your sign-in has expired. Sign in again and retry.",
@@ -2111,6 +2115,7 @@
     "tabImports": "Imports",
     "replaceFile": "Replace file…",
     "replaceQueued": "The sheet is being drawn from the new file.",
+    "layerReplaceQueued": "{{name}} is being read from the new file. Its style, audience and cave stay as they are.",
     "sourceKindChanged": "Replace a PDF with a PDF, and a picture with a picture.",
     "replacedByRepository": "A repository writes this. The next publication will replace it again."
   },

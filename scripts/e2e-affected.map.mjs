@@ -121,7 +121,7 @@ export const specs = {
     // An area page's terrain card.
     'area-terrain-statistics.spec.ts',
   ],
-  geofiles: ['vector-import.spec.ts', 'geodata-filters.spec.ts'],
+  geofiles: ['vector-import.spec.ts', 'geodata-filters.spec.ts', 'geodata-replace-file.spec.ts'],
   georeferencedMaps: [
     'rastermap.spec.ts', 'rastermap-authoring.spec.ts', 'rastermap-public.spec.ts',
     'rastermap-tracking.spec.ts', 'rastermap-mobile.spec.ts',
