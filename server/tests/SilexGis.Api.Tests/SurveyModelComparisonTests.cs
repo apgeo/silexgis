@@ -13,6 +13,7 @@ using SilexGis.Domain.Scans;
 using SilexGis.Domain.Surveys;
 using SilexGis.Infrastructure.Jobs;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Scans;
 
 namespace SilexGis.Api.Tests;
 
@@ -74,6 +75,8 @@ public sealed class SurveyModelComparisonTests(PostgresFixture postgres) : IAsyn
     public async Task The_first_comparison_prepares_the_scan_and_the_next_only_compares()
     {
         var (caveId, uploadId, scanId, lineId) = await ReadyAsync();
+        var notices = await bench.ReadAsync(db => db.Notifications.CountAsync());
+        notices.ShouldBeGreaterThan(0, "its sender was told that the scan is ready");
 
         var asked = await AcceptedAsync(await AskAsync(bench.Owner, scanId));
         asked.GetProperty("status").GetString().ShouldBe("pending");
@@ -87,6 +90,7 @@ public sealed class SurveyModelComparisonTests(PostgresFixture postgres) : IAsyn
         bench.Worker.Steps.ShouldBe([PointCloudEstimateStep.StepId, Py3dtilesTileStep.StepId, PointCloudOutlineStep.StepId]);
         bench.Worker.Requests[^1].GetProperty("parameters").GetProperty("cellCm").GetDouble().ShouldBe(10);
         (await bench.ShownAsync(uploadId)).GetProperty("status").GetString().ShouldBe("succeeded");
+        (await bench.ReadAsync(db => db.Notifications.CountAsync())).ShouldBe(notices, "and is not told so again");
         await RunComparisonsAsync();
 
         var found = await OneAsync(bench.Owner, scanId, asked.GetProperty("id").GetGuid());
@@ -97,6 +101,7 @@ public sealed class SurveyModelComparisonTests(PostgresFixture postgres) : IAsyn
         var figures = comparison.GetProperty("figures");
         figures.GetProperty("stations").GetInt32().ShouldBe(4, "the one on the surface is not compared");
         figures.GetProperty("covered").GetInt32().ShouldBe(3);
+        figures.GetProperty("halfM").ValueKind.ShouldBe(JsonValueKind.Null, "three are too few for a share");
         figures.GetProperty("worstStation").GetString().ShouldBe("st.2");
         figures.GetProperty("worstM").GetDouble().ShouldBe(1, 0.05);
         figures.GetProperty("cellM").GetDouble().ShouldBe(0.2);
@@ -151,6 +156,13 @@ public sealed class SurveyModelComparisonTests(PostgresFixture postgres) : IAsyn
         await bench.ReadAsync(db => db.SurveyModels.Where(m => m.Id == lineId)
             .ExecuteUpdateAsync(s => s.SetProperty(m => m.AnchorHeightM, (double?)null)));
 
+        // Read again by a newer reader, its stations may be others.
+        await bench.ReadAsync(db => db.SurveyModels.Where(m => m.Id == lineId)
+            .ExecuteUpdateAsync(s => s.SetProperty(m => m.ReaderVersion, 99)));
+        (await AgeAsync(scanId)).ShouldBe("lineChanged");
+        await bench.ReadAsync(db => db.SurveyModels.Where(m => m.Id == lineId)
+            .ExecuteUpdateAsync(s => s.SetProperty(m => m.ReaderVersion, (int?)null)));
+
         // The cloud made again: its outline is of a cloud that is no more.
         await bench.ReadAsync(db => db.ScanArtifacts
             .Where(a => a.SurveyUploadId == uploadId && a.Kind == ScanArtifactKind.CloudOutline)
@@ -186,13 +198,7 @@ public sealed class SurveyModelComparisonTests(PostgresFixture postgres) : IAsyn
         var caveId = await bench.CreatePrivateCaveAsync();
         var (uploadId, scanId) = await bench.TiledScanAsync(caveId);
         await LinePlotAsync(caveId, relative: true);
-        const double shift = 0.5;
-        var placed = await bench.Owner.PutAsJsonAsync($"/api/v1/survey-models/{scanId}/scan-placement/control-points", new
-        {
-            pairs = new[] { Stations[0], Stations[2], Stations[3] }
-                .Select(p => new { scanX = p.X - shift, scanY = p.Y - shift, scanZ = p.Z - shift, station = p.Name }),
-        });
-        placed.StatusCode.ShouldBe(HttpStatusCode.OK, await placed.Content.ReadAsStringAsync());
+        await PlaceOnStationsAsync(scanId);
 
         await AcceptedAsync(await AskAsync(bench.Owner, scanId));
         await bench.RunAsync(uploadId);
@@ -205,14 +211,169 @@ public sealed class SurveyModelComparisonTests(PostgresFixture postgres) : IAsyn
         fitted.Select(f => f.GetProperty("name").GetString()).ShouldBe(["st.1", "st.3", "st.4"], ignoreOrder: true);
         fitted.ShouldAllBe(f => f.GetProperty("residualM").GetDouble() < 0.05);
         fitted.Single(f => f.GetProperty("name").GetString() == "st.4").GetProperty("distanceM").ValueKind.ShouldBe(JsonValueKind.Null);
+
+        // Nothing says how high another survey lies in a scan whose height is that survey's own.
+        var absolute = await LinePlotAsync(caveId, current: false);
+        await RefusedAsync(await AskAsync(bench.Owner, scanId, absolute), HttpStatusCode.Conflict, "scan_comparison.heights_relative");
+    }
+
+    /// <summary>Its stations are another file's now, so where they lie says something: none is near by construction.</summary>
+    [Fact]
+    public async Task A_survey_replaced_since_the_scan_was_placed_on_it_is_compared_whole()
+    {
+        var caveId = await bench.CreatePrivateCaveAsync();
+        var (uploadId, scanId) = await bench.TiledScanAsync(caveId);
+        var lineId = await LinePlotAsync(caveId);
+        await PlaceOnStationsAsync(scanId);
+        await bench.ReplaceFileAsync(lineId);
+
+        await AcceptedAsync(await AskAsync(bench.Owner, scanId));
+        await bench.RunAsync(uploadId);
+        await RunComparisonsAsync();
+
+        var figures = (await ListAsync(bench.Owner, scanId))[0].GetProperty("figures");
+        figures.GetProperty("stations").GetInt32().ShouldBe(4);
+        figures.GetProperty("fitted").GetArrayLength().ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task However_often_a_comparison_is_asked_for_one_job_of_it_waits()
+    {
+        var (_, _, scanId, lineId) = await ComparedAsync();
+
+        for (var i = 0; i < 5; i++)
+        {
+            await AcceptedAsync(await AskAsync(bench.Owner, scanId));
+        }
+
+        foreach (var answer in await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => AskAsync(bench.Owner, scanId, lineId))))
+        {
+            (await AcceptedAsync(answer)).GetProperty("status").GetString().ShouldBe("pending");
+        }
+
+        var job = (await QueuedComparisonsAsync()).ShouldHaveSingleItem();
+
+        // Under way on the same scan and survey, it is still the one; on others than they are now, it is not.
+        await bench.ReadAsync(async db =>
+        {
+            var scan = await db.SurveyModels.SingleAsync(m => m.Id == scanId);
+            var line = await db.SurveyModels.SingleAsync(m => m.Id == lineId);
+            var outlineId = (await ScanComparisons.OutlineAsync(db, scan, CancellationToken.None))!.Id;
+            var of = ScanComparisons.InputsHash(ScanSurveyLines.FrameOf(scan, line, fit: null).Frame!, line, outlineId);
+            await db.ProcessingJobs.Where(j => j.Id == job).ExecuteUpdateAsync(s => s.SetProperty(j => j.Status, ProcessingJobStatus.Running));
+            return await db.ScanComparisons.Where(c => c.ScanModelId == scanId)
+                .ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, ScanComparisonStatus.Running).SetProperty(c => c.RunningOf, of));
+        });
+        (await AcceptedAsync(await AskAsync(bench.Owner, scanId))).GetProperty("status").GetString().ShouldBe("running");
+        (await QueuedComparisonsAsync()).ShouldBeEmpty();
+        await bench.PlaceAsync(scanId, Truth with { HeadingDeg = 41 });
+        await AcceptedAsync(await AskAsync(bench.Owner, scanId));
+        (await QueuedComparisonsAsync()).ShouldHaveSingleItem();
+    }
+
+    /// <summary>Two people press the button at the same moment: the second finds the run the first has just asked for.</summary>
+    [Fact]
+    public async Task Asking_while_somebody_else_has_the_scan_prepared_is_answered_like_theirs()
+    {
+        var (_, uploadId, scanId, _) = await ReadyAsync();
+        Task<HttpResponseMessage> second = null!;
+        await bench.ReadAsync(async db =>
+        {
+            // What the first request writes, held open until the second has come to it.
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            var recipe = ScanRecipes.FromOptionsJson((await db.SurveyUploads.SingleAsync(u => u.Id == uploadId)).Options)!;
+            var options = ScanRecipes.ToOptionsJson(PointCloudRecipes.WithOutline(recipe));
+            await db.SurveyUploads.Where(u => u.Id == uploadId)
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.Status, SurveyUploadStatus.Queued).SetProperty(u => u.Options, options));
+            second = AskAsync(bench.Owner, scanId);
+            await Task.Delay(TimeSpan.FromSeconds(2));
+            second.IsCompleted.ShouldBeFalse("it waits for the first");
+            await transaction.CommitAsync();
+            return 0;
+        });
+
+        (await AcceptedAsync(await second)).GetProperty("status").GetString().ShouldBe("pending");
+        (await QueuedComparisonsAsync()).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_scan_whose_next_step_is_done_elsewhere_goes_on_waiting_for_it()
+    {
+        var (_, uploadId, scanId, _) = await ReadyAsync();
+        await bench.ReadAsync(db => db.SurveyUploads.Where(u => u.Id == uploadId)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.Stage, SurveyUploadStage.AwaitingExternal)));
+
+        await RefusedAsync(await AskAsync(bench.Owner, scanId), HttpStatusCode.Conflict, "scan_comparison.awaiting_external");
+
+        var shown = await bench.ShownAsync(uploadId);
+        shown.GetProperty("stage").GetString().ShouldBe("awaitingExternal");
+        shown.GetProperty("status").GetString().ShouldBe("succeeded");
+    }
+
+    /// <summary>The application stopped between the end of the scan's run and what follows it.</summary>
+    [Fact]
+    public async Task A_comparison_that_waits_for_nothing_is_taken_up_by_the_next_sweep()
+    {
+        var (_, uploadId, scanId, _) = await ReadyAsync();
+        await AcceptedAsync(await AskAsync(bench.Owner, scanId));
+        await SweepAsync();
+        (await QueuedComparisonsAsync()).ShouldBeEmpty("it waits for a run that is still to come");
+        await bench.RunAsync(uploadId);
+        await bench.ReadAsync(db => db.ProcessingJobs.Where(j => j.Kind == ProcessingJobKinds.ScanComparison).ExecuteDeleteAsync());
+
+        await SweepAsync();
+        await SweepAsync();
+
+        (await QueuedComparisonsAsync()).ShouldHaveSingleItem();
+        await RunComparisonsAsync();
+        (await ListAsync(bench.Owner, scanId))[0].GetProperty("status").GetString().ShouldBe("done");
+        await SweepAsync();
+        (await QueuedComparisonsAsync()).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_comparison_that_takes_too_long_is_broken_off_and_says_that_it_failed()
+    {
+        var (_, _, scanId, _) = await ComparedAsync();
+        await AcceptedAsync(await AskAsync(bench.Owner, scanId));
+        var jobId = (await QueuedComparisonsAsync()).ShouldHaveSingleItem();
+        await using (var scope = bench.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            var job = await db.ProcessingJobs.AsNoTracking().SingleAsync(j => j.Id == jobId);
+            await Should.ThrowAsync<InvalidOperationException>(
+                () => ActivatorUtilities.CreateInstance<NoTimeAllowed>(scope.ServiceProvider).ExecuteAsync(job, CancellationToken.None));
+        }
+
+        var comparison = (await ListAsync(bench.Owner, scanId))[0];
+        comparison.GetProperty("status").GetString().ShouldBe("failed");
+        comparison.GetProperty("errorCode").GetString().ShouldBe("scan_comparison.failed");
+        comparison.GetProperty("figures").ValueKind.ShouldBe(JsonValueKind.Object, "the figures made before stay");
+
+        // Its turn was given back: the next one is not kept waiting for ever.
+        await RunComparisonsAsync();
+        (await ListAsync(bench.Owner, scanId))[0].GetProperty("status").GetString().ShouldBe("done");
+    }
+
+    private sealed class NoTimeAllowed(
+        SilexGisDbContext db, IFileStore fileStore, TimeProvider clock, Microsoft.Extensions.Logging.ILogger<ScanComparisonHandler> logger)
+        : ScanComparisonHandler(db, fileStore, clock, logger)
+    {
+        protected override TimeSpan TimeAllowed => TimeSpan.Zero;
     }
 
     [Fact]
     public async Task A_survey_of_another_place_is_refused_by_the_comparison_and_leaves_no_figure()
     {
         var (_, _, scanId, _) = await ComparedAsync();
-        await bench.PlaceAsync(scanId, Truth with { Latitude = 45.6 });
 
+        // Right over it, three hundred metres higher: that is said of the heights and not of the map.
+        await bench.PlaceAsync(scanId, Truth with { HeightM = Truth.HeightM + 300 });
+        await AcceptedAsync(await AskAsync(bench.Owner, scanId));
+        await RunComparisonsAsync();
+        (await ListAsync(bench.Owner, scanId))[0].GetProperty("errorCode").GetString().ShouldBe("scan_comparison.heights_apart");
+
+        await bench.PlaceAsync(scanId, Truth with { Latitude = 45.6 });
         await AcceptedAsync(await AskAsync(bench.Owner, scanId));
         await RunComparisonsAsync();
 
@@ -261,9 +422,17 @@ public sealed class SurveyModelComparisonTests(PostgresFixture postgres) : IAsyn
         }
 
         var (_, uploadId, scanId, _) = await ReadyAsync();
+        var notices = await bench.ReadAsync(db => db.Notifications.CountAsync());
         await AcceptedAsync(await AskAsync(bench.Owner, scanId));
-        await Should.ThrowAsync<InvalidOperationException>(() => bench.RunAsync(uploadId));
+        await bench.RunAsync(uploadId);
         await RunComparisonsAsync();
+
+        // Only the comparison came to nothing: the scan is as finished as it was, and its sender is told nothing.
+        var shown = await bench.ShownAsync(uploadId);
+        shown.GetProperty("status").GetString().ShouldBe("succeeded", shown.ToString());
+        shown.GetProperty("error").ValueKind.ShouldBe(JsonValueKind.Null);
+        shown.GetProperty("pointCloud").GetProperty("tilesetUrl").ValueKind.ShouldBe(JsonValueKind.String);
+        (await bench.ReadAsync(db => db.Notifications.CountAsync())).ShouldBe(notices);
 
         (await bench.ArtefactsAsync(uploadId)).ShouldNotContain(a => a.Kind == ScanArtifactKind.CloudOutline);
         bench.StoredFiles(".sxo").ShouldBeEmpty();
@@ -279,9 +448,9 @@ public sealed class SurveyModelComparisonTests(PostgresFixture postgres) : IAsyn
 
     /// <summary>What the store holds is read again when it is used, and may have changed on the disk since.</summary>
     [Fact]
-    public async Task An_outline_damaged_in_the_store_is_refused_and_gives_no_figure()
+    public async Task An_outline_damaged_in_the_store_is_refused_and_gives_no_figure_and_can_be_made_again()
     {
-        var (_, _, scanId, _) = await ComparedAsync();
+        var (_, uploadId, scanId, _) = await ComparedAsync();
         await File.WriteAllBytesAsync(bench.StoredFiles(".sxo").ShouldHaveSingleItem(), Rock[..^7]);
 
         await AcceptedAsync(await AskAsync(bench.Owner, scanId));
@@ -290,6 +459,25 @@ public sealed class SurveyModelComparisonTests(PostgresFixture postgres) : IAsyn
         var comparison = (await ListAsync(bench.Owner, scanId))[0];
         comparison.GetProperty("errorCode").GetString().ShouldBe("scan_comparison.outline_invalid");
         comparison.GetProperty("figures").ValueKind.ShouldBe(JsonValueKind.Null);
+
+        // It is gone from the store, so asking again has the scan prepared anew.
+        bench.StoredFiles(".sxo").ShouldBeEmpty();
+        await AskAndPrepareAsync();
+
+        // The same when its file is missing altogether.
+        File.Delete(bench.StoredFiles(".sxo").ShouldHaveSingleItem());
+        await AcceptedAsync(await AskAsync(bench.Owner, scanId));
+        await RunComparisonsAsync();
+        (await ListAsync(bench.Owner, scanId))[0].GetProperty("errorCode").GetString().ShouldBe("scan_comparison.outline_missing");
+        await AskAndPrepareAsync();
+
+        async Task AskAndPrepareAsync()
+        {
+            await AcceptedAsync(await AskAsync(bench.Owner, scanId));
+            await bench.RunAsync(uploadId);
+            await RunComparisonsAsync();
+            (await ListAsync(bench.Owner, scanId))[0].GetProperty("status").GetString().ShouldBe("done");
+        }
     }
 
     [Fact]
@@ -372,6 +560,26 @@ public sealed class SurveyModelComparisonTests(PostgresFixture postgres) : IAsyn
         await RefusedAsync(await bench.Owner.GetAsync($"/api/v1/survey-models/{scanId}/comparisons"), HttpStatusCode.NotFound, "survey_model.not_found");
         // Its job finds nothing to do.
         await RunComparisonsAsync();
+    }
+
+    [Fact]
+    public async Task A_comparison_goes_with_its_survey_and_is_not_found_once_the_cave_is_gone()
+    {
+        var (caveId, _, scanId, lineId) = await ComparedAsync();
+        var second = await LinePlotAsync(caveId, current: false);
+        await AcceptedAsync(await AskAsync(bench.Owner, scanId, second));
+        await AcceptedAsync(await AskAsync(bench.Owner, scanId, lineId));
+
+        (await bench.Owner.DeleteAsync($"/api/v1/survey-models/{lineId}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await RunComparisonsAsync();
+        var left = (await ListAsync(bench.Owner, scanId)).EnumerateArray().ShouldHaveSingleItem();
+        left.GetProperty("lineModelId").GetGuid().ShouldBe(second);
+        left.GetProperty("status").GetString().ShouldBe("done");
+        (await bench.ReadAsync(db => db.ScanComparisons.CountAsync(c => c.ScanModelId == scanId))).ShouldBe(1);
+
+        (await bench.Owner.DeleteAsync($"/api/v1/caves/{caveId}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await RefusedAsync(await bench.Owner.GetAsync($"/api/v1/survey-models/{scanId}/comparisons"), HttpStatusCode.NotFound, "survey_model.not_found");
+        await RefusedAsync(await AskAsync(bench.Owner, scanId, second), HttpStatusCode.NotFound, "survey_model.not_found");
     }
 
     [Fact]
@@ -516,6 +724,25 @@ public sealed class SurveyModelComparisonTests(PostgresFixture postgres) : IAsyn
         await RunComparisonsAsync();
         (await ListAsync(bench.Owner, ready.ScanId))[0].GetProperty("status").GetString().ShouldBe("done");
         return ready;
+    }
+
+    private async Task SweepAsync()
+    {
+        await using var scope = bench.Factory.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetServices<IProcessingJobHandler>().Single(h => h.Kind == ProcessingJobKinds.SurveyUploadSweep)
+            .ExecuteAsync(new ProcessingJob { Kind = ProcessingJobKinds.SurveyUploadSweep }, CancellationToken.None);
+    }
+
+    /// <summary>Places the scan on three stations of the cave's current survey, all but the one off the floor.</summary>
+    private async Task PlaceOnStationsAsync(Guid scanId)
+    {
+        const double shift = 0.5;
+        var placed = await bench.Owner.PutAsJsonAsync($"/api/v1/survey-models/{scanId}/scan-placement/control-points", new
+        {
+            pairs = new[] { Stations[0], Stations[2], Stations[3] }
+                .Select(p => new { scanX = p.X - shift, scanY = p.Y - shift, scanZ = p.Z - shift, station = p.Name }),
+        });
+        placed.StatusCode.ShouldBe(HttpStatusCode.OK, await placed.Content.ReadAsStringAsync());
     }
 
     private Task<Guid> LinePlotAsync(Guid caveId, bool current = true, bool relative = false) =>

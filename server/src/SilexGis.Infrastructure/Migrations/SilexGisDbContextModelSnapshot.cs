@@ -9473,6 +9473,11 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("requested_by");
 
+                    b.Property<string>("RunningOf")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("running_of");
+
                     b.Property<Guid>("ScanModelId")
                         .HasColumnType("uuid")
                         .HasColumnName("scan_model_id");

@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Surveys;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Scans;
 using SilexGis.Infrastructure.Surveys;
 
 namespace SilexGis.Infrastructure.Jobs;
@@ -14,7 +15,7 @@ namespace SilexGis.Infrastructure.Jobs;
 /// <summary>
 /// Closes survey uploads whose device stopped sending before every file arrived, and removes what
 /// older versions of a survey produced when the installation keeps outputs for its newest versions
-/// only.
+/// only. Also has the comparisons of scans with surveys go on that wait for nothing any more.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -53,6 +54,8 @@ public sealed class SurveyUploadSweepHandler(
     {
         await CloseExpiredAsync(ct);
         await PruneOlderVersionsAsync(ct);
+        await ScanComparisons.QueueForgottenAsync(db, ct);
+        await db.SaveChangesAsync(ct);
     }
 
     /// <summary>

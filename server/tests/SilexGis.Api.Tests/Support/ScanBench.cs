@@ -287,6 +287,14 @@ internal sealed class ScanBench : IAsyncDisposable
         return linePlot.Id;
     });
 
+    /// <summary>Puts another stored file, whichever, under a model's row.</summary>
+    public Task<int> ReplaceFileAsync(Guid modelId) => ReadAsync(async db =>
+    {
+        var before = await db.SurveyModels.Where(m => m.Id == modelId).Select(m => m.FileId).SingleAsync();
+        var other = await db.StoredFiles.Where(f => f.Id != before).Select(f => f.Id).FirstAsync();
+        return await db.SurveyModels.Where(m => m.Id == modelId).ExecuteUpdateAsync(s => s.SetProperty(m => m.FileId, other));
+    });
+
     /// <summary>Sends a cloud of three points to a new cave, and queues its run.</summary>
     public async Task<Guid> SendCloudAsync(object? display = null) =>
         await SendAsync("pointcloud", await CreateCaveAsync(), [("scan.laz", SyntheticLas.Las(points: 3, compressed: true))], display);

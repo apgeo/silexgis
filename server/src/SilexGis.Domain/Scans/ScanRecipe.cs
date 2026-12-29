@@ -271,6 +271,9 @@ public static class PointCloudRecipes
         };
     }
 
+    /// <summary>Whether the recipe has the outline step, so that its run was asked for by a comparison and by nobody else.</summary>
+    public static bool HasOutline(ScanRecipe? recipe) => recipe?.Steps.Any(s => s.StepId == PointCloudOutlineStep.StepId) == true;
+
     /// <summary>
     /// The recipe with the outline step at its defaults after every other step. Nothing is marked to
     /// be done again, so what the scan already has is kept, an outline included; and nobody is asked

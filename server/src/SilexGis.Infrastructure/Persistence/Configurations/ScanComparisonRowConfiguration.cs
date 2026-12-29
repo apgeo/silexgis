@@ -17,6 +17,7 @@ public sealed class ScanComparisonRowConfiguration : IEntityTypeConfiguration<Sc
         builder.Property(x => x.Id).ValueGeneratedNever();
         builder.Property(x => x.PlacementHash).HasMaxLength(HashLength);
         builder.Property(x => x.LineHash).HasMaxLength(HashLength);
+        builder.Property(x => x.RunningOf).HasMaxLength(HashLength);
         builder.Property(x => x.Status).HasConversion<short>();
         builder.Property(x => x.ErrorCode).HasMaxLength(ErrorCodeLength);
         builder.Property(x => x.Figures).HasColumnType("jsonb");

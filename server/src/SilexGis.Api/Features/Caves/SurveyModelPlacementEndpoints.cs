@@ -128,12 +128,17 @@ public sealed record SurveyModelControlPointDto(
 /// <param name="RmsM">The root mean square of the residuals, metres.</param>
 /// <param name="WarnM">The warning distance the pairs were flagged against, metres.</param>
 /// <param name="TiltFitted">Whether a small tilt was fitted as well as the heading.</param>
+/// <param name="LinePlotHeightsRelative">
+/// Whether that line plot counted its heights from a zero of its own then, so that the scan's height is
+/// of that survey only; null when it was not kept.
+/// </param>
 public sealed record SurveyModelControlPointsDto(
     Guid LinePlotId,
     IReadOnlyList<SurveyModelControlPointDto> Pairs,
     double RmsM,
     double WarnM,
-    bool TiltFitted)
+    bool TiltFitted,
+    bool? LinePlotHeightsRelative)
 {
     internal static SurveyModelControlPointsDto? Of(ScanControlRecord? record) =>
         record is null
@@ -144,7 +149,8 @@ public sealed record SurveyModelControlPointsDto(
                     p.ScanX, p.ScanY, p.ScanZ, p.Station, p.EastM, p.NorthM, p.UpM, p.HorizontalM, p.DistanceM, p.Flagged)).ToList(),
                 record.RmsM,
                 record.WarnM,
-                record.TiltFitted);
+                record.TiltFitted,
+                record.LinePlotHeightsRelative);
 }
 
 /// <summary>
@@ -278,7 +284,6 @@ public static class SurveyModelPlacementEndpoints
         var linePlotFormats = SurveyModelKinds.FormatsOf(SurveyModelKind.LinePlot).ToList();
         var linePlot = await db.SurveyModels.AsNoTracking()
             .Where(m => m.CaveFeatureId == model.CaveFeatureId && m.IsCurrent && linePlotFormats.Contains(m.Format))
-            .Select(m => new { m.Id, m.Format, m.RootSurveyName })
             .FirstOrDefaultAsync(ct);
         if (linePlot is null)
         {
@@ -338,7 +343,8 @@ public static class SurveyModelPlacementEndpoints
             return stale;
         }
 
-        ScanAutoPlacement.ApplyFit(model, fit, ScanControlRecord.Of(linePlot.Id, pairs, stations, fit));
+        ScanAutoPlacement.ApplyFit(model, fit, ScanControlRecord.Of(
+            linePlot.Id, linePlot.AltitudesRelative, ScanComparisons.LineIdentity(linePlot), pairs, stations, fit));
         model.UpdatedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync(ct);
         await hold.AnswerAsync(ct);

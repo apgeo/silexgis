@@ -16,7 +16,7 @@ using SilexGis.Infrastructure.Persistence;
 namespace SilexGis.Infrastructure.Migrations
 {
     [DbContext(typeof(SilexGisDbContext))]
-    [Migration("20261229170932_ScanComparisons")]
+    [Migration("20261229210143_ScanComparisons")]
     partial class ScanComparisons
     {
         /// <inheritdoc />
@@ -9475,6 +9475,11 @@ namespace SilexGis.Infrastructure.Migrations
                     b.Property<Guid?>("RequestedBy")
                         .HasColumnType("uuid")
                         .HasColumnName("requested_by");
+
+                    b.Property<string>("RunningOf")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("running_of");
 
                     b.Property<Guid>("ScanModelId")
                         .HasColumnType("uuid")

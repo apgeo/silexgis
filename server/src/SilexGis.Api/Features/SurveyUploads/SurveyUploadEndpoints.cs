@@ -450,7 +450,7 @@ public static partial class SurveyUploadEndpoints
             }
 
             // The same for an outline: whoever wants another comparison asks for one.
-            if (current is not null && current.Steps.Any(s => s.StepId == PointCloudOutlineStep.StepId))
+            if (current is not null && PointCloudRecipes.HasOutline(current))
             {
                 current = PointCloudRecipes.WithoutOutline(current);
                 upload.Options = ScanRecipes.ToOptionsJson(current);

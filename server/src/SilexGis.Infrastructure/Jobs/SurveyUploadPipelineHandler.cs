@@ -242,7 +242,7 @@ public class SurveyUploadPipelineHandler(
             {
                 // A raw recording is every file of the folder, all of them its archive.
                 await RunRecordingAsync(scan!, upload, archived, reached => stage = reached, ct);
-                await NotifyAsync(upload, succeeded: true);
+                await NotifyOfScanAsync(upload);
                 return;
             }
 
@@ -264,7 +264,7 @@ public class SurveyUploadPipelineHandler(
                 // The point-cloud run reports each stage it enters, so a failure is recorded at
                 // the stage it happened in rather than at the one this method last set.
                 await RunPointCloudAsync(scan!, upload, archiveFile, reached => stage = reached, ct);
-                await NotifyAsync(upload, succeeded: true);
+                await NotifyOfScanAsync(upload);
                 return;
             }
 
@@ -513,6 +513,13 @@ public class SurveyUploadPipelineHandler(
 
     private void LogTakenOver(ScanRunTakenOverException e) =>
         logger.LogWarning("A scan's run was given up without a verdict: {Reason}", e.Message);
+
+    /// <summary>
+    /// Tells the uploader that the scan has been processed, unless the run only prepared it for a
+    /// comparison: that is as finished as it was before, and whoever compares sees the figures.
+    /// </summary>
+    private Task NotifyOfScanAsync(SurveyUpload upload) =>
+        PointCloudRecipes.HasOutline(ScanRecipes.FromOptionsJson(upload.Options)) ? Task.CompletedTask : NotifyAsync(upload, succeeded: true);
 
     /// <summary>
     /// Tells the uploader the run ended, and how, with a link to the page it is watched on. The

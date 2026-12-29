@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using SilexGis.Domain;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Scans;
 using SilexGis.Infrastructure.Jobs;
@@ -55,8 +56,15 @@ public static class ScanComparisons
         return Hash([p.Longitude, p.Latitude, p.HeightM, p.HeadingDeg, p.PitchDeg, p.RollDeg, zero.X, zero.Y, zero.Z]);
     }
 
-    /// <summary>What identifies a line plot as it was compared: its file, and everything that says where its stations are.</summary>
-    public static string LineHash(SurveyModel line)
+    /// <summary>What identifies a line plot as it was compared: what it is, and the reading its stations are from.</summary>
+    public static string LineHash(SurveyModel line) => Hash([LineIdentity(line), line.ReaderVersion]);
+
+    /// <summary>
+    /// What identifies a line plot: its file, and everything that says where its stations are. Not the
+    /// version of the reader, or an update of the application that reads every survey anew would
+    /// part a scan from the survey it was placed on.
+    /// </summary>
+    public static string LineIdentity(SurveyModel line)
     {
         ArgumentNullException.ThrowIfNull(line);
         return Hash(
@@ -74,7 +82,76 @@ public static class ScanComparisons
     {
         ArgumentNullException.ThrowIfNull(upload);
         return upload.Status is SurveyUploadStatus.Queued or SurveyUploadStatus.Running
-            && ScanRecipes.FromOptionsJson(upload.Options)?.Steps.Any(s => s.StepId == PointCloudOutlineStep.StepId) == true;
+            && PointCloudRecipes.HasOutline(ScanRecipes.FromOptionsJson(upload.Options));
+    }
+
+    /// <summary>What a comparison is of, as one word: the scan where it stands, the survey, and the outline it is made from.</summary>
+    public static string InputsHash(ScanSurveyFrame frame, SurveyModel line, Guid outlineId) =>
+        Hash([PlacementHash(frame), LineHash(line), outlineId]);
+
+    /// <summary>The jobs of comparisons that wait in the queue or are running, by comparison.</summary>
+    public static async Task<ILookup<Guid, ProcessingJobStatus>> JobsAsync(SilexGisDbContext db, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        var jobs = await db.ProcessingJobs.AsNoTracking()
+            .Where(j => j.Kind == ProcessingJobKinds.ScanComparison
+                && (j.Status == ProcessingJobStatus.Queued || j.Status == ProcessingJobStatus.Running))
+            .ToListAsync(ct);
+        return jobs
+            .Select(j => (AbandonedJob.PayloadOf<ScanComparisonPayload>(j)?.ComparisonId, j.Status))
+            .Where(j => j.ComparisonId is not null)
+            .ToLookup(j => j.ComparisonId!.Value, j => j.Status);
+    }
+
+    /// <summary>
+    /// Queues every comparison that waits for nothing any more: no job of it is left, and its scan is
+    /// not being prepared. It gets there when the application stops between the end of a scan's run
+    /// and the queueing that follows it. Added to the caller's save.
+    /// </summary>
+    public static async Task QueueForgottenAsync(SilexGisDbContext db, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        var waiting = await db.ScanComparisons.AsNoTracking()
+            .Where(c => c.Status == ScanComparisonStatus.Pending || c.Status == ScanComparisonStatus.Running)
+            .Select(c => new
+            {
+                c.Id,
+                Upload = db.SurveyUploads.FirstOrDefault(u =>
+                    db.SurveyModels.Any(m => m.Id == c.ScanModelId && m.SurveyUploadId == u.Id)),
+            })
+            .ToListAsync(ct);
+        if (waiting.Count == 0)
+        {
+            return;
+        }
+
+        // Read after the rows: a job that ends in between has written its row by then.
+        var jobs = await JobsAsync(db, ct);
+        foreach (var row in waiting.Where(r => !jobs.Contains(r.Id) && !(r.Upload is { } upload && IsBeingPrepared(upload))))
+        {
+            Queue(db, row.Id);
+        }
+    }
+
+    /// <summary>
+    /// Forgets an outline that cannot be used, so that the next comparison has the scan prepared anew:
+    /// while its row is there, preparing would keep it.
+    /// </summary>
+    public static async Task DropOutlineAsync(SilexGisDbContext db, IFileStore fileStore, ScanArtifact outline, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(fileStore);
+        ArgumentNullException.ThrowIfNull(outline);
+        await db.ScanArtifacts.Where(a => a.Id == outline.Id).ExecuteDeleteAsync(ct);
+        var file = await db.StoredFiles.FirstOrDefaultAsync(f => f.Id == outline.FileId, ct);
+        if (file is null)
+        {
+            return;
+        }
+
+        db.StoredFiles.Remove(file);
+        await db.SaveChangesAsync(ct);
+        await fileStore.DeleteAsync(file.StoragePath, CancellationToken.None);
     }
 
     /// <summary>The job of one comparison, added to the caller's save.</summary>
@@ -92,8 +169,8 @@ public static class ScanComparisons
 
     /// <summary>
     /// Queues every comparison that waited for a run of this upload's scan, however the run ended: the
-    /// job finds the outline there or says that there is none. Added to the caller's save. Asked for a
-    /// second time it queues them a second time, which costs a few seconds and changes nothing.
+    /// job finds the outline there or says that there is none. Added to the caller's save. One that is
+    /// queued already is not queued again.
     /// </summary>
     public static async Task QueueWaitingAsync(SilexGisDbContext db, Guid uploadId, CancellationToken ct)
     {
@@ -103,7 +180,13 @@ public static class ScanComparisons
                 && db.SurveyModels.Any(m => m.Id == c.ScanModelId && m.SurveyUploadId == uploadId))
             .Select(c => c.Id)
             .ToListAsync(ct);
-        foreach (var id in waiting)
+        if (waiting.Count == 0)
+        {
+            return;
+        }
+
+        var jobs = await JobsAsync(db, ct);
+        foreach (var id in waiting.Where(id => !jobs[id].Contains(ProcessingJobStatus.Queued)))
         {
             Queue(db, id);
         }

@@ -146,6 +146,13 @@ public sealed class PointCloudProcessing(
         return outcome;
     }
 
+    /// <summary>What the worker announces that it can do, waited for as long as a job would be.</summary>
+    private async Task<ScanWorkerCapabilities> WorkerAsync(ScanRunWatch watch, CancellationToken ct) =>
+        await handoff.AwaitCapabilitiesAsync(watch.WhileWaitingAsync, ct)
+            ?? throw new SurveyPipelineException(
+                SurveyPipelineFailures.WorkerUnavailable,
+                $"Point-cloud processing is switched on, but no worker announced itself in {(int)options.Value.PickupWait.TotalSeconds} seconds. Start the scans worker, then run the upload again.");
+
     private async Task<Outcome> RunStepsAsync(
         ScanRun run,
         SurveyUpload upload,
@@ -187,10 +194,9 @@ public sealed class PointCloudProcessing(
         // A worker announces itself when it starts; after a restart of the whole stack this run
         // may be taken up before it has, so the announcement is waited for as a job would be.
         var watch = new ScanRunWatch(steps, run, clock, logger);
-        var capabilities = await handoff.AwaitCapabilitiesAsync(watch.WhileWaitingAsync, ct)
-            ?? throw new SurveyPipelineException(
-                SurveyPipelineFailures.WorkerUnavailable,
-                $"Point-cloud processing is switched on, but no worker announced itself in {(int)options.Value.PickupWait.TotalSeconds} seconds. Start the scans worker, then run the upload again.");
+        // A run that only prepares the scan for a comparison asks where it first needs one: with
+        // everything else kept, a worker that is away is no failure of the scan.
+        var capabilities = PointCloudRecipes.HasOutline(recipe) ? null : await WorkerAsync(watch, ct);
 
         recipe = await ResolveOdometryAsync(upload, recipe, ct);
 
@@ -318,67 +324,78 @@ public sealed class PointCloudProcessing(
                 return new Outcome(facts, Tiled: false, TilesReused: false, AwaitingExternal: definition.DisplayName);
             }
 
-            if (leftOpen is null && capabilities.Find(step.StepId) is null)
+            try
             {
-                throw new SurveyPipelineException(
-                    SurveyPipelineFailures.WorkerUnavailable,
-                    $"The point-cloud worker running on this server cannot {definition.DisplayName.ToLowerInvariant()} ({step.StepId}).");
+                if (leftOpen is null && (capabilities ??= await WorkerAsync(watch, ct)).Find(step.StepId) is null)
+                {
+                    throw new SurveyPipelineException(
+                        SurveyPipelineFailures.WorkerUnavailable,
+                        $"The point-cloud worker running on this server cannot {definition.DisplayName.ToLowerInvariant()} ({step.StepId}).");
+                }
+
+                // A job taken up again has its room already: its inputs were copied, and its outputs are
+                // on the worker's disk or being written there.
+                var needs = new List<(ScanStepNeed Need, string What)>();
+                if (leftOpen is null && !runChecked && step.StepId != PointCloudEstimateStep.StepId)
+                {
+                    var remaining = recipe.Steps.Skip(index)
+                        .Select(s => s.StepId)
+                        .Where(id => id != PointCloudInspectStep.StepId && id != PointCloudEstimateStep.StepId)
+                        .ToList();
+                    var runNeed = ScanStorageNeeds.ForRun(
+                        remaining, cloud?.SizeBytes ?? recording.Sum(a => a.SizeBytes), display?.SizeBytes, facts.Estimate, ChosenVoxelCm(recipe));
+                    needs.Add((runNeed, "this run"));
+                    runChecked = true;
+                }
+
+                var stepNeed = ScanStorageNeeds.For(step.StepId, inputs.Sum(a => a.SizeBytes), facts.Estimate, ChosenVoxelCm(recipe));
+                needs.Add((stepNeed, definition.DisplayName.ToLowerInvariant()));
+
+                var (row, result) = await RunStepAsync(
+                    run, watch, upload, step, definition, inputs, inputIds, leftOpen, stage, needs, WorkerParameters(step, facts), ct);
+
+                // From here to the row's closing, a stop of the application repeats the storing from the
+                // directory, which is still there: nothing below removes it before that.
+                var made = await StoreOutputsAsync(run, upload, model, versionId, step, definition, result, inputs, row, stepNeed, ct);
+                Take(made, kept: false);
+                facts = step.StepId switch
+                {
+                    PointCloudEstimateStep.StepId => WithEstimate(facts, result.Data),
+                    PointCloudDownsampleStep.StepId => WithDisplay(facts, result.Data),
+                    PointCloudRasterStep.StepId => WithPictures(facts, result.Data),
+                    Py3dtilesTileStep.StepId => WithTiles(facts, result.Data, made.FirstOrDefault(a => a.Kind == ScanArtifactKind.PointCloudTiles), result.ToolVersion),
+                    _ => facts,
+                };
+                if (step.StepId == HdmappingExportStep.StepId)
+                {
+                    // A new export is a new cloud: nothing an earlier run worked out from the old
+                    // one is carried over, and every step after this one reads the new one.
+                    facts = await ExportedFactsAsync(model, Needed(cloud, "the exported cloud"), facts, earlier: null, ct);
+                }
+
+                // Written after every step, so what a step found stands even when a later one fails, and
+                // in one save with the step's end, so a step that counts as done has its facts.
+                model.PointCloud = facts.ToJson();
+                model.UpdatedAt = clock.GetUtcNow();
+                if (step.StepId == MeshSurfaceStep.StepId)
+                {
+                    await surfaces.SaveAsync(run, row, result, upload, model, recipe, made, ct);
+                }
+                else
+                {
+                    await steps.SucceedAsync(run, row, result, ct);
+                }
+
+                steps.Forget(row);
             }
-
-            // A job taken up again has its room already: its inputs were copied, and its outputs are
-            // on the worker's disk or being written there.
-            var needs = new List<(ScanStepNeed Need, string What)>();
-            if (leftOpen is null && !runChecked && step.StepId != PointCloudEstimateStep.StepId)
+            catch (SurveyPipelineException e) when (step.StepId == PointCloudOutlineStep.StepId)
             {
-                var remaining = recipe.Steps.Skip(index)
-                    .Select(s => s.StepId)
-                    .Where(id => id != PointCloudInspectStep.StepId && id != PointCloudEstimateStep.StepId)
-                    .ToList();
-                var runNeed = ScanStorageNeeds.ForRun(
-                    remaining, cloud?.SizeBytes ?? recording.Sum(a => a.SizeBytes), display?.SizeBytes, facts.Estimate, ChosenVoxelCm(recipe));
-                needs.Add((runNeed, "this run"));
-                runChecked = true;
+                // The outline is for a comparison only, and the last of the steps. The scan is as good
+                // as it was without one, so it is not the scan that failed: the comparison finds no
+                // outline and says so.
+                logger.LogInformation("Survey upload {UploadId}: the scan was not prepared for a comparison: {Code}", upload.Id, e.Code);
+                await EndRunAsync(run, e.Code, ct);
             }
-
-            var stepNeed = ScanStorageNeeds.For(step.StepId, inputs.Sum(a => a.SizeBytes), facts.Estimate, ChosenVoxelCm(recipe));
-            needs.Add((stepNeed, definition.DisplayName.ToLowerInvariant()));
-
-            var (row, result) = await RunStepAsync(
-                run, watch, upload, step, definition, inputs, inputIds, leftOpen, stage, needs, WorkerParameters(step, facts), ct);
-
-            // From here to the row's closing, a stop of the application repeats the storing from the
-            // directory, which is still there: nothing below removes it before that.
-            var made = await StoreOutputsAsync(run, upload, model, versionId, step, definition, result, inputs, row, stepNeed, ct);
-            Take(made, kept: false);
-            facts = step.StepId switch
-            {
-                PointCloudEstimateStep.StepId => WithEstimate(facts, result.Data),
-                PointCloudDownsampleStep.StepId => WithDisplay(facts, result.Data),
-                PointCloudRasterStep.StepId => WithPictures(facts, result.Data),
-                Py3dtilesTileStep.StepId => WithTiles(facts, result.Data, made.FirstOrDefault(a => a.Kind == ScanArtifactKind.PointCloudTiles), result.ToolVersion),
-                _ => facts,
-            };
-            if (step.StepId == HdmappingExportStep.StepId)
-            {
-                // A new export is a new cloud: nothing an earlier run worked out from the old
-                // one is carried over, and every step after this one reads the new one.
-                facts = await ExportedFactsAsync(model, Needed(cloud, "the exported cloud"), facts, earlier: null, ct);
-            }
-
-            // Written after every step, so what a step found stands even when a later one fails, and
-            // in one save with the step's end, so a step that counts as done has its facts.
-            model.PointCloud = facts.ToJson();
-            model.UpdatedAt = clock.GetUtcNow();
-            if (step.StepId == MeshSurfaceStep.StepId)
-            {
-                await surfaces.SaveAsync(run, row, result, upload, model, recipe, made, ct);
-            }
-            else
-            {
-                await steps.SucceedAsync(run, row, result, ct);
-            }
-
-            steps.Forget(row);
 
             if (step.StepId == PointCloudEstimateStep.StepId && await StopsForChoiceAsync(model, facts, recipe, ct))
             {

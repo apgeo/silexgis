@@ -65,7 +65,7 @@ public static class SurveyModelSurveyLineEndpoints
             .WithTags("SurveyModels")
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
-            .WithSummary("The stations and legs of one of the cave's line plots (the current one, or the one named by `line`) in the frame a point cloud's tiles are written in, for drawing the survey inside the scan. Withheld without the exact-location permission; refused while the scan is not tiled or not placed, while the cave has no line plot that has been read, and when the line plot's heights are only relative — unless the scan was placed on that line plot's own stations.");
+            .WithSummary("The stations and legs of one of the cave's line plots (the current one, or the one named by `line`) in the frame a point cloud's tiles are written in, for drawing the survey inside the scan. Withheld without the exact-location permission; refused while the scan is not tiled or not placed, while the cave has no line plot that has been read, and when the heights of the line plot, or of the one the scan was placed on, are only relative — unless the scan was placed on that very line plot as it is now.");
         return api;
     }
 
@@ -110,7 +110,7 @@ public static class SurveyModelSurveyLineEndpoints
                 "survey_model.no_line_plot", "The cave has no current line plot that has been read, so there is no survey to draw.");
         }
 
-        var (frame, obstacle) = ScanSurveyLines.FrameOf(scan, linePlot);
+        var (frame, obstacle) = ScanSurveyLines.FrameOf(scan, linePlot, await ScanSurveyLines.FitOfAsync(db, scan, ct));
         if (frame is null)
         {
             return obstacle switch
@@ -121,7 +121,7 @@ public static class SurveyModelSurveyLineEndpoints
                     "survey_model.not_placed", "The scan has not been placed, so nothing says where the survey lies in it."),
                 _ => ApiProblems.Conflict(
                     "survey_model.line_heights_relative",
-                    "The line plot's heights are only relative to its own zero point, so nothing says how high it lies in the scan. Give the survey its height, or place the scan on this survey's stations."),
+                    "The heights of this line plot, or of the one the scan was placed on, count from a zero of their own, so nothing says how high it lies in the scan. Place the scan on this survey's stations, or give the surveys their heights and place the scan again."),
             };
         }
 
@@ -130,8 +130,8 @@ public static class SurveyModelSurveyLineEndpoints
             scan.Id,
             linePlot.Id,
             linePlot.Name,
-            frame.FittedOnThisSurvey,
-            frame.FittedOnThisSurvey ? frame.FittedStations.Count : null,
+            frame.Fitted.Count > 0,
+            frame.Fitted.Count > 0 ? frame.Fitted.Count : null,
             [.. read.Stations.Select(s => new SurveyLineStationDto(
                 s.Name, Math.Round(s.X, 3), Math.Round(s.Y, 3), Math.Round(s.Z, 3), s.Entrance))],
             [.. read.Legs.Select(l => new SurveyLineLegDto(l.From, l.To, l.Surface, l.Duplicate))],

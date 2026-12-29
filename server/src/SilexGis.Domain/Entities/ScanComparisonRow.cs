@@ -59,6 +59,12 @@ public class ScanComparisonRow
     /// <summary>Of the line plot's file and of everything that places it, when the figures were made.</summary>
     public string? LineHash { get; set; }
 
+    /// <summary>
+    /// Of all the job that runs is comparing, so that somebody who asks for the same meanwhile is not
+    /// given a second one.
+    /// </summary>
+    public string? RunningOf { get; set; }
+
     public ScanComparisonStatus Status { get; set; }
 
     /// <summary>Why it was refused or broke off.</summary>

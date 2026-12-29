@@ -127,11 +127,7 @@ public sealed class SurveyModelSurveyLineTests(PostgresFixture postgres) : IAsyn
         var lineId = await LinePlotAsync(caveId, relative: true);
         await RefusedAsync(await AskAsync(bench.Owner, scanId), HttpStatusCode.Conflict, "survey_model.line_heights_relative");
 
-        var placed = await bench.Owner.PutAsJsonAsync($"/api/v1/survey-models/{scanId}/scan-placement/control-points", new
-        {
-            pairs = Places.Take(2).Select(p => new { scanX = p.X - Shift, scanY = p.Y - Shift, scanZ = p.Z - Shift, station = p.Name }),
-        });
-        placed.StatusCode.ShouldBe(HttpStatusCode.OK, await placed.Content.ReadAsStringAsync());
+        await PlaceOnStationsAsync(scanId);
 
         var line = await LineAsync(bench.Owner, scanId);
         line.GetProperty("lineModelId").GetGuid().ShouldBe(lineId);
@@ -141,6 +137,98 @@ public sealed class SurveyModelSurveyLineTests(PostgresFixture postgres) : IAsyn
         // Another survey with heights of its own zero has nothing to do with that fit.
         var other = await LinePlotAsync(caveId, relative: true, current: false);
         await RefusedAsync(await AskAsync(bench.Owner, scanId, other), HttpStatusCode.Conflict, "survey_model.line_heights_relative");
+    }
+
+    /// <summary>
+    /// The scan's height is then of that survey's own zero, and nothing says how far that is from the sea:
+    /// drawn at its altitudes, any other survey would lie wrong by an unknown height and look right.
+    /// </summary>
+    [Fact]
+    public async Task A_scan_placed_on_relative_heights_has_no_height_for_any_other_survey()
+    {
+        var (caveId, scanId) = await TiledScanAsync();
+        var relative = await LinePlotAsync(caveId, relative: true);
+        await PlaceOnStationsAsync(scanId);
+        var absolute = await LinePlotAsync(caveId, current: false, name: "the survey with altitudes");
+        await RefusedAsync(await AskAsync(bench.Owner, scanId, absolute), HttpStatusCode.Conflict, "survey_model.line_heights_relative");
+
+        // Kept with the placement: the survey it was placed on may be gone since.
+        (await bench.Owner.DeleteAsync($"/api/v1/survey-models/{relative}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await RefusedAsync(await AskAsync(bench.Owner, scanId, absolute), HttpStatusCode.Conflict, "survey_model.line_heights_relative");
+
+        // Placed by hand, it stands at an altitude again.
+        await PlaceAsync(scanId);
+        (await LineAsync(bench.Owner, scanId, absolute)).GetProperty("stations").GetArrayLength().ShouldBe(3);
+    }
+
+    /// <summary>One placed before that was kept: the survey it names is asked, and when it is gone nothing is known.</summary>
+    [Fact]
+    public async Task What_an_earlier_placement_did_not_keep_is_asked_of_its_survey()
+    {
+        var (caveId, scanId) = await TiledScanAsync();
+        var placedOn = await LinePlotAsync(caveId, relative: true);
+        await PlaceOnStationsAsync(scanId);
+        var absolute = await LinePlotAsync(caveId, current: false);
+        await bench.ReadAsync(async db =>
+        {
+            var scan = await db.SurveyModels.AsTracking().SingleAsync(m => m.Id == scanId);
+            var record = ScanControlRecord.FromJson(scan.PlacementControlPoints).ShouldNotBeNull();
+            record.LinePlotHeightsRelative.ShouldBe(true);
+            record.LinePlotAsFitted.ShouldNotBeNull();
+            scan.PlacementControlPoints = (record with { LinePlotHeightsRelative = null, LinePlotAsFitted = null }).ToJson();
+            return await db.SaveChangesAsync();
+        });
+
+        await RefusedAsync(await AskAsync(bench.Owner, scanId, absolute), HttpStatusCode.Conflict, "survey_model.line_heights_relative");
+        // Whether it is still the survey the scan was placed on is not known either.
+        await RefusedAsync(await AskAsync(bench.Owner, scanId), HttpStatusCode.Conflict, "survey_model.line_heights_relative");
+
+        await SetAsync(placedOn, relative: false);
+        (await LineAsync(bench.Owner, scanId, absolute)).GetProperty("fittedOnThisSurvey").GetBoolean().ShouldBeFalse();
+        (await LineAsync(bench.Owner, scanId)).GetProperty("fittedOnThisSurvey").GetBoolean().ShouldBeTrue("its stations stay set apart");
+
+        (await bench.Owner.DeleteAsync($"/api/v1/survey-models/{placedOn}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await RefusedAsync(await AskAsync(bench.Owner, scanId, absolute), HttpStatusCode.Conflict, "survey_model.line_heights_relative");
+    }
+
+    /// <summary>The same row, and not the survey the scan was placed on any more: the scan did not follow it.</summary>
+    [Fact]
+    public async Task A_survey_changed_since_the_scan_was_placed_on_it_is_not_the_one_it_was_placed_on()
+    {
+        var (caveId, scanId) = await TiledScanAsync();
+        var lineId = await LinePlotAsync(caveId, relative: true);
+        await PlaceOnStationsAsync(scanId);
+        (await LineAsync(bench.Owner, scanId)).GetProperty("fittedOnThisSurvey").GetBoolean().ShouldBeTrue();
+
+        // Read again by a newer reader, it is still the same file standing in the same place.
+        await bench.ReadAsync(db => db.SurveyModels.Where(m => m.Id == lineId).ExecuteUpdateAsync(s => s.SetProperty(m => m.ReaderVersion, 99)));
+        (await LineAsync(bench.Owner, scanId)).GetProperty("fittedOnThisSurvey").GetBoolean().ShouldBeTrue();
+
+        // Given its height afterwards, the survey rose and the scan stayed.
+        await SetAsync(lineId, relative: false, heightM: 640);
+        await RefusedAsync(await AskAsync(bench.Owner, scanId), HttpStatusCode.Conflict, "survey_model.line_heights_relative");
+        await SetAsync(lineId, relative: true);
+        (await LineAsync(bench.Owner, scanId)).GetProperty("fittedOnThisSurvey").GetBoolean().ShouldBeTrue();
+
+        // Another file under the same row counts from another zero.
+        await ReplaceFileAsync(lineId);
+        await RefusedAsync(await AskAsync(bench.Owner, scanId), HttpStatusCode.Conflict, "survey_model.line_heights_relative");
+    }
+
+    [Fact]
+    public async Task A_station_without_a_height_is_left_out_and_not_put_at_none()
+    {
+        var (caveId, scanId) = await TiledScanAsync();
+        await PlaceAsync(scanId);
+        var lineId = await LinePlotAsync(caveId);
+        // Written by itself: a change of the height alone is none to the tracker, which compares on the map.
+        (await bench.ReadAsync(db => db.Database.ExecuteSqlAsync(
+            $"update survey_stations set position = ST_SetSRID(ST_MakePoint(ST_X(position), ST_Y(position), 'NaN'), 4326) where survey_model_id = {lineId} and name = 'st.2'"))).ShouldBe(1);
+
+        var line = await LineAsync(bench.Owner, scanId);
+
+        line.GetProperty("stations").EnumerateArray().Select(s => s.GetProperty("name").GetString()).ShouldBe(["st.1", "st.3"]);
+        line.GetProperty("legs").GetArrayLength().ShouldBe(0);
     }
 
     [Fact]
@@ -244,6 +332,23 @@ public sealed class SurveyModelSurveyLineTests(PostgresFixture postgres) : IAsyn
     }
 
     private Task PlaceAsync(Guid scanId) => bench.PlaceAsync(scanId, Truth);
+
+    /// <summary>Places the scan on two stations of the cave's current survey.</summary>
+    private async Task PlaceOnStationsAsync(Guid scanId)
+    {
+        var placed = await bench.Owner.PutAsJsonAsync($"/api/v1/survey-models/{scanId}/scan-placement/control-points", new
+        {
+            pairs = Places.Take(2).Select(p => new { scanX = p.X - Shift, scanY = p.Y - Shift, scanZ = p.Z - Shift, station = p.Name }),
+        });
+        placed.StatusCode.ShouldBe(HttpStatusCode.OK, await placed.Content.ReadAsStringAsync());
+    }
+
+    private Task SetAsync(Guid lineId, bool relative, double? heightM = null) =>
+        bench.ReadAsync(db => db.SurveyModels.Where(m => m.Id == lineId).ExecuteUpdateAsync(s => s
+            .SetProperty(m => m.AltitudesRelative, relative).SetProperty(m => m.AnchorHeightM, heightM)));
+
+    /// <summary>Puts another file under a line plot's row, as sending it anew does.</summary>
+    private Task ReplaceFileAsync(Guid lineId) => bench.ReplaceFileAsync(lineId);
 
     private Task GrantAsync(Guid caveId, string? actions) => bench.GrantAsync(caveId, readerId, actions);
 

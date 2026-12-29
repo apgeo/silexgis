@@ -16,20 +16,29 @@ public enum ScanSurveyObstacle
     /// <summary>Nobody has said where the scan stands.</summary>
     NotPlaced,
 
-    /// <summary>The survey's heights are measured from its own zero point, and the scan's are altitudes.</summary>
+    /// <summary>
+    /// The survey's heights are measured from a zero point of its own, or the scan's are, having been
+    /// placed on a survey with such heights; and nothing says how far apart the two zeros are.
+    /// </summary>
     HeightsRelative,
 }
 
 /// <summary>The two things a survey is carried into a scan's frame by.</summary>
 /// <param name="Placement">Where the scan stands.</param>
 /// <param name="TilesZero">The point of the cloud's own frame the tiles are written about.</param>
-/// <param name="FittedOnThisSurvey">Whether the scan was placed on stations of this very survey.</param>
-/// <param name="FittedStations">Those stations, by the names the survey's rows hold; empty when it was not.</param>
+/// <param name="Fitted">
+/// The stations of this very survey the scan was placed on, by the names the survey's rows hold, and
+/// how far the placing left each from the point it was paired with; empty when it was not.
+/// </param>
 public sealed record ScanSurveyFrame(
     ScanPlacement Placement,
     (double X, double Y, double Z) TilesZero,
-    bool FittedOnThisSurvey,
-    IReadOnlyList<string> FittedStations);
+    IReadOnlyDictionary<string, double> Fitted);
+
+/// <summary>What a scan that was placed on a survey's stations was placed on.</summary>
+/// <param name="Record">The pairs; null when what was kept of them cannot be read.</param>
+/// <param name="HeightsRelative">Whether the scan's height is therefore counted from that survey's own zero, or may be.</param>
+public sealed record ScanSurveyFit(ScanControlRecord? Record, bool HeightsRelative);
 
 /// <summary>One station of a survey, in the tiles' metres.</summary>
 /// <param name="Underground">Whether a leg underground starts or ends at it.</param>
@@ -54,14 +63,44 @@ public sealed record ScanSurveyLine(IReadOnlyList<ScanSurveyStation> Stations, I
 public static class ScanSurveyLines
 {
     /// <summary>
+    /// What this scan was placed on, or null when it was not placed on a survey's stations. The same
+    /// answer for every line plot of its cave.
+    /// </summary>
+    public static async Task<ScanSurveyFit?> FitOfAsync(SilexGisDbContext db, SurveyModel scan, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(scan);
+        if (scan.PlacementSource != ScanPlacementSource.ControlPoints)
+        {
+            return null;
+        }
+
+        var record = ScanControlRecord.FromJson(scan.PlacementControlPoints);
+        if (record?.LinePlotHeightsRelative is { } known)
+        {
+            return new ScanSurveyFit(record, known);
+        }
+
+        // Placed before this was kept: the line plot is asked, and where it is gone nothing is known.
+        var plot = record?.LinePlotId;
+        var relative = await db.SurveyModels.AsNoTracking()
+            .Where(m => m.Id == plot).Select(m => (bool?)m.AltitudesRelative).FirstOrDefaultAsync(ct);
+        return new ScanSurveyFit(record, relative ?? true);
+    }
+
+    /// <summary>
     /// The frame this scan and this line plot meet in, or why there is none.
     /// </summary>
     /// <remarks>
-    /// A survey whose heights are only relative stands somewhere unknown above or below the scan,
-    /// with one exception: a scan placed on stations of that same survey was fitted to those very
-    /// heights, so both count from the same zero and nothing is unknown between them.
+    /// A survey whose heights are only relative stands somewhere unknown above or below the scan, and
+    /// so does every survey where the scan was placed on one with such heights. There is one exception:
+    /// a scan placed on stations of that same survey was fitted to those very heights, so both count
+    /// from the same zero and nothing is unknown between them. That ends when the survey is replaced
+    /// or given another place or height, which the scan did not follow.
     /// </remarks>
-    public static (ScanSurveyFrame? Frame, ScanSurveyObstacle? Obstacle) FrameOf(SurveyModel scan, SurveyModel linePlot)
+    /// <param name="scan">The scan.</param>
+    /// <param name="linePlot">The line plot.</param>
+    /// <param name="fit">What the scan was placed on (<see cref="FitOfAsync"/>).</param>
+    public static (ScanSurveyFrame? Frame, ScanSurveyObstacle? Obstacle) FrameOf(SurveyModel scan, SurveyModel linePlot, ScanSurveyFit? fit)
     {
         ArgumentNullException.ThrowIfNull(scan);
         ArgumentNullException.ThrowIfNull(linePlot);
@@ -75,20 +114,29 @@ public static class ScanSurveyLines
             return (null, ScanSurveyObstacle.NotPlaced);
         }
 
-        var pairs = placement.Source == ScanPlacementSource.ControlPoints
-            && ScanControlRecord.FromJson(scan.PlacementControlPoints) is { } record
+        var onThisSurvey = fit?.Record is { } record
             && record.LinePlotId == linePlot.Id
-                ? record.Pairs.Select(p => p.Station).Distinct(StringComparer.Ordinal).ToList()
-                : [];
-        return linePlot.AltitudesRelative && pairs.Count == 0
-            ? (null, ScanSurveyObstacle.HeightsRelative)
-            : (new ScanSurveyFrame(placement, zero, pairs.Count > 0, pairs), null);
+            // Of one placed before the line plot's identity was kept it is not known whether the survey
+            // is still the same. Its stations are then still set apart, and relative heights not trusted.
+            && (record.LinePlotAsFitted is { } asFitted ? asFitted == ScanComparisons.LineIdentity(linePlot) : !linePlot.AltitudesRelative);
+        if ((linePlot.AltitudesRelative || fit?.HeightsRelative == true) && !onThisSurvey)
+        {
+            return (null, ScanSurveyObstacle.HeightsRelative);
+        }
+
+        var fitted = onThisSurvey
+            ? fit!.Record!.Pairs
+                .GroupBy(p => p.Station, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.Max(p => p.DistanceM), StringComparer.Ordinal)
+            : [];
+        return (new ScanSurveyFrame(placement, zero, fitted), null);
     }
 
     /// <summary>
     /// The stations and legs of a line plot in the scan's frame, in the order the file held them.
     /// Shots at the wall are left out, and so is every station no other leg reaches: a dot with no
-    /// line to it is a fixed point or the far end of a wall shot, not a place in the passage.
+    /// line to it is a fixed point or the far end of a wall shot, not a place in the passage. So is
+    /// one whose place or height the file did not give: put at some height, it would be a wrong figure.
     /// </summary>
     /// <param name="db">The database.</param>
     /// <param name="linePlotId">The line plot.</param>
@@ -133,7 +181,9 @@ public static class ScanSurveyLines
             .AsAsyncEnumerable();
         await foreach (var row in rows.WithCancellation(ct))
         {
-            if (!reached.TryGetValue(row.Name, out var underground))
+            var at = row.Position;
+            if (!reached.TryGetValue(row.Name, out var underground)
+                || !(double.IsFinite(at.X) && double.IsFinite(at.Y) && double.IsFinite(at.Z)))
             {
                 continue;
             }
@@ -144,8 +194,7 @@ public static class ScanSurveyLines
                 break;
             }
 
-            var (x, y, z) = frame.Placement.InTiles(
-                row.Position.X, row.Position.Y, double.IsFinite(row.Position.Z) ? row.Position.Z : 0);
+            var (x, y, z) = frame.Placement.InTiles(at.X, at.Y, at.Z);
             if (placeOf.TryAdd(row.Name, stations.Count))
             {
                 stations.Add(new ScanSurveyStation(

@@ -21,11 +21,11 @@ namespace SilexGis.Infrastructure.Jobs;
 /// and none of it in a log line, where only ids, counts and codes are written.
 /// </para>
 /// <para>
-/// One comparison is in memory at a time, however many workers the lane has: an outline takes up to
-/// 48 MB and three times that while it is laid out.
+/// One comparison is in memory at a time, however many workers the lane has: with the largest
+/// outline, a file of 48 MB, it was measured to take 150 MB, and 280 with the largest survey as well.
 /// </para>
 /// </remarks>
-public sealed class ScanComparisonHandler(SilexGisDbContext db, IFileStore fileStore, TimeProvider clock, ILogger<ScanComparisonHandler> logger)
+public class ScanComparisonHandler(SilexGisDbContext db, IFileStore fileStore, TimeProvider clock, ILogger<ScanComparisonHandler> logger)
     : IProcessingJobHandler
 {
     /// <summary>It broke off, for a reason the server's log has.</summary>
@@ -41,7 +41,7 @@ public sealed class ScanComparisonHandler(SilexGisDbContext db, IFileStore fileS
     /// Past this it is broken off. The largest outline and the largest survey take well under a minute;
     /// what takes longer was made to.
     /// </summary>
-    private static readonly TimeSpan TimeAllowed = TimeSpan.FromMinutes(5);
+    protected virtual TimeSpan TimeAllowed => TimeSpan.FromMinutes(5);
 
     private static readonly SemaphoreSlim OneAtATime = new(1, 1);
 
@@ -74,7 +74,8 @@ public sealed class ScanComparisonHandler(SilexGisDbContext db, IFileStore fileS
             return;
         }
 
-        await Row(row.Id).ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, ScanComparisonStatus.Running), ct);
+        await Row(row.Id).ExecuteUpdateAsync(
+            s => s.SetProperty(c => c.Status, ScanComparisonStatus.Running).SetProperty(c => c.RunningOf, (string?)null), ct);
         try
         {
             await CompareAsync(row, scan, ct);
@@ -103,7 +104,7 @@ public sealed class ScanComparisonHandler(SilexGisDbContext db, IFileStore fileS
             return;
         }
 
-        var (frame, obstacle) = ScanSurveyLines.FrameOf(scan, line);
+        var (frame, obstacle) = ScanSurveyLines.FrameOf(scan, line, await ScanSurveyLines.FitOfAsync(db, scan, ct));
         if (frame is null)
         {
             await RefuseAsync(row.Id, RefusalOf(obstacle), ct);
@@ -117,9 +118,12 @@ public sealed class ScanComparisonHandler(SilexGisDbContext db, IFileStore fileS
         if (outline is null || path is null || !File.Exists(fileStore.GetAbsolutePath(path)))
         {
             await RefuseAsync(row.Id, ScanComparisonRefusals.OutlineMissing, ct);
+            await DropAsync(outline, ct);
             return;
         }
 
+        var comparing = ScanComparisons.InputsHash(frame, line, outline.Id);
+        await Row(row.Id).ExecuteUpdateAsync(s => s.SetProperty(c => c.RunningOf, comparing), ct);
         await OneAtATime.WaitAsync(ct);
         ScanComparisonOutcome found;
         try
@@ -141,6 +145,11 @@ public sealed class ScanComparisonHandler(SilexGisDbContext db, IFileStore fileS
         if (found.Figures is null)
         {
             await RefuseAsync(row.Id, found.Refusal!, ct);
+            if (found.Refusal == ScanComparisonRefusals.OutlineInvalid)
+            {
+                await DropAsync(outline, ct);
+            }
+
             return;
         }
 
@@ -186,11 +195,6 @@ public sealed class ScanComparisonHandler(SilexGisDbContext db, IFileStore fileS
         }
 
         // Only what is underground, and in the cloud's own frame, which the outline keeps to.
-        var residuals = frame.FittedOnThisSurvey
-            ? ScanControlRecord.FromJson(scan.PlacementControlPoints)!.Pairs
-                .GroupBy(p => p.Station, StringComparer.Ordinal)
-                .ToDictionary(g => g.Key, g => g.Max(p => p.DistanceM), StringComparer.Ordinal)
-            : [];
         var place = new int[read.Stations.Count];
         var stations = new List<ScanComparisonStation>(read.Stations.Count);
         for (var i = 0; i < read.Stations.Count; i++)
@@ -203,12 +207,22 @@ public sealed class ScanComparisonHandler(SilexGisDbContext db, IFileStore fileS
                     s.X + frame.TilesZero.X,
                     s.Y + frame.TilesZero.Y,
                     s.Z + frame.TilesZero.Z,
-                    residuals.TryGetValue(s.Name, out var residual) ? residual : null));
+                    frame.Fitted.TryGetValue(s.Name, out var residual) ? residual : null));
             }
         }
 
         var legs = read.Legs.Where(l => !l.Surface).Select(l => new ScanComparisonLeg(place[l.From], place[l.To])).ToList();
         return ScanComparison.Of(outline, stations, legs, ct);
+    }
+
+    /// <summary>Forgets the outline this comparison could not use, so that asking again has another made.</summary>
+    private async Task DropAsync(ScanArtifact? outline, CancellationToken ct)
+    {
+        if (outline is not null)
+        {
+            await ScanComparisons.DropOutlineAsync(db, fileStore, outline, ct);
+            logger.LogWarning("The outline {ArtifactId} of a scan could not be used and was removed", outline.Id);
+        }
     }
 
     /// <summary>The code of what stands between a scan and a survey.</summary>

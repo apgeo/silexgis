@@ -22,6 +22,7 @@ namespace SilexGis.Infrastructure.Migrations
                     outline_artifact_id = table.Column<Guid>(type: "uuid", nullable: true),
                     placement_hash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
                     line_hash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
+                    running_of = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
                     status = table.Column<short>(type: "smallint", nullable: false),
                     error_code = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
                     figures = table.Column<string>(type: "jsonb", nullable: true),
