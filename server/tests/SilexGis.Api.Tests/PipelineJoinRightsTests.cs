@@ -3,12 +3,14 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines;
 using SilexGis.Domain.Pipelines.Joins;
+using SilexGis.Infrastructure.Pipelines.Joins;
 
 namespace SilexGis.Api.Tests;
 
@@ -228,6 +230,85 @@ public sealed class PipelineJoinRightsTests(PostgresFixture postgres) : IAsyncLi
         kept.ChangeSetSha256.ShouldBeNull();
 
         // What is left behind may still be taken away by the one who made it.
+        (await world["worker"].Client.DeleteAsync($"{JoinWorld.Route}/{id}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Whoever_may_no_longer_join_or_has_a_locked_account_has_nothing_read_for_them(bool locked)
+    {
+        var worker = world["worker"].Id;
+        await world.GrantOnLinkAsync(joins.LinkId, (worker, "read, write, execute"));
+        var started = await joins.PostAsync("worker");
+        started.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        var id = (await started.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        await TakeAwayAsync();
+        await joins.RunJobsAsync();
+
+        await FailedAsync();
+        (await world.DbAsync(db => db.PipelineJoinStations.AnyAsync(s => s.JoinId == id))).ShouldBeFalse();
+        Directory.Exists(Folders.Of(id)).ShouldBeFalse();
+
+        // Given back, it is read; taken away again before the check, nothing is checked.
+        await GiveBackAsync();
+        await joins.AMinuteLaterAsync(id);
+        (await world["worker"].Client.PostAsJsonAsync($"{JoinWorld.Route}/{id}/refresh", new { })).StatusCode.ShouldBe(HttpStatusCode.OK);
+        await joins.RunJobsAsync();
+        var revision = (await joins.GetAsync(id, "worker")).GetProperty("revision").GetInt32();
+        (await joins.PutAsync(id, revision, JoinSurveys.Request(), "worker")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        await TakeAwayAsync();
+        await joins.RunJobsAsync();
+        await FailedAsync();
+
+        async Task FailedAsync()
+        {
+            var kept = await world.DbAsync(db => db.PipelineJoins.AsNoTracking().SingleAsync(j => j.Id == id));
+            (kept.State, kept.ErrorCode, kept.ChangeSetSha256).ShouldBe((PipelineJoinState.Failed, JoinCodes.NoLongerAllowed, null));
+        }
+
+        Task TakeAwayAsync() => locked ? LockAsync(DateTimeOffset.UtcNow.AddHours(1)) : world.GrantOnLinkAsync(joins.LinkId, (worker, "read, write"));
+        Task GiveBackAsync() => locked ? LockAsync(null) : world.GrantOnLinkAsync(joins.LinkId, (worker, "read, write, execute"));
+        Task LockAsync(DateTimeOffset? until) => world.DbAsync(db => db.Users.Where(u => u.Id == worker)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.LockoutEnd, until)));
+    }
+
+    private PipelineJoinFolders Folders => world.Factory.Services.GetRequiredService<PipelineJoinFolders>();
+
+    [Theory]
+    [InlineData("binned")]
+    [InlineData("hidden")]
+    [InlineData("linked")]
+    public async Task A_cave_that_is_no_longer_placed_closes_the_join_wherever_it_got_to(string how)
+    {
+        await world.GrantOnLinkAsync(joins.LinkId, (world["worker"].Id, "read, write, execute"));
+        var id = await joins.PreparedAsync("worker");
+        await joins.CheckedAsync(id, by: "worker");
+        var trial = await joins.TrialStartedAsync(id, "worker");
+        var compiled = world.Compiler.Calls;
+
+        await (how switch
+        {
+            "binned" => world.DbAsync(db => db.Features.Where(f => f.Id == joins.CaveId).ExecuteUpdateAsync(s => s.SetProperty(f => f.DeletedAt, DateTimeOffset.UtcNow))),
+            "hidden" => ProtectAsync(joins.CaveId),
+            _ => BindAsync(await world.CreateCaveAsync(locationProtected: true)),
+        });
+
+        var none = Guid.CreateVersion7();
+        foreach (var (method, path, body) in OwnRoutes.Where(r => r.Method != HttpMethod.Delete))
+        {
+            var said = await SaidAsync(await AskAsync(world["worker"].Client, method, $"{JoinWorld.Route}/{id}{path}", body));
+            said.ShouldBe(await SaidAsync(await AskAsync(world["worker"].Client, method, $"{JoinWorld.Route}/{none}{path}", body)), $"{method} {path}");
+            said.ShouldStartWith("404");
+        }
+
+        (await world["worker"].Client.GetFromJsonAsync<JsonElement>(JoinWorld.Route)).GetArrayLength().ShouldBe(0);
+
+        // Nor does the trial that was waiting take the survey into a build.
+        await world.RunBuildAsync(trial);
+        world.Compiler.Calls.ShouldBe(compiled);
+        (await world.DbAsync(db => db.PipelineRuns.AsNoTracking().Where(r => r.Id == trial).Select(r => r.Status).SingleAsync())).ShouldNotBe(PipelineStatus.Succeeded);
         (await world["worker"].Client.DeleteAsync($"{JoinWorld.Route}/{id}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }
 
