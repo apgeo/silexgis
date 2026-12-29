@@ -13809,6 +13809,15 @@ export interface components {
             bearingDegrees: null | number;
             from: null | components["schemas"]["ClosestApproachPointDto"];
             to: null | components["schemas"]["ClosestApproachPointDto"];
+            /** Format: date-time */
+            computedAt?: null | string;
+            inputs?: null | components["schemas"]["ClosestApproachInputDto"][];
+        };
+        ClosestApproachInputDto: {
+            /** Format: uuid */
+            caveId: string;
+            lineWorkName: null | string;
+            fromSurvey: boolean;
         };
         ClosestApproachPointDto: {
             /** Format: double */
