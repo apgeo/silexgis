@@ -120,10 +120,10 @@ function StatusBody({ upload, canWrite }: { upload: SurveyUpload; canWrite: bool
   // reached from the scan on the cave page, so the viewer button of a survey archive is not drawn.
   const pointCloud = surveyUploadIsPointCloud(upload);
   const recording = pointCloud && surveyUploadIsRecording(upload);
-  // Asked only for a survey that can be joined to a project at all: the answer is empty for any
-  // other, and refused to a reader who may not see where the cave is.
+  // Asked only for a survey that can be joined to a project at all, and only where joining is
+  // offered. An empty answer gives no reason, and neither does the page.
   const joinable =
-    pipelines?.enabled === true && canWrite && upload.files.some((file) => file.role === 'therionSource' && file.status === 'stored');
+    pipelines?.joinsOffered === true && canWrite && upload.files.some((file) => file.role === 'therionSource' && file.status === 'stored');
   const canStop = canWrite && pointCloud && (upload.status === 'queued' || upload.status === 'running');
   const stopping = upload.stopRequested === true;
 

@@ -327,7 +327,7 @@ export default function CaveRepositoriesSection({ caveId, caveProtected = false 
                       {t('common.edit')}
                     </Button>
                   )}
-                  {project.can.edit && project.can.build && (
+                  {status.joinsOffered && project.can.edit && project.can.build && (
                     <Button size="small" onClick={() => setJoining(project)} data-testid={`pipeline-join-${project.id}`}>
                       {t('pipelineJoin.actionOnCard')}
                     </Button>

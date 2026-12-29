@@ -22,6 +22,7 @@ let canWrite: boolean;
 let groups: { id: string; versions: { id: string; version: string; status: string; statusPageUrl: string }[] }[];
 
 let joinTargets: PipelineJoinTarget[] = [];
+let joinsOffered = true;
 const targetsAsked = vi.fn();
 const beginJoin = vi.fn();
 
@@ -41,7 +42,7 @@ vi.mock('../../api/hooks.ts', async () => {
     useMakeScanSurface: () => ({ mutateAsync: vi.fn(), isPending: false }),
     useMintSurveyUploadPublicLink: () => ({ mutateAsync: mintMutate, isPending: false }),
     useRevokeSurveyUploadPublicLink: () => ({ mutateAsync: revokeMutate, isPending: false }),
-    usePipelineStatus: () => ({ data: { enabled: true } }),
+    usePipelineStatus: () => ({ data: { enabled: true, joinsOffered } }),
     useJoinTargets: (id: string, enabled: boolean) => {
       targetsAsked(id, enabled);
       return { data: enabled ? joinTargets : undefined };
@@ -114,6 +115,7 @@ beforeEach(() => {
   upload = made();
   uploadError = undefined;
   canWrite = true;
+  joinsOffered = true;
   joinTargets = [];
   targetsAsked.mockReset();
   beginJoin.mockReset().mockResolvedValue({ id: 'j1' });
@@ -624,6 +626,15 @@ describe('joining the survey to a project', () => {
     canWrite = false;
     show();
     expect(targetsAsked).toHaveBeenLastCalledWith('u1', false);
+  });
+
+  it('is not asked about where the installation does not join surveys', () => {
+    upload = therion();
+    joinTargets = [target()];
+    joinsOffered = false;
+    show();
+    expect(targetsAsked).toHaveBeenLastCalledWith('u1', false);
+    expect(screen.queryByTestId('survey-upload-join')).toBeNull();
   });
 
   it('begins at once with one project, and goes on with a join already open', async () => {

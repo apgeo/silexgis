@@ -1280,6 +1280,10 @@ describe('a repository on the installation’s own git server, on the card', () 
 });
 
 describe('joining a survey to a linked project', () => {
+  beforeEach(() => {
+    status = { ...status!, joinsOffered: true };
+  });
+
   it('is offered to whoever may change the link and build it, and begins with the survey chosen', async () => {
     beginJoin.mockReset().mockResolvedValue({ id: 'j1' });
     joinUploads = [{ uploadId: 'u7', title: 'Invented branch', versionAt: '2026-12-01T10:00:00Z', caveId: 'c1', caveName: 'Invented Cave', joinId: null }];
@@ -1292,6 +1296,13 @@ describe('joining a survey to a linked project', () => {
 
   it('is not offered to somebody who may only build', () => {
     projects = [project({ can: { ...allRights(false), build: true } })];
+    show();
+    expect(screen.getByTestId('pipeline-build-p1')).toBeInTheDocument();
+    expect(screen.queryByTestId('pipeline-join-p1')).toBeNull();
+  });
+
+  it('is not offered where the installation does not join surveys', () => {
+    status = { ...status!, joinsOffered: false };
     show();
     expect(screen.getByTestId('pipeline-build-p1')).toBeInTheDocument();
     expect(screen.queryByTestId('pipeline-join-p1')).toBeNull();
