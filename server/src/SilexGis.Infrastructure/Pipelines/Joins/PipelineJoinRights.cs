@@ -151,7 +151,7 @@ public sealed class PipelineJoinRights(SilexGisDbContext db, IAccessService acce
     public static IQueryable<SurveyUpload> WithTherionSource(SilexGisDbContext db)
     {
         ArgumentNullException.ThrowIfNull(db);
-        return db.SurveyUploads.AsNoTracking().Where(u => db.SurveyUploadFiles.Any(
+        return db.SurveyUploads.Where(u => db.SurveyUploadFiles.Any(
             f => f.SurveyUploadId == u.Id && f.Role == SurveyUploadFileRole.TherionSource && f.Status == SurveyUploadFileStatus.Stored));
     }
 

@@ -143,7 +143,7 @@ public sealed class PipelineRunConfiguration : IEntityTypeConfiguration<Pipeline
         builder.HasOne<PipelineJoin>().WithMany().HasForeignKey(x => x.JoinId).OnDelete(DeleteBehavior.SetNull);
         builder.HasIndex(x => x.JoinId, "ix_pipeline_runs_join_id")
             .HasDatabaseName("ix_pipeline_runs_join_id")
-            .HasFilter("join_trial");
+            .HasFilter("join_id IS NOT NULL");
 
         // The upload a run became outlives the run's own record only if the run is removed; an
         // upload taken back leaves the run saying what it built, without the link.
