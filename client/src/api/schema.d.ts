@@ -15650,6 +15650,8 @@ export interface components {
             srid: null | number;
             importStatus: components["schemas"]["GeofileImportStatus"];
             importError: null | string;
+            replacementPending: boolean;
+            replacementError: null | string;
             /** Format: int32 */
             featureCount: number;
             bbox: null | components["schemas"]["GeoJsonGeometry"];
@@ -15680,6 +15682,8 @@ export interface components {
             id: string;
             importStatus: components["schemas"]["GeofileImportStatus"];
             importError: null | string;
+            replacementPending: boolean;
+            replacementError: null | string;
             /** Format: int32 */
             featureCount: number;
         };
@@ -18517,7 +18521,7 @@ export interface components {
         /** @enum {unknown} */
         PipelineDefinitionSource: "project" | "repository";
         PipelineDraftSettingsRequest: {
-            protectBranch: boolean;
+            protectBranch?: null | boolean;
             tagPublications?: null | boolean;
         };
         PipelineGitServerOptionsDto: {
@@ -18589,6 +18593,7 @@ export interface components {
             caveName: string;
             title: string;
             private: boolean;
+            privateReason: null | string;
             existing: null | components["schemas"]["PipelineSavedDocumentDto"];
         };
         PipelineOutputSavedDto: {
@@ -18597,6 +18602,10 @@ export interface components {
             documentId: string;
             /** Format: uuid */
             fileId: string;
+            narrowed: boolean;
+            detached: boolean;
+            /** Format: int32 */
+            attachedElsewhere: number;
         };
         PipelineOwnerDto: {
             /** Format: uuid */

@@ -490,7 +490,7 @@ export function useSavePipelineOutput(runId: string, artefactId: string) {
   });
 }
 
-/** Whether a hosted repository's publications leave a tag on their commit; its branch rule goes back as it is. */
+/** Whether a hosted repository's publications leave a tag on their commit; its branch rule is not sent, so it stays. */
 export function useSetPipelineTagPublications(caveId: string, project: PipelineProject | null) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -498,7 +498,7 @@ export function useSetPipelineTagPublications(caveId: string, project: PipelineP
       unwrapVoid(
         api.PUT('/api/v1/pipeline-projects/{id}/draft-settings', {
           params: { path: { id: project?.id ?? '' } },
-          body: { protectBranch: project?.hosted?.protectBranch ?? false, tagPublications },
+          body: { tagPublications },
         }),
       ),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.pipelineProjects(caveId) }),
