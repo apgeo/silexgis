@@ -14570,7 +14570,7 @@
     "featureGone": "The feature made from it has been deleted, or you can no longer read it.",
     "undoFirst": "This one was accepted. Undo it first (N) to decide otherwise.",
     "undoAll": "Undo all accepted",
-    "undoAllConfirm": "Delete every feature made from this search that still exists? The candidates become undecided again.",
+    "undoAllConfirm": "Delete every feature made from this search that still exists? What was changed in them since, and anything filed inside them, goes with them. The candidates become undecided again.",
     "undone_one": "{{count}} candidate is undecided again.",
     "undone_other": "{{count}} candidates are undecided again.",
     "columns": {

@@ -139,7 +139,8 @@ scrii mai târziu, le vede oricine poate citi obiectul.
 ### Anularea
 
 **N** pe un candidat acceptat șterge obiectul creat din el, iar candidatul este din nou de hotărât.
-**Anulează toate acceptările** face asta pentru toată căutarea. Obiectele apar și ca un singur lot la
+**Anulează toate acceptările** face asta pentru toată căutarea. **Odată cu obiectul dispar și
+modificările făcute în el între timp și tot ce a fost așezat în interiorul lui.** Obiectele apar și ca un singur lot la
 **Geodate → Importuri** și pot fi retrase de acolo.
 
 Ștergerea unei **căutări** șterge lista și păstrează obiectele deja create din ea.

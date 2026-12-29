@@ -14571,7 +14571,7 @@
     "featureGone": "Obiectul creat din el a fost șters sau nu îl mai poți citi.",
     "undoFirst": "Acesta a fost acceptat. Anulează întâi acceptarea (N) pentru a hotărî altfel.",
     "undoAll": "Anulează toate acceptările",
-    "undoAllConfirm": "Ștergi toate obiectele create din această căutare care mai există? Candidații devin din nou de hotărât.",
+    "undoAllConfirm": "Ștergi toate obiectele create din această căutare care mai există? Odată cu ele dispar și modificările făcute între timp și tot ce a fost așezat în interiorul lor. Candidații devin din nou de hotărât.",
     "undone_one": "{{count}} candidat este din nou de hotărât.",
     "undone_few": "{{count}} candidați sunt din nou de hotărât.",
     "undone_other": "{{count}} de candidați sunt din nou de hotărât.",

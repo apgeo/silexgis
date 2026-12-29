@@ -155,6 +155,12 @@ describe('what the list says', () => {
     expect(screen.getByText(i18n.t('terrainSearch.entrancesCaveat'))).toBeInTheDocument();
   });
 
+  it('says before everything is undone that later changes and what lies inside go too', async () => {
+    show(inventedSearch({ canUndo: true }), three());
+    fireEvent.click(screen.getByTestId('terrain-review-undo-all'));
+    expect(await screen.findByText(/changed in them since, and anything filed inside them/)).toBeInTheDocument();
+  });
+
   it('says what a protected sinkhole is accepted without', () => {
     show(inventedSearch(), three());
     expect(screen.queryByTestId('terrain-accept-protected-hint')).toBeNull();

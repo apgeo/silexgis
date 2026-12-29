@@ -279,7 +279,7 @@ function Review({
             />
             {search.mine && search.canUndo && (
               <Popconfirm
-                title={t('terrainSearch.undoAllConfirm', { count: search.counts.accepted })}
+                title={t('terrainSearch.undoAllConfirm')}
                 okText={t('common.ok')}
                 cancelText={t('common.cancel')}
                 onConfirm={() => void undoAll()}

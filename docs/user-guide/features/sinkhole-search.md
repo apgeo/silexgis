@@ -138,7 +138,8 @@ type them in later, everybody who may read the feature sees them.
 ### Undoing
 
 **N** on an accepted candidate deletes the feature made from it, and the candidate becomes undecided
-again. **Undo all accepted** does this for the whole search. The features also appear as one batch
+again. **Undo all accepted** does this for the whole search. **What was changed in a
+feature since, and anything filed inside it, goes with it.** The features also appear as one batch
 under **Geodata → Imports**, and can be taken back there.
 
 Deleting a **search** removes the list and keeps the features already made from it.
