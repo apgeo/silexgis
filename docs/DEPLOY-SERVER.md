@@ -158,6 +158,7 @@ Administrators. Sign in with it and create the accounts you need.
 | `db` | none | PostGIS. Never published; reach it with `docker compose exec db psql` |
 | `convert` | none | Gotenberg, if the conversion overlay is in use |
 | `terrain-worker` | none | if the terrain overlay is in use; talks to the API through a directory, not a socket |
+| `shell` | none | if the overlay for the commands of repositories' pipeline files is in use. It has no network at all and **restarts after every step that runs commands**, so a container that says it has just started is no fault. Needs Linux 6.12 or later. See [the installation guide](INSTALL.md#commands-of-a-repositorys-pipeline-file-optional) |
 | `pgadmin` | `127.0.0.1:5050` | if the pgAdmin overlay is in use. Loopback only: it stores database credentials, so it is reached over an ssh tunnel rather than published |
 | `caddy` | **80 and 443** | if the TLS overlay is in use, in which case it fronts `web` and `web` stops publishing a port of its own |
 | `immich-server` (with `immich-db`, `immich-redis`) | `127.0.0.1:2283` | if the Immich photo-library overlay is in use. Loopback by default (`SILEXGIS_IMMICH_BIND`, `SILEXGIS_IMMICH_PORT`); the API reaches it over the project network and needs no published port |
@@ -170,7 +171,8 @@ the phone. Nothing additional needs opening.
 SilexGIS's own persistent state lives in four named Docker volumes and nowhere else (the optional
 overlays keep theirs in volumes of their own — `silexgis-caddy-data` and `silexgis-caddy-config`
 for TLS, `immich-data` and `immich-db-data` for Immich, `photoprism-storage` for PhotoPrism,
-`silexgis-pgadmin` for pgAdmin):
+`silexgis-pgadmin` for pgAdmin; `silexgis-shell-work` holds only the files of commands that are
+running, and needs no backup):
 
 | Volume | Holds |
 |---|---|
