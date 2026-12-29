@@ -55,4 +55,5 @@ export * from './hooks/pipelines.ts';
 export * from './hooks/storage.ts';
 export * from './hooks/flybyBundle.ts';
 export * from './hooks/caveWatch.ts';
+export * from './hooks/registryTimeline.ts';
 export { useInvalidateHistory } from './hooks/shared.ts';

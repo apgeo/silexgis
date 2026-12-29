@@ -310,6 +310,7 @@ export function buildNavItems(t: TFunction, gates: NavGates): NavEntry[] {
       { key: 'statistics/correlation', icon: <LineChartOutlined />, label: t('nav.registryCorrelation') },
       { key: 'statistics/regions', icon: <PieChartOutlined />, label: t('nav.registryRegions') },
       { key: 'statistics/categories', icon: <BoxPlotOutlined />, label: t('nav.registryCategories') },
+      { key: 'statistics/timeline', icon: <FieldTimeOutlined />, label: t('nav.registryTimeline') },
       // Weighing evidence into a map of where caves may be. A model is saved workspace that every
       // signed-in reader may write; running one and reading its maps need the terrain right, which
       // the page itself says to a reader who lacks it.

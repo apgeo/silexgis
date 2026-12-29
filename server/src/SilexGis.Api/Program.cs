@@ -805,6 +805,7 @@ builder.Services.AddScoped<GroupAnnouncementThrottle>();
     api.MapExpeditionRosterRoleEndpoints();
     api.MapTripStatisticsEndpoints();
     api.MapRegistryStatisticsEndpoints();
+    api.MapRegistryTimelineEndpoints();
     api.MapTagEndpoints();
     api.MapAuditEndpoints();
     api.MapActivityLogEndpoints();
@@ -859,6 +860,12 @@ builder.Services.AddScoped<GroupAnnouncementThrottle>();
         // only; the fraction the browser draws them at is worked out here, by the one conversion
         // there is, rather than by a copy of it in the migration. Nothing to do on every later start.
         await new PlacePointStore(db).RefreshFramesAsync(null);
+        // The year read off each cave's discovery text, for the caves written before it was kept.
+        if (await SilexGis.Infrastructure.Features.DiscoveryYearBackfill.RunAsync(db) is > 0 and var dated)
+        {
+            Log.Information("Discovery year brought into step with the discovery text of {Count} cave(s)", dated);
+        }
+
         await MapLayerStartup.SeedAsync(app.Environment.ContentRootPath, scope.ServiceProvider, db);
         await TermRuleSeeder.SeedAsync(db);
         // Permission groups must exist before the bootstrap admin joins Full Administrators.
