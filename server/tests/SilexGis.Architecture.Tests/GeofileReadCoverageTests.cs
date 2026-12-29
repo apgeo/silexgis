@@ -40,7 +40,7 @@ public class GeofileReadCoverageTests
         ["server/src/SilexGis.Infrastructure/Pipelines/Publishing/VectorLayerSlotWriter.cs"] =
             new(3, "a publication's writer: reads only the layer its own slot names, to write it, and answers nobody"),
         ["server/src/SilexGis.Infrastructure/Jobs/GeofileImportHandler.cs"] =
-            new(3, "the import job: reads the layer it imports and replaces its rows"),
+            new(5, "the import job: reads the layer it imports, replaces its rows or its file, and says on it why it could not"),
         ["server/src/SilexGis.Infrastructure/Import/ImportCandidateService.cs"] =
             new(1, "reads the rows of a layer its caller chose through the rule (the staged import's routes, the held review, the confirmation job)"),
         ["server/src/SilexGis.Infrastructure/Import/ImportCommitService.cs"] =
