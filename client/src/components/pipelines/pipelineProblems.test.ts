@@ -30,9 +30,9 @@ const lookup = (tree: unknown, key: string) =>
 
 describe("the wording for a build's problems", () => {
   it('has an English and a Romanian sentence for every code publishing can refuse, withhold or pause with, and none for a code that is gone', () => {
-    const codes = [...server('SilexGis.Domain/Pipelines/Publishing/PublishCodes.cs').matchAll(/const string \w+ = "([a-z_]+\.[a-z_]+)"/g)].map(
-      (match) => match[1]!,
-    );
+    // What becomes of a publication's tag is said beside the publication, in the same words' place.
+    const declared = ['PublishCodes.cs', 'PublicationTags.cs'].map((file) => server(`SilexGis.Domain/Pipelines/Publishing/${file}`)).join('\n');
+    const codes = [...declared.matchAll(/const string \w+ = "([a-z_]+\.[a-z_]+)"/g)].map((match) => match[1]!);
     expect(codes.length).toBeGreaterThan(30);
     for (const code of codes) {
       expect(typeof lookup(en, publishCodeKey(code)), `en ${code}`).toBe('string');

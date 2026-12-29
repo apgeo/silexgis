@@ -17,6 +17,13 @@ import Button from '../../components/Button.tsx';
 /** The longest title a document takes. */
 const MAX_TITLE = 300;
 
+/** What the server answers a saving with, in the reader's words. */
+const OUTCOME_KEYS: Record<string, string> = {
+  created: 'pipelines.saveDocument.outcome.created',
+  revised: 'pipelines.saveDocument.outcome.revised',
+  unchanged: 'pipelines.saveDocument.outcome.unchanged',
+};
+
 /**
  * Saves one of a build's compiled files as a document of the cave its target feeds.
  *
@@ -90,7 +97,7 @@ export default function SaveOutputDialog({ runId, file, onClose }: { runId: stri
           <Alert
             type="success"
             showIcon
-            title={t(`pipelines.saveDocument.outcome.${saved.outcome}`)}
+            title={t(OUTCOME_KEYS[saved.outcome] ?? 'pipelines.saveDocument.outcome.created')}
             description={<Link to={`/documents/${saved.documentId}`}>{t('documents.open')}</Link>}
             data-testid="save-output-done"
           />

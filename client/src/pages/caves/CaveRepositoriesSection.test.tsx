@@ -790,7 +790,10 @@ describe('a build opened: its stage, its figures, its notes and its files', () =
     expect(Array.from(files.querySelectorAll('[data-testid^="pipeline-save-file-"]')).map((b) => b.getAttribute('data-testid'))).toEqual([
       'pipeline-save-file-a1',
     ]);
-    fireEvent.click(within(files).getByRole('button', { name: 'Save cave.pdf as a document of the cave' }));
+    // Found by its id: asked by role, the table inside a table costs jsdom minutes of computed styles.
+    const button = within(files).getByTestId('pipeline-save-file-a1');
+    expect(button).toHaveAttribute('aria-label', 'Save cave.pdf as a document of the cave');
+    fireEvent.click(button);
     expect(await screen.findByTestId('save-output-dialog')).toBeTruthy();
   });
 
