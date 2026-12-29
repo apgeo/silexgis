@@ -10178,6 +10178,11 @@
       "protectedCave": "Nu se trimite nimic: poziția unei peșteri este protejată",
       "paused": "În pauză",
       "notFound": "Această adresă externă nu este disponibilă pentru acest depozit."
+    },
+    "editor": {
+      "plain": "Casetă de text simplă",
+      "completions": "Ce poți scrie aici",
+      "problems": "Probleme"
     }
   },
   "pipelineData": {

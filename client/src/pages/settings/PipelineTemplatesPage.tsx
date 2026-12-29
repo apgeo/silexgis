@@ -10,6 +10,8 @@ import {
   useCreatePipelineTemplate,
   useDeletePipelineTemplate,
   useNewPipelineTemplateVersion,
+  usePipelineSchema,
+  usePipelineStatus,
   usePipelineTemplate,
   usePipelineTemplates,
   usePublishPipelineTemplate,
@@ -21,6 +23,9 @@ import {
   type PipelineTemplateSummary,
   type ValidatePipelineResult,
 } from '../../api/hooks.ts';
+import CodeText from '../../components/pipelines/editor/CodeText.tsx';
+import { placeInJson } from '../../components/pipelines/editor/placeInJson.ts';
+import type { SchemaNode } from '../../components/pipelines/editor/schemaCompletion.ts';
 import Button from '../../components/Button.tsx';
 import TemplateInputsForm from '../../components/pipelines/TemplateInputsForm.tsx';
 import { PIPELINE_KIND, givenInputs, problemsIn, type DefinitionProblem } from '../../components/pipelines/pipelineDefinition.ts';
@@ -406,6 +411,17 @@ function TemplateEditor({ reference, onClose }: { reference: string; onClose: ()
     }
   }, [template, loadedFrom]);
 
+  const { data: status } = usePipelineStatus();
+  const { data: fileSchema } = usePipelineSchema(status?.fileSchema);
+  const { data: templateSchema } = usePipelineSchema(status?.templateSchema);
+  // The body holds the sections a pipeline file has; the inputs are described by the template's own schema.
+  const inputsSchema = templateSchema as SchemaNode | undefined;
+  const schemas: Record<JsonBox, SchemaNode | undefined> = {
+    inputs: inputsSchema && { ...inputsSchema.properties?.inputs, $defs: inputsSchema.$defs },
+    body: fileSchema as SchemaNode | undefined,
+    example: undefined,
+  };
+
   const inputs = parsed(boxes.inputs);
   const sent = { inputs, body: parsed(boxes.body), example: parsed(boxes.example) };
   const allParse = sent.inputs.ok && sent.body.ok && sent.example.ok;
@@ -441,6 +457,12 @@ function TemplateEditor({ reference, onClose }: { reference: string; onClose: ()
   };
 
   const problemsAt = (box: JsonBox | null) => problems.filter((problem) => boxOf(problem.pointer) === box);
+  // A template is sent as a document, so its problems say where by a pointer; the box shows a text.
+  const marksIn = (box: JsonBox) =>
+    problemsAt(box).flatMap((problem) => {
+      const place = placeInJson(boxes[box], (problem.pointer ?? '').split('/').slice(2));
+      return place ? [{ ...place, message: templateProblemText(problem.code, problem.message, t) }] : [];
+    });
   const problemList = (list: DefinitionProblem[], testId: string) =>
     list.length > 0 && (
       <Flex vertical data-testid={testId}>
@@ -497,13 +519,13 @@ function TemplateEditor({ reference, onClose }: { reference: string; onClose: ()
                 help={!sent[box].ok ? t('pipelines.templates.notJson') : undefined}
               >
                 <Flex vertical gap={4}>
-                  <Input.TextArea
+                  <CodeText
                     id={`pipeline-template-${box}`}
+                    label={t(`pipelines.templates.boxes.${box}`)}
                     value={boxes[box]}
-                    autoSize={{ minRows: 4, maxRows: 20 }}
-                    spellCheck={false}
-                    style={{ fontFamily: 'monospace' }}
-                    onChange={(event) => setBoxes({ ...boxes, [box]: event.target.value })}
+                    schema={schemas[box]}
+                    marks={marksIn(box)}
+                    onChange={(text) => setBoxes((all) => ({ ...all, [box]: text }))}
                   />
                   {problemList(problemsAt(box), `pipeline-template-problems-${box}`)}
                 </Flex>

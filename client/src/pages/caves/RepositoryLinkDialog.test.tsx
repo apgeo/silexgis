@@ -83,6 +83,8 @@ vi.mock('../../api/hooks.ts', async () => {
       };
     },
     usePipelineRuns: () => ({ data: runs }),
+    usePipelineStatus: () => ({ data: undefined }),
+    usePipelineSchema: () => ({ data: undefined }),
     usePipelineTemplates: () => ({ data: summaries }),
     usePipelineTemplate: (reference: string | null) => ({ data: reference === 'silexgis/default@1' ? defaultTemplate : undefined }),
     useSavePipelineProject: () => ({ mutateAsync: save, isPending: false }),
@@ -186,6 +188,8 @@ const level = () => screen.getByTestId('pipeline-definition-level').querySelecto
 
 beforeEach(async () => {
   await i18n.changeLanguage('en');
+  // The box a reader without the code editor has; the editor has its own tests.
+  window.localStorage.setItem('silexgis.plain-text-code', '1');
   runs = [];
   webhooks = { available: [], named: [], fromRepository: false };
   linkOptions = plainOptions;

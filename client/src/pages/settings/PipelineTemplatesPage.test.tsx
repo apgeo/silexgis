@@ -104,6 +104,8 @@ function show() {
 
 beforeEach(async () => {
   await i18n.changeLanguage('en');
+  // The box a reader without the code editor has; the editor has its own tests.
+  window.localStorage.setItem('silexgis.plain-text-code', '1');
   shown = true;
   rights = { create: true, write: true, delete: true };
   for (const fn of [listAsked, create, update, publish, retire, remove, newVersion, validate]) fn.mockReset();

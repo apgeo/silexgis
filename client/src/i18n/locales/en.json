@@ -10178,6 +10178,11 @@
       "protectedCave": "Nothing is sent: a cave's location is protected",
       "paused": "Paused",
       "notFound": "That outside address is not available to this repository."
+    },
+    "editor": {
+      "plain": "Plain text box",
+      "completions": "What can be written here",
+      "problems": "Problems"
     }
   },
   "pipelineData": {

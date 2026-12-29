@@ -418,6 +418,7 @@ export const queryKeys = {
   pipelineKeptRuns: (projectId: string) => ['pipelines', 'runs', projectId, 'kept'] as const,
   pipelineRun: (runId: string) => ['pipelines', 'run', runId] as const,
   pipelineStepLog: (runId: string, stepId: string) => ['pipelines', 'log', runId, stepId] as const,
+  pipelineSchema: (name: string) => ['pipelines', 'schema', name] as const,
   pipelineTemplates: ['pipelines', 'templates'] as const,
   pipelineTemplate: (reference: string) => ['pipelines', 'templates', reference] as const,
   pipelineArtefacts: (runId: string) => ['pipelines', 'artefacts', runId] as const,

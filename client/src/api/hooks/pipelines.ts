@@ -57,6 +57,17 @@ export function usePipelineStatus() {
   });
 }
 
+/** A JSON Schema the server publishes for a pipeline file or a template's document. Asked once per page load. */
+export function usePipelineSchema(name: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.pipelineSchema(name ?? ''),
+    // The contract gives a published schema no shape of its own.
+    queryFn: async () => (await unwrap(api.GET('/api/v1/pipelines/schema/{name}', { params: { path: { name: name! } } }))) as unknown,
+    enabled: name !== undefined,
+    staleTime: Infinity,
+  });
+}
+
 /**
  * The repositories linked to a cave; null where the caller may not see the cave's survey, which
  * the server answers as not-found, as it does for a cave that is not there. Asked only where the
