@@ -54,6 +54,7 @@ import { SURFACE_FEATURE_LAYER_ID } from '../../map/featureLayer.ts';
 import { ENTRANCE_HEATMAP_LAYER_ID } from '../../map/heatmapLayer.ts';
 import { KARST_DENSITY_LAYER_ID, type KarstDensityBands, type KarstDensityMode } from '../../map/karstDensityLayer.ts';
 import KarstDensityControls from './KarstDensityControls.tsx';
+import HillshadeDirectionSwitch from './HillshadeDirectionSwitch.tsx';
 import { KARST_INDEX_LAYER_ID } from '../../map/karstIndexLayer.ts';
 import KarstIndexControls from './KarstIndexControls.tsx';
 import { PASSAGE_DEPTH_LAYER_ID } from '../../map/passageDepthLayer.ts';
@@ -128,6 +129,8 @@ interface LayerPanelProps {
   terrainDerivatives: TerrainDerivativeLayerInfo[];
   visibleTerrainDerivativeIds: string[];
   onTerrainDerivativeVisibleChange: (id: string, visible: boolean) => void;
+  /** Draws one picture of the ground in the place of others, as the light-direction switch does. */
+  onTerrainDerivativeSwap: (shownId: string | null, hiddenIds: string[]) => void;
   /** The cave-potential results this reader may read. Optional: a panel shown without them lists none. */
   cavePotentialResults?: CavePotentialResultInfo[];
   visibleCavePotentialIds?: string[];
@@ -217,6 +220,7 @@ export default function LayerPanel({
   terrainDerivatives,
   visibleTerrainDerivativeIds,
   onTerrainDerivativeVisibleChange,
+  onTerrainDerivativeSwap,
   cavePotentialResults = [],
   visibleCavePotentialIds = [],
   onCavePotentialVisibleChange,
@@ -1067,6 +1071,11 @@ export default function LayerPanel({
               })}
             </Typography.Text>
           </div>
+          <HillshadeDirectionSwitch
+            derivatives={terrainDerivatives}
+            visibleIds={visibleTerrainDerivativeIds}
+            onSwap={onTerrainDerivativeSwap}
+          />
           <div
             data-testid="terrain-derivative-list"
             style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 4 }}

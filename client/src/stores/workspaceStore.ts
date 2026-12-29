@@ -167,6 +167,11 @@ interface WorkspaceState {
   visibleTerrainDerivativeIds: string[];
   setTerrainDerivativeVisible: (id: string, visible: boolean) => void;
   /**
+   * Draws one computed picture where others were: they are switched off, and it takes over the
+   * transparency of the one that was showing. With null nothing is drawn in their place.
+   */
+  swapTerrainDerivative: (shownId: string | null, hiddenIds: string[]) => void;
+  /**
    * The cave-potential maps shown on the map. Session state only: a result is listed for a reader
    * under a rule the server re-asks at every reading, so which of them were on is not something a
    * saved view should carry to another reader.
@@ -392,6 +397,20 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         ? [...new Set([...state.visibleTerrainDerivativeIds, id])]
         : state.visibleTerrainDerivativeIds.filter((x) => x !== id),
     })),
+  swapTerrainDerivative: (shownId, hiddenIds) =>
+    set((state) => {
+      const kept = state.visibleTerrainDerivativeIds.filter((id) => !hiddenIds.includes(id));
+      if (shownId === null || kept.includes(shownId)) {
+        return { visibleTerrainDerivativeIds: kept };
+      }
+      const replaced = state.visibleTerrainDerivativeIds.find((id) => hiddenIds.includes(id));
+      return {
+        visibleTerrainDerivativeIds: [...kept, shownId],
+        ...(replaced === undefined
+          ? {}
+          : { overlayOpacity: { ...state.overlayOpacity, [shownId]: state.overlayOpacity[replaced] ?? 1 } }),
+      };
+    }),
   visibleCavePotentialIds: [],
   setCavePotentialVisible: (id, visible) =>
     set((state) => ({

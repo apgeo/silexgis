@@ -328,6 +328,7 @@ const DYNAMIC_KEY_FAMILIES: readonly string[] = [
   'terrain.derivatives.kinds.',
   'terrain.derivatives.staleHints.',
   'terrain.derivatives.statuses.',
+  'terrain.directions.compass.',
   'terrain.landforms.',
   'terrain.phases.',
   'terrain.sourceKinds.',

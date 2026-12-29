@@ -59,6 +59,27 @@ una și se desenează sub peșteri.
   instalare poate să nu îl ruleze; acolo unde nu îl rulează, nu apare niciuna, în afară de cele
   desenate mai devreme.
 
+### Rotirea luminii pe un relief umbrit
+
+O linie din teren care merge de-a lungul luminii dispare sub ea: o vale de falie îndreptată spre
+lumină nu are nici versant luminat, nici versant umbrit. De aceea un singur relief umbrit nu arată
+niciodată toate fracturile sau toate șirurile de doline, iar pe celelalte le găsești rotind lumina.
+
+Acolo unde instalarea are același relief luminat din două sau mai multe direcții, deasupra listei de
+imagini apare **Relief umbrit, lumină dinspre**:
+
+- Cele două săgeți rotesc lumina cu câte un pas, în sens invers sau în sensul acelor de ceasornic,
+  printre direcțiile care există, trecând de nord și luând-o de la capăt. Prima apăsare deschide
+  lumina cea mai apropiată de nord-vest.
+- Lista dintre ele merge direct la o direcție, iar golirea ei scoate relieful de pe hartă.
+- Se desenează câte o direcție pe rând. Următoarea ia locul celei dinainte, cu aceeași transparență
+  și la aceeași înălțime în ordinea straturilor.
+
+Reliefurile care diferă prin înălțimea luminii, prin exagerare sau prin generare sunt seturi
+separate, fiecare cu comutatorul lui. O imagine marcată **Depășită** nu intră în comutator și rămâne
+în listă. Rotirea luminii nu calculează nimic: dacă nu există comutator, cineva cu dreptul de a cere
+imagini poate cere [toate cele opt direcții](../admin/terrain-builds.md#cum-se-cere-una) din pagina Relief.
+
 ## Ce costă să-l ai
 
 Relieful este generat de un administrator, un dreptunghi pe rând. Acoperirea gratuită de 30 de

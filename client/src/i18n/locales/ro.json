@@ -277,6 +277,23 @@
         "geomorphons": "Forme de relief"
       }
     },
+    "directions": {
+      "title": "Relief umbrit, lumină dinspre",
+      "hint": "O linie din teren care merge de-a lungul luminii dispare sub ea. Rotește lumina ca să o găsești.",
+      "none": "Neafișat",
+      "previous": "Rotește lumina în sens invers acelor de ceasornic",
+      "next": "Rotește lumina în sensul acelor de ceasornic",
+      "compass": {
+        "n": "N",
+        "ne": "NE",
+        "e": "E",
+        "se": "SE",
+        "s": "S",
+        "sw": "SV",
+        "w": "V",
+        "nw": "NV"
+      }
+    },
     "derivativeForm": {
       "title": "Imagini derivate",
       "intro": "O imagine a terenului calculată dintr-o generare încheiată: relief umbrit, pantă, orientare, asperitate, poziție topografică, rugozitate, un relief colorat sau curbe de nivel. Oricine are dreptul de a citi relieful o găsește apoi în lista de straturi a hărții.",
@@ -352,7 +369,11 @@
         "duplicate": "Două trepte ale rampei de culori nu stau la aceeași înălțime."
       },
       "submit": "Cere imaginea",
-      "requested": "Imaginea a fost pusă la coadă. Apare în registrul de mai jos, iar în lista de straturi a hărții odată ce este gata."
+      "requested": "Imaginea a fost pusă la coadă. Apare în registrul de mai jos, iar în lista de straturi a hărții odată ce este gata.",
+      "submitDirections": "Cere toate cele opt direcții",
+      "submitDirectionsHint": "Opt imagini cu setările de mai sus, luminate de la nord până la nord-vest, câte una la fiecare 45°. Fiecare ocupă propriul spațiu pe disc. Una care există deja nu se mai calculează.",
+      "directionsRequested": "{{total}} imagini sunt la coadă sau există deja. Când sunt gata, lista de straturi a hărții poate trece de la o lumină la alta.",
+      "directionsCutShort": "Au fost cerute {{done}} din {{total}} direcții înainte de asta: {{reason}} Apasă din nou ca să le ceri pe celelalte."
     },
     "derivativeList": {
       "title": "Registrul imaginilor derivate",

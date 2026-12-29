@@ -5,6 +5,7 @@ import { useWorkspaceStore } from './workspaceStore.ts';
 afterEach(() => {
   useWorkspaceStore.setState({
     overlayOpacity: {},
+    visibleTerrainDerivativeIds: [],
     rasterOpacity: {},
     baseOpacity: {},
     overlayVisible: {},
@@ -106,5 +107,34 @@ describe('workspaceStore walls mode', () => {
     // Two settings of one layer: turning the walls off does not forget which walls were wanted.
     expect(useWorkspaceStore.getState().scene3dWallsMode).toBe('inView');
     expect(useWorkspaceStore.getState().overlayVisible).toEqual({ 'survey-mesh': false });
+  });
+});
+
+describe('workspaceStore swapping one ground picture for another', () => {
+  it('draws the new one with the transparency of the one it replaces, and touches no other', () => {
+    useWorkspaceStore.setState({ visibleTerrainDerivativeIds: ['slope', 'north'], overlayOpacity: { north: 0.4 } });
+
+    useWorkspaceStore.getState().swapTerrainDerivative('east', ['north', 'west']);
+
+    const state = useWorkspaceStore.getState();
+    expect(state.visibleTerrainDerivativeIds).toEqual(['slope', 'east']);
+    expect(state.overlayOpacity).toEqual({ north: 0.4, east: 0.4 });
+  });
+
+  it('keeps the transparency a picture has when it takes nobody’s place', () => {
+    useWorkspaceStore.setState({ visibleTerrainDerivativeIds: ['slope'], overlayOpacity: { east: 0.7 } });
+
+    useWorkspaceStore.getState().swapTerrainDerivative('east', ['north']);
+
+    expect(useWorkspaceStore.getState().visibleTerrainDerivativeIds).toEqual(['slope', 'east']);
+    expect(useWorkspaceStore.getState().overlayOpacity).toEqual({ east: 0.7 });
+  });
+
+  it('only takes the others off when nothing is to be drawn in their place', () => {
+    useWorkspaceStore.setState({ visibleTerrainDerivativeIds: ['slope', 'north'] });
+
+    useWorkspaceStore.getState().swapTerrainDerivative(null, ['north', 'east']);
+
+    expect(useWorkspaceStore.getState().visibleTerrainDerivativeIds).toEqual(['slope']);
   });
 });

@@ -277,6 +277,23 @@
         "geomorphons": "Landform classes"
       }
     },
+    "directions": {
+      "title": "Shaded relief, light from",
+      "hint": "A line in the ground that runs along the light vanishes under it. Turn the light to find it.",
+      "none": "Not shown",
+      "previous": "Turn the light anticlockwise",
+      "next": "Turn the light clockwise",
+      "compass": {
+        "n": "N",
+        "ne": "NE",
+        "e": "E",
+        "se": "SE",
+        "s": "S",
+        "sw": "SW",
+        "w": "W",
+        "nw": "NW"
+      }
+    },
     "derivativeForm": {
       "title": "Derived pictures",
       "intro": "A picture of the ground computed from a finished build: shaded relief, steepness, facing, ruggedness, topographic position, roughness, a coloured relief or contour lines. Everybody who may read terrain then finds it in the map's layer list.",
@@ -352,7 +369,11 @@
         "duplicate": "No two stops on a colour ramp sit at the same height."
       },
       "submit": "Request picture",
-      "requested": "The picture has been queued. It appears in the register below, and in the map's layer list once it is ready."
+      "requested": "The picture has been queued. It appears in the register below, and in the map's layer list once it is ready.",
+      "submitDirections": "Request all eight directions",
+      "submitDirectionsHint": "Eight pictures with the settings above, lit from north round to north-west, one every 45°. Each takes its own space on disk. One that already exists is not computed again.",
+      "directionsRequested": "{{total}} pictures are queued or already there. Once they are ready, the map's layer list can step from one light to the next.",
+      "directionsCutShort": "{{done}} of {{total}} directions were asked for before this: {{reason}} Press again to ask for the rest."
     },
     "derivativeList": {
       "title": "Register of derived pictures",

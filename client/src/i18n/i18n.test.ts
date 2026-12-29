@@ -38,6 +38,7 @@ import type {
 } from '../api/hooks.ts';
 import type { components } from '../api/schema';
 import { FEATURE_TYPE_GROUP_ORDER } from '../components/map/featureTypeGroups.ts';
+import { COMPASS_POINTS } from '../components/map/hillshadeDirections.ts';
 import { MOVIE_PRESETS } from '../caveview/movie/moviePresets.ts';
 import { MOVIE_VIEW_DIRECTIONS, MOVIE_VIEW_LAYERS } from '../caveview/movie/movieSettings.ts';
 import type { MovieProgress } from '../caveview/movie/movieRecorder.ts';
@@ -853,6 +854,7 @@ describe('i18n locales', () => {
       [[...SLOPE_UNITS], en.terrain.derivativeForm.slopeUnits, ro.terrain.derivativeForm.slopeUnits],
       [[...RUGGEDNESS_FITS], en.terrain.derivativeForm.ruggednessFits, ro.terrain.derivativeForm.ruggednessFits],
       [Object.keys(colourRampProblems), en.terrain.derivativeForm.rampProblems, ro.terrain.derivativeForm.rampProblems],
+      [[...COMPASS_POINTS], en.terrain.directions.compass, ro.terrain.directions.compass],
     ];
     for (const [names, enNames, roNames] of cases) {
       expect(names.filter((name) => !enNames[name])).toEqual([]);

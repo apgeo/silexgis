@@ -196,6 +196,21 @@ describe('computed terrain layers', () => {
     expect(getOverlayGroup().getLayers().getLength()).toBe(0);
   });
 
+  it('draws a picture where the one it replaces stood in the stack', () => {
+    const under = layerInfo({ id: 'under' });
+    const north = layerInfo({ id: 'north' });
+    const east = layerInfo({ id: 'east' });
+    const all = [under, north, east];
+    syncTerrainDerivativeLayers(all, new Set(['north']), new Map());
+    syncTerrainDerivativeLayers(all, new Set(['north', 'under']), new Map());
+    const drawn = () =>
+      getOverlayGroup().getLayers().getArray().map((layer) => terrainDerivativeIdOf(layer.get('id') as string));
+    expect(drawn()).toEqual(['under', 'north']);
+
+    syncTerrainDerivativeLayers(all, new Set(['east', 'under']), new Map());
+    expect(drawn()).toEqual(['under', 'east']);
+  });
+
   it('states its colour ramps in a form the drawing hardware accepts', () => {
     // Compiled here because there is nowhere else it happens off a reader's machine: the ramps are
     // turned into a shader at first draw, and a malformed one is an error in the browser rather

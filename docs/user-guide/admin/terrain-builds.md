@@ -331,6 +331,13 @@ The settings, by kind:
   light, where it stands — clockwise from north, with the north-west as the convention — and how
   high. **Height exaggeration** multiplies every height first; past a few times a gentle landscape
   is a wall of saturated pixels, and the form refuses more than a hundred.
+  **Request all eight directions** asks for the same picture lit from each eighth of the compass —
+  0°, 45°, 90° and so on to 315° — in one press, with the light's height and the other settings of
+  the form; the direction is added to each name. They are eight ordinary pictures: each has its own
+  row in the register and its own space on disk, and can be deleted alone. One that already exists
+  is not computed again, so if the asking stops half-way you can press again. On the map,
+  [a switch turns the light](../features/terrain.md#turning-the-light-on-a-shaded-relief) from one
+  to the next. The button is there only for shaded relief under one light.
 - **Steepness** and **facing**: the slope arithmetic (Horn, for real and noisy elevation, or
   Zevenbergen–Thorne, sharper on clean surfaces) and, for steepness, degrees or percent. A steepness picture drawn as a percentage is coloured
   across 0 to 200 per cent (100 per cent is a 45-degree slope; steeper ground is drawn at the end

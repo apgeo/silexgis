@@ -272,6 +272,7 @@ export default function MapPage() {
   const setRasterVisible = useWorkspaceStore((s) => s.setRasterVisible);
   const visibleTerrainDerivativeIds = useWorkspaceStore((s) => s.visibleTerrainDerivativeIds);
   const setTerrainDerivativeVisible = useWorkspaceStore((s) => s.setTerrainDerivativeVisible);
+  const swapTerrainDerivative = useWorkspaceStore((s) => s.swapTerrainDerivative);
   const visibleCavePotentialIds = useWorkspaceStore((s) => s.visibleCavePotentialIds);
   const setCavePotentialVisible = useWorkspaceStore((s) => s.setCavePotentialVisible);
   const rasterOpacity = useWorkspaceStore((s) => s.rasterOpacity);
@@ -677,6 +678,7 @@ export default function MapPage() {
       terrainDerivatives={derivativeLayers}
       visibleTerrainDerivativeIds={visibleTerrainDerivativeIds}
       onTerrainDerivativeVisibleChange={setTerrainDerivativeVisible}
+      onTerrainDerivativeSwap={swapTerrainDerivative}
       cavePotentialResults={cavePotentialResults}
       visibleCavePotentialIds={visibleCavePotentialIds}
       onCavePotentialVisibleChange={setCavePotentialVisible}

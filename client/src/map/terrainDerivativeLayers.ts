@@ -206,9 +206,15 @@ export function syncTerrainDerivativeLayers(
   }
 
   const overlays = getOverlayGroup().getLayers();
+  let place = 0;
+  let replacing = false;
   for (const layer of [...overlays.getArray()]) {
     const id = layer.get('id') as string | undefined;
     if (id?.startsWith(TERRAIN_DERIVATIVE_LAYER_PREFIX) && !wanted.has(id)) {
+      if (!replacing) {
+        replacing = true;
+        place = overlays.getArray().indexOf(layer);
+      }
       overlays.remove(layer);
     }
   }
@@ -245,7 +251,9 @@ export function syncTerrainDerivativeLayers(
     layer.set('url', url);
 
     // Bottom of the overlay stack, beneath every vector overlay: these are pictures of the ground
-    // and everything else is drawn on top of the ground.
-    overlays.insertAt(0, layer);
+    // and everything else is drawn on top of the ground. One drawn in the same pass that took
+    // another off stands where that one stood, so turning the light on a relief somebody had
+    // raised above a scanned map does not drop it back underneath.
+    overlays.insertAt(place, layer);
   }
 }
