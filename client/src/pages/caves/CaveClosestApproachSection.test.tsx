@@ -54,6 +54,11 @@ const measured: ClosestApproach = {
   bearingDegrees: 2,
   from: { longitude: 24, latitude: 46, altitudeM: 100 },
   to: { longitude: 24.01, latitude: 46, altitudeM: -50 },
+  computedAt: '2026-12-29T10:00:00Z',
+  inputs: [
+    { caveId: 'cave-a', lineWorkName: 'March export', fromSurvey: true },
+    { caveId: 'cave-b', lineWorkName: 'sketch.gpx', fromSurvey: false },
+  ],
 };
 
 /** Renders the section and picks the second cave, which is what makes it ask anything. */
@@ -108,6 +113,20 @@ describe('CaveClosestApproachSection', () => {
     // shortest distance across and the shortest distance down would be reading two other pairs
     // of points, and would find the three numbers do not agree with each other.
     expect(screen.getByText(/two parts of that same shortest line/)).toBeTruthy();
+  });
+
+  it('says when the figures were computed and what each cave was measured by', async () => {
+    await showPicked({ data: measured });
+    const text = screen.getByTestId('closest-approach-computed').textContent ?? '';
+    expect(text).toContain('2026');
+    expect(text).toContain('Peștera A: survey “March export”');
+    expect(text).toContain('Peștera B: line “sketch.gpx”');
+  });
+
+  it('says nothing about a computation the server did not date', async () => {
+    await showPicked({ data: { ...measured, computedAt: null, inputs: null } });
+    expect(screen.getByTestId('closest-approach')).toBeTruthy();
+    expect(screen.queryByTestId('closest-approach-computed')).toBeNull();
   });
 
   it('shows nothing measurable, and says why, when a cave recorded no depths', async () => {

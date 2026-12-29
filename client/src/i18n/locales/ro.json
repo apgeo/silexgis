@@ -4101,6 +4101,7 @@
     },
     "topology": {
       "title": "Rețeaua de galerii",
+      "computed": "Calculat la {{date}}.",
       "sizeTitle": "Rețeaua așa cum a fost cartată",
       "nodes": "Puncte topografice din rețea",
       "nodesGloss": "Puncte topografice atinse de cel puțin o vizare de galerie.",
@@ -10688,7 +10689,10 @@
       "noLineWork": "Cel puțin una dintre aceste două peșteri nu are traseu topografic din care să se măsoare.",
       "noAltitudes": "Cel puțin una dintre aceste două peșteri a fost desenată în plan și nu a înregistrat adâncimi, deci nu există o distanță tridimensională onestă."
     },
-    "drawnOnMap": "Linia cea mai scurtă este desenată pe hartă și în vizualizarea 3D. Pe hartă vezi doar proiecția ei în plan; în 3D trece prin rocă, la adâncimile la care au fost măsurate cele două capete."
+    "drawnOnMap": "Linia cea mai scurtă este desenată pe hartă și în vizualizarea 3D. Pe hartă vezi doar proiecția ei în plan; în 3D trece prin rocă, la adâncimile la care au fost măsurate cele două capete.",
+    "computed": "Calculat la {{date}} din {{first}} și {{second}}. Rezultatul se păstrează până când se schimbă una dintre linii.",
+    "inputSurvey": "{{cave}}: topografia „{{line}}”",
+    "inputLine": "{{cave}}: linia „{{line}}”"
   },
   "viewLinks": {
     "revealGone": "Ce indică această legătură nu mai există, așa că vederea a rămas unde era.",

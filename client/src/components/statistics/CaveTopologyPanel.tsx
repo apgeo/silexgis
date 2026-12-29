@@ -80,7 +80,7 @@ export function SurveyTopologyView({
   /** The karstnet release that measured the same network and gave every figure alike, if one did. */
   confirmedBy?: string;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const dash = '—';
   const metres = (value: number | null | undefined) =>
     typeof value === 'number' ? t('trips.metres', { value: Math.round(value * 10) / 10 }) : dash;
@@ -345,6 +345,10 @@ export function SurveyTopologyView({
                   dropped: data.droppedShotCount,
                   merged: data.mergedStationCount,
                 })}
+        </Typography.Paragraph>
+
+        <Typography.Paragraph type="secondary" data-testid="cave-topology-computed" style={{ marginTop: 8, marginBottom: 0 }}>
+          {t('statistics.topology.computed', { date: new Date(data.computedAt).toLocaleString(i18n.language) })}
         </Typography.Paragraph>
 
         {confirmedBy !== undefined && (
