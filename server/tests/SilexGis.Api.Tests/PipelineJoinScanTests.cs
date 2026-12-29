@@ -134,7 +134,8 @@ public sealed class PipelineJoinScanTests : IDisposable
             var files = new Dictionary<string, string>
             {
                 ["thconfig"] = string.Concat(Enumerable.Range(0, 3).Select(i => Line(naming, 0) + "\n")),
-                ["sub.thconfig"] = "source f8.th\n",
+                ["sub.thconfig"] = "source sub.th\n",
+                ["sub.th"] = "group\nendgroup\n",
                 ["d.th2"] = "scrap s\nendscrap\n",
             };
             for (var i = 1; i <= 8; i++)
