@@ -315,7 +315,7 @@ public static class PipelineJoinEndpoints
     }
 
     private static async Task<Results<Ok<PipelineJoinDto>, UnauthorizedHttpResult, ProblemHttpResult>> GetAsync(
-        Guid id, PipelineJoinRights rights, PipelineJoinMapping mapping, IAccessContextAccessor accessAccessor, CancellationToken ct)
+        Guid id, PipelineJoinRights rights, Joins joins, PipelineJoinMapping mapping, IAccessContextAccessor accessAccessor, CancellationToken ct)
     {
         if (await accessAccessor.GetAsync(ct) is not { } ctx)
         {
@@ -323,7 +323,7 @@ public static class PipelineJoinEndpoints
         }
 
         return await rights.OwnAsync(ctx, id, ct) is { } own
-            ? TypedResults.Ok(await mapping.ToDtoAsync(ctx, own, ct))
+            ? TypedResults.Ok(await mapping.ToDtoAsync(ctx, await joins.CurrentAsync(own, ct), ct))
             : ApiProblems.NotFound(NotFoundCode);
     }
 
@@ -434,7 +434,7 @@ public static class PipelineJoinEndpoints
     }
 
     private static async Task<Results<Ok<PipelineJoinDiffDto>, UnauthorizedHttpResult, ProblemHttpResult>> DiffAsync(
-        Guid id, PipelineJoinRights rights, PipelineJoinDownloads downloads, IAccessContextAccessor accessAccessor, HttpContext http, CancellationToken ct)
+        Guid id, PipelineJoinRights rights, Joins joins, PipelineJoinDownloads downloads, IAccessContextAccessor accessAccessor, HttpContext http, CancellationToken ct)
     {
         if (await accessAccessor.GetAsync(ct) is not { } ctx)
         {
@@ -446,6 +446,7 @@ public static class PipelineJoinEndpoints
             return ApiProblems.NotFound(NotFoundCode);
         }
 
+        own = await joins.CurrentAsync(own, ct);
         if (NoChanges(own) is { } problem)
         {
             return problem;
@@ -466,6 +467,7 @@ public static class PipelineJoinEndpoints
         Guid id,
         SilexGisDbContext db,
         PipelineJoinRights rights,
+        Joins joins,
         PipelineJoinMapping mapping,
         IAccessContextAccessor accessAccessor,
         TimeProvider clock,
@@ -481,6 +483,7 @@ public static class PipelineJoinEndpoints
             return ApiProblems.NotFound(NotFoundCode);
         }
 
+        own = await joins.CurrentAsync(own, ct);
         if (await mapping.CannotTryAsync(own, ct) is { } code)
         {
             return CannotTry(code);
@@ -534,6 +537,7 @@ public static class PipelineJoinEndpoints
         Guid id,
         SilexGisDbContext db,
         PipelineJoinRights rights,
+        Joins joins,
         PipelineJoinDownloads downloads,
         PipelineJoinBuilds builds,
         PipelineJoinMeasures measures,
@@ -551,6 +555,7 @@ public static class PipelineJoinEndpoints
             return ApiProblems.NotFound(NotFoundCode);
         }
 
+        own = await joins.CurrentAsync(own, ct);
         if (NoChanges(own) is { } problem)
         {
             return problem;

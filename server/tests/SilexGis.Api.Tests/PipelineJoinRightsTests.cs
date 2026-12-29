@@ -303,4 +303,43 @@ public sealed class PipelineJoinRightsTests(PostgresFixture postgres) : IAsyncLi
         checkedJoin.GetProperty("check").GetProperty("positionInFiles").GetBoolean().ShouldBeTrue();
         (await other.Owner.GetStringAsync($"{JoinWorld.Route}/{id}/diff")).ShouldNotContain("24.713596");
     }
+
+    /// <summary>Protects the cave's place, as its page does.</summary>
+    private Task ProtectAsync(Guid caveId) => world.DbAsync(db => db.Features.Where(f => f.Id == caveId)
+        .ExecuteUpdateAsync(s => s.SetProperty(f => f.LocationProtected, true).SetProperty(f => f.IsProtectedEffective, true)));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("/diff")]
+    [InlineData("/download")]
+    [InlineData("/trial")]
+    public async Task Files_made_before_the_cave_was_protected_are_made_again_without_its_position(string asked)
+    {
+        var id = await joins.PreparedAsync();
+        await joins.CheckedAsync(id);
+        (await joins.Owner.GetStringAsync($"{JoinWorld.Route}/{id}/diff")).ShouldContain("24.713596");
+        await ProtectAsync(joins.CaveId);
+
+        // Whichever route is asked first finds it out.
+        var first = await AskAsync(joins.Owner, asked == "/trial" ? HttpMethod.Post : HttpMethod.Get, $"{JoinWorld.Route}/{id}{asked}", null);
+        if (asked.Length == 0)
+        {
+            var read = await first.Content.ReadFromJsonAsync<JsonElement>();
+            (read.GetProperty("state").GetString(), read.GetProperty("canDownload").GetBoolean(), read.GetProperty("canTry").GetBoolean())
+                .ShouldBe(("checking", false, false));
+        }
+        else
+        {
+            first.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+            (await PipelineRightsWorld.CodeAsync(first)).ShouldBe("pipeline_join.not_checked");
+        }
+
+        await joins.RunJobsAsync();
+        var again = await joins.GetAsync(id);
+        again.GetProperty("state").GetString().ShouldBe("checked");
+        again.GetProperty("reading").GetProperty("caveProtected").GetBoolean().ShouldBeTrue();
+        again.GetProperty("check").GetProperty("choices").GetProperty("ownFixes").GetString().ShouldBe("remove");
+        again.GetProperty("canDownload").GetBoolean().ShouldBeTrue();
+        (await joins.Owner.GetStringAsync($"{JoinWorld.Route}/{id}/diff")).ShouldNotContain("24.713596");
+    }
 }

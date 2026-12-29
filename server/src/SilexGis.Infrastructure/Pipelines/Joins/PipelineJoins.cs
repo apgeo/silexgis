@@ -47,6 +47,7 @@ public enum JoinChange
 public sealed class PipelineJoins(
     SilexGisDbContext db,
     PipelineJoinFolders folders,
+    PipelineJoinRights rights,
     PipelineEngine engine,
     IOptions<PipelineJoinOptions> options,
     TimeProvider clock,
@@ -134,6 +135,38 @@ public sealed class PipelineJoins(
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return JoinChange.Made;
+    }
+
+    /// <summary>
+    /// The join as it may be tried and handed over. Files made while the place of its cave was open to
+    /// all may hold that place in a comment; when it was protected since, they are given up and the same
+    /// request is checked again, which leaves the place out unless its maker asked for it to stay.
+    /// </summary>
+    public async Task<OwnJoin> CurrentAsync(OwnJoin own, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(own);
+        if (!PipelineJoinBuilds.HasChanges(own.Join)
+            || JoinSummary.Parse(own.Join.Summary).CheckedProtected
+            || !await rights.IsProtectedAsync(own.Upload.CaveFeatureId, ct))
+        {
+            return own;
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (await LockedAsync(own.Join.Id, ct) is { } join && join.Revision == own.Join.Revision && PipelineJoinBuilds.HasChanges(join)
+            && !JoinSummary.Parse(join.Summary).CheckedProtected)
+        {
+            join.State = PipelineJoinState.Checking;
+            join.ChangeSetSha256 = null;
+            join.ChangeSetRevision = null;
+            Queue(ProcessingJobKinds.PipelineJoinCheck, join);
+            await db.SaveChangesAsync(ct);
+        }
+
+        // Whatever somebody else made of it meanwhile, it is not to be used as it was read.
+        await transaction.CommitAsync(ct);
+        own.Join.State = PipelineJoinState.Checking;
+        return own;
     }
 
     /// <summary>

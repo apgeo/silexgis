@@ -6,7 +6,6 @@ using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines.Joins;
 using SilexGis.Infrastructure.Files;
 using SilexGis.Infrastructure.Jobs;
-using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Infrastructure.Pipelines.Joins;
@@ -31,7 +30,6 @@ public sealed class PipelineJoinPrepareHandler(
     PipelineJoinFolders folders,
     PipelineJoinRights rights,
     JoinWork reader,
-    FeatureProtection protection,
     IOptions<PipelineJoinOptions> options,
     TimeProvider clock,
     ILogger<PipelineJoinPrepareHandler> logger) : IProcessingJobHandler
@@ -80,7 +78,7 @@ public sealed class PipelineJoinPrepareHandler(
             var targets = await files.TargetsAsync(project, tree, ct);
             var target = targets.FirstOrDefault(t => t.Id == targetId) ?? targets[0];
 
-            var isProtected = !(await protection.UnprotectedByAncestryIdsAsync([upload.CaveFeatureId], ct)).Contains(upload.CaveFeatureId);
+            var isProtected = await rights.IsProtectedAsync(upload.CaveFeatureId, ct);
             var empty = Directory.CreateDirectory(Path.Combine(work, "root")).FullName;
             var (reading, stations) = await PipelineJoinJobs.ReadAsync(
                 db, join, reader, clock,
