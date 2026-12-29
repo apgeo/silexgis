@@ -7,8 +7,6 @@ import {
   Card,
   Empty,
   Flex,
-  Input,
-  Select,
   Skeleton,
   Table,
   Typography,
@@ -19,8 +17,9 @@ import { basisSentence } from './basisSentence';
 
 import { ApiError, isSettledRefusal } from '../../api/client.ts';
 import { downloadFile, registryRegionsExportUrl } from '../../api/download.ts';
-import { useCaveTypes, useRegistryRegions, useRockTypes } from '../../api/hooks.ts';
+import { useRegistryRegions } from '../../api/hooks.ts';
 import type { RegistryRegionRow } from '../../api/hooks.ts';
+import RegistryScopeControls from './RegistryScopeControls.tsx';
 import { useSearchParamsAtOnce } from '../../hooks/useSearchParamsAtOnce.ts';
 import {
   readRegistryRegionsFilter,
@@ -60,8 +59,6 @@ export default function RegistryRegionsPage() {
 
   const query = useMemo(() => registryRegionsQuery(filter), [filter]);
   const { data, isError, error, refetch } = useRegistryRegions(query);
-  const { data: caveTypes } = useCaveTypes();
-  const { data: rockTypes } = useRockTypes();
 
   // What the rows themselves come to. Not offered as a correction to the total and never
   // subtracted from it — it is the second of two figures counted under two different rules.
@@ -128,49 +125,7 @@ export default function RegistryRegionsPage() {
 
       <Card size="small" style={{ marginBottom: 16 }}>
         <Flex gap={12} wrap align="flex-end">
-          <label>
-            <Typography.Text type="secondary">{t('registryStats.caveType')}</Typography.Text>
-            <Select
-              data-testid="registry-regions-cave-type"
-              allowClear
-              style={{ width: 200, display: 'block' }}
-              placeholder={t('registryStats.anyValue')}
-              value={filter.caveTypeId}
-              onChange={(value?: number) => apply({ caveTypeId: value })}
-              options={caveTypes?.map((type) => ({ value: Number(type.id), label: type.name }))}
-            />
-          </label>
-          <label>
-            <Typography.Text type="secondary">{t('registryStats.rockType')}</Typography.Text>
-            <Select
-              data-testid="registry-regions-rock-type"
-              allowClear
-              style={{ width: 200, display: 'block' }}
-              placeholder={t('registryStats.anyValue')}
-              value={filter.rockTypeId}
-              onChange={(value?: number) => apply({ rockTypeId: value })}
-              options={rockTypes?.map((type) => ({ value: Number(type.id), label: type.name }))}
-            />
-          </label>
-          <label>
-            <Typography.Text type="secondary">{t('registryStats.region')}</Typography.Text>
-            <Input
-              data-testid="registry-regions-region"
-              // Keyed on the narrowing in force so the box follows the address rather than only
-              // seeding from it: the value lives in the URL, and a Back navigation that changed it
-              // would otherwise leave the previous text sitting in a field nothing is filtering by.
-              // Keyed rather than controlled so typing does not re-render the page per keystroke.
-              key={filter.region ?? ''}
-              allowClear
-              style={{ width: 200, display: 'block' }}
-              placeholder={t('registryStats.regionPlaceholder')}
-              defaultValue={filter.region}
-              onBlur={(event) => apply({ region: event.target.value.trim() || undefined })}
-              onPressEnter={(event) =>
-                apply({ region: event.currentTarget.value.trim() || undefined })
-              }
-            />
-          </label>
+          <RegistryScopeControls scope={filter} onChange={apply} testIdPrefix="registry-regions" />
         </Flex>
         <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>
           {t('registryStats.filterNote')}

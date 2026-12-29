@@ -15,7 +15,11 @@ vi.mock('../../api/hooks.ts', () => ({
   useRegistryCategories: (params: unknown) => categoriesSpy(params),
   useCaveTypes: () => ({ data: [{ id: 1, name: 'Vertical' }] }),
   useRockTypes: () => ({ data: [{ id: 2, name: 'Limestone' }, { id: 3, name: 'Dolomite' }] }),
+  useRegistryFacets: () => ({ data: undefined }),
 }));
+
+// The area picker asks the search route, which is another screen's subject.
+vi.mock('../../components/selector/ObjectSelector.tsx', () => ({ default: () => null }));
 
 // The chart draws on a canvas the test document does not have; what it was handed is the claim.
 const { chartSpy } = vi.hoisted(() => ({ chartSpy: vi.fn() }));

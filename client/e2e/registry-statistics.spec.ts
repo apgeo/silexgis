@@ -4,7 +4,7 @@ import { test } from './consoleGuard.ts';
 import { chooseOption, gotoRoute, login } from './helpers.ts';
 
 /**
- * The three registry explorers, checked on what no server test can reach.
+ * The registry explorers, checked on what no server test can reach.
  *
  * The server proves the figures are right and proves the file says what the screen was told. What
  * it cannot prove is that any of it arrives: a chart that mounts empty, a sentence that never
@@ -183,4 +183,68 @@ test('breaks the registry down by category, one row for every group the server a
   } else {
     await expect(page.getByText('No caves in this scope.')).toBeVisible();
   }
+});
+
+test('narrows by a choice whose number says how many caves it leaves', async ({ page }) => {
+  await login(page);
+  const counted = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === '/api/v1/stats/registry/facets' && response.ok(),
+    { timeout: 60_000 },
+  );
+  await gotoRoute(page, '/statistics/distribution');
+  const { caveTypes } = (await (await counted).json()) as { caveTypes: { id: number; caveCount: number }[] };
+  expect(caveTypes.length, 'a cave type some cave has').toBeGreaterThan(0);
+
+  // The number beside a choice is a promise about the next screen, so it is held against it.
+  const type = page.getByTestId('registry-cave-type');
+  await type.click();
+  const rows = page.locator('.ant-select-dropdown:visible .ant-select-item-option');
+  const offered = rows.filter({ hasNotText: /\D0$/ }).first();
+  await expect(offered).toBeVisible();
+  const promised = Number(/([\d.,\s]+)$/.exec((await offered.textContent()) ?? '')![1].replace(/\D/g, ''));
+  const answered = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/v1/stats/registry/distribution' && url.searchParams.has('caveTypeId');
+  });
+  await offered.click();
+  await expect(page).toHaveURL(/[?&]caveTypeId=/);
+  expect(((await (await answered).json()) as { caveCount: number }).caveCount).toBe(promised);
+});
+
+test('draws the caves a line was fitted through', async ({ page }) => {
+  await login(page);
+  const listed = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === '/api/v1/stats/registry/correlation/pairs' && response.ok(),
+    { timeout: 60_000 },
+  );
+  await gotoRoute(page, '/statistics/correlation');
+  const { count, pairs } = (await (await listed).json()) as { count: number; pairs: unknown[] };
+
+  // The list and the figures beside it are two answers about one set of caves.
+  await expect(page.getByTestId('registry-correlation-count')).toContainText(String(count));
+  if (count >= 2) {
+    const chart = page.getByTestId('chart-registry-correlation');
+    await expect(chart.locator('path[fill-opacity="0.45"]')).toHaveCount(pairs.length);
+  } else {
+    await expect(page.getByTestId('registry-correlation-absent')).toBeVisible();
+  }
+});
+
+test('sets two caves side by side from the address, and takes one out again', async ({ page }) => {
+  await login(page);
+  const listed = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === '/api/v1/stats/registry/correlation/pairs' && response.ok(),
+    { timeout: 60_000 },
+  );
+  await gotoRoute(page, '/statistics/correlation');
+  const { pairs } = (await (await listed).json()) as { pairs: { caveId: string }[] };
+  expect(pairs.length, 'two caves with a length and a depth').toBeGreaterThan(1);
+
+  await gotoRoute(page, `/statistics/compare?caves=${pairs[0].caveId},${pairs[1].caveId}`);
+  await expect(page.getByTestId('registry-compare-cave')).toHaveCount(2);
+  await expect(page.getByTestId('registry-compare-table')).toBeVisible();
+
+  await page.getByTestId('registry-compare-cave').first().getByRole('button').click();
+  await expect(page).toHaveURL(new RegExp(`caves=${pairs[1].caveId}$`));
+  await expect(page.getByTestId('registry-compare-cave')).toHaveCount(1);
 });

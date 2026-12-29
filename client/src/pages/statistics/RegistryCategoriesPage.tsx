@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMemo } from 'react';
-import { Alert, Card, Empty, Flex, Input, Select, Skeleton, Table, Typography } from 'antd';
+import { Alert, Card, Empty, Flex, Select, Skeleton, Table, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { basisSentence } from './basisSentence';
 
@@ -9,13 +9,14 @@ import Button from '../../components/Button.tsx';
 import { useCaveTypes, useRegistryCategories, useRockTypes } from '../../api/hooks.ts';
 import type { RegistryCategoryGroup } from '../../api/hooks.ts';
 import { useSearchParamsAtOnce } from '../../hooks/useSearchParamsAtOnce.ts';
+import RegistryScopeControls from './RegistryScopeControls.tsx';
 import { SummaryBoxChart } from '../../components/statistics/DistributionCharts.tsx';
 import type { FiveNumber } from '../../components/statistics/distributions.ts';
 import {
   readRegistryCategoriesFilter,
   registryCategoriesQuery,
   RegistryCategoryNames,
-  RegistryMeasureNames,
+  registryMeasureOptions,
   writeRegistryCategoriesFilter,
   type RegistryCategoriesFilter,
 } from './registryStatisticsFilter.ts';
@@ -94,10 +95,7 @@ export default function RegistryCategoriesPage() {
               style={{ width: 240, display: 'block' }}
               value={filter.measure}
               onChange={(value: string) => apply({ measure: value })}
-              options={RegistryMeasureNames.map((name) => ({
-                value: name,
-                label: t(`registryStats.measures.${name}`),
-              }))}
+              options={registryMeasureOptions(t)}
             />
           </label>
           <label>
@@ -113,23 +111,11 @@ export default function RegistryCategoriesPage() {
               }))}
             />
           </label>
-          <label>
-            <Typography.Text type="secondary">{t('registryStats.region')}</Typography.Text>
-            <Input
-              data-testid="registry-categories-region"
-              // Keyed on the narrowing in force so the box follows the address, as on the regions page.
-              key={filter.region ?? ''}
-              allowClear
-              style={{ width: 200, display: 'block' }}
-              placeholder={t('registryStats.regionPlaceholder')}
-              defaultValue={filter.region}
-              onBlur={(event) => apply({ region: event.target.value.trim() || undefined })}
-              onPressEnter={(event) =>
-                apply({ region: event.currentTarget.value.trim() || undefined })
-              }
-            />
-          </label>
+          <RegistryScopeControls scope={filter} onChange={apply} testIdPrefix="registry-categories" />
         </Flex>
+        <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>
+          {t('registryStats.filterNote')}
+        </Typography.Paragraph>
       </Card>
 
       {isError ? (

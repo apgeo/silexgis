@@ -31,7 +31,11 @@ vi.mock('../../api/hooks.ts', () => ({
   useRegistryDistribution: (params: unknown) => distributionSpy(params),
   useCaveTypes: () => ({ data: [{ id: 1, name: 'Cave' }] }),
   useRockTypes: () => ({ data: [{ id: 2, name: 'Limestone' }] }),
+  useRegistryFacets: () => ({ data: undefined }),
 }));
+
+// The area picker asks the search route, which is another screen's subject.
+vi.mock('../../components/selector/ObjectSelector.tsx', () => ({ default: () => null }));
 
 vi.mock('../../api/download.ts', () => ({
   downloadFile: vi.fn(() => Promise.resolve()),
@@ -56,6 +60,8 @@ function answer(overrides: Partial<RegistryDistribution> = {}): RegistryDistribu
     percentiles: [{ fraction: 0.5, value: 320 }],
     lognormal: null,
     paretoTail: null,
+    fitSampleCount: 180,
+    fitSampleCut: false,
     basis: 'Computed over the caves you may read.',
     basisKind: 'readable',
     ...overrides,
@@ -245,5 +251,25 @@ describe('RegistryDistributionPage while the router is late', () => {
     fireEvent.change(region(), { target: { value: 'Apuseni, north' } });
     arrive();
     expect(region()).toHaveValue('Apuseni, north');
+  });
+});
+
+describe('the fits over a cut sample', () => {
+  it('says how many caves the fits were taken over, and says nothing where they were taken over all', async () => {
+    distributionSpy.mockReturnValue({
+      data: answer({ caveCount: 60000, measuredCount: 50000, fitSampleCount: 20000, fitSampleCut: true }),
+      isError: false,
+      error: null,
+    });
+    const cut = renderPage();
+    const said = await screen.findByTestId('registry-fits-sample');
+    expect(said.textContent).toContain((20000).toLocaleString());
+    expect(said.textContent).toContain((50000).toLocaleString());
+    cut.unmount();
+
+    distributionSpy.mockReturnValue({ data: answer(), isError: false, error: null });
+    renderPage();
+    await screen.findByTestId('registry-fits');
+    expect(screen.queryByTestId('registry-fits-sample')).toBeNull();
   });
 });

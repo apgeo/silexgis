@@ -16,9 +16,8 @@ import type { RegistryCorrelation } from '../../api/hooks.ts';
  * saying the same thing about three different states of the registry.
  * </p>
  * <p>
- * A fitted line drawn with no observations under it is a strong-looking picture, so the two ends
- * come from the range the horizontal measurement actually covers in the same set, never from an
- * axis invented to make the line look long.
+ * The two ends come from the range the horizontal measurement covers among the caves the fit was
+ * taken over, never from an axis invented to make the line look long.
  * </p>
  */
 
@@ -46,7 +45,7 @@ export type CorrelationAbsence =
   | 'noPositiveRange';
 
 /**
- * Where the horizontal measurement starts and ends across the same set of caves.
+ * Where the horizontal measurement starts and ends across the caves the fit was taken over.
  *
  * <p>
  * The two ends and <em>whether they are known at all</em> are carried together, because a caller
