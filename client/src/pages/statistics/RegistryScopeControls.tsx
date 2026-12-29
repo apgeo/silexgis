@@ -175,7 +175,11 @@ function RegionInput({
         allowClear
         placeholder={t('registryStats.regionPlaceholder')}
         onBlur={(event) => finish(event.target.value)}
-        onPressEnter={(event) => finish(event.currentTarget.value)}
+        // The box hears Enter before the list does, so it waits until the list has had its say.
+        onPressEnter={(event) => {
+          const text = event.currentTarget.value;
+          queueMicrotask(() => finish(text));
+        }}
       />
     </AutoComplete>
   );

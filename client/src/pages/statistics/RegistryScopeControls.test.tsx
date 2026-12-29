@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from 'antd';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
@@ -95,7 +95,7 @@ describe('the narrowing the registry screens share', () => {
     expect(onChange).toHaveBeenLastCalledWith({ areaId: undefined });
   });
 
-  it('asks for a region that was typed whole, also one that is not in the list', () => {
+  it('asks for a region that was typed whole, also one that is not in the list', async () => {
     facetsSpy.mockReturnValue({ data: counts });
     const onChange = show();
     const box = screen.getByTestId('here-region');
@@ -103,11 +103,11 @@ describe('the narrowing the registry screens share', () => {
     fireEvent.change(box, { target: { value: '  Somewhere else ' } });
     expect(onChange).not.toHaveBeenCalled();
     fireEvent.keyDown(box, { key: 'Enter', code: 'Enter', keyCode: 13 });
-    expect(onChange).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
     expect(onChange).toHaveBeenLastCalledWith({ region: 'Somewhere else' });
   });
 
-  it('asks for the region that was picked and not for the words typed on the way to it', () => {
+  it('asks for the region that was picked and not for the words typed on the way to it', async () => {
     facetsSpy.mockReturnValue({ data: counts });
     const onChange = show();
     const box = screen.getByTestId('here-region');
@@ -117,6 +117,8 @@ describe('the narrowing the registry screens share', () => {
     fireEvent.keyDown(box, { key: 'ArrowDown', code: 'ArrowDown', keyCode: 40 });
     fireEvent.keyDown(box, { key: 'Enter', code: 'Enter', keyCode: 13 });
     fireEvent.blur(box);
+    // Past the moment in which the box would have spoken for itself.
+    await Promise.resolve();
     expect(onChange.mock.calls.at(-1)).toEqual([{ region: 'Apuseni' }]);
     expect(onChange).not.toHaveBeenCalledWith({ region: 'apu' });
   });
