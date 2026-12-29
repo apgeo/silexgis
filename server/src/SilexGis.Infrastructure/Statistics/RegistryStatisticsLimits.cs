@@ -82,4 +82,11 @@ public static class RegistryStatisticsLimits
     /// would be invisible in an answer that otherwise looks complete.
     /// </summary>
     public const int MaximumClusteredCaveCount = 20_000;
+
+    /// <summary>
+    /// Most caves a relationship lists behind its line. Past it the answer carries an even sample
+    /// and says so: a chart of more points than this is a solid patch, and the fit itself is always
+    /// taken over every cave.
+    /// </summary>
+    public const int MaximumPairCount = 5_000;
 }

@@ -96,6 +96,13 @@ public sealed record RegistryCorrelationRequest(
     [property: FromQuery(Name = "rockTypeId")] long? RockTypeId,
     [property: FromQuery(Name = "region")] string? Region) : IRegistryScopeRequest;
 
+/// <summary>The scope alone, for the counts beside the scope controls.</summary>
+public sealed record RegistryFacetsRequest(
+    [property: FromQuery(Name = "areaId")] Guid? AreaId,
+    [property: FromQuery(Name = "caveTypeId")] long? CaveTypeId,
+    [property: FromQuery(Name = "rockTypeId")] long? RockTypeId,
+    [property: FromQuery(Name = "region")] string? Region) : IRegistryScopeRequest;
+
 /// <summary>The scope alone, for the breakdown that takes no measure.</summary>
 public sealed record RegistryRegionsRequest(
     [property: FromQuery(Name = "areaId")] Guid? AreaId,
@@ -288,6 +295,11 @@ public sealed class RegistryCategoriesRequestValidator : AbstractValidator<Regis
                 $"Must name a category: {string.Join(", ", SilexGis.Api.Common.RouteEnums.WireNames<RegistryCategory>())}.");
         RegistryScopeRules.Apply(this);
     }
+}
+
+public sealed class RegistryFacetsRequestValidator : AbstractValidator<RegistryFacetsRequest>
+{
+    public RegistryFacetsRequestValidator() => RegistryScopeRules.Apply(this);
 }
 
 public sealed class RegistryRegionsRequestValidator : AbstractValidator<RegistryRegionsRequest>
@@ -545,6 +557,8 @@ public sealed record RegistryClusterSeparationDto(
 /// What it was computed over, in words, because two people with different access get different
 /// groupings of the same registry and both are right.
 /// </param>
+/// <param name="BasisKind">Which sentence <paramref name="Basis"/> is, by name, so a client can show
+/// it in the reader's own language.</param>
 /// <param name="Projection">
 /// The same grouped caves laid out on their two principal axes, or null wherever the grouping
 /// itself did not run — too few caves recorded every measure, or fewer than two measures varied.
@@ -564,6 +578,7 @@ public sealed record RegistryClusteringDto(
     int Iterations,
     bool Converged,
     string Basis,
+    string BasisKind,
     RegistryClusterProjectionDto? Projection);
 
 /// <summary>One of the two principal axes of a grouped set of caves.</summary>

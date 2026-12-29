@@ -218,6 +218,72 @@ public static class RegistryStatisticsQuery
     }
 
     /// <summary>
+    /// The caves a relationship was fitted through, with their two readings — at most
+    /// <paramref name="limit"/> of them, the total and the horizontal range counted over all.
+    /// </summary>
+    public static async Task<RegistryCorrelationPairs> CorrelationPairsAsync(
+        SilexGisDbContext db,
+        AccessContext ctx,
+        RegistryStatisticsScope scope,
+        RegistryMeasure x,
+        RegistryMeasure y,
+        bool logarithmic,
+        CancellationToken ct,
+        int limit = RegistryStatisticsLimits.MaximumPairCount)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+
+        var (sql, parameters) =
+            RegistryStatisticsSql.BuildCorrelationPairs(ctx, scope, x, y, logarithmic, limit);
+        var rows = (await db.Database.GetDbConnection().QueryAsync<CorrelationPairRow>(
+            new CommandDefinition(sql, parameters, cancellationToken: ct))).ToList();
+
+        // Every row carries the totals; no row means there is nothing to total.
+        var first = rows.Count > 0 ? rows[0] : null;
+        return new RegistryCorrelationPairs(
+            x,
+            y,
+            logarithmic,
+            first?.Total ?? 0,
+            first?.XMinimum,
+            first?.XMaximum,
+            first is not null && first.Total > rows.Count,
+            [.. rows.Select(r => new RegistryCavePair(r.CaveId, r.Name, r.X, r.Y))],
+            MeasurementBasis(scope),
+            MeasurementBasisKind(scope));
+    }
+
+    private sealed record CorrelationPairRow(
+        Guid CaveId, string? Name, double X, double Y, int Total, double? XMinimum, double? XMaximum);
+
+    /// <summary>
+    /// How many caves each choice of the scope controls would leave, with the other narrowings as
+    /// they stand.
+    /// </summary>
+    public static async Task<RegistryFacets> FacetsAsync(
+        SilexGisDbContext db, AccessContext ctx, RegistryStatisticsScope scope, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        var connection = db.Database.GetDbConnection();
+
+        async Task<IReadOnlyList<RegistryFacetCount>> Of(RegistryCategory category)
+        {
+            var (sql, parameters) = RegistryStatisticsSql.BuildCategoryFacet(ctx, scope, category);
+            return [.. await connection.QueryAsync<RegistryFacetCount>(
+                new CommandDefinition(sql, parameters, cancellationToken: ct))];
+        }
+
+        var caveTypes = await Of(RegistryCategory.CaveType);
+        var rockTypes = await Of(RegistryCategory.RockType);
+        var (regionSql, regionParameters) = RegistryStatisticsSql.BuildRegionFacet(ctx, scope);
+        var regions = await connection.QueryAsync<RegistryRegionFacet>(
+            new CommandDefinition(regionSql, regionParameters, cancellationToken: ct));
+
+        return new RegistryFacets(
+            caveTypes, rockTypes, [.. regions], PlacementBasis(scope), PlacementBasisKind(scope));
+    }
+
+    /// <summary>
     /// How many caves are in scope at all — the total a breakdown by place is read against.
     /// </summary>
     public static async Task<int> CaveCountAsync(
@@ -408,6 +474,7 @@ public static class RegistryStatisticsQuery
             .ToArray();
 
         return new RegistryClustering(
-            measures, MetricClustering.Compute(names, subjects, clusterCount), basis);
+            measures, MetricClustering.Compute(names, subjects, clusterCount), basis,
+            MeasurementBasisKind(scope));
     }
 }

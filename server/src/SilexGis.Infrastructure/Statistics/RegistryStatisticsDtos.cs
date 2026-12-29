@@ -110,10 +110,12 @@ public sealed record RegistryMetricVectorRow(Guid Id, double?[] Values);
 /// <param name="Measures">The measures the distances were taken over, in the order asked.</param>
 /// <param name="Model">The grouping itself.</param>
 /// <param name="Basis">What it was computed over, in words.</param>
+/// <param name="BasisKind">Which sentence that is, by name.</param>
 public sealed record RegistryClustering(
     IReadOnlyList<RegistryMeasure> Measures,
     MetricClusterModel Model,
-    string Basis);
+    string Basis,
+    string BasisKind);
 
 /// <summary>
 /// Raised when the scope holds more caves than one grouping is answered over.
@@ -160,6 +162,52 @@ public sealed record RegistryCorrelationRow(
 /// <param name="Region">Null for caves with no region recorded, which are a row of their own rather
 /// than dropped: how much of a registry is unrecorded is part of what a breakdown says.</param>
 public sealed record RegistryRegionRow(string? Region, int CaveCount);
+
+/// <summary>How many caves in scope one entry of a vocabulary would leave, were it chosen.</summary>
+public sealed record RegistryFacetCount(long Id, int CaveCount);
+
+/// <summary>How many placeable caves in scope one region would leave, were it chosen.</summary>
+public sealed record RegistryRegionFacet(string Region, int CaveCount);
+
+/// <summary>
+/// What the scope controls can say before one of them is used: beside every choice, how many caves
+/// it would leave with the other narrowings as they stand.
+/// </summary>
+/// <param name="CaveTypes">Counted over the caves the caller may read, in the order of the
+/// vocabulary. A type no cave in scope has is absent.</param>
+/// <param name="RockTypes">The same, by rock.</param>
+/// <param name="Regions">Counted only over the caves the caller may also place exactly, for the
+/// reason the breakdown by region is: a count under a named place says where its caves are. In the
+/// order of the names, never of the counts.</param>
+public sealed record RegistryFacets(
+    IReadOnlyList<RegistryFacetCount> CaveTypes,
+    IReadOnlyList<RegistryFacetCount> RockTypes,
+    IReadOnlyList<RegistryRegionFacet> Regions,
+    string Basis,
+    string BasisKind);
+
+/// <summary>One cave's readings of the two measures a fit was taken over.</summary>
+/// <param name="CaveId">The cave, which the caller may read.</param>
+/// <param name="Name">Its name as the cave list shows it, null where it has none.</param>
+public sealed record RegistryCavePair(Guid CaveId, string? Name, double X, double Y);
+
+/// <summary>The observations behind a fitted line: the same caves the fit counted.</summary>
+/// <param name="Count">How many caves the fit was taken over, whether or not all are listed.</param>
+/// <param name="XMinimum">Least horizontal value over all of them, null when there is none.</param>
+/// <param name="XMaximum">Greatest horizontal value over all of them.</param>
+/// <param name="Truncated">True when there are more caves than one answer lists, and
+/// <paramref name="Pairs"/> is an even sample of them.</param>
+public sealed record RegistryCorrelationPairs(
+    RegistryMeasure X,
+    RegistryMeasure Y,
+    bool Logarithmic,
+    int Count,
+    double? XMinimum,
+    double? XMaximum,
+    bool Truncated,
+    IReadOnlyList<RegistryCavePair> Pairs,
+    string Basis,
+    string BasisKind);
 
 /// <summary>What a grouping of caves is by: a vocabulary every cave record carries.</summary>
 public enum RegistryCategory

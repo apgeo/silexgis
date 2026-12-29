@@ -328,9 +328,6 @@ public static class RegistryStatisticsSql
         var yExpression = logarithmic
             ? $"ln({yColumn}::double precision)"
             : $"{yColumn}::double precision";
-        var positive = logarithmic
-            ? $"AND {xColumn} > 0 AND {yColumn} > 0"
-            : string.Empty;
 
         // The regression aggregates take the dependent value first, which is the opposite of how
         // the pair reads in the request, and getting it the wrong way round yields a slope that is
@@ -343,9 +340,136 @@ public static class RegistryStatisticsSql
                    corr({yExpression}, {xExpression}) AS "Correlation"
             {From(x, y)}
             WHERE {where}
-              AND {xColumn} IS NOT NULL
-              AND {yColumn} IS NOT NULL
-              {positive}
+              AND {RecordsBoth(xColumn, yColumn, logarithmic)}
+            """;
+
+        return (sql, parameters);
+    }
+
+    /// <summary>
+    /// Which caves a relationship is taken over. One predicate for the fit and for the list of the
+    /// caves behind it, so the points drawn under a line are the ones the line was fitted through.
+    /// </summary>
+    private static string RecordsBoth(string xColumn, string yColumn, bool logarithmic) =>
+        logarithmic
+            ? $"{xColumn} > 0 AND {yColumn} > 0"
+            : $"{xColumn} IS NOT NULL AND {yColumn} IS NOT NULL";
+
+    /// <summary>
+    /// The caves a relationship was fitted through, each with its two readings.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// This one names caves, and may: it is the caller's own walk over the measures the fit used,
+    /// so every row is a cave they may read beside two figures its own page shows them. It carries
+    /// the scope's rules unchanged — a relationship narrowed to an area lists only caves the caller
+    /// may place, because being listed inside an area says the cave is there.
+    /// </para>
+    /// <para>
+    /// The total and the ends of the horizontal range are counted over all of them, before the
+    /// limit cuts the list. Which caves a cut list keeps is decided by a digest of their identity:
+    /// the same ones each time, and not the oldest, the largest or the first by name.
+    /// </para>
+    /// </remarks>
+    public static (string Sql, DynamicParameters Parameters) BuildCorrelationPairs(
+        AccessContext ctx,
+        RegistryStatisticsScope scope,
+        RegistryMeasure x,
+        RegistryMeasure y,
+        bool logarithmic,
+        int limit)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+
+        var xColumn = ColumnOf(x);
+        var yColumn = ColumnOf(y);
+        var (where, parameters) = BuildScope(ctx, scope, scope.IsSpatiallyScoped);
+        parameters.Add("rs_limit", limit);
+
+        var sql = $"""
+            SELECT f.id AS "CaveId",
+                   f.name AS "Name",
+                   {xColumn}::double precision AS "X",
+                   {yColumn}::double precision AS "Y",
+                   (COUNT(*) OVER ())::int AS "Total",
+                   (MIN({xColumn}) OVER ())::double precision AS "XMinimum",
+                   (MAX({xColumn}) OVER ())::double precision AS "XMaximum"
+            {From(x, y)}
+            WHERE {where}
+              AND {RecordsBoth(xColumn, yColumn, logarithmic)}
+            ORDER BY {SampleOrder}
+            LIMIT @rs_limit
+            """;
+
+        return (sql, parameters);
+    }
+
+    /// <summary>
+    /// The order an even sample is cut in: scattered over the caves, and the same on every request.
+    /// The identity itself would not do, because it grows with the time a cave was entered.
+    /// </summary>
+    private const string SampleOrder = "md5(f.id::text), f.id";
+
+    /// <summary>
+    /// How many caves each entry of one vocabulary would leave, with the other narrowings as they
+    /// stand.
+    /// </summary>
+    /// <remarks>
+    /// The facet's own narrowing is taken out first: a control that already says "limestone" has to
+    /// show what choosing another rock would give, not a list with one row in it. Counted over the
+    /// caves the caller may read, as the comparison by category counts its groups, and ordered by
+    /// the vocabulary. A cave that records none is in no row, because there is nothing to choose.
+    /// </remarks>
+    public static (string Sql, DynamicParameters Parameters) BuildCategoryFacet(
+        AccessContext ctx, RegistryStatisticsScope scope, RegistryCategory category)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+
+        var (column, others) = category switch
+        {
+            RegistryCategory.CaveType => ("c.cave_type_id", scope with { CaveTypeId = null }),
+            RegistryCategory.RockType => ("c.rock_type_id", scope with { RockTypeId = null }),
+            _ => throw new ArgumentOutOfRangeException(nameof(category), category, "not a category"),
+        };
+        var (where, parameters) = BuildScope(ctx, others, scope.IsSpatiallyScoped);
+
+        var sql = $"""
+            SELECT {column} AS "Id",
+                   COUNT(*)::int AS "CaveCount"
+            FROM features f
+            JOIN caves c ON c.id = f.id
+            WHERE {where}
+              AND {column} IS NOT NULL
+            GROUP BY {column}
+            ORDER BY {column}
+            """;
+
+        return (sql, parameters);
+    }
+
+    /// <summary>
+    /// How many caves each region would leave, with the other narrowings as they stand — over the
+    /// caves the caller may place exactly, as the breakdown by region is and for its reason.
+    /// </summary>
+    /// <remarks>
+    /// A blank region is in no row: it is not a name anybody can choose.
+    /// </remarks>
+    public static (string Sql, DynamicParameters Parameters) BuildRegionFacet(
+        AccessContext ctx, RegistryStatisticsScope scope)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+
+        var (where, parameters) = BuildScope(ctx, scope with { Region = null }, spatial: true);
+
+        var sql = $"""
+            SELECT c.region AS "Region",
+                   COUNT(*)::int AS "CaveCount"
+            FROM features f
+            JOIN caves c ON c.id = f.id
+            WHERE {where}
+              AND btrim(c.region) <> ''
+            GROUP BY c.region
+            ORDER BY c.region
             """;
 
         return (sql, parameters);
