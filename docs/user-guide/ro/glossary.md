@@ -65,6 +65,10 @@ tabere, cu un grad de promisiune și o stare.
 
 **Cont** — Cineva care se poate autentifica. Distinct de un **speolog**.
 
+**Căutare de doline** — O citire a elevației unei zone care listează depresiunile ei închise sau
+locurile cu forma unei intrări de peșteră, pe care un membru le acceptă sau le respinge pe rând.
+→ [Căutare de doline](features/sinkhole-search.md)
+
 **Cea mai mică distanță** — Cea mai scurtă distanță dintre liniile topografice a două peșteri, cu
 componentele ei orizontală și verticală — *cele două părți ale aceleiași linii*, nu două măsurători
 separate. → [Măsurători](features/measurements-and-statistics.md#cea-mai-mică-distanță)
@@ -91,6 +95,10 @@ citite din exportul SQL al proiectului, și stațiile marcate ca intrări și co
 modelul 3D publicat. Nimic din ce se
 citește nu se scrie în fișele peșterii până nu acceptă o persoană.
 → [Datele topografiei](features/repository-data-and-sharing.md#datele-topografiei)
+
+**Depresiune închisă** — Teren mai jos decât tot ce îl înconjoară, din care apa ar putea ieși doar
+pe sub pământ sau umplându-l până la margine. Dolinele sunt depresiuni închise; la fel carierele și
+iazurile. → [Căutare de doline](features/sinkhole-search.md#cum-le-găsește)
 
 **Drumuire** — Linia topografică a unei peșteri, proiectată pe hartă și desenată la adâncime în
 3D. Fie încărcată, fie extrasă dintr-o topografie compilată.

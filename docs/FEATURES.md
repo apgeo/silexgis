@@ -433,6 +433,14 @@ feature and walkthroughs of whole jobs.
   from recorded positions is shown only to accounts that may place every one of them, asked afresh
   at each reading — nobody chooses who sees a map. Maps are never exported and never on a shared
   link.
+- **Sinkholes found in the elevation, for you to confirm** — a search fills the closed hollows of an
+  area's elevation and lists what it filled: depth, area, length, roundness, volume, and which hollow
+  lies inside which. A second kind of search, on elevation measured every 2 m or finer, lists places
+  shaped like a cave entrance, ordered by a score whose three parts are always shown. The list stands
+  beside a map with one key for each decision. Accepting makes an ordinary feature and can be undone,
+  one by one or for the whole search. The search and its list belong to the member who asked. It never
+  reads where anything is recorded, and marks as recorded only what the reader may place exactly.
+  Elevation coarser than 5 m is searched with a warning. Needs the optional terrain-analysis program.
 - **Years of trips typed up in a spreadsheet become trips** — the club's centralizator is uploaded
   and read on a review screen, not imported blind: every row says what it would create, which people
   and caves it matched, and what it could not settle, and nothing is written until you confirm.

@@ -488,6 +488,18 @@ deosebirea.
 | Passage against measured strikes (Watson U²) | Galeriile față de direcțiile măsurate (Watson U²) |
 | Probability | Probabilitate |
 
+## Căutare de doline
+
+| Engleză | Română |
+|---|---|
+| Sinkhole search | Căutare de doline |
+| Closed depression · Possible cave entrance | Depresiune închisă · Posibilă intrare de peșteră |
+| Hollow · Steep-sided hollow · Steep drop (a candidate's shape) | Adâncitură · Adâncitură cu pereți abrupți · Prag abrupt |
+| To decide · Accepted · Rejected · Unsure | De hotărât · Acceptat · Respins · Nesigur |
+| Recorded (a mark on a candidate) | Înregistrat |
+| Rim | Margine |
+| Least depth · Least roundness | Adâncime minimă · Rotunjime minimă |
+
 ## Potențial speologic
 
 | Engleză | Română |

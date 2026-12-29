@@ -83,6 +83,10 @@ is ever refused because a line is unticked.
 and vertical components — *the two parts of that same line*, not two separate measurements.
 → [Measurements](features/measurements-and-statistics.md#closest-approach)
 
+**Closed depression** — Ground lower than all the ground around it, so that water could leave it only
+underground or by filling it to the rim. Sinkholes are closed depressions; so are quarries and ponds.
+→ [Sinkhole search](features/sinkhole-search.md#how-it-finds-them)
+
 **Consistency ratio** — For a model weighed by pairwise comparisons: how far the comparisons
 contradict each other. 0 is none; above 0.1 is warned about, never refused. It says nothing about
 whether the judgments are right. → [Cave potential](features/cave-potential.md#pairwise-comparisons-and-the-consistency-ratio)
@@ -263,6 +267,10 @@ them over. → [Mobile sync](features/mobile-sync.md)
 
 **Share link** — A revocable link to one record, public or sign-in-only. Shown once. Never
 reveals a protected location. → [Sharing](features/sharing-and-public-pages.md)
+
+**Sinkhole search** — A reading of the elevation over an area that lists its closed depressions, or
+places shaped like a cave entrance, for a member to accept or reject one by one.
+→ [Sinkhole search](features/sinkhole-search.md)
 
 **Short name** *(a caver's)* — What the party calls somebody — the name a surface log is
 written in. Shown on published trips in place of the full name, and matched whole when a sheet
