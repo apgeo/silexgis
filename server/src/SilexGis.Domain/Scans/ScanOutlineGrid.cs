@@ -13,6 +13,15 @@ internal sealed class ScanOutlineGrid
     private const int Bits = 17;
     private const int Mask = (1 << Bits) - 1;
 
+    /// <summary>
+    /// The most heights looked at over one square metre. The deepest shafts known are some six hundred
+    /// metres; an outline made to have rock at every height would be a hundred times that.
+    /// </summary>
+    private const int MostLevels = 1000;
+
+    /// <summary>How many steps of a long walk are taken between two looks at whether to go on.</summary>
+    private const int Stride = 1 << 16;
+
     private readonly int[] points;
     private readonly Dictionary<long, (int Start, int Count)> cubes;
 
@@ -46,7 +55,7 @@ internal sealed class ScanOutlineGrid
     /// there. No outline has that, and one made to would turn every question asked of it into a walk
     /// through millions of points.
     /// </summary>
-    public static ScanOutlineGrid? Of(ScanOutline outline)
+    public static ScanOutlineGrid? Of(ScanOutline outline, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(outline);
         var from = outline.Millimetres;
@@ -55,11 +64,14 @@ internal sealed class ScanOutlineGrid
         var order = new int[count];
         for (var i = 0; i < count; i++)
         {
+            StopAt(i, ct);
             keys[i] = Key(Cube(from[i * 3]), Cube(from[(i * 3) + 1]), Cube(from[(i * 3) + 2]));
             order[i] = i;
         }
 
+        ct.ThrowIfCancellationRequested();
         Array.Sort(keys, order);
+        ct.ThrowIfCancellationRequested();
 
         // A cube that does not begin where a cell does cuts through one more each way.
         var across = (int)Math.Ceiling(1 / outline.CellM) + 1;
@@ -85,11 +97,15 @@ internal sealed class ScanOutlineGrid
         var points = new int[count * 3];
         for (var i = 0; i < count; i++)
         {
+            StopAt(i, ct);
             from.Slice(order[i] * 3, 3).CopyTo(points.AsSpan(i * 3, 3));
         }
 
         return new ScanOutlineGrid(points, cubes, outline.CellM);
     }
+
+    /// <summary>How far a place is from the box the points lie in on the map, whatever its height.</summary>
+    public double ToBoxOnTheMap(in Place at) => ToBox(at with { Z = Min.Z });
 
     /// <summary>How far a place is from the box the points lie in; nothing when it is inside.</summary>
     public double ToBox(in Place at)
@@ -242,14 +258,15 @@ internal sealed class ScanOutlineGrid
     /// height most of them share is taken. Raising each to its nearest rock would not do: that is the
     /// floor for one and the roof for the next, a passage's height apart.
     /// </remarks>
-    public (int UpM, int Places)? CommonRise(IEnumerable<Place> places)
+    public (int UpM, int Places)? CommonRise(IEnumerable<Place> places, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(places);
-        var columns = Columns();
+        var columns = Columns(ct);
         var votes = new Dictionary<int, int>();
         var own = new HashSet<int>();
         foreach (var at in places)
         {
+            ct.ThrowIfCancellationRequested();
             if (!(Math.Abs(at.X) < Half && Math.Abs(at.Y) < Half && Math.Abs(at.Z) < Half)
                 || !columns.TryGetValue(((int)Math.Floor(at.X), (int)Math.Floor(at.Y)), out var levels))
             {
@@ -285,21 +302,34 @@ internal sealed class ScanOutlineGrid
     }
 
     /// <summary>The heights, in whole metres, there is rock at over every square metre.</summary>
-    private Dictionary<(int X, int Y), List<int>> Columns()
+    private Dictionary<(int X, int Y), List<int>> Columns(CancellationToken ct)
     {
         var columns = new Dictionary<(int X, int Y), List<int>>();
+        var walked = 0;
         foreach (var key in cubes.Keys)
         {
+            StopAt(walked++, ct);
             var at = ((int)(key >> (2 * Bits)) - Half, (int)((key >> Bits) & Mask) - Half);
             if (!columns.TryGetValue(at, out var levels))
             {
                 columns[at] = levels = [];
             }
 
-            levels.Add((int)(key & Mask) - Half);
+            if (levels.Count < MostLevels)
+            {
+                levels.Add((int)(key & Mask) - Half);
+            }
         }
 
         return columns;
+    }
+
+    private static void StopAt(int step, CancellationToken ct)
+    {
+        if (step % Stride == 0)
+        {
+            ct.ThrowIfCancellationRequested();
+        }
     }
 
     private Place PointAt(int i) => new(points[i * 3] / 1000.0, points[(i * 3) + 1] / 1000.0, points[(i * 3) + 2] / 1000.0);

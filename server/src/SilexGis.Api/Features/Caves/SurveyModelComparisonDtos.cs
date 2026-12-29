@@ -44,12 +44,12 @@ public sealed record SurveyModelComparisonFittedDto(string Name, double? Distanc
 /// <param name="ReachM">Stations with no rock of the scan within this distance are taken as not scanned.</param>
 /// <param name="Stations">The stations compared, without those the scan was placed on.</param>
 /// <param name="Covered">How many of them the scan has rock near. The others are in no other figure.</param>
-/// <param name="HalfM">Half of the covered stations are at most this far from rock.</param>
-/// <param name="NineOfTenM">Nine of ten of them are at most this far.</param>
+/// <param name="HalfM">Half of the covered stations are at most this far from rock; null when fewer than five are covered, of which a share says nothing.</param>
+/// <param name="NineOfTenM">Nine of ten of them are at most this far; null as above.</param>
 /// <param name="WorstM">The furthest of them.</param>
 /// <param name="WorstStation">Its name.</param>
-/// <param name="Legs">The legs looked at.</param>
-/// <param name="LegsThrough">How many of them go through rock of the scan.</param>
+/// <param name="Legs">The legs looked at: those with rock of the scan somewhere beside them. Nothing is known of the others.</param>
+/// <param name="LegsThrough">How many of them go through rock of the scan; null when the scan is compared too coarsely (cells over 20 cm) to tell, and no leg was looked at.</param>
 /// <param name="Through">Those legs, or the first of them.</param>
 /// <param name="Fitted">The stations the scan was placed on, when it was placed on this survey.</param>
 /// <param name="HeightShiftM">How much higher than the survey the scan lies, when nearly every station is off by nearly the same height. A hint, not a finding.</param>
@@ -63,7 +63,7 @@ public sealed record SurveyModelComparisonFiguresDto(
     double? WorstM,
     string? WorstStation,
     int Legs,
-    int LegsThrough,
+    int? LegsThrough,
     IReadOnlyList<SurveyModelComparisonLegDto> Through,
     IReadOnlyList<SurveyModelComparisonFittedDto> Fitted,
     double? HeightShiftM)

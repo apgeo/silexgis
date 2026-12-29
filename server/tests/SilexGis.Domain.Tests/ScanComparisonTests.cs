@@ -175,10 +175,119 @@ public class ScanComparisonTests
 
         figures.Stations.ShouldBe(0);
         figures.Covered.ShouldBe(0);
+        figures.HalfM.ShouldBeNull();
         figures.WorstM.ShouldBeNull();
         figures.WorstStation.ShouldBeNull();
         figures.NineOfTenM.ShouldBeNull();
         figures.Fitted.Count.ShouldBe(all.Count);
+    }
+
+    /// <summary>Half of two stations is one station: said as a share it would read as a finding about the survey.</summary>
+    [Fact]
+    public void Shares_are_given_of_five_covered_stations_and_not_of_fewer()
+    {
+        var (stations, legs) = Survey();
+        var away = Enumerable.Range(0, 196).Select(i =>
+            new ScanComparisonStation($"far.{i}", CloudBase.X + Length + 10 + i, CloudBase.Y, CloudBase.Z)).ToList();
+
+        var few = ScanComparison.Of(Tunnel, [.. stations.Take(4), .. away], legs.Take(3).ToList(), CancellationToken.None).Figures.ShouldNotBeNull();
+        (few.Stations, few.Covered).ShouldBe((200, 4));
+        few.HalfM.ShouldBeNull();
+        few.NineOfTenM.ShouldBeNull();
+        few.WorstM.ShouldNotBeNull();
+        few.WorstStation.ShouldNotBeNull();
+
+        var enough = ScanComparison.Of(Tunnel, [.. stations.Take(5), .. away], legs.Take(4).ToList(), CancellationToken.None).Figures.ShouldNotBeNull();
+        enough.HalfM.ShouldNotBeNull();
+        enough.NineOfTenM.ShouldNotBeNull();
+    }
+
+    /// <summary>No rock beside a leg means that nothing is known of it, not that it goes through none.</summary>
+    [Fact]
+    public void A_leg_where_nothing_was_scanned_is_not_counted_among_those_looked_at()
+    {
+        var (stations, legs) = Survey();
+        var known = legs.Count;
+        stations.Add(new ScanComparisonStation("far.1", CloudBase.X + Length + 10, CloudBase.Y, CloudBase.Z));
+        stations.Add(new ScanComparisonStation("far.2", CloudBase.X + Length + 40, CloudBase.Y, CloudBase.Z));
+
+        ScanComparison.Of(Tunnel, stations, [.. legs, new(stations.Count - 2, stations.Count - 1)], CancellationToken.None)
+            .Figures!.Legs.ShouldBe(known);
+
+        var outside = ScanComparison.Of(Tunnel, stations, [new(stations.Count - 2, stations.Count - 1)], CancellationToken.None).Figures!;
+        outside.Legs.ShouldBe(0);
+        outside.LegsThrough.ShouldBe(0);
+    }
+
+    /// <summary>
+    /// At forty centimetres the two walls of a passage a metre across run into one another: legs that
+    /// stay inside would be reported, and legs that leave would not. At twenty they are told apart.
+    /// </summary>
+    [Theory]
+    [InlineData(0.4, null)]
+    [InlineData(0.2, 1)]
+    public void Legs_are_not_looked_at_where_the_scan_is_compared_too_coarsely(double cellM, int? through)
+    {
+        const double narrow = 0.6;
+        var tube = Outline(Wall(0, 0, narrow), cellM);
+        List<ScanComparisonStation> stations =
+        [
+            .. Enumerable.Range(0, 10).Select(i => Station($"in.{i}", 4 + (i * 4), narrow, i * 75)),
+            // The last one inside stands on the other wall, so the leg to this one crosses the passage and then the rock.
+            new("out", CloudBase.X + 42, CloudBase.Y - 4, CloudBase.Z),
+        ];
+
+        var figures = ScanComparison.Of(tube, stations, Chain(stations.Count), CancellationToken.None).Figures.ShouldNotBeNull();
+
+        figures.LegsThrough.ShouldBe(through);
+        figures.Legs.ShouldBe(through is null ? 0 : 10);
+        figures.Through.Count.ShouldBe(through ?? 0);
+        figures.Covered.ShouldBe(11, "the distances are still good to a cell");
+    }
+
+    /// <summary>What the page says of a leg that meets a wall at a flat angle, held here so that it goes on saying so.</summary>
+    [Theory]
+    [InlineData(20, 1)]
+    [InlineData(10, 0)]
+    public void A_leg_that_meets_a_wall_at_a_flat_angle_is_not_found(double degrees, int through)
+    {
+        var random = new Random(3);
+        var flat = Outline([.. Enumerable.Range(0, 60_000).Select(_ =>
+            (random.NextDouble() * 20, (random.NextDouble() - 0.5) * 0.02, (random.NextDouble() - 0.5) * 6))]);
+        var (sin, cos) = Math.SinCos(degrees * Math.PI / 180);
+        List<ScanComparisonStation> stations =
+        [
+            new("a", CloudBase.X + 10 - (cos * 6), CloudBase.Y - (sin * 6), CloudBase.Z),
+            new("b", CloudBase.X + 10 + (cos * 6), CloudBase.Y + (sin * 6), CloudBase.Z),
+        ];
+
+        var figures = ScanComparison.Of(flat, stations, Chain(2), CancellationToken.None).Figures!;
+        (figures.Legs, figures.LegsThrough).ShouldBe((1, through));
+    }
+
+    /// <summary>
+    /// Every walk through an outline can be broken off, and none is longer than a cave is deep: one with
+    /// rock at each of forty-five thousand heights over one place would hold the queue for minutes.
+    /// </summary>
+    [Fact]
+    public void An_outline_made_to_be_slow_is_neither_walked_to_its_end_nor_past_a_stop()
+    {
+        var column = new ScanOutline(CloudBase, 0.1, [.. Enumerable.Range(0, 45_000).SelectMany(z => new[] { 500, 500, z * 1000 })]);
+        var under = Enumerable.Range(0, 30_000)
+            .Select(i => new ScanComparisonStation($"u.{i}", CloudBase.X + 0.5, CloudBase.Y + 0.5, CloudBase.Z - 10)).ToList();
+
+        // Hundreds of thousands of steps a station without the bound, and three thousand with it.
+        using var plenty = new CancellationTokenSource(TimeSpan.FromSeconds(40));
+        ScanComparison.Of(column, under.Take(10_000).ToList(), Chain(2), plenty.Token).Refusal.ShouldBeNull();
+
+        // Stopped in the middle of the longest part of it, which nothing before it takes this long to reach.
+        using var soon = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+        Should.Throw<OperationCanceledException>(() => ScanComparison.Of(column, under, Chain(2), soon.Token));
+
+        using var stopped = new CancellationTokenSource();
+        stopped.Cancel();
+        var crowded = new ScanOutline(CloudBase, 0.1, [.. Enumerable.Range(0, 3 * 5000).Select(i => i % 900)]);
+        Should.Throw<OperationCanceledException>(() => ScanComparison.Of(crowded, under, Chain(2), stopped.Token));
     }
 
     [Fact]
@@ -191,6 +300,9 @@ public class ScanComparisonTests
 
         var elsewhere = stations.Select(s => s with { X = s.X + 1000 }).ToList();
         Refusal(Tunnel, elsewhere, legs).ShouldBe(ScanComparisonRefusals.FarApart);
+        var deep = stations.Select(s => s with { Z = s.Z - 300 }).ToList();
+        Refusal(Tunnel, deep, legs).ShouldBe(ScanComparisonRefusals.HeightsApart, "on the map they lie one over the other");
+        Refusal(Tunnel, elsewhere.Select(s => s with { Z = s.Z - 300 }).ToList(), legs).ShouldBe(ScanComparisonRefusals.FarApart);
         var nowhere = stations.Select(s => s with { X = double.NaN }).ToList();
         Refusal(Tunnel, nowhere, legs).ShouldBe(ScanComparisonRefusals.FarApart);
 
@@ -269,14 +381,14 @@ public class ScanComparisonTests
     }
 
     /// <summary>A tunnel's wall as a scanner sees it: a point every few centimetres, two centimetres of noise.</summary>
-    private static List<(double X, double Y, double Z)> Wall(double y, double z)
+    private static List<(double X, double Y, double Z)> Wall(double y, double z, double across = Radius)
     {
         var random = new Random(7);
         var points = new List<(double X, double Y, double Z)>();
         for (var i = 0; i < 400_000; i++)
         {
             var angle = random.NextDouble() * 2 * Math.PI;
-            var radius = Radius + ((random.NextDouble() - 0.5) * 0.04);
+            var radius = across + ((random.NextDouble() - 0.5) * 0.04);
             points.Add((random.NextDouble() * Length, y + (radius * Math.Cos(angle)), z + (radius * Math.Sin(angle))));
         }
 

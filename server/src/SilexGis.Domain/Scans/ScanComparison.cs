@@ -36,10 +36,13 @@ public sealed record ScanComparisonFigures
     /// <summary>How many of them have rock of the scan within reach. The rest are in no other figure.</summary>
     public int Covered { get; init; }
 
-    /// <summary>Half of the covered stations are at most this far from rock.</summary>
+    /// <summary>
+    /// Half of the covered stations are at most this far from rock. Null when they are too few
+    /// (<see cref="ScanComparison.FewestForShares"/>) for a share of them to say anything.
+    /// </summary>
     public double? HalfM { get; init; }
 
-    /// <summary>Nine of ten of the covered stations are at most this far from rock.</summary>
+    /// <summary>Nine of ten of the covered stations are at most this far from rock; null as above.</summary>
     public double? NineOfTenM { get; init; }
 
     /// <summary>The covered station furthest from rock, and how far.</summary>
@@ -48,11 +51,17 @@ public sealed record ScanComparisonFigures
     /// <inheritdoc cref="WorstM"/>
     public string? WorstStation { get; init; }
 
-    /// <summary>The legs looked at.</summary>
+    /// <summary>
+    /// The legs looked at: those with scanned rock somewhere beside them. Of a leg with none nothing
+    /// is known, so it is not counted among those that go through no rock.
+    /// </summary>
     public int Legs { get; init; }
 
-    /// <summary>How many of them go through rock of the scan.</summary>
-    public int LegsThrough { get; init; }
+    /// <summary>
+    /// How many of them go through rock of the scan, or null when none was looked at because the
+    /// scan is compared too coarsely to tell (<see cref="ScanComparison.CoarsestForLegsM"/>).
+    /// </summary>
+    public int? LegsThrough { get; init; }
 
     /// <summary>The first of those legs, at most <see cref="ScanComparison.MaxLegsNamed"/>.</summary>
     public IReadOnlyList<ScanComparisonLegName> Through { get; init; } = [];
@@ -89,8 +98,11 @@ public static class ScanComparisonRefusals
     /// <summary>The survey's heights count from its own zero point.</summary>
     public const string HeightsRelative = "scan_comparison.heights_relative";
 
-    /// <summary>No station is anywhere near the scan.</summary>
+    /// <summary>No station is anywhere near the scan on the map.</summary>
     public const string FarApart = "scan_comparison.far_apart";
+
+    /// <summary>The survey lies over or under the scan, too far for the two heights to be of one cave.</summary>
+    public const string HeightsApart = "scan_comparison.heights_apart";
 
     /// <summary>The scan has not been prepared, or its preparing came to nothing.</summary>
     public const string OutlineMissing = "scan_comparison.outline_missing";
@@ -122,8 +134,18 @@ public static class ScanComparison
     /// <summary>Rock further than this from a station is not the rock it is on: the scan does not cover the station.</summary>
     public const double ReachM = 5;
 
-    /// <summary>A survey no station of which is this near the scan is not of the same place.</summary>
+    /// <summary>A survey no station of which is this near the scan is not of the same place, or not at the same height.</summary>
     public const double FarApartM = 50;
+
+    /// <summary>With fewer covered stations than this, "half of them" would be a figure about two or three marks.</summary>
+    public const int FewestForShares = 5;
+
+    /// <summary>
+    /// At larger cells than this no leg is looked at. The plane of a wall is worked out from the cells
+    /// around it, and in a passage a metre across those reach over to the other wall: tried on made
+    /// passages, no crossing leg was found there and one in nine that stay inside was reported.
+    /// </summary>
+    public const double CoarsestForLegsM = 0.2;
 
     /// <summary>The most stations compared.</summary>
     public const int MaxStations = 100_000;
@@ -167,7 +189,7 @@ public static class ScanComparison
             return Refused(ScanComparisonRefusals.TooLarge);
         }
 
-        if (ScanOutlineGrid.Of(outline) is not { } rock)
+        if (ScanOutlineGrid.Of(outline, ct) is not { } rock)
         {
             return Refused(ScanComparisonRefusals.OutlineInvalid);
         }
@@ -175,7 +197,10 @@ public static class ScanComparison
         var at = stations.Select(s => new Place(s.X - outline.Base.X, s.Y - outline.Base.Y, s.Z - outline.Base.Z)).ToArray();
         if (!at.Any(place => rock.ToBox(place) <= FarApartM))
         {
-            return Refused(ScanComparisonRefusals.FarApart);
+            // Told apart, since they are mended in different places.
+            return Refused(at.Any(place => rock.ToBoxOnTheMap(place) <= FarApartM)
+                ? ScanComparisonRefusals.HeightsApart
+                : ScanComparisonRefusals.FarApart);
         }
 
         var distances = new double?[at.Length];
@@ -188,7 +213,8 @@ public static class ScanComparison
         var through = new List<ScanComparisonLegName>();
         var looked = 0;
         var crossing = 0;
-        foreach (var leg in legs)
+        var fineEnough = outline.CellM <= CoarsestForLegsM + 1e-9;
+        foreach (var leg in fineEnough ? legs : [])
         {
             ct.ThrowIfCancellationRequested();
             if (GoesThrough(rock, at[leg.From], at[leg.To]) is not { } goes)
@@ -220,12 +246,12 @@ public static class ScanComparison
                 CellM = outline.CellM,
                 Stations = others,
                 Covered = counted.Count,
-                HalfM = NearestShare(counted, 0.5),
-                NineOfTenM = NearestShare(counted, 0.9),
+                HalfM = counted.Count < FewestForShares ? null : NearestShare(counted, 0.5),
+                NineOfTenM = counted.Count < FewestForShares ? null : NearestShare(counted, 0.9),
                 WorstM = counted.Count == 0 ? null : counted[0].Distance,
                 WorstStation = counted.Count == 0 ? null : counted[0].Station.Name,
                 Legs = looked,
-                LegsThrough = crossing,
+                LegsThrough = fineEnough ? crossing : null,
                 Through = through,
                 Fitted =
                 [
@@ -237,7 +263,7 @@ public static class ScanComparison
                             Rounded(stations[i].FittedResidualM!.Value)))
                         .OrderByDescending(s => s.ResidualM),
                 ],
-                HeightShiftM = HeightShift(rock, at, covered.Count),
+                HeightShiftM = HeightShift(rock, at, covered.Count, ct),
             },
             [.. covered.Select(s => new ScanComparisonDistance(s.Station.Name, s.Distance))],
             null);
@@ -248,19 +274,20 @@ public static class ScanComparison
     private static double Rounded(double metres) => Math.Round(metres, 2);
 
     /// <summary>The distance at least this share of the stations is within; they come furthest first.</summary>
-    private static double? NearestShare(List<(ScanComparisonStation Station, double Distance)> furthestFirst, double share) =>
-        furthestFirst.Count == 0
-            ? null
-            : furthestFirst[furthestFirst.Count - (int)Math.Ceiling(share * furthestFirst.Count)].Distance;
+    private static double NearestShare(List<(ScanComparisonStation Station, double Distance)> furthestFirst, double share) =>
+        furthestFirst[furthestFirst.Count - (int)Math.Ceiling(share * furthestFirst.Count)].Distance;
 
     /// <summary>
     /// Whether a leg goes through rock of the scan, or null for one that is not looked at: too long to
-    /// be a sight, or with nothing left of it once its ends are left out.
+    /// be a sight, with nothing left of it once its ends are left out, or with no scanned rock beside
+    /// it anywhere.
     /// </summary>
     /// <remarks>
     /// Being near rock is not enough: a leg runs along a wall for metres, and a survey's stations are
     /// on walls. So where the leg touches rock the way that rock faces is worked out, and the leg goes
-    /// through it when, a little before and a little after, it is on opposite sides.
+    /// through it when, a little before and a little after, it is on opposite sides. A leg that meets
+    /// a wall at a very flat angle, some fifteen degrees or less, is not far enough to either side by
+    /// then and is not found; the page says so.
     /// </remarks>
     private static bool? GoesThrough(ScanOutlineGrid rock, Place from, Place to)
     {
@@ -270,6 +297,7 @@ public static class ScanComparison
             return null;
         }
 
+        var beside = false;
         for (var along = EndM; along <= length - EndM;)
         {
             var here = from.Along(to, along / length);
@@ -279,6 +307,7 @@ public static class ScanComparison
                 continue;
             }
 
+            beside = true;
             if (near.DistanceM >= rock.CellM)
             {
                 // Nothing nearer than this in any direction, so nothing along the leg before that.
@@ -299,7 +328,7 @@ public static class ScanComparison
             along += rock.CellM / 2;
         }
 
-        return false;
+        return beside ? false : null;
     }
 
     /// <summary>
@@ -307,14 +336,14 @@ public static class ScanComparison
     /// where hardly any station is near rock: a survey that lies in its scan has no such shift, and
     /// the next level of the cave, found above every station, would be taken for one.
     /// </summary>
-    private static double? HeightShift(ScanOutlineGrid rock, Place[] stations, int covered)
+    private static double? HeightShift(ScanOutlineGrid rock, Place[] stations, int covered, CancellationToken ct)
     {
         if (stations.Length < 5 || covered > stations.Length / 5)
         {
             return null;
         }
 
-        return rock.CommonRise(stations) is { } rise && Math.Abs(rise.UpM) >= LeastHeightShiftM && rise.Places >= stations.Length * 0.8
+        return rock.CommonRise(stations, ct) is { } rise && Math.Abs(rise.UpM) >= LeastHeightShiftM && rise.Places >= stations.Length * 0.8
             ? rise.UpM
             : null;
     }
