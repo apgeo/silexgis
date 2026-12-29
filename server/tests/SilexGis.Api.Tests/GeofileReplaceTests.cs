@@ -248,7 +248,143 @@ public sealed class GeofileReplaceTests : IAsyncLifetime, IDisposable, IClassFix
         (await DrawnNamesAsync()).ShouldBe(drawn, ignoreOrder: true);
     }
 
+    // ---- the route ----------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task Whoever_may_edit_the_layer_replaces_its_file_by_hand_and_the_layer_stays_itself()
+    {
+        var before = await LayerAsync();
+
+        var response = await PostFileAsync(editor, Encoding.UTF8.GetBytes(SecondGpx), "springs-again.gpx");
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid().ShouldBe(layerId);
+        await WaitAsync("imported");
+
+        var after = await LayerAsync();
+        after.FileId.ShouldNotBe(before.FileId);
+        after.Name.ShouldBe(before.Name);
+        after.Style.ShouldBe(before.Style);
+        after.CaveFeatureId.ShouldBe(caveId);
+        after.Visibility.ShouldBe(before.Visibility);
+        after.FeatureCount.ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task The_route_asks_for_an_account_that_sees_the_layer_and_may_write_it()
+    {
+        await AuthHelper.CreateUserAsync(factory, GlobalRoles.Viewer, $"gfr-viewer-{tag}@t.local");
+        var viewer = await AuthHelper.BearerClientAsync(factory, $"gfr-viewer-{tag}@t.local");
+        var file = Encoding.UTF8.GetBytes(SecondGpx);
+        var before = await LayerAsync();
+
+        (await PostFileAsync(factory.CreateClient(), file, "a.gpx")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        // A private layer of somebody else's is not there; one everybody reads is, and is not theirs to change.
+        (await PostFileAsync(viewer, file, "a.gpx")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        await SetAsync(s => s.SetProperty(g => g.Visibility, Visibility.Authenticated));
+        (await viewer.GetAsync($"/api/v1/geofiles/{layerId}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await PostFileAsync(viewer, file, "a.gpx")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+
+        // Tied to a cave whose place the viewer may not know, it is not there again.
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<SilexGisDbContext>().Features.Where(f => f.Id == caveId)
+                .ExecuteUpdateAsync(s => s.SetProperty(f => f.LocationProtected, true).SetProperty(f => f.IsProtectedEffective, true));
+        }
+
+        (await PostFileAsync(viewer, file, "a.gpx")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await LayerAsync()).FileId.ShouldBe(before.FileId);
+    }
+
+    [Fact]
+    public async Task A_file_the_layer_cannot_take_is_refused_in_words_of_its_own_and_leaves_nothing_behind()
+    {
+        var before = await LayerAsync();
+        var stored = StoredFileCount();
+
+        await RefusedAsync(PostFileAsync(editor, Encoding.UTF8.GetBytes(Kml), "springs.kml"), HttpStatusCode.BadRequest, GeofileSources.FormatChangedCode);
+        await RefusedAsync(PostFileAsync(editor, [], "empty.gpx"), HttpStatusCode.BadRequest, "geofile.file_empty");
+        await RefusedAsync(PostFileAsync(editor, [1, 2, 3], "tool.exe"), HttpStatusCode.BadRequest, "geofile.format_unsupported");
+
+        (await LayerAsync()).FileId.ShouldBe(before.FileId);
+        StoredFileCount().ShouldBe(stored);
+    }
+
+    [Fact]
+    public async Task A_replace_made_from_a_version_that_moved_is_refused()
+    {
+        var read = await editor.GetAsync($"/api/v1/geofiles/{layerId}");
+        var version = read.Headers.ETag!.ToString();
+        await SetAsync(s => s.SetProperty(g => g.Description, "Changed meanwhile"));
+
+        var stale = await PostFileAsync(editor, Encoding.UTF8.GetBytes(SecondGpx), "springs-again.gpx", version);
+        stale.StatusCode.ShouldBe(HttpStatusCode.PreconditionFailed);
+        (await LayerAsync()).ImportStatus.ShouldBe(GeofileImportStatus.Imported);
+    }
+
+    /// <summary>
+    /// An upload of a shapefile without a coordinate system takes its numbers for degrees when they
+    /// could be. A layer people use already must not move for a file left out of an archive.
+    /// </summary>
+    [Fact]
+    public async Task A_shapefile_that_lacks_a_part_or_a_coordinate_system_does_not_replace_one_that_has_them()
+    {
+        (string, double, double)[] points = [("Invented shaft", 25.61, 45.71)];
+        var content = new ByteArrayContent(MadeUpShapefile.Zip(points));
+        content.Headers.ContentType = new("application/zip");
+        using var form = new MultipartFormDataContent { { content, "file", $"shafts-{tag}.zip" } };
+        var uploaded = await editor.PostAsync("/api/v1/geofiles", form);
+        uploaded.StatusCode.ShouldBe(HttpStatusCode.Created, await uploaded.Content.ReadAsStringAsync());
+        layerId = (await uploaded.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        await WaitAsync("imported");
+        var before = await LayerAsync();
+        before.Format.ShouldBe(GeofileFormat.Shapefile);
+
+        await RefusedAsync(PostFileAsync(editor, MadeUpShapefile.Zip(points, leaveOut: [".prj"]), "a.zip"), HttpStatusCode.BadRequest, "geofile.shapefile_no_crs");
+        await RefusedAsync(PostFileAsync(editor, MadeUpShapefile.Zip(points, leaveOut: [".dbf"]), "a.zip"), HttpStatusCode.BadRequest, "geofile.shapefile_incomplete");
+        await RefusedAsync(
+            PostFileAsync(editor, MadeUpShapefile.Archive([.. Enumerable.Range(0, 1001).Select(i => ($"{i}.shp", Array.Empty<byte>()))]), "a.zip"),
+            HttpStatusCode.BadRequest,
+            "geofile.shapefile_not_accepted");
+        (await LayerAsync()).FileId.ShouldBe(before.FileId);
+
+        (await PostFileAsync(editor, MadeUpShapefile.Zip([.. points, ("Invented sink", 25.62, 45.72)]), "a.zip")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        await WaitAsync("imported");
+        (await LayerAsync()).FeatureCount.ShouldBe(2);
+    }
+
     // ---- helpers ----------------------------------------------------------------------------------
+
+    private async Task<HttpResponseMessage> PostFileAsync(HttpClient client, byte[] bytes, string fileName, string? ifMatch = null)
+    {
+        var content = new ByteArrayContent(bytes);
+        content.Headers.ContentType = new("application/octet-stream");
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/geofiles/{layerId}/file")
+        {
+            Content = new MultipartFormDataContent { { content, "file", fileName } },
+        };
+        if (ifMatch is not null)
+        {
+            request.Headers.TryAddWithoutValidation("If-Match", ifMatch);
+        }
+
+        return await client.SendAsync(request);
+    }
+
+    private static async Task RefusedAsync(Task<HttpResponseMessage> asked, HttpStatusCode status, string code)
+    {
+        var response = await asked;
+        var text = await response.Content.ReadAsStringAsync();
+        response.StatusCode.ShouldBe(status, text);
+        JsonDocument.Parse(text).RootElement.GetProperty("code").GetString().ShouldBe(code);
+    }
+
+    private int StoredFileCount() => Directory.EnumerateFiles(filesRoot, "*", SearchOption.AllDirectories).Count();
+
+    private async Task SetAsync(Action<Microsoft.EntityFrameworkCore.Query.UpdateSettersBuilder<Geofile>> set)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<SilexGisDbContext>().Geofiles.Where(g => g.Id == layerId).ExecuteUpdateAsync(set);
+    }
 
     private async Task<StoredFile> ReplaceAsync(string text, string fileName)
     {

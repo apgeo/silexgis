@@ -7,6 +7,7 @@ using SilexGis.Api.Common;
 using SilexGis.Domain;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Geo;
 using SilexGis.Domain.Import;
 using SilexGis.Domain.Permissions;
 using SilexGis.Infrastructure.Documents;
@@ -41,11 +42,18 @@ public static class GeofileEndpoints
         geofiles.MapGet("/{id:guid}/status", GetStatusAsync)
             .WithSummary("Import status for polling.");
         geofiles.MapPut("/{id:guid}", UpdateAsync).WithValidation<GeofileUpdateRequest>()
-            .WithSummary("Metadata update (Write permission); the uploaded file is immutable.");
+            .WithSummary("Metadata update (Write permission); the file is replaced by a route of its own.");
         geofiles.MapGet("/{id:guid}/columns", GetColumnsAsync)
             .WithSummary("Header of a delimited upload, so a wrong coordinate-column guess can be corrected.");
         geofiles.MapPost("/{id:guid}/reimport", ReimportAsync).WithValidation<GeofileReimportRequest>()
             .WithSummary("Re-reads the upload, optionally with corrected source options (Write permission).");
+        geofiles.MapPost("/{id:guid}/file", ReplaceFileAsync)
+            .DisableAntiforgery() // bearer-token API; no cookie-form surface to forge
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(VectorUploadLimits.MaxRequestBytes))
+            .WithSummary(
+                "Reads the layer from another file (multipart) of the same format, in place, and queues its import "
+                + "(Write permission): its id, name, style, club, audience and tie to a cave stay. A shapefile needs every "
+                + "part and a coordinate system it names.");
         geofiles.MapDelete("/{id:guid}", DeleteAsync)
             .WithSummary("Deletes a geofile with its imported features and stored file.");
 
@@ -81,6 +89,141 @@ public static class GeofileEndpoints
             return ApiProblems.Forbidden(CreateRules.ForbiddenCode);
         }
 
+        if (CheckFile(file) is { } problem)
+        {
+            return problem;
+        }
+
+        var stored = await StoreAsync(file, fileStore, ct);
+
+        // The display name is only a starting point the owner can edit, so a long one is cut to
+        // what the column holds rather than refused.
+        var name = Clipped(Path.GetFileNameWithoutExtension(file.FileName), MaxNameLength);
+        var geofile = await sources.CreateAsync(
+            new NewGeofile(stored, name, sources.FormatOf(stored)!.Value, user.UserId), ct);
+
+        return TypedResults.Created($"/api/v1/geofiles/{geofile.Id}", geofile.ToDto());
+    }
+
+    /// <summary>
+    /// Reads a layer from another file in place. Whoever may write the layer may do it; a layer that
+    /// is withheld from the caller is answered as not there, as everywhere.
+    /// </summary>
+    /// <remarks>
+    /// A shapefile is held to more here than at an upload: without its coordinate system the upload
+    /// takes the numbers for degrees when they could be, and a layer people already use must not move
+    /// to another place because a file was left out of an archive.
+    /// </remarks>
+    private static async Task<Results<Ok<GeofileDto>, UnauthorizedHttpResult, ProblemHttpResult>> ReplaceFileAsync(
+        Guid id,
+        IFormFile file,
+        HttpContext http,
+        SilexGisDbContext db,
+        FeatureProtection protection,
+        GeofileSources sources,
+        ShapefileArchive shapefiles,
+        IFileStore fileStore,
+        IAccessService access,
+        IAccessContextAccessor accessAccessor,
+        CancellationToken ct)
+    {
+        if (await accessAccessor.GetAsync(ct) is not { } ctx)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        async Task<ProblemHttpResult?> RefusalAsync(Geofile layer) =>
+            (await access.DecideAsync(ctx, AccessAction.Write, layer, ct)).Allowed
+                ? null
+                : (await access.DecideAsync(ctx, AccessAction.Read, layer, ct)).Allowed
+                    ? ApiProblems.Forbidden()
+                    : ApiProblems.NotFound("geofile.not_found");
+
+        var geofile = await GeofileReads.FindAsync(db, protection, ctx, id, tracked: true, ct);
+        if (geofile is null)
+        {
+            return ApiProblems.NotFound("geofile.not_found");
+        }
+
+        if (await RefusalAsync(geofile) is { } refused)
+        {
+            return refused;
+        }
+
+        if (CheckFile(file) is { } problem)
+        {
+            return problem;
+        }
+
+        await using var hold = await Concurrency.HoldIfMatchAsync(http, db, VersionedTable.Geofiles, geofile.Id, ct);
+        if (hold.Refusal is { } stale)
+        {
+            return stale;
+        }
+
+        // The hold read the row again: who may change it, and whether it is shown to them at all, is
+        // decided on what it holds now.
+        if (await GeofileReads.WithheldAsync(protection, ctx, geofile, ct))
+        {
+            return ApiProblems.NotFound("geofile.not_found");
+        }
+
+        if (await RefusalAsync(geofile) is { } late)
+        {
+            return late;
+        }
+
+        var stored = await StoreAsync(file, fileStore, ct);
+        var kept = false;
+        try
+        {
+            if (sources.FormatOf(stored) == GeofileFormat.Shapefile
+                && geofile.Format == GeofileFormat.Shapefile
+                && shapefiles.Check(fileStore.GetAbsolutePath(stored.StoragePath)) is { } broken)
+            {
+                return ShapefileRefusal(broken);
+            }
+
+            await sources.ReplaceAsync(geofile, stored, ctx.UserId, ct);
+
+            // Kept from here on whatever happens to the commit: a file nothing names costs room, and a
+            // layer whose file is gone costs the layer.
+            kept = true;
+            await hold.AnswerAsync(ct);
+            return TypedResults.Ok(geofile.ToDto());
+        }
+        catch (GeofileSourceRefused refusal)
+        {
+            return refusal.Code == GeofileSources.ImportInProgressCode
+                ? ApiProblems.Conflict(refusal.Code, refusal.Message)
+                : ApiProblems.BadRequest(refusal.Code, refusal.Message);
+        }
+        finally
+        {
+            // Only a committed replace names the file; one that was refused or failed leaves none behind.
+            if (!kept)
+            {
+                await fileStore.DeleteAsync(stored.StoragePath, CancellationToken.None);
+            }
+        }
+    }
+
+    private static ProblemHttpResult ShapefileRefusal(ShapefileProblem problem) => problem switch
+    {
+        ShapefileProblem.Incomplete => ApiProblems.BadRequest(
+            "geofile.shapefile_incomplete",
+            "The archive holds no complete shapefile: every .shp needs its .shx and .dbf beside it, at the top of the archive."),
+        ShapefileProblem.NoCoordinateSystem => ApiProblems.BadRequest(
+            "geofile.shapefile_no_crs",
+            "The shapefile does not say which coordinate system it is in: every .shp needs a .prj file that names one."),
+        _ => ApiProblems.BadRequest(
+            "geofile.shapefile_not_accepted",
+            "The archive cannot be read, or holds more files or more data than a shapefile layer may."),
+    };
+
+    /// <summary>What is wrong with an uploaded vector file before a byte of it is kept, or null.</summary>
+    private static ProblemHttpResult? CheckFile(IFormFile file)
+    {
         if (file.Length == 0)
         {
             return ApiProblems.BadRequest("geofile.file_empty", "The uploaded file is empty.");
@@ -111,7 +254,13 @@ public static class GeofileEndpoints
                 $"The file name is longer than {MaxOriginalNameLength} characters; rename the file and upload it again.");
         }
 
-        // Persist the blob, then hash it from disk (uploads can be large; no buffering).
+        return null;
+    }
+
+    /// <summary>Persists an uploaded file and hashes it from disk (uploads can be large; no buffering).</summary>
+    private static async Task<StoredContent> StoreAsync(IFormFile file, IFileStore fileStore, CancellationToken ct)
+    {
+        var extension = Path.GetExtension(file.FileName);
         string storagePath;
         await using (var content = file.OpenReadStream())
         {
@@ -124,21 +273,13 @@ public static class GeofileEndpoints
             sha256 = Convert.ToHexStringLower(await SHA256.HashDataAsync(saved, ct));
         }
 
-        var stored = new StoredContent(
+        return new StoredContent(
             storagePath,
             Path.GetFileName(file.FileName),
             string.IsNullOrWhiteSpace(file.ContentType) ? "application/octet-stream" : file.ContentType,
             file.Length,
             sha256,
             FileKind.Vector);
-
-        // The display name is only a starting point the owner can edit, so a long one is cut to
-        // what the column holds rather than refused.
-        var name = Clipped(Path.GetFileNameWithoutExtension(file.FileName), MaxNameLength);
-        var geofile = await sources.CreateAsync(
-            new NewGeofile(stored, name, sources.FormatOf(stored)!.Value, user.UserId), ct);
-
-        return TypedResults.Created($"/api/v1/geofiles/{geofile.Id}", geofile.ToDto());
     }
 
     private static async Task<Results<Ok<PagedResult<GeofileDto>>, UnauthorizedHttpResult, ProblemHttpResult>> ListAsync(

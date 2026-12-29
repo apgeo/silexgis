@@ -42,7 +42,7 @@ public sealed record GeofileStatusDto(
     string? ImportError,
     int FeatureCount);
 
-/// <summary>Metadata update — the uploaded file itself is immutable.</summary>
+/// <summary>Metadata update; the file is replaced by a route of its own.</summary>
 public sealed record GeofileUpdateRequest(
     string Name,
     string? Description,
