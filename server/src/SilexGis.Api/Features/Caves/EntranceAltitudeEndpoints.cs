@@ -78,7 +78,7 @@ public static class EntranceAltitudeEndpoints
             .MapPost("/{id:guid}/fill-altitude", FillAsync)
             .WithValidation<FillEntranceAltitudeRequest>()
             .WithSummary(
-                "Fills an empty entrance altitude from the elevation model (Write on the cave, "
+                "Fills an empty entrance altitude from the elevation model (Write on the entrance or its cave, "
                 + "Read on the Terrain domain). Never replaces a recorded altitude.");
 
         return api;
@@ -111,9 +111,14 @@ public static class EntranceAltitudeEndpoints
             return ApiProblems.NotFound(CaveNotFoundCode);
         }
 
-        // Readability is decided on the cave alone, as the entrance list does: an entrance carries
-        // no grants of its own, so re-filtering its rows would drop those of a cave read through one.
-        var entrances = db.CaveEntrances.AsNoTracking().Where(e => e.CaveFeatureId == request.Id);
+        // Readability is decided on the cave, less the entrances a rule of their own refuses, as the
+        // entrance list does: re-filtering the rows like any other list would drop those of a cave
+        // read through a grant, which is keyed to the cave.
+        var ids = await db.CaveEntrances.AsNoTracking()
+            .Where(e => e.CaveFeatureId == request.Id).Select(e => e.Id).ToListAsync(ct);
+        var refused = await EntranceRights.RefusedIdsAsync(db, access, ctx, ids, ct);
+        var entrances = db.CaveEntrances.AsNoTracking()
+            .Where(e => e.CaveFeatureId == request.Id && !refused.Contains(e.Id));
 
         return TypedResults.Ok(await ReportAsync(
             db, protection, index, sampler, ctx, request.Id, entrances, db.Features.AsNoTracking(), ct));
@@ -271,7 +276,7 @@ public static class EntranceAltitudeEndpoints
             ? null
             : await db.Features.FirstOrDefaultAsync(f => f.Id == entrance.CaveFeatureId, ct);
         if (entrance is null || cave is null
-            || !(await access.DecideAsync(ctx, AccessAction.Read, cave, ct)).Allowed)
+            || !(await EntranceRights.DecideAsync(access, ctx, AccessAction.Read, entrance.Feature, cave, ct: ct)).Allowed)
         {
             return ApiProblems.NotFound(EntranceNotFoundCode);
         }
@@ -284,9 +289,9 @@ public static class EntranceAltitudeEndpoints
             return ApiProblems.NotFound(EntranceNotFoundCode);
         }
 
-        if (!(await access.DecideAsync(ctx, AccessAction.Write, cave, ct)).Allowed)
+        if (await WriteRefusalAsync(access, ctx, entrance, cave, ct) is { } refusedBefore)
         {
-            return ApiProblems.Forbidden();
+            return refusedBefore;
         }
 
         if (entrance.Altitude is not null)
@@ -334,15 +339,15 @@ public static class EntranceAltitudeEndpoints
         if (Gone(db, entrance) || Gone(db, feature) || Gone(db, cave)
             || feature.DeletedAt is not null || cave.DeletedAt is not null
             || entrance.CaveFeatureId != cave.Id
-            || !(await access.DecideAsync(ctx, AccessAction.Read, cave, ct)).Allowed
+            || !(await EntranceRights.DecideAsync(access, ctx, AccessAction.Read, feature, cave, ct: ct)).Allowed
             || !(await protection.ExactViewIdsAsync(ctx, [entrance.Id], ct)).Contains(entrance.Id))
         {
             return ApiProblems.NotFound(EntranceNotFoundCode);
         }
 
-        if (!(await access.DecideAsync(ctx, AccessAction.Write, cave, ct)).Allowed)
+        if (await WriteRefusalAsync(access, ctx, entrance, cave, ct) is { } refusedNow)
         {
-            return ApiProblems.Forbidden();
+            return refusedNow;
         }
 
         if (entrance.Altitude is not null)
@@ -369,7 +374,21 @@ public static class EntranceAltitudeEndpoints
         await hold.AnswerAsync(ct, $"/api/v1/features/{entrance.Id}");
 
         return TypedResults.Ok(EntranceEndpoints.ToDto(
-            feature, entrance, exact: true, accessOptions.Value.LocationGridMeters));
+            feature, entrance, exact: true, accessOptions.Value.LocationGridMeters,
+            (await access.DecideAsync(ctx, AccessAction.Read, cave, ct)).Allowed));
+    }
+
+    /// <summary>
+    /// Why the caller may not fill this entrance's altitude, or null. The altitude is part of the
+    /// entrance's point, and the main entrance's point is the cave's.
+    /// </summary>
+    private static async Task<ProblemHttpResult?> WriteRefusalAsync(
+        IAccessService access, AccessContext? ctx, CaveEntrance entrance, Feature cave, CancellationToken ct)
+    {
+        var right = await EntranceRights.DecideAsync(access, ctx, AccessAction.Write, entrance.Feature, cave, ct: ct);
+        return !right.Allowed
+            ? ApiProblems.Forbidden()
+            : entrance.IsMain && right.EntranceOnly ? EntranceRefusals.CaveWriteRequired() : null;
     }
 
     /// <summary>A row a reload found no longer there, which the context then stops tracking.</summary>

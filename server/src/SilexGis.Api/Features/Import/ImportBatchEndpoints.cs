@@ -8,6 +8,7 @@ using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Infrastructure.Import;
 using SilexGis.Infrastructure.Geodata;
+using SilexGis.Infrastructure.Features;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 
@@ -233,6 +234,7 @@ public static class ImportBatchEndpoints
         FeatureProtection protection,
         ImportCommitService commitService,
         DeviceSyncUndoService syncUndo,
+        IAccessService access,
         IAccessContextAccessor accessAccessor,
         CancellationToken ct)
     {
@@ -301,6 +303,13 @@ public static class ImportBatchEndpoints
                 "import_batch.partial_undo_unsupported",
                 "Only an upload from a phone can be taken back a few lines at a time; a file import is undone whole.");
         }
+        else if (await KeptEntranceAsync(db, access, ctx, batch.Id, ct))
+        {
+            return ApiProblems.Forbidden(
+                "import_batch.entrance_kept",
+                "An entrance this import made has a rule of its own that keeps you from deleting it, "
+                + "and a file import is undone whole.");
+        }
         else
         {
             try
@@ -318,6 +327,32 @@ public static class ImportBatchEndpoints
             StagedImportEndpoints.ToDto(
                 batch, batch.GeofileId is { } gid ? names.GetValueOrDefault(gid) : null, CanRevert(ctx, batch)),
             lines));
+    }
+
+    /// <summary>
+    /// Whether the import made an entrance that a rule written on it keeps the caller from deleting.
+    /// Everything else an import made goes with its undo, whoever holds the undo.
+    /// </summary>
+    private static async Task<bool> KeptEntranceAsync(
+        SilexGisDbContext db, IAccessService access, AccessContext ctx, Guid batchId, CancellationToken ct)
+    {
+        var made = await db.ImportBatchItems.AsNoTracking()
+            .Where(i => i.ImportBatchId == batchId && i.FeatureId != null)
+            .Join(db.CaveEntrances.AsNoTracking(), i => i.FeatureId, e => e.Id, (_, e) => e.Id)
+            .ToListAsync(ct);
+        var named = EntranceRights.NamedByRule(ctx, made);
+        foreach (var entrance in await db.CaveEntrances.AsNoTracking()
+                     .Include(e => e.Feature).Where(e => named.Contains(e.Id)).ToListAsync(ct))
+        {
+            var cave = await db.Features.AsNoTracking().FirstOrDefaultAsync(f => f.Id == entrance.CaveFeatureId, ct);
+            if (cave is not null && !(await EntranceRights.DecideAsync(
+                    access, ctx, AccessAction.Delete, entrance.Feature, cave, () => Task.FromResult(true), ct)).Allowed)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static async Task<Results<Ok<ImportProvenanceDto>, UnauthorizedHttpResult, ProblemHttpResult>> GetProvenanceAsync(

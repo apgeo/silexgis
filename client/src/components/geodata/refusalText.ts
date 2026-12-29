@@ -21,6 +21,7 @@ const BY_CODE: Readonly<Record<string, string>> = {
   'import.review_required': 'geodata.refusals.reviewRequired',
   'import.too_large_without_review': 'geodata.refusals.tooLargeWithoutReview',
   'photo_import.no_files': 'geodata.refusals.noFiles',
+  'import_batch.entrance_kept': 'geodata.refusals.entranceKept',
   'term_rules.not_found': 'geodata.refusals.ruleSetGone',
 };
 

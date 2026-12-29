@@ -227,7 +227,7 @@ function Viewer3dPanel() {
         lat: Number(match.geom.coordinates[1]),
         zoom: 17,
       });
-      publish({ kind: 'selection', selection: { kind: 'entrance', entranceId: match.id, caveId: match.caveId } });
+      publish({ kind: 'selection', selection: { kind: 'entrance', entranceId: match.id, caveId: match.caveId ?? effectiveCaveId ?? '' } });
     } else if (cave?.geom) {
       publish({
         kind: 'fly-to',

@@ -12,6 +12,7 @@ using SilexGis.Domain.Settings;
 using SilexGis.Infrastructure.Documents;
 using SilexGis.Infrastructure.Files;
 using SilexGis.Infrastructure.Import;
+using SilexGis.Infrastructure.Features;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Geodata;
 using SilexGis.Infrastructure.Persistence;
@@ -181,9 +182,21 @@ public static class PhotoImportEndpoints
             return ApiProblems.NotFound("feature.not_found");
         }
 
-        if (!(await access.DecideAsync(ctx, AccessAction.Write, feature, ct)).Allowed)
+        // An entrance's own rule decides; without one this act asks the object, as it does for every kind.
+        async Task<bool> MayWriteAsync() => (await access.DecideAsync(ctx, AccessAction.Write, feature, ct)).Allowed;
+        var placed = await db.CaveEntrances.AsNoTracking().FirstOrDefaultAsync(e => e.Id == feature.Id, ct);
+        var cave = placed is null ? null : await db.Features.AsNoTracking().FirstOrDefaultAsync(f => f.Id == placed.CaveFeatureId, ct);
+        var right = cave is null
+            ? new EntranceRight(await MayWriteAsync(), ByOwnRule: false, ReachesCave: true)
+            : await EntranceRights.DecideAsync(access, ctx, AccessAction.Write, feature, cave, MayWriteAsync, ct);
+        if (!right.Allowed)
         {
             return ApiProblems.Forbidden();
+        }
+
+        if (placed?.IsMain == true && right.EntranceOnly)
+        {
+            return EntranceRefusals.CaveWriteRequired();
         }
 
         // Writing a precise position while being shown a snapped one would save the obfuscated

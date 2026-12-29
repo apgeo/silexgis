@@ -18,6 +18,8 @@ export function entranceWriteProblem(
     switch (error.code) {
       case 'entrance.location_forbidden':
         return t('entrances.problems.locationForbidden');
+      case 'entrance.cave_write_required':
+        return t('entrances.problems.caveWriteRequired');
       case 'entrance.not_found':
         return t('entrances.problems.notFound');
       case 'cave.not_found':

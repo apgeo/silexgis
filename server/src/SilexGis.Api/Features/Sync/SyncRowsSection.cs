@@ -322,14 +322,20 @@ internal sealed class SyncRowsSection(
         // the act needs — the same way the rest of the API does, where a delete is refused to an
         // account that may edit. Asking for write on both would let a grant meant to allow
         // corrections take a cave and everything inside it out of the registry.
+        var needed = row.Deleted ? AccessAction.Delete : AccessAction.Write;
+        var entrance = existing.Kind == FeatureKind.CaveEntrance
+            ? await run.Db.CaveEntrances.AsNoTracking().IgnoreQueryFilters().FirstOrDefaultAsync(e => e.Id == existing.Id, ct)
+            : null;
+        var right = await RightOnAsync(run.Db, ctx, needed, existing, entrance, ct);
         if (row.Deleted)
         {
-            if (!(await accessService.DecideAsync(ctx, AccessAction.Delete, existing, ct)).Allowed)
+            // Removing the main entrance moves the cave, which a rule on the entrance does not give.
+            if (!right.Allowed || (entrance?.IsMain == true && right.EntranceOnly))
             {
                 return Answer(Refuse(row.Id, "sync.row_delete_forbidden", "You may not remove this row."));
             }
         }
-        else if (!(await accessService.DecideAsync(ctx, AccessAction.Write, existing, ct)).Allowed)
+        else if (!right.Allowed)
         {
             return Answer(Refuse(row.Id, "sync.row_forbidden", "You may not write this row."));
         }
@@ -359,7 +365,25 @@ internal sealed class SyncRowsSection(
         return row.Deleted
             ? SyncResolution<SyncRowProposal>.Write(
                 new SyncRowProposal(SyncRowAct.Delete, row, BaseRevision: existing.UpdatedAt))
-            : await ResolveUpdateAsync(run, existing, row, ct);
+            : await ResolveUpdateAsync(run, existing, row, right.EntranceOnly ? entrance : null, ct);
+    }
+
+    /// <summary>
+    /// What the caller may do with a row. For an entrance the rule written on it decides, by the one
+    /// function every edit of an entrance asks; where there is none this channel asks the row, as it
+    /// does for everything a phone sends.
+    /// </summary>
+    private async Task<EntranceRight> RightOnAsync(
+        SilexGisDbContext db, AccessContext ctx, AccessAction action, Feature existing, CaveEntrance? entrance, CancellationToken ct)
+    {
+        async Task<bool> OnTheRowAsync() => (await accessService.DecideAsync(ctx, action, existing, ct)).Allowed;
+
+        var cave = entrance is null
+            ? null
+            : await db.Features.AsNoTracking().IgnoreQueryFilters().FirstOrDefaultAsync(f => f.Id == entrance.CaveFeatureId, ct);
+        return cave is null
+            ? new EntranceRight(await OnTheRowAsync(), ByOwnRule: false, ReachesCave: true)
+            : await EntranceRights.DecideAsync(accessService, ctx, action, existing, cave, OnTheRowAsync, ct);
     }
 
     /// <summary>
@@ -766,8 +790,13 @@ internal sealed class SyncRowsSection(
     /// document fits its kind — in that order, which is the order that decides the refusal a row
     /// with several faults is given.
     /// </summary>
+    /// <param name="run">The upload.</param>
+    /// <param name="existing">The row as it stands.</param>
+    /// <param name="row">What the phone sent.</param>
+    /// <param name="heldAlone">The entrance row, when a rule gave the caller this entrance and not its cave; else null.</param>
+    /// <param name="ct">Cancellation.</param>
     private async Task<SyncResolution<SyncRowProposal>> ResolveUpdateAsync(
-        SyncUploadRun run, Feature existing, SyncUploadRowDto row, CancellationToken ct)
+        SyncUploadRun run, Feature existing, SyncUploadRowDto row, CaveEntrance? heldAlone, CancellationToken ct)
     {
         // The write-right rule. A caller without exact view was never shown this row's real
         // position — elsewhere in this API they are shown a grid-snapped one instead — so
@@ -791,6 +820,21 @@ internal sealed class SyncRowsSection(
             if (writesPosition && row.Geometry is not null && row.Geometry.ToGeometryOrNull() is not Point)
             {
                 return Answer(Refuse(row.Id, "sync.geometry_invalid", "An entrance carries a point."));
+            }
+
+            // The cave stands where its main entrance does, so moving that one, or making another the
+            // main one, is an edit of the cave. Refused rather than dropped: the phone would go on
+            // showing a move that never landed. A phone sends the whole row, so a point sent back
+            // unmoved is no move, and is not written either.
+            if (writesPosition && heldAlone is not null)
+            {
+                if ((row.IsMain && !heldAlone.IsMain) || (heldAlone.IsMain && Moves(existing, heldAlone, row)))
+                {
+                    return Answer(Refuse(row.Id, "sync.location_forbidden",
+                        "Moving a cave's main entrance, or choosing it, needs the right to edit the cave."));
+                }
+
+                writesPosition = !heldAlone.IsMain;
             }
         }
         else if (existing.Kind == FeatureKind.Generic && exact && row.Geometry is not null)
@@ -1003,6 +1047,18 @@ internal sealed class SyncRowsSection(
 
         return (parent, null);
     }
+
+    /// <summary>
+    /// Whether the point or the altitude a phone sent is another than the stored one, by more than
+    /// what writing a coordinate out and reading it back can change (a centimetre).
+    /// </summary>
+    private static bool Moves(Feature existing, CaveEntrance entrance, SyncUploadRowDto row) =>
+        row.Geometry?.ToGeometryOrNull() is Point sent
+        && (existing.Geom is not Point stored
+            || Math.Abs(stored.X - sent.X) > 1e-7
+            || Math.Abs(stored.Y - sent.Y) > 1e-7
+            || Math.Abs((entrance.Altitude ?? 0) - (AltitudeOf(row, sent) ?? 0)) > 0.01m
+            || (entrance.Altitude is null) != (AltitudeOf(row, sent) is null));
 
     /// <summary>Altitude as the device gave it, or lifted from the position's third ordinate.</summary>
     private static decimal? AltitudeOf(SyncUploadRowDto row, Geometry geom) =>

@@ -520,6 +520,12 @@ public static class CaveEndpoints
             .Include(e => e.Feature)
             .FirstOrDefaultAsync(e => e.CaveFeatureId == id && e.IsMain, ct);
 
+        // Not named to somebody a rule on that entrance refuses it to, as the entrance list leaves it out.
+        if (main is not null && (await EntranceRights.RefusedIdsAsync(db, access, ctx, [main.Id], ct)).Count > 0)
+        {
+            main = null;
+        }
+
         var exactIds = await protection.ExactViewIdsAsync(ctx, main is null ? [id] : [id, main.Id], ct);
         var mainDto = main is null
             ? null

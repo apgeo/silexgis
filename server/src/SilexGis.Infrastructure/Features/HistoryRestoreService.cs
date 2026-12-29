@@ -97,7 +97,7 @@ public sealed class HistoryRestoreService(
             ? await db.Features.FirstOrDefaultAsync(f => f.Id == own.CaveFeatureId, ct)
             : null;
         if (feature is null || (feature.Entrance is not null && cave is null)
-            || !await MayAsync(ctx, AccessAction.Read, feature, cave, ct))
+            || !(await MayAsync(ctx, AccessAction.Read, feature, cave, ct)).Allowed)
         {
             return HistoryRestoreOutcome.Refused(HistoryRestoreStatus.NotFound, EntityNotFoundCode);
         }
@@ -110,16 +110,11 @@ public sealed class HistoryRestoreService(
             return HistoryRestoreOutcome.Refused(HistoryRestoreStatus.NotFound, EntryNotFoundCode);
         }
 
-        if (!await MayAsync(ctx, AccessAction.Write, feature, cave, ct))
+        var write = await MayAsync(ctx, AccessAction.Write, feature, cave, ct);
+        if (!write.Allowed)
         {
             return HistoryRestoreOutcome.Refused(HistoryRestoreStatus.Forbidden, "acl.forbidden");
         }
-
-        // Somebody given the entrance alone may put back what is the entrance's own, and not what
-        // would change the cave with it.
-        var writesCave = cave is null
-            || ((await access.DecideAsync(ctx, AccessAction.Read, cave, ct)).Allowed
-                && (await access.DecideAsync(ctx, AccessAction.Write, cave, ct)).Allowed);
 
         if (entry.Action != AuditActions.Updated)
         {
@@ -142,10 +137,12 @@ public sealed class HistoryRestoreService(
 
         // Asked in the order of the reasons' precedence: what is never restorable, then what the
         // caller may not write or have shown, then what was never kept.
+        // Somebody given the entrance alone may put back what is the entrance's own, and not what
+        // would change the cave with it.
         foreach (var field in requested)
         {
             var reason = Gate(feature, changes, field, exact, redactedSet)
-                ?? (writesCave || !ChangesTheCave(feature, field) ? null : HistoryRestoreReasons.Forbidden)
+                ?? (write.ReachesCave || !ChangesTheCave(feature, field) ? null : HistoryRestoreReasons.Forbidden)
                 ?? await ReadOldAsync(feature, entry, changes, field, values, ct);
             if (reason is not null)
             {
@@ -179,23 +176,20 @@ public sealed class HistoryRestoreService(
     }
 
     /// <summary>
-    /// Whether the caller holds an action on a feature: a rule written on the feature itself says,
-    /// and for an entrance without one its cave does, as for the entrance's own edit.
+    /// Whether the caller holds an action on a feature: for an entrance by the one rule every edit
+    /// of an entrance asks, for anything else by the feature's own.
     /// </summary>
-    private async Task<bool> MayAsync(
-        AccessContext ctx, AccessAction action, Feature feature, Feature? cave, CancellationToken ct)
-    {
-        var own = await access.DecideAsync(ctx, action, feature, ct);
-        return cave is null || own.Level == AccessLevel.Object
-            ? own.Allowed
-            : (await access.DecideAsync(ctx, action, cave, ct)).Allowed;
-    }
+    private async Task<EntranceRight> MayAsync(
+        AccessContext ctx, AccessAction action, Feature feature, Feature? cave, CancellationToken ct) =>
+        cave is not null
+            ? await EntranceRights.DecideAsync(access, ctx, action, feature, cave, ct: ct)
+            : new EntranceRight((await access.DecideAsync(ctx, action, feature, ct)).Allowed, ByOwnRule: false, ReachesCave: true);
 
     /// <summary>
     /// Whether a field of an entrance is the cave's as well: which entrance is the main one, and
     /// where the main one stands, which is where the cave is drawn.
     /// </summary>
-    private static bool ChangesTheCave(Feature feature, string field) =>
+    internal static bool ChangesTheCave(Feature feature, string field) =>
         feature.Entrance is { } entrance
         && (field == nameof(CaveEntrance.IsMain)
             || (entrance.IsMain && field is (nameof(Feature.Geom) or nameof(CaveEntrance.Altitude))));

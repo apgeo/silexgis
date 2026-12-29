@@ -8,6 +8,7 @@ using SilexGis.Domain;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Permissions;
+using SilexGis.Infrastructure.Features;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 
@@ -123,7 +124,7 @@ public static class ExpeditionMapEndpoints
         }
 
         var (entrances, truncated) = await EntrancePointsAsync(
-            db, protection, ctx, [.. trips.Select(x => x.Id)], options.Value.MaxPoints, ct);
+            db, access, protection, ctx, [.. trips.Select(x => x.Id)], options.Value.MaxPoints, ct);
         features.AddRange(entrances);
         return TypedResults.Ok(new ExpeditionMapDto("FeatureCollection", features, truncated));
     }
@@ -135,6 +136,7 @@ public static class ExpeditionMapEndpoints
     /// </summary>
     private static async Task<(List<GeoFeature> Features, bool Truncated)> EntrancePointsAsync(
         SilexGisDbContext db,
+        IAccessService access,
         FeatureProtection protection,
         AccessContext ctx,
         IReadOnlyCollection<Guid> tripIds,
@@ -156,9 +158,9 @@ public static class ExpeditionMapEndpoints
         }
 
         // A cave's own row carries no position; its entrances do. The cave goes through the
-        // visibility walk, and its entrances then follow from it: an entrance has no access
-        // control of its own, and grants are keyed to the row they were made on, so a caller
-        // who reads a private cave through a grant on that cave holds none on its entrances.
+        // visibility walk, and its entrances then follow from it, less those a rule of their own
+        // refuses: grants are keyed to the row they were made on, so a caller who reads a private
+        // cave through a grant on that cave holds none on its entrances.
         // Re-filtering the entrance rows here would drop them and show a reader less of the camp
         // than the cave's own page shows them. Nothing is disclosed by it: the exact-view gate
         // below decides every coordinate, and an entrance the caller may not place exactly is
@@ -206,9 +208,10 @@ public static class ExpeditionMapEndpoints
         }
 
         var exactViewIds = await protection.ExactViewIdsAsync(ctx, [.. rows.Select(r => r.Id)], ct);
+        var refused = await EntranceRights.RefusedIdsAsync(db, access, ctx, exactViewIds, ct);
 
         var points = rows
-            .Where(row => exactViewIds.Contains(row.Id) && row.Geom is Point)
+            .Where(row => exactViewIds.Contains(row.Id) && !refused.Contains(row.Id) && row.Geom is Point)
             .Select(row => GeoFeature.Of(row.Geom!, new Dictionary<string, object?>
             {
                 ["kind"] = "entrance",

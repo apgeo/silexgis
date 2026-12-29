@@ -22,7 +22,8 @@ public static class FeatureRestoreRights
     /// <remarks>
     /// Decided by the same evaluator every guard uses, over each row's own facts. An entrance is
     /// also deleted from its cave's page by whoever may edit the cave, so that right on the cave
-    /// restores it too. The cave is read past the filter because an entrance deleted before its
+    /// restores it too; and a rule written on the entrance itself decides before either
+    /// (<see cref="EntranceRights"/>). The cave is read past the filter because an entrance deleted before its
     /// cave was is asked about here as well — and is then refused for the cave being in the way,
     /// which is the answer that says what to do, rather than for a right its caller does hold.
     /// </remarks>
@@ -45,7 +46,7 @@ public static class FeatureRestoreRights
             .ToHashSet();
 
         var entranceIds = features
-            .Where(f => f.Kind == FeatureKind.CaveEntrance && !allowed.Contains(f.Id))
+            .Where(f => f.Kind == FeatureKind.CaveEntrance)
             .Select(f => f.Id)
             .ToArray();
         if (entranceIds.Length == 0)
@@ -59,8 +60,29 @@ public static class FeatureRestoreRights
         var caveIds = caveOf.Values.Distinct().ToArray();
         var caves = await AccessShapesAsync(db, caveIds, ct);
         var caveFacts = await access.FactsOfManyAsync([.. caves], ct);
+        var named = EntranceRights.NamedByRule(ctx, entranceIds);
         foreach (var (entranceId, caveId) in caveOf)
         {
+            if (named.Contains(entranceId) && caves.Find(c => c.Id == caveId) is { } container)
+            {
+                var ruled = await EntranceRights.DecideAsync(
+                    access, ctx, AccessAction.Delete, features.First(f => f.Id == entranceId), container,
+                    () => Task.FromResult(allowed.Contains(entranceId)), ct);
+                if (ruled.ByOwnRule)
+                {
+                    if (!ruled.Allowed)
+                    {
+                        allowed.Remove(entranceId);
+                    }
+                    else
+                    {
+                        allowed.Add(entranceId);
+                    }
+
+                    continue;
+                }
+            }
+
             if (caveFacts.TryGetValue(caveId, out var cave)
                 && AccessEvaluator.Decide(ctx, AccessDomain.Features, AccessAction.Read, cave).Allowed
                 && AccessEvaluator.Decide(ctx, AccessDomain.Features, AccessAction.Write, cave).Allowed)

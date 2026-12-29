@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using SilexGis.Domain;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
+using SilexGis.Infrastructure.Features;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 
@@ -16,18 +17,24 @@ namespace SilexGis.Api.Common;
 public static class CavePartReads
 {
     /// <summary>
-    /// Every entrance of the cave, main entrance first, with its feature row. Readability is
-    /// decided on the cave alone, by the caller, before asking. Re-filtering the entrance rows
-    /// would be wrong, not merely redundant: ACL grants are keyed to the row they were made on,
-    /// so a caller who reads a private cave through a grant holds none on its entrances.
-    /// Positions on the rows are the caller's to obfuscate.
+    /// The entrances of the cave the caller is told of, main entrance first, with their feature
+    /// rows. Readability is decided on the cave, by the caller of this, before asking; what is left
+    /// out here is an entrance with a rule of its own that refuses it. Filtering the entrance rows
+    /// like any other list would be wrong, not merely redundant: ACL grants are keyed to the row
+    /// they were made on, so somebody who reads a private cave through a grant holds none on its
+    /// entrances. Positions on the rows are the caller's to obfuscate.
     /// </summary>
-    public static Task<List<CaveEntrance>> EntrancesAsync(SilexGisDbContext db, Guid caveId, CancellationToken ct) =>
-        db.CaveEntrances.AsNoTracking()
+    public static async Task<List<CaveEntrance>> EntrancesAsync(
+        SilexGisDbContext db, IAccessService access, AccessContext? ctx, Guid caveId, CancellationToken ct)
+    {
+        var rows = await db.CaveEntrances.AsNoTracking()
             .Include(e => e.Feature)
             .Where(e => e.CaveFeatureId == caveId)
             .OrderByDescending(e => e.IsMain).ThenBy(e => e.Feature.CreatedAt)
             .ToListAsync(ct);
+        var refused = await EntranceRights.RefusedIdsAsync(db, access, ctx, [.. rows.Select(e => e.Id)], ct);
+        return refused.Count == 0 ? rows : [.. rows.Where(e => !refused.Contains(e.Id))];
+    }
 
     /// <summary>
     /// The cave's centerlines the caller may see, oldest first, with their subtype rows. The

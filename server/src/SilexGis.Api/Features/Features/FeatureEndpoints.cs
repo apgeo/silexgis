@@ -551,27 +551,43 @@ public static class FeatureEndpoints
             return ApiProblems.NotFound("feature.not_found");
         }
 
-        if (!(await access.DecideAsync(ctx, AccessAction.Delete, feature, ct)).Allowed)
-        {
-            return ApiProblems.Forbidden();
-        }
-
         // An entrance's or a centerline's delete also writes its cave (the entrance mirror, the
         // default shape), so the cave is locked first, in the order its own kind's routes take.
         var caveId = feature.Entrance?.CaveFeatureId ?? feature.Centerline?.CaveFeatureId;
+
+        var cave = caveId is { } container
+            ? await db.Features.AsNoTracking().FirstOrDefaultAsync(f => f.Id == container, ct)
+            : null;
 
         // And it asks what the kind's own address asks: the right to edit that cave. A child
         // copies its cave's owner and club when it is made and keeps them afterwards, so the
         // right to delete the child alone can outlive the right over the cave whose main entrance,
         // entrance count and current survey this delete recomputes.
-        if (caveId is { } container)
+        async Task<bool> MayDeleteAsync() =>
+            (await access.DecideAsync(ctx, AccessAction.Delete, feature, ct)).Allowed
+            && (caveId is null
+                || (cave is not null && (await access.DecideAsync(ctx, AccessAction.Write, cave, ct)).Allowed));
+
+        if (feature.Entrance is { } entrance && cave is not null)
         {
-            var cave = await db.Features.AsNoTracking().FirstOrDefaultAsync(f => f.Id == container, ct);
-            if (cave is null || !(await access.DecideAsync(ctx, AccessAction.Write, cave, ct)).Allowed)
+            // Unless somebody wrote a rule on the entrance itself: that one decides, at every address.
+            var right = await EntranceRights.DecideAsync(
+                access, ctx, AccessAction.Delete, feature, cave, MayDeleteAsync, ct);
+            if (!right.Allowed)
             {
                 return ApiProblems.Forbidden();
             }
+
+            if (entrance.IsMain && right.EntranceOnly)
+            {
+                return EntranceRefusals.CaveWriteRequired();
+            }
         }
+        else if (!await MayDeleteAsync())
+        {
+            return ApiProblems.Forbidden();
+        }
+
         await using var hold = await Concurrency.HoldIfMatchAsync(
             http, db, VersionedTable.Features, feature.Id, ct, containerId: caveId);
         if (hold.Refusal is { } stale)

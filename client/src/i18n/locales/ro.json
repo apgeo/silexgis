@@ -1114,6 +1114,7 @@
     },
     "surveyedAt": "Cartată",
     "problems": {
+      "caveWriteRequired": "Peștera este desenată acolo unde se află intrarea ei principală. Poți edita această intrare, dar pentru a alege, muta sau șterge intrarea principală îți trebuie și dreptul de a edita peștera.",
       "locationForbidden": "Nu poți alege intrarea principală a unei peșteri a cărei locație exactă îți este ascunsă. Salveaz-o ca intrare suplimentară sau roagă pe cineva care poate vedea poziția peșterii.",
       "notFound": "Această intrare nu mai există. Poate a fost ștearsă.",
       "caveNotFound": "Peștera căreia îi aparține această intrare nu mai există sau nu o mai poți vedea."
@@ -1880,6 +1881,7 @@
       "reviewRequired": "Aici importurile se revizuiesc întâi: alege rândurile și confirmă-le.",
       "tooLargeWithoutReview": "Fișierul este prea mare pentru a fi creat fără revizuire: alege rândurile și confirmă-le.",
       "noFiles": "Niciuna dintre fotografiile alese nu a putut fi citită.",
+      "entranceKept": "O intrare făcută de acest import are o regulă care te oprește să o ștergi, iar un import se anulează doar întreg. Îl poate anula un administrator.",
       "ruleSetGone": "Setul de reguli ales nu mai există. Alege altul."
     },
     "deleteFailed": "Nu a fost șters.",

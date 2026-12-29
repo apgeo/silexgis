@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using SilexGis.Api.Common;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Geo;
+using SilexGis.Infrastructure.Features;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Surveys;
@@ -77,9 +78,10 @@ public static class CaveSystemFiguresEndpoints
 
         // The cave is placeable, but protection can be set on an entrance's own branch too, so the
         // entrances are put through the walk one by one and the closed ones are dropped before any
-        // arithmetic — they are not counted either.
+        // arithmetic — they are not counted either. So is one a rule of its own refuses to the caller.
         var exact = await protection.ExactViewIdsAsync(ctx, [.. entrances.Select(e => e.Id)], ct);
-        var placeable = entrances.Where(e => exact.Contains(e.Id)).ToList();
+        var refused = await EntranceRights.RefusedIdsAsync(db, access, ctx, exact, ct);
+        var placeable = entrances.Where(e => exact.Contains(e.Id) && !refused.Contains(e.Id)).ToList();
 
         var set = await SurveySegmentSource.ForCaveAsync(db, ctx, request.Id, ct);
         var indices = CaveSurveyIndices.Compute(SurveySegments.AsPassage(set.Segments));

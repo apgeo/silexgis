@@ -70,7 +70,8 @@ internal sealed class FeatureLinkGraphSource(SilexGisDbContext db, FeatureProtec
 /// stricter centerline rule (no centerline at all without exact view of it) is the one that
 /// decides — never the looser child listing beside it.
 /// </summary>
-internal sealed class HierarchyGraphSource(SilexGisDbContext db, FeatureProtection protection) : IGraphEdgeSource
+internal sealed class HierarchyGraphSource(SilexGisDbContext db, FeatureProtection protection, IAccessService access)
+    : IGraphEdgeSource
 {
     private const string Parent = "parent";
     private const string Entrance = "entrance";
@@ -120,7 +121,7 @@ internal sealed class HierarchyGraphSource(SilexGisDbContext db, FeatureProtecti
             // they cannot read. The graph draws a node only where its own row is readable (the
             // feature's address and the link chip answer by that row), so those entrances are
             // left out here, before counting, rather than counted and then not drawn.
-            var entrances = await CavePartReads.EntrancesAsync(db, id, ct);
+            var entrances = await CavePartReads.EntrancesAsync(db, access, ctx, id, ct);
             var entranceIds = entrances.Select(e => e.Id).ToList();
             var drawable = entranceIds.Count == 0
                 ? []

@@ -311,10 +311,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Updates an entrance (Write on the cave). */
+        /** Updates an entrance (a rule on the entrance decides, else Write on the cave; the main one's place and role also need the cave). */
         put: operations["entranceUpdate"];
         post?: never;
-        /** Deletes an entrance (Write on the cave). */
+        /** Deletes an entrance (a rule on the entrance decides, else Write on the cave; the main one also needs the cave). */
         delete: operations["entranceDelete"];
         options?: never;
         head?: never;
@@ -3710,7 +3710,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Fills an empty entrance altitude from the elevation model (Write on the cave, Read on the Terrain domain). Never replaces a recorded altitude. */
+        /** Fills an empty entrance altitude from the elevation model (Write on the entrance or its cave, Read on the Terrain domain). Never replaces a recorded altitude. */
         post: operations["entranceAltitudeFill"];
         delete?: never;
         options?: never;
@@ -14309,7 +14309,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
-            caveId: string;
+            caveId: null | string;
             name: null | string;
             /** Format: int64 */
             entranceTypeId: number;
@@ -14323,6 +14323,8 @@ export interface components {
             surveyedAt: null | string;
             approximateLocation: boolean;
             version?: null | string;
+            canEdit?: null | boolean;
+            canDelete?: null | boolean;
         };
         EntranceWriteRequest: {
             name: null | string;

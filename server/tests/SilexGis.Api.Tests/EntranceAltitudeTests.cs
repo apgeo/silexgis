@@ -467,6 +467,12 @@ public sealed class EntranceAltitudeTests : IAsyncLifetime, IDisposable, IClassF
         (await owner.PostAsync($"/api/v1/cave-entrances/{Guid.Empty}/fill-altitude", null))
             .StatusCode.ShouldBe(HttpStatusCode.BadRequest);
 
+        // A rule on the entrance gives its edit, and the height of the main one is the cave's height.
+        await GrantFeatureAsync(viewerUserId, blankEntrance, AccessAction.Write);
+        var caveAsWell = await viewer.PostAsync($"/api/v1/cave-entrances/{blankEntrance}/fill-altitude", null);
+        caveAsWell.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await Code(caveAsWell)).ShouldBe("entrance.cave_write_required");
+
         // None of the refusals wrote anything, and the author can still fill the withheld one.
         (await owner.PostAsync($"/api/v1/cave-entrances/{blankEntrance}/fill-altitude", null))
             .StatusCode.ShouldBe(HttpStatusCode.OK);

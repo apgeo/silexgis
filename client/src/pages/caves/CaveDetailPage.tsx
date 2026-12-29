@@ -208,7 +208,7 @@ export default function CaveDetailPage() {
    * all the way in would dress a snapped point up as a surveyed one.
    */
   const showEntranceOnMap = (entrance: Entrance) => {
-    setSelection({ kind: 'entrance', entranceId: entrance.id, caveId: entrance.caveId });
+    setSelection({ kind: 'entrance', entranceId: entrance.id, caveId: entrance.caveId ?? id ?? '' });
     fitGeoJsonGeometry(entrance.geom, entrance.approximateLocation ? APPROXIMATE_MAX_ZOOM : undefined);
     navigate('/map');
   };
@@ -512,7 +512,9 @@ export default function CaveDetailPage() {
               width: 130,
               render: (value: string) => t(`entrances.qualityValues.${value}`),
             },
-            ...(canEdit
+            // By what each row says and not by the cave: a rule written on one entrance may give that
+            // one to somebody who may not edit the cave, or keep it from somebody who may.
+            ...(entrances?.some((e) => e.canEdit || e.canDelete)
               ? [
                   {
                     title: <HiddenTitle>{t('a11y.actionsColumn')}</HiddenTitle>,
@@ -520,29 +522,33 @@ export default function CaveDetailPage() {
                     width: 110,
                     render: (_: unknown, e: Entrance) => (
                       <Flex gap={4}>
-                        <Button
-                          size="small"
-                          type="text"
-                          icon={<EditOutlined />}
-                          aria-label={t('a11y.editEntrance', { name: e.name ?? '' })}
-                          onClick={() => {
-                            setEditingEntrance(e);
-                            setEditorOpen(true);
-                          }}
-                        />
-                        <Popconfirm
-                          title={t('entrances.deleteConfirm')}
-                          description={t('entrances.deleteRestorable')}
-                          onConfirm={() => void onDeleteEntrance(e)}
-                        >
+                        {e.canEdit && (
                           <Button
                             size="small"
                             type="text"
-                            danger
-                            icon={<DeleteOutlined />}
-                            aria-label={t('a11y.deleteEntrance', { name: e.name ?? '' })}
+                            icon={<EditOutlined />}
+                            aria-label={t('a11y.editEntrance', { name: e.name ?? '' })}
+                            onClick={() => {
+                              setEditingEntrance(e);
+                              setEditorOpen(true);
+                            }}
                           />
-                        </Popconfirm>
+                        )}
+                        {e.canDelete && (
+                          <Popconfirm
+                            title={t('entrances.deleteConfirm')}
+                            description={t('entrances.deleteRestorable')}
+                            onConfirm={() => void onDeleteEntrance(e)}
+                          >
+                            <Button
+                              size="small"
+                              type="text"
+                              danger
+                              icon={<DeleteOutlined />}
+                              aria-label={t('a11y.deleteEntrance', { name: e.name ?? '' })}
+                            />
+                          </Popconfirm>
+                        )}
                       </Flex>
                     ),
                   },

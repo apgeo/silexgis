@@ -1114,6 +1114,7 @@
     },
     "surveyedAt": "Surveyed",
     "problems": {
+      "caveWriteRequired": "The cave is drawn where its main entrance is. You may edit this entrance, but choosing, moving or deleting the main one also needs the right to edit the cave.",
       "locationForbidden": "You may not choose the main entrance of a cave whose exact location is withheld from you. Save it as a further entrance, or ask somebody who may see the cave’s position.",
       "notFound": "This entrance is no longer there. It may have been deleted.",
       "caveNotFound": "The cave this entrance belongs to is no longer there, or you can no longer see it."
@@ -1880,6 +1881,7 @@
       "reviewRequired": "Imports here are reviewed first: choose the rows and confirm them.",
       "tooLargeWithoutReview": "The file is too large to create without a review: choose the rows and confirm them.",
       "noFiles": "None of the chosen pictures could be read.",
+      "entranceKept": "An entrance this import made has a rule that keeps you from deleting it, and an import is undone whole. An administrator can undo it.",
       "ruleSetGone": "The chosen rule set is no longer there. Choose another one."
     },
     "deleteFailed": "It was not deleted.",

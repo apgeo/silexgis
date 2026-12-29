@@ -22,10 +22,15 @@ namespace SilexGis.Api.Features.Caves;
 /// entrance's feature row, which is what an entrance edit or delete is checked against, so an
 /// edit opened from a row sends it as <c>If-Match</c> without a read of its own. Answers about one
 /// entrance leave it empty and carry the version in their <c>ETag</c> header.
+/// <para>
+/// <c>CanEdit</c> and <c>CanDelete</c> are filled on the same rows: what the caller may do with this
+/// entrance, which is the cave's answer unless a rule was written on the entrance itself.
+/// <c>CaveId</c> is empty only for somebody who holds the entrance and may not read its cave.
+/// </para>
 /// </remarks>
 public sealed record EntranceDto(
     Guid Id,
-    Guid CaveId,
+    Guid? CaveId,
     string? Name,
     long EntranceTypeId,
     bool IsMain,
@@ -35,7 +40,9 @@ public sealed record EntranceDto(
     PositionQuality PositionQuality,
     DateOnly? SurveyedAt,
     bool ApproximateLocation,
-    string? Version = null);
+    string? Version = null,
+    bool? CanEdit = null,
+    bool? CanDelete = null);
 
 public sealed record EntranceWriteRequest(
     string? Name,
@@ -71,10 +78,11 @@ public sealed class EntranceWriteRequestValidator : AbstractValidator<EntranceWr
 /// <summary>
 /// Entrances are features: the feature row carries the name, the description and the
 /// entrance point (a PointZ whose Z mirrors the altitude), the subtype row the
-/// entrance-specific attributes. An entrance is a child of its cave and has no access
-/// control of its own — every operation here is authorized against the cave feature, and
-/// every change to the entrance set goes through the feature write service, which owns the
-/// cave's derived mirror (entrance count and representative point).
+/// entrance-specific attributes. An entrance is a child of its cave: every operation here is
+/// authorized against the cave, except that a rule written on the entrance itself decides who
+/// may read, edit and delete that one (<see cref="EntranceRights"/>). Every change to the entrance
+/// set goes through the feature write service, which owns the cave's derived mirror (entrance
+/// count and representative point).
 /// </summary>
 public static class EntranceEndpoints
 {
@@ -96,13 +104,13 @@ public static class EntranceEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status412PreconditionFailed)
-            .WithSummary("Updates an entrance (Write on the cave).");
+            .WithSummary("Updates an entrance (a rule on the entrance decides, else Write on the cave; the main one's place and role also need the cave).");
         api.MapDelete("/cave-entrances/{id:guid}", DeleteAsync)
             .WithTags("CaveEntrances")
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status412PreconditionFailed)
-            .WithSummary("Deletes an entrance (Write on the cave).");
+            .WithSummary("Deletes an entrance (a rule on the entrance decides, else Write on the cave; the main one also needs the cave).");
 
         return api;
     }
@@ -124,22 +132,26 @@ public static class EntranceEndpoints
             return ApiProblems.NotFound("cave.not_found");
         }
 
-        // Readability is decided on the cave alone (see CavePartReads). The rows and their
+        // Readability is decided on the cave, less what an entrance's own rule refuses (see
+        // CavePartReads). The rows and their
         // versions come from one snapshot: read apart, an edit landing between them would pair an
         // entrance's older values with its newer version, and an edit opened from that row would be
         // taken over the change it never saw.
         await using var snapshot = await db.Database.BeginTransactionAsync(
             System.Data.IsolationLevel.RepeatableRead, ct);
-        var rows = await CavePartReads.EntrancesAsync(db, caveId, ct);
+        var rows = await CavePartReads.EntrancesAsync(db, access, ctx, caveId, ct);
 
         List<Guid> ids = [.. rows.Select(e => e.Id)];
         var versions = await ConcurrencySql.VersionsAsync(db, VersionedTable.Features, ids, ct);
         var exact = await protection.ExactViewIdsAsync(ctx, ids, ct);
+        var rights = await EntranceRights.InCaveAsync(access, ctx, cave, rows, ct);
         await snapshot.CommitAsync(ct);
         return TypedResults.Ok(rows
             .Select(e => ToDto(e.Feature, e, exact.Contains(e.Id), accessOptions.Value.LocationGridMeters) with
             {
                 Version = versions.TryGetValue(e.Id, out var version) ? Concurrency.ETagOf(version) : null,
+                CanEdit = rights[e.Id].Edit,
+                CanDelete = rights[e.Id].Delete,
             })
             .ToList());
     }
@@ -236,12 +248,14 @@ public static class EntranceEndpoints
         var cave = entrance is null
             ? null
             : await db.Features.FirstOrDefaultAsync(f => f.Id == entrance.CaveFeatureId, ct);
-        if (entrance is null || cave is null || !(await access.DecideAsync(ctx, AccessAction.Read, cave, ct)).Allowed)
+        if (entrance is null || cave is null
+            || !(await EntranceRights.DecideAsync(access, ctx, AccessAction.Read, entrance.Feature, cave, ct: ct)).Allowed)
         {
             return ApiProblems.NotFound("entrance.not_found");
         }
 
-        if (!(await access.DecideAsync(ctx, AccessAction.Write, cave, ct)).Allowed)
+        var right = await EntranceRights.DecideAsync(access, ctx, AccessAction.Write, entrance.Feature, cave, ct: ct);
+        if (!right.Allowed)
         {
             return ApiProblems.Forbidden();
         }
@@ -258,6 +272,16 @@ public static class EntranceEndpoints
 
         var canViewExact = (await protection.ExactViewIdsAsync(ctx, [entrance.Id], ct)).Contains(entrance.Id);
         var feature = entrance.Feature;
+
+        // Somebody given the entrance alone edits what is the entrance's own. Which entrance is the
+        // main one, and where the main one stands, is where the cave is drawn.
+        if (right.EntranceOnly
+            && (request.IsMain != entrance.IsMain
+                || (entrance.IsMain && canViewExact && MovesPoint(feature, entrance, request))))
+        {
+            return EntranceRefusals.CaveWriteRequired();
+        }
+
         feature.Name = request.Name;
         feature.Description = request.Description;
         entrance.EntranceTypeId = request.EntranceTypeId;
@@ -307,8 +331,17 @@ public static class EntranceEndpoints
 
         // Mask the response to the caller's own view (mirrors the list rule): after the guard
         // restored the precise stored values, returning them exact would leak them.
-        return TypedResults.Ok(ToDto(feature, entrance, canViewExact, accessOptions.Value.LocationGridMeters));
+        var caveReadable = (await access.DecideAsync(ctx, AccessAction.Read, cave, ct)).Allowed;
+        return TypedResults.Ok(ToDto(
+            feature, entrance, canViewExact, accessOptions.Value.LocationGridMeters, caveReadable));
     }
+
+    /// <summary>Whether the save would put the entrance's point or its altitude anywhere but where they are.</summary>
+    private static bool MovesPoint(Feature feature, CaveEntrance entrance, EntranceWriteRequest request) =>
+        feature.Geom is not Point stored
+        || stored.X != request.Geom.Coordinates[0]
+        || stored.Y != request.Geom.Coordinates[1]
+        || entrance.Altitude != AltitudeOf(request);
 
     private static async Task<Results<NoContent, ProblemHttpResult>> DeleteAsync(
         Guid id,
@@ -324,18 +357,27 @@ public static class EntranceEndpoints
         // Deliberately untracked: the soft delete stamps the rows in the database, and a
         // tracked copy still carrying the pre-delete state would make the cave mirror below
         // count this entrance as present.
-        var entrance = await db.CaveEntrances.AsNoTracking().FirstOrDefaultAsync(e => e.Id == id, ct);
+        var entrance = await db.CaveEntrances.AsNoTracking().Include(e => e.Feature)
+            .FirstOrDefaultAsync(e => e.Id == id, ct);
         var cave = entrance is null
             ? null
             : await db.Features.FirstOrDefaultAsync(f => f.Id == entrance.CaveFeatureId, ct);
-        if (entrance is null || cave is null || !(await access.DecideAsync(ctx, AccessAction.Read, cave, ct)).Allowed)
+        if (entrance is null || cave is null
+            || !(await EntranceRights.DecideAsync(access, ctx, AccessAction.Read, entrance.Feature, cave, ct: ct)).Allowed)
         {
             return ApiProblems.NotFound("entrance.not_found");
         }
 
-        if (!(await access.DecideAsync(ctx, AccessAction.Write, cave, ct)).Allowed)
+        var right = await EntranceRights.DecideAsync(access, ctx, AccessAction.Delete, entrance.Feature, cave, ct: ct);
+        if (!right.Allowed)
         {
             return ApiProblems.Forbidden();
+        }
+
+        // Deleting the main entrance hands the role on and moves the cave.
+        if (entrance.IsMain && right.EntranceOnly)
+        {
+            return EntranceRefusals.CaveWriteRequired();
         }
 
         await using var hold = await Concurrency.HoldIfMatchAsync(
@@ -371,12 +413,13 @@ public static class EntranceEndpoints
 
     // Entrance features always carry a point geometry (enforced by the write service and a
     // database check constraint), so the cast is total.
-    internal static EntranceDto ToDto(Feature feature, CaveEntrance entrance, bool exact, double gridMeters)
+    internal static EntranceDto ToDto(
+        Feature feature, CaveEntrance entrance, bool exact, double gridMeters, bool caveReadable = true)
     {
         var point = (Point)feature.Geom!;
         return new EntranceDto(
             feature.Id,
-            entrance.CaveFeatureId,
+            caveReadable ? entrance.CaveFeatureId : null,
             feature.Name,
             entrance.EntranceTypeId,
             entrance.IsMain,

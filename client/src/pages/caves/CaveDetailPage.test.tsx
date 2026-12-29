@@ -176,6 +176,8 @@ function entrance(id: string, lon: number, lat: number, approximate: boolean): E
     approximateLocation: approximate,
     positionQuality: 'gps',
     geom: { type: 'Point', coordinates: [lon, lat] },
+    canEdit: true,
+    canDelete: true,
   } as unknown as Entrance;
 }
 
@@ -352,6 +354,21 @@ describe('CaveDetailPage entrances table', () => {
 
     expect(fitGeoJsonGeometry).toHaveBeenCalledWith(expect.anything(), 12);
     expect(navigate).toHaveBeenCalledWith('/map');
+  });
+
+  it('offers to edit and delete an entrance by what its own row says', () => {
+    entrances = [
+      { ...entrance('mine', 22.85, 46.55, false), canEdit: true, canDelete: true },
+      { ...entrance('edited', 22.86, 46.55, false), canEdit: true, canDelete: false },
+      { ...entrance('kept', 22.87, 46.55, false), canEdit: false, canDelete: false },
+    ];
+    show();
+
+    const offered = (name: string) =>
+      ['Edit', 'Delete'].map((action) => within(row(name)).queryByLabelText(`${action} the entrance ${name}`) !== null);
+    expect(offered('Entrance mine')).toEqual([true, true]);
+    expect(offered('Entrance edited')).toEqual([true, false]);
+    expect(offered('Entrance kept')).toEqual([false, false]);
   });
 
   it('marks the approximate row and leaves the surveyed one unmarked', () => {

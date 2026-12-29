@@ -327,6 +327,11 @@ public sealed partial class DeviceSyncUndoService(
             // the upload. Deleting a cave deletes the entrances inside it, so this is also how an
             // entrance the upload created under a cave it created ends up.
             var alive = await db.Features.AsNoTracking().AnyAsync(f => f.Id == createdId, ct);
+            if (alive && await RuleKeepsAsync(ctx, createdId, ct))
+            {
+                return NotUndone(item, createdId, SyncUndoChanges.Created, SyncUndoReasons.Forbidden);
+            }
+
             if (alive)
             {
                 await writer.SoftDeleteAsync(createdId, ct);
@@ -377,6 +382,24 @@ public sealed partial class DeviceSyncUndoService(
         return change == SyncUndoChanges.Deleted
             ? await UndoDeletionAsync(item, rowId, deletion!, state.DeletedAt is not null, ctx, force, ct)
             : await UndoEditAsync(item, rowId, edits, deletion, state.DeletedAt is not null, ctx, force, ct);
+    }
+
+    /// <summary>
+    /// Whether a rule written on this entrance keeps the caller from deleting it. Everything else an
+    /// upload created goes with its undo, whoever holds the undo; somebody who has since fenced one
+    /// entrance off meant that one to stay.
+    /// </summary>
+    private async Task<bool> RuleKeepsAsync(AccessContext ctx, Guid featureId, CancellationToken ct)
+    {
+        var entrance = await db.Features.AsNoTracking()
+            .Include(f => f.Entrance)
+            .FirstOrDefaultAsync(f => f.Id == featureId && f.Kind == FeatureKind.CaveEntrance, ct);
+        var cave = entrance?.Entrance is { } row
+            ? await db.Features.AsNoTracking().FirstOrDefaultAsync(f => f.Id == row.CaveFeatureId, ct)
+            : null;
+        return entrance is not null && cave is not null
+            && !(await EntranceRights.DecideAsync(
+                access, ctx, AccessAction.Delete, entrance, cave, () => Task.FromResult(true), ct)).Allowed;
     }
 
     private async Task<SyncUndoItemResult> UndoDeletionAsync(
@@ -453,11 +476,23 @@ public sealed partial class DeviceSyncUndoService(
             .Include(f => f.Entrance)
             .FirstAsync(f => f.Id == rowId, ct);
 
-        // An entrance is changed under its cave's permission, as its own edit is.
-        var governing = feature.Entrance is { } own
-            ? await db.Features.FirstOrDefaultAsync(f => f.Id == own.CaveFeatureId, ct)
-            : feature;
-        if (governing is null || !(await access.DecideAsync(ctx, AccessAction.Write, governing, ct)).Allowed)
+        // An entrance is changed under the rule written on it, and its cave's permission where there
+        // is none, as its own edit is.
+        var entranceOnly = false;
+        if (feature.Entrance is { } own)
+        {
+            var cave = await db.Features.FirstOrDefaultAsync(f => f.Id == own.CaveFeatureId, ct);
+            var right = cave is null
+                ? default
+                : await EntranceRights.DecideAsync(access, ctx, AccessAction.Write, feature, cave, ct: ct);
+            if (!right.Allowed)
+            {
+                return NotUndone(item, rowId, SyncUndoChanges.Updated, SyncUndoReasons.Forbidden);
+            }
+
+            entranceOnly = right.EntranceOnly;
+        }
+        else if (!(await access.DecideAsync(ctx, AccessAction.Write, feature, ct)).Allowed)
         {
             return NotUndone(item, rowId, SyncUndoChanges.Updated, SyncUndoReasons.Forbidden);
         }
@@ -512,6 +547,13 @@ public sealed partial class DeviceSyncUndoService(
             var reason = field == DeviceEditTime
                 ? view.Redacted.Contains(field) ? HistoryRestoreReasons.Redacted : null
                 : history.Gate(feature, firstChanges, field, view.Exact, view.Redacted);
+
+            // What would move the cave with the entrance is not given by a rule on the entrance.
+            if (reason is null && entranceOnly && HistoryRestoreService.ChangesTheCave(feature, field))
+            {
+                reason = HistoryRestoreReasons.Forbidden;
+            }
+
             if (reason is null && !force
                 && !HistoryValues.StillRecorded(
                     (lastChanges[field] as JsonObject)?["new"],
