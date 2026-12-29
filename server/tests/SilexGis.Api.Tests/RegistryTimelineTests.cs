@@ -221,7 +221,11 @@ public sealed class RegistryTimelineTests : IAsyncLifetime, IDisposable, IClassF
             await CreateCaveAsync(area, "1952");
         }
 
-        await CreateCaveAsync(area, "1953", visibility: "private");
+        // Closed to the viewer by name and not by private visibility: a cave filed under an area may
+        // be read by whoever may read the area.
+        var closed = await CreateCaveAsync(area, "1953");
+        await DenyReadAsync(closed);
+        (await viewer.GetAsync($"/api/v1/caves/{closed}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
 
         (await TimelineAsync(owner, $"areaId={area}"))
             .GetProperty("discovered").GetProperty("caveCount").GetInt32().ShouldBe(4);
@@ -362,7 +366,9 @@ public sealed class RegistryTimelineTests : IAsyncLifetime, IDisposable, IClassF
         await StudyAreaRefusal.ShouldBeTheSharedRefusalAsync(
             await viewer.GetAsync(Route($"areaId={Guid.NewGuid()}")), "an area that does not exist");
 
-        var hidden = await CreateCaveAsync(await CreateAreaAsync(), "1952", visibility: "private");
+        var hidden = await CreateCaveAsync(await CreateAreaAsync(), "1952");
+        (await viewer.GetAsync(Route($"caveId={hidden}"))).StatusCode.ShouldBe(HttpStatusCode.OK);
+        await DenyReadAsync(hidden);
         (await owner.GetAsync(Route($"caveId={hidden}"))).StatusCode.ShouldBe(HttpStatusCode.OK);
         await ShouldBeRefusedAsync(viewer, $"caveId={hidden}", HttpStatusCode.NotFound, "feature.not_found");
         await ShouldBeRefusedAsync(viewer, $"caveId={Guid.NewGuid()}", HttpStatusCode.NotFound, "feature.not_found");
@@ -466,14 +472,14 @@ public sealed class RegistryTimelineTests : IAsyncLifetime, IDisposable, IClassF
     });
 
     private Task<Guid> CreateCaveAsync(
-        Guid areaId, string? discoveryDate, string visibility = "authenticated", bool locationProtected = false) =>
+        Guid areaId, string? discoveryDate, bool locationProtected = false) =>
         CreatedAsync("/api/v1/caves", new
         {
             name = $"Time {Guid.NewGuid():N}"[..30],
             caveTypeId,
             discoveryDate,
             parentId = areaId,
-            visibility,
+            visibility = "authenticated",
             locationProtected,
             explorationStatus = "Unknown",
             isShowCave = false,
