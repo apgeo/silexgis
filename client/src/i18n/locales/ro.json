@@ -9677,6 +9677,11 @@
       "another": "Fă alt document",
       "sameFile": "Documentul conține deja exact acest fișier.",
       "private": "Localizarea unei peșteri cuprinse în acest depozit este protejată, așa că documentul îl vede doar proprietarul lui și nu apare pe pagina peșterii.",
+      "privateReadByFewer": "Depozitul cuprinde și o peșteră pe care o pot citi mai puține persoane, iar fișierul o poate desena și pe ea. De aceea documentul îl vede doar proprietarul lui și nu apare pe pagina peșterii.",
+      "narrowed": "Documentul îl vede acum doar proprietarul lui și nu mai apare pe pagina peșterii, din cauza unei peșteri cuprinse în acest depozit.",
+      "attachedElsewhere_one": "Este atașat în continuare la încă un element, iar cine îl citește pe acela ajunge și la document.",
+      "attachedElsewhere_few": "Este atașat în continuare la alte {{count}} elemente, iar cine le citește pe acelea ajunge și la document.",
+      "attachedElsewhere_other": "Este atașat în continuare la alte {{count}} de elemente, iar cine le citește pe acelea ajunge și la document.",
       "create": "Salvează",
       "addRevision": "Adaugă revizia",
       "outcome": {
@@ -9686,7 +9691,8 @@
       },
       "refusals": {
         "notAnOutput": "Doar un fișier compilat de construire poate fi salvat ca document.",
-        "documentNotFound": "Documentul în care a fost salvat acest fișier nu mai există sau nu ai voie să îl modifici. Uită-te din nou și alege."
+        "documentNotFound": "Documentul în care a fost salvat acest fișier nu mai există sau nu ai voie să îl modifici. Uită-te din nou și alege.",
+        "caveNotCovered": "Construirea a fost făcută înainte ca ținta ei să fie legată de această peșteră. Construiește din nou ca să salvezi fișierul aici."
       }
     },
     "fileKind": {

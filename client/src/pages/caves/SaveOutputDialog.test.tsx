@@ -28,7 +28,7 @@ const { default: SaveOutputDialog } = await import('./SaveOutputDialog.tsx');
 
 const file = { id: 'a1', fileName: 'plan.pdf' } as unknown as PipelineArtefact;
 
-const fresh: PipelineOutputDocument = { caveId: 'c1', caveName: 'Invented Cave', title: 'Invented repository · plan-pdf', private: false, existing: null };
+const fresh: PipelineOutputDocument = { caveId: 'c1', caveName: 'Invented Cave', title: 'Invented repository · plan-pdf', private: false, privateReason: null, existing: null };
 
 const before = (sameFile: boolean): PipelineOutputDocument => ({
   ...fresh,
@@ -55,7 +55,7 @@ afterEach(cleanup);
 
 describe('SaveOutputDialog', () => {
   it('names the cave, takes a title and links to the document made', async () => {
-    save.mockResolvedValue({ outcome: 'created', documentId: 'd9', fileId: 'f9' });
+    save.mockResolvedValue({ outcome: 'created', documentId: 'd9', fileId: 'f9', narrowed: false, detached: false, attachedElsewhere: 0 });
     show();
     expect(screen.getByTestId('save-output-dialog').textContent).toContain('It becomes a document of the cave Invented Cave.');
     expect(screen.queryByTestId('save-output-private')).toBeNull();
@@ -67,12 +67,14 @@ describe('SaveOutputDialog', () => {
     fireEvent.click(confirm());
     await waitFor(() => expect(save).toHaveBeenCalledWith({ title: 'Plan of 2026', revisionOf: null }));
     expect((await screen.findByTestId('save-output-done')).textContent).toContain('Saved as a new document.');
+    expect(screen.queryByTestId('save-output-narrowed')).toBeNull();
+    expect(screen.queryByTestId('save-output-elsewhere')).toBeNull();
     expect(screen.getByRole('link', { name: 'Open the document' }).getAttribute('href')).toBe('/documents/d9');
   });
 
   it('offers a revision of the document it was saved to first, and another document as a choice', async () => {
     offer = { data: before(false), isError: false };
-    save.mockResolvedValue({ outcome: 'revised', documentId: 'd1', fileId: 'f2' });
+    save.mockResolvedValue({ outcome: 'revised', documentId: 'd1', fileId: 'f2', narrowed: true, detached: true, attachedElsewhere: 2 });
     show();
     expect(screen.queryByTestId('save-output-title')).toBeNull();
     fireEvent.click(screen.getByTestId('save-output-new'));
@@ -81,6 +83,9 @@ describe('SaveOutputDialog', () => {
     fireEvent.click(confirm());
     await waitFor(() => expect(save).toHaveBeenCalledWith({ revisionOf: 'd1', title: null }));
     expect((await screen.findByTestId('save-output-done')).textContent).toContain('Saved as a new revision of the document.');
+    // What saving did to the document because of the caves it may draw is told, and where it is still reached from.
+    expect(screen.getByTestId('save-output-narrowed').textContent).toContain('now private to its owner');
+    expect(screen.getByTestId('save-output-elsewhere').textContent).toContain('2 other things');
   });
 
   it('adds no revision of the very same file', () => {
@@ -90,14 +95,20 @@ describe('SaveOutputDialog', () => {
     expect(confirm().disabled).toBe(true);
   });
 
-  it('says beforehand that a document of a protected cave stays private', () => {
-    offer = { data: { ...fresh, private: true }, isError: false };
+  it.each([
+    ['protected', 'is protected'],
+    ['readByFewer', 'fewer people may read'],
+  ])('says beforehand that the document stays private, and why: %s', (privateReason, said) => {
+    offer = { data: { ...fresh, private: true, privateReason }, isError: false };
     show();
-    expect(screen.getByTestId('save-output-private').textContent).toContain('private to its owner');
+    const text = screen.getByTestId('save-output-private').textContent;
+    expect(text).toContain('private to its owner');
+    expect(text).toContain(said);
   });
 
   it.each([
     ['pipeline_artefact.document_not_found', 404, 'The document this file was saved to is gone'],
+    ['pipeline_artefact.cave_not_covered', 409, 'Build again to save the file here.'],
     ['file.quota_exceeded', 409, ''],
     ['pipeline_release.files_gone', 409, "This release's files were removed with its build."],
   ])('words the refusal %s', async (code, status, said) => {

@@ -24,11 +24,17 @@ const OUTCOME_KEYS: Record<string, string> = {
   unchanged: 'pipelines.saveDocument.outcome.unchanged',
 };
 
+/** Why the document is private, by the reason the server gives. */
+const PRIVATE_KEYS: Record<string, string> = {
+  protected: 'pipelines.saveDocument.private',
+  readByFewer: 'pipelines.saveDocument.privateReadByFewer',
+};
+
 /**
  * Saves one of a build's compiled files as a document of the cave its target feeds.
  *
  * The server says first what it would make: of which cave, under which title, and whether it stays
- * private because a cave the repository covers has a protected location. An output saved before is
+ * private because of a cave the repository covers. An output saved before is
  * offered as a revision of the same document, which is what a newer drawing of the same map is; a
  * second document is still a choice, never the default.
  */
@@ -94,13 +100,26 @@ export default function SaveOutputDialog({ runId, file, onClose }: { runId: stri
         ) : !offer.data ? (
           <Spin />
         ) : saved ? (
-          <Alert
-            type="success"
-            showIcon
-            title={t(OUTCOME_KEYS[saved.outcome] ?? 'pipelines.saveDocument.outcome.created')}
-            description={<Link to={`/documents/${saved.documentId}`}>{t('documents.open')}</Link>}
-            data-testid="save-output-done"
-          />
+          <>
+            <Alert
+              type="success"
+              showIcon
+              title={t(OUTCOME_KEYS[saved.outcome] ?? 'pipelines.saveDocument.outcome.created')}
+              description={<Link to={`/documents/${saved.documentId}`}>{t('documents.open')}</Link>}
+              data-testid="save-output-done"
+            />
+            {(saved.narrowed || saved.detached) && (
+              <Alert type="info" showIcon title={t('pipelines.saveDocument.narrowed')} data-testid="save-output-narrowed" />
+            )}
+            {saved.attachedElsewhere > 0 && (
+              <Alert
+                type="warning"
+                showIcon
+                title={t('pipelines.saveDocument.attachedElsewhere', { count: saved.attachedElsewhere })}
+                data-testid="save-output-elsewhere"
+              />
+            )}
+          </>
         ) : (
           <>
             <Typography.Text>{t('pipelines.saveDocument.ofCave', { cave: offer.data.caveName })}</Typography.Text>
@@ -132,7 +151,7 @@ export default function SaveOutputDialog({ runId, file, onClose }: { runId: stri
               />
             )}
             {offer.data.private && (
-              <Alert type="warning" showIcon title={t('pipelines.saveDocument.private')} data-testid="save-output-private" />
+              <Alert type="warning" showIcon title={t(PRIVATE_KEYS[offer.data.privateReason ?? ''] ?? 'pipelines.saveDocument.private')} data-testid="save-output-private" />
             )}
             {failure && <Alert type="error" showIcon title={failure} data-testid="save-output-failure" />}
           </>

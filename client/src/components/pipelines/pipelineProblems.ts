@@ -78,6 +78,7 @@ export const PIPELINE_REQUEST_ERROR_KEYS: Record<string, string> = {
   'pipeline_artefact.not_found': 'pipelines.fileNoLongerThere',
   'pipeline_artefact.not_an_output': 'pipelines.saveDocument.refusals.notAnOutput',
   'pipeline_artefact.document_not_found': 'pipelines.saveDocument.refusals.documentNotFound',
+  'pipeline_artefact.cave_not_covered': 'pipelines.saveDocument.refusals.caveNotCovered',
   'pipeline.git_server_address': 'pipelines.link.refusals.gitServerAddress',
   'git_server.not_enabled': 'gitAccess.problems.serverNotEnabled',
   'git_server.unreachable': 'gitAccess.problems.unreachable',

@@ -9677,6 +9677,10 @@
       "another": "Make another document",
       "sameFile": "That document already holds this very file.",
       "private": "The location of a cave this repository covers is protected, so the document is private to its owner and is not listed on the cave's page.",
+      "privateReadByFewer": "This repository also covers a cave that fewer people may read, and the file may draw it too. So the document is private to its owner and is not listed on the cave's page.",
+      "narrowed": "The document is now private to its owner and is no longer listed on the cave's page, because of a cave this repository covers.",
+      "attachedElsewhere_one": "It is still attached to {{count}} other thing, and whoever reads that reaches the document there.",
+      "attachedElsewhere_other": "It is still attached to {{count}} other things, and whoever reads those reaches the document there.",
       "create": "Save",
       "addRevision": "Add the revision",
       "outcome": {
@@ -9686,7 +9690,8 @@
       },
       "refusals": {
         "notAnOutput": "Only a file the build compiled can be saved as a document.",
-        "documentNotFound": "The document this file was saved to is gone, or you may not change it. Look again and choose."
+        "documentNotFound": "The document this file was saved to is gone, or you may not change it. Look again and choose.",
+        "caveNotCovered": "This build was made before its target fed this cave. Build again to save the file here."
       }
     },
     "fileKind": {
