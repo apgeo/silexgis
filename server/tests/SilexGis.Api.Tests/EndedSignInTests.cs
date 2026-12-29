@@ -291,9 +291,13 @@ public sealed class EndedSignInTests : IAsyncLifetime, IDisposable, IClassFixtur
 
     public ValueTask DisposeAsync()
     {
-        admin?.Dispose();
+        Dispose();
         return ValueTask.CompletedTask;
     }
 
-    public void Dispose() => factory.Dispose();
+    public void Dispose()
+    {
+        admin?.Dispose();
+        factory.Dispose();
+    }
 }

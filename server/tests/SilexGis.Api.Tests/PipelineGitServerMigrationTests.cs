@@ -79,7 +79,7 @@ public sealed class PipelineGitServerMigrationTests(PostgresFixture postgres) : 
         }
 
         var after = await FingerprintAsync(connectionString, before.ToDictionary(t => t.Key, t => t.Value.Columns));
-        foreach (var (table, was) in before)
+        foreach (var (table, was) in before.Where(t => !MigrationFixtureSql.RemovedTables.Contains(t.Key)))
         {
             after[table].ShouldBe(was, $"the rows of {table} changed");
         }

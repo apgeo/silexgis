@@ -30,7 +30,11 @@ public sealed class HistoryCaveDisclosureTests(PostgresFixture postgres)
 
     public async ValueTask InitializeAsync() => world = await CaveDenyWorld.CreateAsync(postgres.ConnectionString);
 
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    public ValueTask DisposeAsync()
+    {
+        Dispose();
+        return ValueTask.CompletedTask;
+    }
 
     public void Dispose() => world.Dispose();
 
