@@ -92,6 +92,8 @@ public class TherionCompileCopyTests
         await Task.Run(() =>
         {
             TherionCompileCopy.ForCompile(text, ["a-1p.th2"]);
+            TherionCompileCopy.WithSketches(text, ["a-1p.th2"]);
+            TherionCompileCopy.CommentedFixes(text);
             TherionCompileCopy.UnsafeReferences("a.th", text, ["a.th", "a-1p.th2"]);
         }).WaitAsync(TimeSpan.FromSeconds(20)).ShouldNotThrowAsync(what);
     }
