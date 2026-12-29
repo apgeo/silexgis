@@ -17,7 +17,23 @@ internal static class MadeUpShapefile
     /// archive, or in <paramref name="folder"/> of it.
     /// </summary>
     /// <param name="leaveOut">Extensions of the parts not to put in, as <c>.prj</c>.</param>
-    public static byte[] Zip((string Name, double X, double Y)[] points, int epsg = 4326, string[]? leaveOut = null, string folder = "", string stem = "points")
+    public static byte[] Zip((string Name, double X, double Y)[] points, int epsg = 4326, string[]? leaveOut = null, string folder = "", string stem = "points") =>
+        Archive([.. Files(points, epsg, stem)
+            .Where(f => !(leaveOut ?? []).Contains(f.Key))
+            .Select(f => (folder + stem + f.Key, f.Value))]);
+
+    /// <summary>The coordinate system as its .prj would say it in the notation that followed the one shapefiles are written in.</summary>
+    public static string NewerNotationOf(int epsg)
+    {
+        GdalRuntime.Configure();
+        using var reference = new SpatialReference("");
+        reference.ImportFromEPSG(epsg);
+        reference.ExportToWkt(out var text, ["FORMAT=WKT2_2019"]);
+        return text;
+    }
+
+    /// <summary>The parts of one shapefile of points in <paramref name="epsg"/>, by extension.</summary>
+    public static IReadOnlyDictionary<string, byte[]> Files((string Name, double X, double Y)[] points, int epsg = 4326, string stem = "points")
     {
         GdalRuntime.Configure();
         var root = Directory.CreateDirectory(Path.Combine(TestScratch.Root, $"silexgis-test-shapefile-{Guid.NewGuid():N}")).FullName;
@@ -40,9 +56,7 @@ internal static class MadeUpShapefile
                 }
             }
 
-            return Archive([.. Directory.EnumerateFiles(root)
-                .Where(f => !(leaveOut ?? []).Contains(Path.GetExtension(f)))
-                .Select(f => (folder + Path.GetFileName(f), File.ReadAllBytes(f)))]);
+            return Directory.EnumerateFiles(root).ToDictionary(f => Path.GetExtension(f), File.ReadAllBytes);
         }
         finally
         {

@@ -13,7 +13,7 @@ public class ShapefileSetTests
     public void One_whole_shapefile_and_several_side_by_side_are_taken()
     {
         Check("plan.shp", "plan.shx", "plan.dbf", "plan.prj").ShouldBeNull();
-        Check("PLAN.SHP", "plan.shx", "Plan.dbf", "plan.PRJ", "plan.cpg").ShouldBeNull();
+        Check("PLAN.SHP", "PLAN.shx", "PLAN.DBF", "PLAN.PRJ", "PLAN.cpg").ShouldBeNull();
         Check("a.shp", "a.shx", "a.dbf", "a.prj", "b.shp", "b.shx", "b.dbf", "b.prj").ShouldBeNull();
         // A note beside them is nobody's part.
         Check("plan.shp", "plan.shx", "plan.dbf", "plan.prj", "readme.txt").ShouldBeNull();
@@ -27,6 +27,15 @@ public class ShapefileSetTests
     [InlineData("a.shp", "a.shx", "a.dbf", "a.prj", "b.dbf")]
     public void A_shapefile_without_its_shapes_its_index_or_its_attributes_is_incomplete(params string[] names) =>
         Check(names).ShouldBe(ShapefileProblem.Incomplete);
+
+    /// <summary>The library that reads them looks for a part under exactly the shapes' name, its extension in small letters or in capitals.</summary>
+    [Theory]
+    [InlineData(ShapefileProblem.NoCoordinateSystem, "plan.shp", "plan.shx", "plan.dbf", "Plan.prj")]
+    [InlineData(ShapefileProblem.NoCoordinateSystem, "plan.shp", "plan.shx", "plan.dbf", "plan.Prj")]
+    [InlineData(ShapefileProblem.Incomplete, "PLAN.SHP", "plan.shx", "PLAN.dbf", "PLAN.prj")]
+    [InlineData(ShapefileProblem.Incomplete, "plan.Shp", "plan.shx", "plan.dbf", "plan.prj")]
+    public void A_part_under_another_spelling_is_a_part_that_is_not_there(ShapefileProblem problem, params string[] names) =>
+        Check(names).ShouldBe(problem);
 
     [Fact]
     public void No_files_are_no_shapefile() => Check().ShouldBe(ShapefileProblem.Incomplete);

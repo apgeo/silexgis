@@ -12,6 +12,11 @@ namespace SilexGis.Domain.Geo;
 /// is its outline, its lines, its areas and its points. Without the coordinate system the
 /// coordinates are only numbers: read as degrees they would lie somewhere else, so a set in which
 /// one shapefile has none is refused whole.
+/// <para>
+/// The parts of one shapefile have exactly one name, capitals included, and an extension in small
+/// letters or in capitals: that is how the library that reads them looks for them, and a part it does
+/// not find is a part that is not there, whatever a person sees in the folder.
+/// </para>
 /// </remarks>
 public static class ShapefileSet
 {
@@ -62,29 +67,30 @@ public static class ShapefileSet
         }
 
         var parts = names.Where(IsPart).ToList();
-        var shapes = parts
-            .Where(n => string.Equals(Path.GetExtension(n), ShapeExtension, StringComparison.OrdinalIgnoreCase))
-            .Select(Path.GetFileNameWithoutExtension)
-            .ToList();
-        if (shapes.Count == 0 || parts.Any(p => !shapes.Contains(Path.GetFileNameWithoutExtension(p), StringComparer.OrdinalIgnoreCase)))
-        {
-            // Attributes or a coordinate system with no shapes beside them: a part was lost.
-            return ShapefileProblem.Incomplete;
-        }
+        var shapes = parts.Where(n => IsWritten(n, ShapeExtension)).Select(Path.GetFileNameWithoutExtension).ToList();
 
         string? Part(string? stem, string extension) => parts.FirstOrDefault(
-            p => string.Equals(Path.GetFileNameWithoutExtension(p), stem, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(Path.GetExtension(p), extension, StringComparison.OrdinalIgnoreCase));
+            p => string.Equals(Path.GetFileNameWithoutExtension(p), stem, StringComparison.Ordinal) && IsWritten(p, extension));
 
-        if (shapes.Any(s => Required.Any(e => Part(s, e) is null)))
+        if (shapes.Count == 0 || shapes.Any(s => Required.Any(e => Part(s, e) is null)))
         {
             return ShapefileProblem.Incomplete;
         }
 
-        return shapes.Any(s => Part(s, CoordinateSystemExtension) is not { } prj || !hasCoordinateSystem(prj))
-            ? ShapefileProblem.NoCoordinateSystem
+        if (shapes.Any(s => Part(s, CoordinateSystemExtension) is not { } prj || !hasCoordinateSystem(prj)))
+        {
+            return ShapefileProblem.NoCoordinateSystem;
+        }
+
+        // Attributes or a coordinate system with no shapes beside them: a part was lost.
+        return parts.Any(p => !shapes.Contains(Path.GetFileNameWithoutExtension(p), StringComparer.Ordinal))
+            ? ShapefileProblem.Incomplete
             : null;
     }
+
+    /// <summary>Whether a name ends in the extension as it is looked for: all in small letters, or all in capitals.</summary>
+    private static bool IsWritten(string name, string extension) =>
+        Path.GetExtension(name) is var written && (written == extension || written == extension.ToUpperInvariant());
 }
 
 /// <summary>Why a set of shapefiles cannot become a map layer.</summary>

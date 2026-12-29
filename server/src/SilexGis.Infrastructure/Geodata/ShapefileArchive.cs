@@ -91,7 +91,9 @@ public sealed class ShapefileArchive(IOptions<UploadedGeodataOptions> options)
         using var system = new SpatialReference(null);
         try
         {
-            return system.ImportFromWkt(ref text) == 0 && (system.IsGeographic() != 0 || system.IsProjected() != 0);
+            // As the shapefile reader itself reads the file: a text it does not understand gives the import
+            // no coordinate system, whatever else would understand it.
+            return system.ImportFromESRI(text.Split('\n')) == 0 && (system.IsGeographic() != 0 || system.IsProjected() != 0);
         }
         catch (ApplicationException)
         {

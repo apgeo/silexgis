@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.Extensions.Options;
 using Shouldly;
 using SilexGis.Api.Tests.Support;
+using SilexGis.Domain;
 using SilexGis.Domain.Geo;
 using SilexGis.Infrastructure.Geodata;
 
@@ -45,6 +46,71 @@ public sealed class ShapefileArchiveTests : IDisposable
     [InlineData("LOCAL_CS[\"Invented local grid\",UNIT[\"metre\",1]]")]
     public void A_prj_that_names_no_place_on_the_earth_is_no_coordinate_system(string prj) =>
         Check(Whole(prj)).ShouldBe(ShapefileProblem.NoCoordinateSystem);
+
+    /// <summary>
+    /// The check and the import have to find the same coordinate system: an archive the check takes and the
+    /// reader finds none in would be drawn wherever its numbers fall as degrees.
+    /// </summary>
+    [Theory]
+    [InlineData("points.shp", "points.shx", "points.dbf", "points.prj", true)]
+    [InlineData("POINTS.SHP", "POINTS.SHX", "POINTS.DBF", "POINTS.PRJ", true)]
+    [InlineData("points.shp", "points.SHX", "points.DBF", "points.PRJ", true)]
+    [InlineData("points.shp", "points.shx", "points.dbf", "Points.prj", false)]
+    [InlineData("points.shp", "points.shx", "points.dbf", "points.Prj", false)]
+    public void What_the_check_takes_the_reader_places_and_what_the_reader_cannot_place_is_refused(
+        string shp, string shx, string dbf, string prj, bool taken)
+    {
+        var parts = MadeUpShapefile.Files(Projected, epsg: 32635);
+        var archive = MadeUpShapefile.Archive((shp, parts[".shp"]), (shx, parts[".shx"]), (dbf, parts[".dbf"]), (prj, parts[".prj"]));
+
+        Check(archive).ShouldBe(taken ? null : ShapefileProblem.NoCoordinateSystem);
+        ReadsRightly(archive).ShouldBe(taken);
+    }
+
+    /// <summary>The newer way of writing a coordinate system down, which the shapefile reader may or may not know.</summary>
+    [Fact]
+    public void A_coordinate_system_in_the_newer_notation_is_judged_as_the_reader_judges_it()
+    {
+        var parts = MadeUpShapefile.Files(Projected, epsg: 32635);
+        var archive = MadeUpShapefile.Archive(
+            ("points.shp", parts[".shp"]), ("points.shx", parts[".shx"]), ("points.dbf", parts[".dbf"]),
+            ("points.prj", Encoding.UTF8.GetBytes(MadeUpShapefile.NewerNotationOf(32635))));
+
+        (Check(archive) is null).ShouldBe(ReadsRightly(archive));
+    }
+
+    /// <summary>An upload is not held to the check, so the import itself must not take metres for degrees, or degrees of nowhere for a place.</summary>
+    [Fact]
+    public void The_import_refuses_a_shapefile_that_names_no_coordinate_system()
+    {
+        var refused = Should.Throw<VectorIOException>(() => Read(MadeUpShapefile.Zip(Points, leaveOut: [".prj"])));
+        refused.Message.ShouldContain("coordinate system");
+        Read(MadeUpShapefile.Zip(Points)).Features.Count.ShouldBe(1);
+    }
+
+    /// <summary>A place in metres of a projection, which are no degrees: 25.6 east, 45.8 north.</summary>
+    private static readonly (string, double, double)[] Projected = [("Invented shaft", 391205.1, 5072779.5)];
+
+    private bool ReadsRightly(byte[] archive)
+    {
+        try
+        {
+            var place = Read(archive).Features.ShouldHaveSingleItem().Geom.Coordinate;
+            (Math.Abs(place.X - 25.6) < 0.01 && Math.Abs(place.Y - 45.8) < 0.01).ShouldBeTrue($"placed at {place}");
+            return true;
+        }
+        catch (VectorIOException)
+        {
+            return false;
+        }
+    }
+
+    private VectorDataset Read(byte[] archive)
+    {
+        var path = Path.Combine(root, Guid.NewGuid().ToString("N") + ".zip");
+        File.WriteAllBytes(path, archive);
+        return new GdalVectorIO().Read(path, GeofileFormat.Shapefile);
+    }
 
     [Fact]
     public void A_prj_larger_than_one_can_be_is_no_coordinate_system() =>
