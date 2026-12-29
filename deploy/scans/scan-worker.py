@@ -1981,13 +1981,21 @@ def surface_parameters(job: Job) -> dict:
     return values
 
 
+# A header's extent is rounded to the file's own steps, so a point this little outside it is inside.
+EXTENT_TOLERANCE_M = 0.01
+# More of a cloud than this outside the extent its header gives, and one of the two is wrong.
+OUTSIDE_EXTENT_SHARE = 0.01
+
+
 def voxel_centroids(job: Job, source: Path, shift, voxel_m: float, fraction_end: float,
                     limit: int = SURFACE_MAX_POINTS, coarsest_m: float | None = None):
     """The cloud reduced to the mean point of each occupied voxel, in metres about the shift, read a
     chunk at a time. Cells straddling two chunks are merged, so the result does not depend on how
     the file is chunked. Past the limit the voxel is doubled, as often as it stays within the
-    coarsest one allowed; with none allowed, or past that, the cloud is refused. Returns the points
-    (n, 3) in the order of their cells, the number read, and the voxel they were made at."""
+    coarsest one allowed; with none allowed, or past that, the cloud is refused. A point outside the
+    extent the file's header gives has no cell and is left out: put into the nearest one, it would
+    draw that cell's mean point away from the rock. Returns the points (n, 3) in the order of their
+    cells, the number read, and the voxel they were made at."""
     import laspy
     import numpy as np
 
@@ -2003,13 +2011,16 @@ def voxel_centroids(job: Job, source: Path, shift, voxel_m: float, fraction_end:
     keys = np.empty(0, dtype=np.int64)
     sums = np.empty((0, 3), dtype=np.float64)
     weights = np.empty(0, dtype=np.int64)
-    read = 0
+    read = outside = 0
     with laspy.open(source) as reader:
         for chunk in reader.chunk_iterator(CHUNK_POINTS):
             job.check()
             xyz = np.column_stack((np.asarray(chunk.x) - shift[0], np.asarray(chunk.y) - shift[1],
                                    np.asarray(chunk.z) - shift[2]))
             xyz = xyz[np.all(np.isfinite(xyz), axis=1)]
+            within = np.all((xyz >= mins - EXTENT_TOLERANCE_M) & (xyz <= maxs + EXTENT_TOLERANCE_M), axis=1)
+            outside += int(len(xyz) - np.count_nonzero(within))
+            xyz = xyz[within]
             read += len(chunk)
             if len(xyz) == 0:
                 continue
@@ -2034,6 +2045,10 @@ def voxel_centroids(job: Job, source: Path, shift, voxel_m: float, fraction_end:
                 weights = np.bincount(inverse, weights=weights, minlength=len(keys)).astype(np.int64)
                 job.log(f"too many voxels; going on at {voxel_m * 100:g} cm")
             job.progress(fraction_end * read / total, f"voxels: {len(keys):,} from {read:,} of {total:,} points")
+    if outside > OUTSIDE_EXTENT_SHARE * read:
+        raise CheckFailed(f"{outside:,} of the cloud's {read:,} points lie outside the extent its header gives")
+    if outside:
+        job.log(f"{outside:,} points outside the extent the header gives were left out")
     return sums / weights[:, None], read, voxel_m
 
 
@@ -2704,6 +2719,30 @@ def self_test(root: Path) -> int:
         near = float(np.percentile(off, 95))
         expect(near < 0.05, f"19 of 20 cells' points stand within 5 cm of the wall ({near * 100:.1f} cm)")
         expect(cells[:, 0].min() > 499_999.9 and cells[:, 0].max() < 500_008.1, "in the cloud's own coordinates")
+    # A header that does not cover its points: a few astray are left out, and with many the file is wrong.
+    def astray(name: str, how_many: int):
+        with laspy.open(jobs / "estimate" / "cloud.laz") as reader:
+            corners = list(zip(reader.header.maxs, reader.header.mins))
+        cloud = laspy.read(jobs / "estimate" / "cloud.laz")
+        moved = np.asarray(cloud.x).copy()
+        moved[:how_many] += 30.0
+        cloud.x = moved
+        path = root / f"{name}.laz"
+        cloud.write(path)
+        with path.open("r+b") as handle:
+            handle.seek(179)
+            handle.write(struct.pack("<6d", *(v for pair in corners for v in pair)))
+        return job(name, "pointcloud.outline", {}, {"pointCloudLaz": "cloud.laz"}, {"cloud.laz": path})
+
+    few = astray("outline-few-astray", 100)
+    expect(few["status"] == "ok", f"an outline with a few points outside the header's extent: {few['status']} {few['reason']}")
+    if few["status"] == "ok":
+        cells = outline_of("outline-few-astray")[4]
+        expect(cells[:, 0].max() < 500_008.1, f"they draw no cell away: {cells[:, 0].max() - 500_000:.2f} m along a tube of 8 m")
+    many = astray("outline-many-astray", 4_000)
+    expect(many["status"] == "failed" and "4,000 of the cloud's 160,000 points" in many["reason"],
+           f"and with many the file is refused: {many['status']} {many['reason']}")
+
     # Fewer cells allowed than there are: the same outline at twice the cell, and refused when that is
     # still too many.
     allowed = OUTLINE_MAX_CELLS
