@@ -913,7 +913,11 @@ export function isUnfilteredApiSuite(command) {
   if (tool !== 'dotnet' || command[1] !== 'test') return false;
   const namesSuite = command.some((a) => /Api\.Tests(\.csproj)?$/.test(a.replaceAll('\\', '/').replace(/\/+$/, '')));
   if (!namesSuite) return false;
-  const narrowed = command.some((a) => a === '--filter' || a.startsWith('--filter=') || a === '--list-tests' || a === '-t');
+  // A filter with nothing in it narrows nothing: it is what a change that selects every class
+  // leaves in a command built from the printed filter.
+  const narrowed = command.some((a, i) => (a === '--filter' && Boolean(command[i + 1]?.trim()))
+    || (a.startsWith('--filter=') && a.slice('--filter='.length).trim() !== '')
+    || a === '--list-tests' || a === '-t');
   return !narrowed;
 }
 

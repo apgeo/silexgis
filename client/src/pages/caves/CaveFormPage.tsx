@@ -398,7 +398,7 @@ export default function CaveFormPage() {
                       </Form.Item>
                       {chosenVisibility === 'cavingGroup' && (
                         <Form.Item name="cavingGroupId" label={t('caves.fields.cavingGroup')} style={{ width: 340, maxWidth: '100%' }}>
-                          <CavingGroupPicker data-testid="cave-form-caving-group" />
+                          <CavingGroupPicker files data-testid="cave-form-caving-group" />
                         </Form.Item>
                       )}
                     </Flex>

@@ -644,6 +644,21 @@ class RenderedTileImageryProvider {
   }
 }
 
+/**
+ * Says on the console that something the scene was asked to draw could not be drawn.
+ *
+ * Whoever asked shows a sentence about it, and with nothing but that sentence a file the server had
+ * judged good, or a fault in the drawing code, left no trace for an application's error reports or
+ * for the browser tests to find: the console is where both look.
+ *
+ * Addresses are cut to their paths: a file's address may carry the pass that opens it, and a report
+ * is written into a log.
+ */
+function reportDrawFault(what: string, error: unknown): void {
+  const said = error instanceof Error ? error.message : String(error);
+  console.error(`${what} could not be drawn: ${said.replace(/https?:\/\/[^\s/)'"]+/g, '').replace(/\?[^\s)'"]*/g, '')}`);
+}
+
 class CesiumScene3D implements Scene3DCore {
   private readonly widget: CesiumWidget;
   private readonly imageryById = new Map<string, ImageryLayer>();
@@ -2125,6 +2140,9 @@ class CesiumScene3D implements Scene3DCore {
       // status tells anything that looks later, such as chrome drawn after the failure.
       if (this.models.get(id) === entry) {
         entry.status = 'failed';
+        if (!this.widget.isDestroyed()) {
+          reportDrawFault('A model', error);
+        }
       }
       throw error;
     }
@@ -2371,6 +2389,9 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
     } catch (error) {
       if (this.pointClouds.get(id) === entry) {
         entry.status = 'failed';
+        if (!this.widget.isDestroyed()) {
+          reportDrawFault('A scan', error);
+        }
       }
       throw error;
     }
@@ -3990,6 +4011,9 @@ class CesiumLocalScan3D implements Scene3DLocalScan {
     } catch (error) {
       if (this.entry === entry) {
         entry.status = 'failed';
+        if (!this.widget.isDestroyed()) {
+          reportDrawFault('A scan', error);
+        }
       }
       throw error;
     }

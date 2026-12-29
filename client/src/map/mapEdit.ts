@@ -7,6 +7,7 @@ import type Geometry from 'ol/geom/Geometry';
 import LineString from 'ol/geom/LineString';
 import Point from 'ol/geom/Point';
 import Polygon from 'ol/geom/Polygon';
+import SimpleGeometry from 'ol/geom/SimpleGeometry';
 import { Draw, Modify, Snap, Translate } from 'ol/interaction';
 import { fromLonLat, toLonLat } from 'ol/proj';
 import type VectorSource from 'ol/source/Vector';
@@ -86,6 +87,52 @@ const MIN_LINE_VERTICES = 2;
 const MIN_RING_VERTICES = 3;
 
 const format = new GeoJSON();
+
+/**
+ * Gives the vertex a gesture added to a shape with heights the height the shape has there.
+ *
+ * OpenLayers fills the third number of an added vertex with 0, which would be saved as a point at
+ * sea level in the middle of a line that runs hundreds of metres above it. The height comes from
+ * the two neighbours, by how far along between them the vertex stands.
+ */
+function giveInsertedVertexItsHeight(before: Geometry, after: Geometry): void {
+  if (!(before instanceof SimpleGeometry && after instanceof SimpleGeometry) || after.getStride() < 3) {
+    return;
+  }
+  const coordinates = after.getCoordinates() as Nested;
+  if (liftInserted(before.getCoordinates() as Nested, coordinates)) {
+    after.setCoordinates(coordinates);
+  }
+}
+
+type Nested = number[] | Nested[];
+
+function liftInserted(before: Nested, after: Nested): boolean {
+  if (!Array.isArray(after[0])) {
+    return false; // a single position
+  }
+  const [was, is] = [before as Nested[], after as Nested[]];
+  if (Array.isArray(is[0]?.[0])) {
+    // Rings of a polygon, parts of a multi-part shape: the vertex went into one of them.
+    return is.map((part, i) => was[i] !== undefined && liftInserted(was[i], part)).some(Boolean);
+  }
+  if (is.length !== was.length + 1) {
+    return false;
+  }
+  const line = is as number[][];
+  const at = line.findIndex((position, i) => {
+    const old = was[i] as number[] | undefined;
+    return old === undefined || old[0] !== position[0] || old[1] !== position[1];
+  });
+  if (at < 1 || at > line.length - 2) {
+    return false;
+  }
+  const [from, added, to] = [line[at - 1], line[at], line[at + 1]];
+  const behind = Math.hypot(added[0] - from[0], added[1] - from[1]);
+  const ahead = Math.hypot(to[0] - added[0], to[1] - added[1]);
+  added[2] = behind + ahead === 0 ? from[2] : from[2] + ((to[2] - from[2]) * behind) / (behind + ahead);
+  return true;
+}
 
 export class MapEditController {
   private readonly map: Map;
@@ -538,6 +585,7 @@ export class MapEditController {
         if (!previous) {
           continue;
         }
+        giveInsertedVertexItsHeight(previous, feature.getGeometry()!);
         const next = feature.getGeometry()!.clone();
         const saved = feature.get('id') !== undefined && feature.get('pendingNew') !== true;
         this.registerGeometryChange(feature, 1);

@@ -82,6 +82,7 @@ public static class AttachmentEndpoints
         var attachments = api.MapGroup("/attachments").WithTags("Attachments");
 
         attachments.MapGet("/", ListAsync)
+            .WithMetadata(new ParameterWords("entityType", AttachmentTargets.AttachableNames))
             .WithSummary("Attachments of one target, ordered; requires Read on the target.");
         attachments.MapPost("/", CreateAsync).WithValidation<AttachmentCreateRequest>()
             .WithSummary("Attaches an uploaded file to a target; requires Write on the target.");

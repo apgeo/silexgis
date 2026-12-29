@@ -910,9 +910,9 @@ public sealed class GdalVectorIO(
         var groups = features
             .GroupBy(f => f.Geom switch
             {
-                Point or MultiPoint => ("points", wkbGeometryType.wkbPoint),
-                LineString or MultiLineString => ("lines", wkbGeometryType.wkbLineString),
-                _ => ("polygons", wkbGeometryType.wkbPolygon),
+                Point or MultiPoint => ("points", wkbGeometryType.wkbPoint, wkbGeometryType.wkbPoint25D),
+                LineString or MultiLineString => ("lines", wkbGeometryType.wkbLineString, wkbGeometryType.wkbLineString25D),
+                _ => ("polygons", wkbGeometryType.wkbPolygon, wkbGeometryType.wkbPolygon25D),
             });
 
         using (var dataSource = driver.CreateDataSource(shpDir, []))
@@ -920,7 +920,10 @@ public sealed class GdalVectorIO(
             using var srs = Epsg4326();
             foreach (var group in groups)
             {
-                var (suffix, geometryType) = group.Key;
+                // A shapefile's shapes all have heights or none do, and one without would be given
+                // a height of zero. So the file carries heights only when every shape in it does.
+                var (suffix, flat, withHeights) = group.Key;
+                var geometryType = group.All(f => HasHeights(f.Geom)) ? withHeights : flat;
                 var layer = dataSource.CreateLayer($"{layerName}_{suffix}", srs, geometryType, []);
                 WriteFeatures(layer, [.. group]);
             }
@@ -932,6 +935,18 @@ public sealed class GdalVectorIO(
         ZipFile.CreateFromDirectory(shpDir, zipPath);
         return File.ReadAllBytes(zipPath);
     }
+
+    /// <summary>
+    /// Whether every position of the shape records a height. A shape where only some do is written
+    /// flat: these formats give all of a shape's positions a height or none, and a height nobody
+    /// recorded would read as one somebody measured.
+    /// </summary>
+    private static bool HasHeights(Geometry geometry) =>
+        !geometry.IsEmpty && geometry.Coordinates.All(c => !double.IsNaN(c.Z));
+
+    /// <summary>The shape in the library's exchange form, with its heights where it has them.</summary>
+    private static byte[] Wkb(Geometry geometry) =>
+        new WKBWriter(ByteOrder.LittleEndian, handleSRID: false, emitZ: HasHeights(geometry)).Write(geometry);
 
     private static void WriteFeatures(Layer layer, IReadOnlyList<VectorFeature> features)
     {
@@ -964,7 +979,7 @@ public sealed class GdalVectorIO(
         foreach (var feature in features)
         {
             using var ogrFeature = new Feature(definition);
-            using var ogrGeometry = OSGeo.OGR.Geometry.CreateFromWkb(feature.Geom.AsBinary());
+            using var ogrGeometry = OSGeo.OGR.Geometry.CreateFromWkb(Wkb(feature.Geom));
             ogrFeature.SetGeometry(ogrGeometry);
 
             foreach (var (key, value) in feature.Properties)

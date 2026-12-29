@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { components } from '../schema';
+import type { components, paths } from '../schema';
 
 export type CaveListItem = components['schemas']['CaveListItemDto'];
 export type CaveDetail = components['schemas']['CaveDto'];
@@ -214,6 +214,9 @@ export interface LibrarySearchQuery {
 
 export type FeatureKind = components['schemas']['FeatureKind'];
 export type FeatureCategory = components['schemas']['FeatureCategory'];
+export type MapKind = components['schemas']['MapKind'];
+export type GeofileFormat = components['schemas']['GeofileFormat'];
+export type SurveyModelFormat = components['schemas']['SurveyModelFormat'];
 
 export interface FeatureListParams {
   page?: number;
@@ -247,11 +250,22 @@ export interface GeofileListParams {
 export type AttachmentInfo = components['schemas']['AttachmentDto'];
 
 /**
- * entityType vocabulary shared by attachments, taggings and ACLs. Any feature — generic,
- * cave, entrance or centerline — is addressed as 'feature' with its feature id. The wire
- * type is a plain string; this union is the documented set of accepted values.
+ * What a file can be attached to. Any feature — generic, cave, entrance or centerline — is
+ * addressed as 'feature' with its feature id.
  */
-export type EntityType =
+export type AttachmentTargetType =
+  | 'feature'
+  | 'tripLog'
+  | 'cavingGroup'
+  | 'geofile'
+  | 'georeferencedMap'
+  | 'mapView'
+  | 'expedition'
+  | 'event';
+/** What a tag can be put on: the same, and a stored file. */
+export type TagTargetType = AttachmentTargetType | 'storedFile';
+/** What the object-access routes can grant on. */
+export type AccessTargetType =
   | 'feature'
   | 'tripLog'
   | 'geofile'
@@ -259,15 +273,30 @@ export type EntityType =
   | 'mapView'
   | 'expedition'
   | 'event'
-  | 'checklist';
-// Stored files additionally carry taggings (never attachments or grants) — the tag
-// endpoints accept the extra target; the server rejects it everywhere else.
-export type AttachedEntityType = EntityType | 'storedFile';
+  | 'checklist'
+  | 'pipelineProject';
+
+/** `true` when two lists of words are the same, and otherwise which words only one of them has. */
+type SameWords<Here, OnServer> = [Exclude<OnServer, Here>, Exclude<Here, OnServer>] extends [never, never]
+  ? true
+  : { onlyOnServer: Exclude<OnServer, Here>; onlyHere: Exclude<Here, OnServer> };
+type Agreed<T extends true> = T;
+type EntityTypeOf<Route extends keyof paths, In extends 'query' | 'path'> = paths[Route] extends {
+  get: { parameters: { [K in In]: { entityType: infer Words } } };
+}
+  ? Words
+  : never;
+
 /**
- * What the object-access routes can grant on: every grantable object above, and a linked
- * repository — which takes rules and grants of its own and is never an attachment or a tag target.
+ * Stops the type check when the server's words and the lists above part: a target the server
+ * gained and this client does not name would otherwise be one nobody here could reach, with
+ * nothing to say so.
  */
-export type AccessTargetType = EntityType | 'pipelineProject';
+export type EntityTypesAgree = [
+  Agreed<SameWords<AttachmentTargetType, EntityTypeOf<'/api/v1/attachments', 'query'>>>,
+  Agreed<SameWords<TagTargetType, EntityTypeOf<'/api/v1/taggings', 'query'>>>,
+  Agreed<SameWords<AccessTargetType, EntityTypeOf<'/api/v1/objects/{entityType}/{id}/access', 'path'>>>,
+];
 export type AttachmentRole = AttachmentInfo['role'];
 
 export interface CabinetDocumentParams {

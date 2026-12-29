@@ -20,7 +20,7 @@ A trip is logged **over the days it actually ran**, not on a single date.
 | | |
 |---|---|
 | **Title** · **Trip purpose** · **Dates** · **Location** | |
-| **Organizing caving group** | Picked from the caving groups. A club not listed yet can be added from here — typing its name offers **Create «name»** |
+| **Organizing caving group** | Picked from the caving groups: your own clubs come first, the others below them under a heading that says they are refused unless you were given rights there. A club not listed yet can be added from here — typing its name offers **Create «name»** |
 | **Entry / exit time** and **underground time** | Worked out over however many days it ran |
 | **Visibility** | Who may read the trip at all |
 | **Places** | How many people it has room for. Empty means no limit |
@@ -139,6 +139,10 @@ extends. *Attending* and *proposing* are there from the start and cannot be remo
 Start typing a name and the club's directory is offered, with each person's clubs beside them, so two
 people of one name can be told apart. Choose one, or leave the name as you typed it: a name somebody is
 already recorded under means that person, and a new one is added to the directory.
+
+If **several people on the list have exactly the name you typed**, the form says so under the field.
+Left as typed, the name means the one who has been on the list longest; choose from the list to say
+which one you mean. The same hint appears on a camp's roster.
 
 Somebody who did two jobs is **recorded doing both** rather than made to choose.
 

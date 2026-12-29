@@ -155,7 +155,7 @@ Starea **Text** este una dintre:
 | *Documentul nu are strat de text* | Poze cu pagini — nu există cuvinte în el |
 | *Acest fel de fișier nu conține text de citit* | de ex. o imagine sau o înregistrare |
 | *Textul nu a putut fi citit* | Eșuat |
-| *Nimic de aici nu știe încă să citească textul acestui format* | Neacceptat |
+| *Nimic de aici nu știe încă să citească textul acestui format* | Neacceptat — la fel un fișier Word, Excel sau PowerPoint nestricat, dar de un fel vechi pe care cititorul nu îl cunoaște, de pildă un registru Excel 95. Salvează-l într-un format actual și încarcă-l ca versiune nouă |
 
 **Nimic nu recunoaște text dintr-o fotografie.** Paginile scanate și PDF-urile doar-imagine nu au
 text de căutat, iar pagina o spune în loc să te lase să aștepți.

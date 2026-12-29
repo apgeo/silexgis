@@ -65,6 +65,39 @@ public sealed class CavingGroupMembershipTests : IAsyncLifetime, IDisposable, IC
         factory.Dispose();
     }
 
+    /// <summary>
+    /// A form that files something under a club puts the reader's own clubs first, so the list has
+    /// to say which those are — about the reader alone, whoever else is on the roster.
+    /// </summary>
+    [Fact]
+    public async Task The_list_says_which_clubs_are_the_readers_own_and_nobody_elses()
+    {
+        var joined = await CreateGroupAsync("Own");
+        var other = await CreateGroupAsync("Other");
+        var caverId = await JoinAsync(joined, memberId, CavingGroupRole.Member);
+
+        (await SaysOwnAsync(member, joined)).ShouldBeTrue();
+        (await SaysOwnAsync(member, other)).ShouldBeFalse();
+        (await SaysOwnAsync(outsider, joined)).ShouldBeFalse();
+        // Whoever makes a club is on its roster.
+        (await SaysOwnAsync(manager, other)).ShouldBeTrue();
+
+        (await member.DeleteAsync($"/api/v1/caving-groups/{joined}/members/{caverId}"))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await SaysOwnAsync(member, joined)).ShouldBeFalse();
+    }
+
+    /// <summary>What the list and the club's own page say to this reader, which must agree.</summary>
+    private static async Task<bool> SaysOwnAsync(HttpClient reader, Guid groupId)
+    {
+        var listed = (await reader.GetFromJsonAsync<JsonElement>("/api/v1/caving-groups")).EnumerateArray()
+            .Single(group => group.GetProperty("id").GetGuid() == groupId).GetProperty("isMember").GetBoolean();
+        var alone = (await reader.GetFromJsonAsync<JsonElement>($"/api/v1/caving-groups/{groupId}"))
+            .GetProperty("isMember").GetBoolean();
+        alone.ShouldBe(listed);
+        return listed;
+    }
+
     [Fact]
     public async Task A_member_leaves_on_their_own_without_holding_any_right_over_the_group()
     {

@@ -26,9 +26,14 @@ namespace SilexGis.Api.Features.CavingGroups;
 /// a rule that names one club is invisible to a check that names none, and a page that gated on
 /// the domain-wide answer would hide the composer from exactly the person a club gave it to.
 /// </param>
+/// <param name="IsMember">
+/// Whether this reader is on this club's roster themselves. A form that files something under a
+/// club puts these first: they are the clubs a member's own work belongs to, and filing under
+/// another is refused unless a rule gives them rights there. It says nothing about anybody else.
+/// </param>
 public sealed record CavingGroupDto(
     Guid Id, string Name, string Slug, CavingGroupType Type, string? Description, string? Website,
-    int MemberCount, bool CanAnnounce);
+    int MemberCount, bool CanAnnounce, bool IsMember);
 
 /// <summary>A roster row: the person, their account when they have one, and their label.</summary>
 public sealed record CavingGroupMemberDto(Guid CaverId, string Name, Guid? UserId, CavingGroupRole Role);
@@ -119,14 +124,14 @@ public static class CavingGroupEndpoints
         var cavingGroups = await db.CavingGroups.AsNoTracking()
             .OrderBy(t => t.Name)
             .Select(t => new CavingGroupDto(t.Id, t.Name, t.Slug, t.Type, t.Description, t.Website,
-                db.CavingGroupMemberships.Count(m => m.CavingGroupId == t.Id), false))
+                db.CavingGroupMemberships.Count(m => m.CavingGroupId == t.Id), false, false))
             .ToListAsync(ct);
 
         // Decided here rather than in the query: the rights this reader holds are already loaded,
         // so answering it per row costs nothing and asking the database would cost a join per row
         // to re-derive what the request already knows.
         return TypedResults.Ok(cavingGroups
-            .Select(t => t with { CanAnnounce = Holds(ctx, AccessAction.Execute, t.Id) })
+            .Select(t => t with { CanAnnounce = Holds(ctx, AccessAction.Execute, t.Id), IsMember = ctx.CavingGroupIds.Contains(t.Id) })
             .ToList());
     }
 
@@ -147,11 +152,14 @@ public static class CavingGroupEndpoints
         var cavingGroup = await db.CavingGroups.AsNoTracking()
             .Where(t => t.Id == id)
             .Select(t => new CavingGroupDto(t.Id, t.Name, t.Slug, t.Type, t.Description, t.Website,
-                db.CavingGroupMemberships.Count(m => m.CavingGroupId == t.Id), false))
+                db.CavingGroupMemberships.Count(m => m.CavingGroupId == t.Id), false, false))
             .FirstOrDefaultAsync(ct);
         return cavingGroup is null
             ? ApiProblems.NotFound("caving_group.not_found")
-            : TypedResults.Ok(cavingGroup with { CanAnnounce = Holds(ctx, AccessAction.Execute, id) });
+            : TypedResults.Ok(cavingGroup with
+            {
+                CanAnnounce = Holds(ctx, AccessAction.Execute, id), IsMember = ctx.CavingGroupIds.Contains(id),
+            });
     }
 
     private static async Task<Results<Created<CavingGroupDto>, UnauthorizedHttpResult, ProblemHttpResult>> CreateAsync(
@@ -216,7 +224,8 @@ public static class CavingGroupEndpoints
                 // The starter ruleset just staged above gives the creator this, but the context
                 // this request was resolved with was read before it existed, so it is stated
                 // rather than asked for — the next read of the group asks properly.
-                CanAnnounce: true));
+                CanAnnounce: true,
+                IsMember: true));
     }
 
     private static async Task<Results<Ok<CavingGroupDto>, UnauthorizedHttpResult, ProblemHttpResult>> UpdateAsync(
@@ -271,7 +280,7 @@ public static class CavingGroupEndpoints
         var count = await db.CavingGroupMemberships.CountAsync(m => m.CavingGroupId == id, ct);
         return TypedResults.Ok(new CavingGroupDto(cavingGroup.Id, cavingGroup.Name, cavingGroup.Slug,
             cavingGroup.Type, cavingGroup.Description, cavingGroup.Website, count,
-            Holds(ctx, AccessAction.Execute, id)));
+            Holds(ctx, AccessAction.Execute, id), ctx!.CavingGroupIds.Contains(id)));
     }
 
     private static async Task<Results<NoContent, UnauthorizedHttpResult, ProblemHttpResult>> DeleteAsync(

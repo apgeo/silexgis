@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { useCan, useCavingGroups, useCreateCavingGroup, type CavingGroupInfo } from '../../api/hooks.ts';
 import { cavingGroupKey, foldName } from './cavingGroupNames.ts';
 import { cavingGroupCreateProblem } from './cavingGroupProblems.ts';
+import { clubOptions } from './clubOptions.ts';
 
 /** The value of the one option that is not a group but an offer to make one. */
 const CREATE = '__create__';
@@ -19,6 +20,11 @@ interface CavingGroupPickerProps {
   onChange?: (value: string | undefined) => void;
   id?: string;
   placeholder?: string;
+  /**
+   * Whether what is being filled in will belong to the club, so the reader's own clubs come first and
+   * the rest under a heading that says they may be refused. Left out where the club is only named.
+   */
+  files?: boolean;
   'data-testid'?: string;
 }
 
@@ -35,7 +41,7 @@ interface CavingGroupPickerProps {
  * an installation has taken that away; the server re-checks either way, and its refusals — a name
  * somebody created a moment ago, a right taken away — are said in words rather than as a failure.
  */
-export default function CavingGroupPicker({ value, onChange, id, placeholder, ...rest }: CavingGroupPickerProps) {
+export default function CavingGroupPicker({ value, onChange, id, placeholder, files = false, ...rest }: CavingGroupPickerProps) {
   const { t } = useTranslation();
   const { message } = App.useApp();
   const { data: groups, isLoading } = useCavingGroups();
@@ -60,17 +66,16 @@ export default function CavingGroupPicker({ value, onChange, id, placeholder, ..
     !known.some((group) => group.slug === typedKey);
 
   const folded = foldName(typed);
+  // By the letters as typed, or by the key duplicates are judged on — so a name that is
+  // refused as a copy is never hidden from the list at the same moment.
+  const matching = known.filter(
+    (group) =>
+      folded.length === 0 ||
+      foldName(group.name).includes(folded) ||
+      (typedKey.length > 0 && group.slug.includes(typedKey)),
+  );
   const options = [
-    ...known
-      // By the letters as typed, or by the key duplicates are judged on — so a name that is
-      // refused as a copy is never hidden from the list at the same moment.
-      .filter(
-        (group) =>
-          folded.length === 0 ||
-          foldName(group.name).includes(folded) ||
-          (typedKey.length > 0 && group.slug.includes(typedKey)),
-      )
-      .map((group) => ({ value: group.id, label: group.name })),
+    ...(files ? clubOptions(matching, t) : matching.map((group) => ({ value: group.id, label: group.name }))),
     ...(offerCreate
       ? [
           {

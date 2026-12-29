@@ -115,7 +115,7 @@ public class RegistryStatisticsSqlTests
         }
 
         var (regionSql, _) = RegistryStatisticsSql.BuildRegionBreakdown(Caller, scope);
-        regionSql.ShouldContain("ORDER BY c.region NULLS LAST");
+        regionSql.ShouldContain("ORDER BY NULLIF(BTRIM(c.region, E' \\t\\n\\r'), '') NULLS LAST");
     }
 
     [Fact]

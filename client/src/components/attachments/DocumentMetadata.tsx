@@ -24,6 +24,7 @@ import { cabinetPathOptions } from '../documents/cabinetChoices.ts';
 import LinksSection from '../reslinks/LinksSection.tsx';
 import TypedField from '../typedProperties/TypedField.tsx';
 import { parsePropertiesSchema } from '../typedProperties/propertiesSchema.ts';
+import { clubOptions } from '../cavingGroups/clubOptions.ts';
 
 /**
  * The languages this installation indexes with a stemmer of their own. Anything else — and
@@ -263,7 +264,7 @@ export default function DocumentMetadata({
             showSearch
             optionFilterProp="label"
             placeholder={t('documents.pickCavingGroup')}
-            options={(cavingGroups ?? []).map((group) => ({ value: group.id, label: group.name }))}
+            options={clubOptions(cavingGroups, t)}
           />
         </Field>
       )}

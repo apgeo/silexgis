@@ -148,8 +148,9 @@ public interface IResLinkTargetSearch
 }
 
 /// <summary>The registered resolvers, one per admissible target type. Fully populated by
-/// construction — a linkable type without a resolver is a wiring error, surfaced loudly
-/// here rather than as a member nobody can display.</summary>
+/// construction — a linkable type without a resolver is a wiring error the constructor
+/// refuses. The application builds it once while starting, so such an error stops the start
+/// instead of failing whichever request first asks about the missing type.</summary>
 public sealed class ResLinkTargetDirectory
 {
     private readonly IResLinkTargetResolver feature;
@@ -160,6 +161,15 @@ public sealed class ResLinkTargetDirectory
         var all = resolvers.ToList();
         feature = all.Single(r => r.TargetType is null);
         byType = all.Where(r => r.TargetType is not null).ToDictionary(r => r.TargetType!.Value);
+
+        var missing = Enum.GetValues<AttachedEntityType>()
+            .Where(type => ResLinkRules.IsLinkableType(type) && !byType.ContainsKey(type))
+            .ToList();
+        if (missing.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"No resource-link resolver is registered for {string.Join(", ", missing)}.");
+        }
     }
 
     public IResLinkTargetResolver Of(AttachedEntityType? type) =>

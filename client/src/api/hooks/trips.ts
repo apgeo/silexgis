@@ -20,7 +20,7 @@ import {
 import { sharesKeepingVersion } from '../readingVersion.ts';
 import type {
   ActivityState,
-  AttachedEntityType,
+  TagTargetType,
   CaveDetail,
   CalendarTripMapParams,
   MapLayerInfo,
@@ -879,7 +879,7 @@ export function useTagsBySlug(slugs: readonly string[]) {
 
 /** @param enabled false keeps the request from being made — see {@link useAttachments}. */
 export function useTaggings(
-  entityType: AttachedEntityType,
+  entityType: TagTargetType,
   entityId: string | undefined,
   enabled = true,
 ) {
@@ -904,7 +904,7 @@ function useInvalidateTaggings() {
 export function useCreateTagging() {
   const invalidate = useInvalidateTaggings();
   return useMutation({
-    mutationFn: (body: { tagName: string; entityType: AttachedEntityType; entityId: string }) =>
+    mutationFn: (body: { tagName: string; entityType: TagTargetType; entityId: string }) =>
       unwrap(api.POST('/api/v1/taggings', { body })),
     onSuccess: () => invalidate(),
   });

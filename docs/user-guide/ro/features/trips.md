@@ -20,7 +20,7 @@ O tură se înregistrează **pe zilele în care s-a desfășurat efectiv**, nu p
 | | |
 |---|---|
 | **Titlu** · **Scop de tură** · **Date** · **Loc** | |
-| **Grupul organizator** | Ales dintre grupurile de speologie. Un club care nu este încă în listă poate fi adăugat de aici — tastarea numelui lui oferă **Creează «nume»** |
+| **Grupul organizator** | Ales dintre grupurile de speologie: cluburile tale vin primele, celelalte sub ele, cu un titlu care spune că sunt refuzate dacă nu ai primit drepturi acolo. Un club care nu este încă în listă poate fi adăugat de aici — tastarea numelui lui oferă **Creează «nume»** |
 | **Ora de intrare / ieșire** și **timpul în subteran** | Calculat peste câte zile a durat |
 | **Vizibilitate** | Cine are voie să citească tura |
 | **Locuri** | Câți oameni încap. Gol înseamnă fără limită |
@@ -140,6 +140,10 @@ o extinde. *Participarea* și *propunerea* există din start și nu pot fi scoas
 doi oameni cu același nume să poată fi deosebiți. Alege unul sau lasă numele așa cum l-ai scris: un
 nume sub care cineva este deja înregistrat înseamnă acea persoană, iar unul nou este adăugat în
 evidență.
+
+Dacă **mai mulți oameni din listă au exact numele scris**, formularul o spune sub câmp. Lăsat așa cum
+e scris, numele îl înseamnă pe cel aflat de cel mai mult timp în listă; alege din listă ca să spui la
+cine te referi. Același mesaj apare și pe lista unei tabere.
 
 Cine a făcut două treburi este **înregistrat făcându-le pe amândouă**, nu pus să aleagă.
 

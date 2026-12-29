@@ -17,6 +17,7 @@ import { expeditionProblemKey } from './expeditionProblems.ts';
 import { tripDateEndForWrite } from '../../components/trips/tripDates.ts';
 import TripGeometryField from '../../components/trips/TripGeometryField.tsx';
 import type { TripGeometry } from '../../components/trips/tripGeometry.ts';
+import { clubOptions } from '../../components/cavingGroups/clubOptions.ts';
 
 const { RangePicker } = DatePicker;
 
@@ -185,7 +186,7 @@ export default function ExpeditionFormModal({ open, camp, onClose }: ExpeditionF
             allowClear
             showSearch
             optionFilterProp="label"
-            options={(cavingGroups ?? []).map((group) => ({ value: group.id, label: group.name }))}
+            options={clubOptions(cavingGroups, t)}
           />
         </Form.Item>
         <Form.Item name="description" label={t('features.description')}>

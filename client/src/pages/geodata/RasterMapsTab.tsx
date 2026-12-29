@@ -465,7 +465,7 @@ export default function RasterMapsTab({ searchParams, onSearchParams }: Props) {
             label={t('geodata.cavingGroup')}
             rules={[{ required: editVisibility === 'cavingGroup', message: t('geodata.cavingGroupRequired') }]}
           >
-            <CavingGroupPicker />
+            <CavingGroupPicker files />
           </Form.Item>
           <Form.Item name="caveFeatureId" label={t('features.linkedCave')}>
             {/* The linked cave is named by the filter model's resolve, so a cave this account may no

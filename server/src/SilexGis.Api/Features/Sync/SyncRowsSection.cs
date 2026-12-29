@@ -935,13 +935,6 @@ internal sealed class SyncRowsSection(
                 feature.Geom = geom is Point movedPoint
                     ? WithAltitude(movedPoint, AltitudeOf(row, geom))
                     : geom;
-
-                // Said explicitly, because comparing two points is a two-dimensional question:
-                // an edit that moves nothing but the altitude leaves a point that compares equal
-                // to the stored one, and the change would be dropped before it reached the
-                // database. The altitude is the whole of what a place inside a cave has to say
-                // about depth, so losing it silently is worse than writing an unchanged row.
-                db.Entry(feature).Property(f => f.Geom).IsModified = true;
             }
 
             await featureWriter.ValidatePropertiesAsync(feature, ct);

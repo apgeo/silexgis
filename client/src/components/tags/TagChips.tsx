@@ -8,13 +8,13 @@ import {
   useDeleteTagging,
   useTaggings,
   useTags,
-  type AttachedEntityType,
+  type TagTargetType,
 } from '../../api/hooks.ts';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue.ts';
 import Button from '../Button.tsx';
 
 interface TagChipsProps {
-  entityType: AttachedEntityType;
+  entityType: TagTargetType;
   entityId: string;
   canEdit: boolean;
 }

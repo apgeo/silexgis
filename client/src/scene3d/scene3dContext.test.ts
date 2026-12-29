@@ -3437,13 +3437,38 @@ describe('models the scene loads', () => {
       anchor: anchor(),
       placement: anchored,
     });
-    engine.Model.deliver(MESH_URL, new Error('the mesh could not be read'));
+    const said = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    engine.Model.deliver(
+      MESH_URL, new Error('Failed to load /api/v1/files/walls.glb?token=secret: the mesh could not be read'));
 
     await expect(loading).rejects.toThrow('the mesh could not be read');
+    // Left where the application's error reports and the browser tests look, once, and without
+    // the pass in the file's address.
+    expect(said.mock.calls).toEqual([
+      ['A model could not be drawn: Failed to load /api/v1/files/walls.glb the mesh could not be read'],
+    ]);
+    said.mockRestore();
     // The promise tells whoever asked; the status tells chrome drawn afterwards, which is what
     // turns a silently empty scene into a sentence a viewer can act on.
     expect(session.engine.modelStatus('cave-mesh')).toBe('failed');
     expect(loadedModels()).toHaveLength(0);
+    session.release();
+  });
+
+  it('reports nothing for a file nobody is waiting for any more', async () => {
+    const session = acquire();
+    const loading = session.engine.loadModel('cave-mesh', {
+      url: MESH_URL,
+      anchor: anchor(),
+      placement: anchored,
+    });
+    const said = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    session.engine.removeModel('cave-mesh');
+    engine.Model.deliver(MESH_URL, new Error('the mesh could not be read'));
+
+    await expect(loading).rejects.toThrow('the mesh could not be read');
+    expect(said).not.toHaveBeenCalled();
+    said.mockRestore();
     session.release();
   });
 
@@ -3454,6 +3479,7 @@ describe('models the scene loads', () => {
       anchor: anchor(),
       placement: anchored,
     });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined); // the failure is meant
     engine.Model.deliver(MESH_URL, new Error('the mesh could not be read'));
     await expect(failing).rejects.toThrow();
 
@@ -3995,6 +4021,7 @@ describe('point clouds the scene loads', () => {
     expect(loadedClouds()).toHaveLength(0);
 
     const failing = session.engine.loadPointCloud('scan', { url: OTHER_URL, anchor: anchor(), placement: anchored, detail });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined); // the failure is meant
     engine.Cesium3DTileset.deliver(OTHER_URL, new Error('404'));
     await expect(failing).rejects.toThrow('404');
     expect(session.engine.pointCloudStatus('scan')).toBe('failed');
@@ -4166,6 +4193,7 @@ describe('a scan on its own', () => {
   it('reports a tileset that could not be read, and drops one that lands after teardown', async () => {
     const local = createLocalScan3D(container());
     const failing = local.load({ url: TILES_URL, detail });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined); // the failure is meant
     engine.Cesium3DTileset.deliver(TILES_URL, new Error('403'));
     await expect(failing).rejects.toThrow('403');
     expect(local.status()).toBe('failed');

@@ -105,11 +105,9 @@ describe('the registry regions page', () => {
   });
 
   /**
-   * Two rows that both mean "no region" are two rows, and the list has to be able to tell them
-   * apart. The registry groups on the column as it stands, so a cave saved with an empty region
-   * and one saved with none are grouped separately — keyed by the region alone they collide,
-   * React says so on the console, and the browser sweep treats that as a defect on any
-   * installation whose data happens to hold one.
+   * The registry answers one row for "no region", however the caves record it. Should an answer
+   * ever hold an empty region beside a missing one, the list still tells the two rows apart —
+   * keyed by the region alone they would collide, and React says so on the console.
    */
   it('gives the unrecorded region and an empty one keys the list can tell apart', async () => {
     const consoleError = vi.spyOn(console, 'error');

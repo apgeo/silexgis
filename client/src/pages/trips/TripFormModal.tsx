@@ -647,7 +647,7 @@ export default function TripFormModal({ open, trip, intent = 'report', onClose }
             label={t('trips.organizingCavingGroup')}
             style={{ flex: 1 }}
           >
-            <CavingGroupPicker />
+            <CavingGroupPicker files />
           </Form.Item>
         </Flex>
         {/* Where the trip went is recorded on the trip's page, role by role, so that what it

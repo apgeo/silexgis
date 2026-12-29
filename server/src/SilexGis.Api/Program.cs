@@ -229,6 +229,7 @@ try
         options.AddDocumentTransformer<SilexGis.Api.Common.BearerSecurityDocumentTransformer>();
         options.AddOperationTransformer<SilexGis.Api.Common.AnonymousRouteSecurityOperationTransformer>();
         options.AddOperationTransformer<SilexGis.Api.Common.OperationNameTransformer>();
+        options.AddOperationTransformer<SilexGis.Api.Common.ParameterWordsTransformer>();
         options.AddSchemaTransformer<SilexGis.Api.Common.ProblemSchemaTransformer>();
         options.AddSchemaTransformer<SilexGis.Api.Common.ValidatorPresenceSchemaTransformer>();
         options.AddDocumentTransformer<SilexGis.Api.Common.EnumSchemaTransformer>();
@@ -588,6 +589,14 @@ builder.Services.AddScoped<GroupAnnouncementThrottle>();
     });
 
     var app = builder.Build();
+
+    // Built once now, because building it is what proves that every kind a link can point at has
+    // somebody to display it and to decide who may read it. Left to the first request, a kind
+    // forgotten above would be a server error for whoever asked.
+    using (var scope = app.Services.CreateScope())
+    {
+        _ = scope.ServiceProvider.GetRequiredService<ResLinkTargetDirectory>();
+    }
 
     // The API always sits behind a reverse proxy (nginx `web` service / Vite dev proxy); honor
     // its scheme so OIDC issuer and redirects are right, and walk X-Forwarded-For back to the

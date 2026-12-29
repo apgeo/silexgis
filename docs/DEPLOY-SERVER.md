@@ -246,7 +246,7 @@ journalctl -u silexgis-backup --since -7d
 ls -lh /var/backups/silexgis
 ```
 
-Four things are deliberately *not* in a backup: three are recoverable without one, and the fourth is another product's to back up:
+Four things are deliberately *not* in a backup: two are recoverable without one, one is another product's to back up, and the last is yours to keep:
 
 - **Data-protection keys and token certificates.** Losing them invalidates outstanding file
   links and signs everyone out (new certificates are made at the next start). It does not touch
@@ -258,8 +258,10 @@ Four things are deliberately *not* in a backup: three are recoverable without on
   into the same answer.
 - **Photo libraries** (Immich, PhotoPrism) keep their own databases and settings, which are the
   club's to back up with each product's own tool; see INSTALL.md, "Photo libraries".
-- **`.env`.** It holds the database password. Keep a copy somewhere off the machine, or a
-  restore will meet a database it cannot open.
+- **`.env`.** It holds the database password and every other setting of the installation. Keep a copy
+  somewhere off the machine; each backup ends by naming the file. Without it the data can still be
+  restored on a new machine, but everything set in it has to be set again; see INSTALL.md, "Restoring
+  on a new machine".
 
 Backups are written in the clear. Encrypting them is an operator step by design — see
 INSTALL.md, "Encryption at rest". A backup on the same disk as the thing it backs up is not a

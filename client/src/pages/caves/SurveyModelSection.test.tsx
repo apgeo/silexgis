@@ -777,6 +777,15 @@ describe('uploading a survey model', () => {
     expect(screen.queryByText(/deliberately approximate/)).not.toBeInTheDocument();
   });
 
+  it('says the same to an account that would be shown a blurred one, where there is none to blur', async () => {
+    summary = { ...summaryWith(false), mainEntrance: null } as unknown as CaveSummary;
+    show();
+    await openUpload('walls.stl');
+
+    expect(screen.getByText(/No entrance position is recorded/)).toBeInTheDocument();
+    expect(screen.queryByText(/deliberately approximate/)).not.toBeInTheDocument();
+  });
+
   it('claims nothing about the position while the cave summary is still on its way', async () => {
     summary = undefined;
     show();
