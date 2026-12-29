@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import {
   useCaveSummary,
   useSurveyModels,
@@ -57,11 +57,21 @@ export function scanSurveyChoice(
   return { scan, lines, line, obstacle };
 }
 
-/** The survey as the scene takes it. */
-export function sceneSurvey(line: SurveyModelSurveyLine): Scene3DScanSurvey {
+/** The survey as the scene takes it, each leg in the colour `colorOf` gives it by its ends, if any. */
+export function sceneSurvey(
+  line: SurveyModelSurveyLine,
+  colorOf?: (from: string, to: string) => string | undefined,
+): Scene3DScanSurvey {
+  const { stations } = line;
   return {
-    stations: line.stations.map(({ name, x, y, z }) => ({ name, x, y, z })),
-    legs: line.legs.map(({ from, to, surface }) => ({ from, to, surface })),
+    stations: stations.map(({ name, x, y, z }) => ({ name, x, y, z })),
+    legs: line.legs.map(({ from, to, surface }) => ({
+      from,
+      to,
+      surface,
+      // Only what lies underground was compared with the scan.
+      ...(colorOf && !surface ? { color: colorOf(stations[from].name, stations[to].name) } : {}),
+    })),
   };
 }
 
@@ -72,22 +82,29 @@ export function useScanSurvey(caveId: string | undefined, scanId: string) {
   const [chosen, setChosen] = useState<string | undefined>(undefined);
   const [shown, setShown] = useState(true);
   const [picked, setPicked] = useState<string | undefined>(undefined);
+  const [goTo, setGoTo] = useState<{ station: string } | undefined>(undefined);
   const choice = scanSurveyChoice(models, scanId, chosen);
   const { scan, line, obstacle } = choice ?? {};
   const read = useSurveyModelSurveyLine(scan, line, obstacle === undefined);
-  const survey = useMemo(() => (read.data ? sceneSurvey(read.data) : undefined), [read.data]);
   return {
     choice,
-    survey,
     read,
     shown,
     setShown,
     picked,
     pick: setPicked,
+    goTo,
+    /** Takes the camera to a station and names it; the survey is shown for that when it is hidden. */
+    visit: (station: string) => {
+      setShown(true);
+      setPicked(station);
+      setGoTo({ station });
+    },
     /** Another line plot: a station of the one before is not a station of this one. */
     choose: (id: string) => {
       setChosen(id);
       setPicked(undefined);
+      setGoTo(undefined);
     },
     canPlace: summary?.permissions.canWrite === true && summary.permissions.canViewExactLocation,
   };

@@ -11,7 +11,9 @@ import { bearerToken } from './rastermapApi.ts';
 // survey's stations in the tiles' metres are invented here, and what is proved is the way to them —
 // that the viewer says the scan must be placed first and lets it be placed from there, that the
 // survey is asked for only then, that it is drawn, and that a click on a station in the scene names
-// it. Where the stations really fall is proved by the server's own tests.
+// it; and that the survey can be compared with the scan from there, its figures are read beside the
+// cloud, and pressing the worst station names it in the scene. Where the stations really fall and what
+// a comparison finds are proved by the server's own tests.
 
 /** A tunnel ten metres long and three wide along +x: rings of points on its wall. */
 function tunnelPnts(): Buffer {
@@ -82,6 +84,38 @@ const surveyInTheScan = {
   ],
   truncated: false,
 };
+
+/** What the server answers about the comparison: waited for, then with its figures. */
+function comparisonOf(scanId: string, lineId: string, done: boolean) {
+  return {
+    id: '00000000-0000-4000-8000-0000000000e2',
+    scanModelId: scanId,
+    lineModelId: lineId,
+    lineName: 'P8',
+    status: done ? 'done' : 'pending',
+    errorCode: null,
+    figures: done
+      ? {
+          cellM: 0.1,
+          reachM: 5,
+          stations: 3,
+          covered: 3,
+          halfM: 0.3,
+          nineOfTenM: 1.4,
+          worstM: 1.4,
+          worstStation: 'e2e.3',
+          legs: 2,
+          legsThrough: 1,
+          through: [{ from: 'e2e.2', to: 'e2e.3' }],
+          fitted: [],
+          heightShiftM: null,
+        }
+      : null,
+    age: 'current',
+    requestedAt: '2026-01-01T10:00:00Z',
+    finishedAt: done ? '2026-01-01T10:01:00Z' : null,
+  };
+}
 
 const madeCaves: string[] = [];
 
@@ -189,6 +223,32 @@ test('the cave survey is drawn in its scan once the scan is placed, and a statio
     await route.fulfill({ json: { scanModelId: scanId, lineModelId: lineId, lineName: 'P8', ...surveyInTheScan } });
   });
 
+  // Without a worker a scan cannot be prepared for comparing, so what the server would answer is invented too.
+  const compareAsked: unknown[] = [];
+  const comparison = { done: false };
+  await page.route(`**/api/v1/survey-models/${scanId}/comparisons`, async (route) => {
+    if (route.request().method() === 'POST') {
+      compareAsked.push(route.request().postDataJSON());
+      await route.fulfill({ status: 202, json: comparisonOf(scanId, lineId, false) });
+    } else if (compareAsked.length === 0) {
+      await route.continue();
+    } else {
+      await route.fulfill({ json: [comparisonOf(scanId, lineId, comparison.done)] });
+    }
+  });
+  await page.route(`**/api/v1/survey-models/${scanId}/comparisons/*`, (route) =>
+    route.fulfill({
+      json: {
+        comparison: comparisonOf(scanId, lineId, true),
+        stations: [
+          { name: 'e2e.3', distanceM: 1.4 },
+          { name: 'e2e.2', distanceM: 0.3 },
+          { name: 'e2e.1', distanceM: 0.05 },
+        ],
+      },
+    }),
+  );
+
   await gotoRoute(page, statusPageUrl);
   await page.getByTestId('point-cloud-card').getByTestId('point-cloud-view').click();
   await expect(page.getByTestId('point-cloud-surface')).toHaveAttribute('data-status', 'loaded', { timeout: 60_000 });
@@ -223,4 +283,27 @@ test('the cave survey is drawn in its scan once the scan is placed, and a statio
   await expect(page.getByTestId('scan-survey-station')).toHaveCount(0);
   await show.click();
   await expect(page.getByTestId('scan-survey-station')).toHaveText('Station e2e.2');
+
+  // Nothing was compared yet, which the real server says. Asked for here, it is waited for and then there.
+  await page.getByTestId('scan-compare').click();
+  const panel = page.getByTestId('scan-comparison');
+  await expect(panel.getByTestId('scan-comparison-waiting')).toBeVisible();
+  expect(compareAsked).toEqual([{ lineModelId: lineId }]);
+  comparison.done = true;
+  await expect(panel.getByTestId('scan-comparison-figures')).toContainText('the worst is 1.40 m, at e2e.3', { timeout: 15_000 });
+  await expect(panel.getByTestId('scan-comparison-legend')).toContainText('over 1 m');
+  await expect(page.getByTestId('scan-compare')).toHaveCount(0);
+
+  // The worst station is gone to: it is named in the bar, and it stands in the middle of the view.
+  await panel.getByTestId('scan-comparison-worst').getByRole('button', { name: 'e2e.3' }).click();
+  await expect(page.getByTestId('scan-survey-station')).toHaveText('Station e2e.3');
+  await panel.getByTestId('scan-comparison-worst').getByRole('button', { name: 'e2e.1' }).click();
+  await expect(page.getByTestId('scan-survey-station')).toHaveText('Station e2e.1');
+  await panel.getByTestId('scan-comparison-worst').getByRole('button', { name: 'e2e.3' }).click();
+  await panel.getByTestId('scan-comparison-through').getByRole('button', { name: 'e2e.2 – e2e.3' }).click();
+  await expect(page.getByTestId('scan-survey-station')).toHaveText('Station e2e.2');
+  await expect(async () => {
+    await pressTheMiddle(page);
+    await expect(page.getByTestId('scan-survey-station')).toHaveText('Station e2e.2', { timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
 });

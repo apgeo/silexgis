@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import type { SurveyUpload, SurveyUploadPointCloud } from '../../api/hooks.ts';
@@ -27,27 +28,30 @@ vi.mock('./ScanSurfacePanel.tsx', () => ({
 
 // The viewer is tested on its own; here only what the card hands it.
 vi.mock('../scene3d/PointCloudViewerModal.tsx', () => ({
-  default: ({ open, centreline, survey }: { open: boolean; centreline?: unknown; survey?: { drawn: unknown; labels: unknown } }) => (
+  default: ({ open, centreline, survey, aside }: { open: boolean; centreline?: unknown; survey?: { drawn: unknown; labels: unknown }; aside?: ReactNode }) => (
     <div
       data-testid="viewer-asked"
       data-open={String(open)}
       data-centreline={JSON.stringify(centreline ?? null)}
       data-survey={JSON.stringify(survey?.drawn ?? null)}
       data-labels={JSON.stringify(survey?.labels ?? null)}
-    />
+    >
+      {aside}
+    </div>
   ),
 }));
 
-// What survey the cave has and whether it can be drawn is tested on its own; here only that the
-// viewer gets it, asked for by the scan's cave and model.
-const surveyAsked = vi.fn((_caveId: string | undefined, _scanId: string) => ({
-  survey: undefined as unknown,
-  shown: true,
-  picked: undefined as string | undefined,
-  pick: () => {},
-}));
+// What survey the cave has, whether it can be drawn and how far it is from the scan are tested on their
+// own; here only that the viewer gets it, asked for by the scan's cave and model.
+const surveyAsked = vi.fn((_caveId: string | undefined, _scanId: string) => ({ shown: true }));
+const compared = vi.fn(() => ({ possible: false, comparison: undefined as unknown, drawn: undefined as unknown, labels: [] as string[] }));
 vi.mock('../scene3d/scanSurvey.ts', () => ({
   useScanSurvey: (caveId: string | undefined, scanId: string) => surveyAsked(caveId, scanId),
+}));
+vi.mock('../scene3d/scanComparison.ts', () => ({ useScanComparison: () => compared() }));
+vi.mock('./ScanComparisonPanel.tsx', () => ({
+  default: () => <div data-testid="comparison-panel" />,
+  ScanCompareButton: () => null,
 }));
 vi.mock('./ScanSurveyControls.tsx', () => ({ default: () => null }));
 
@@ -422,16 +426,25 @@ describe('the survey in the scan viewer', () => {
     return screen.getByTestId('viewer-asked').dataset;
   };
 
-  it('is that of the scan’s cave, with the name of the station that was clicked', () => {
-    surveyAsked.mockReturnValue({ survey: drawn, shown: true, picked: 'a', pick: () => {} });
+  it('is that of the scan’s cave, with the names that go beside it', () => {
+    compared.mockReturnValue({ possible: true, comparison: undefined, drawn, labels: ['a'] });
     const viewer = open();
     expect(surveyAsked).toHaveBeenLastCalledWith('c1', 'm1');
     expect(JSON.parse(viewer.survey!)).toEqual(drawn);
     expect(JSON.parse(viewer.labels!)).toEqual(['a']);
+    // Nothing was compared: the cloud has the whole width.
+    expect(screen.queryByTestId('comparison-panel')).toBeNull();
+  });
+
+  it('has what a comparison found beside the cloud', () => {
+    compared.mockReturnValue({ possible: true, comparison: {}, drawn, labels: [] });
+    open();
+    expect(screen.getByTestId('comparison-panel')).toBeInTheDocument();
   });
 
   it('is taken out when its box is not ticked', () => {
-    surveyAsked.mockReturnValue({ survey: drawn, shown: false, picked: undefined, pick: () => {} });
+    surveyAsked.mockReturnValue({ shown: false });
+    compared.mockReturnValue({ possible: true, comparison: undefined, drawn, labels: [] });
     expect(open().survey).toBe('null');
   });
 });

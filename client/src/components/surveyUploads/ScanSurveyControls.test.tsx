@@ -110,18 +110,14 @@ describe('the survey in the scan viewer’s bar', () => {
     expect(screen.getByTestId('scan-survey-station')).toHaveTextContent('Station b');
   });
 
-  it('gives the scene the stations and legs, and forgets the station when another survey is chosen', () => {
+  it('forgets the station when another survey is chosen, and shows the survey to go to one', () => {
     const { result } = renderHook(() => useScanSurvey('c1', 'scan'));
-    expect(result.current.survey).toEqual({
-      stations: [
-        { name: 'a', x: 0, y: 0, z: 0 },
-        { name: 'b', x: 1, y: 2, z: 3 },
-      ],
-      legs: [{ from: 0, to: 1, surface: false }],
-    });
-    act(() => result.current.pick('b'));
+    act(() => result.current.setShown(false));
+    act(() => result.current.visit('b'));
+    expect(result.current).toMatchObject({ shown: true, picked: 'b', goTo: { station: 'b' } });
     act(() => result.current.choose('old'));
     expect(result.current.picked).toBeUndefined();
+    expect(result.current.goTo).toBeUndefined();
     expect(lineAsked).toHaveBeenLastCalledWith('scan', 'old', true);
   });
 

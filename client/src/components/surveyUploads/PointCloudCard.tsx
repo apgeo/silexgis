@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Alert, Card, Descriptions, Flex, Radio, Table, Tag, Typography } from 'antd';
 import { EyeOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import Button from '../Button.tsx';
 import PointCloudViewerModal from '../scene3d/PointCloudViewerModal.tsx';
 import { formatSize } from '../attachments/fileFormat.ts';
+import { useScanComparison } from '../scene3d/scanComparison.ts';
 import { useScanSurvey } from '../scene3d/scanSurvey.ts';
 import StorageRoomSummary from '../storage/StorageRoomSummary.tsx';
 import { ExternalStepPanel, RefineOnDesktopPanel } from './ScanExternalSteps.tsx';
+import ScanComparisonPanel, { ScanCompareButton } from './ScanComparisonPanel.tsx';
 import ScanPictures from './ScanPictures.tsx';
 import ScanSurveyControls from './ScanSurveyControls.tsx';
 import ScanSurfacePanel from './ScanSurfacePanel.tsx';
@@ -182,7 +184,7 @@ function CardScanViewer({
 }) {
   const centreline = useSurveyModelCentreline(cloud.modelId, cloud.hasCentreline);
   const survey = useScanSurvey(caveId, cloud.modelId);
-  const labels = useMemo(() => (survey.picked === undefined ? [] : [survey.picked]), [survey.picked]);
+  const comparison = useScanComparison(survey);
   return (
     <PointCloudViewerModal
       open
@@ -193,11 +195,22 @@ function CardScanViewer({
       onClose={onClose}
       centreline={centreline.data?.coordinates.map(([x = 0, y = 0, z = 0]) => ({ x, y, z }))}
       survey={{
-        drawn: survey.shown ? (survey.survey ?? null) : null,
-        labels,
+        drawn: survey.shown ? (comparison.drawn ?? null) : null,
+        labels: comparison.labels,
+        goTo: survey.goTo,
         onPick: survey.pick,
-        controls: caveId !== undefined && <ScanSurveyControls survey={survey} caveId={caveId} />,
+        controls: caveId !== undefined && (
+          <>
+            <ScanSurveyControls survey={survey} caveId={caveId} />
+            <ScanCompareButton comparison={comparison} />
+          </>
+        ),
       }}
+      aside={
+        comparison.possible && comparison.comparison ? (
+          <ScanComparisonPanel comparison={comparison} onVisit={survey.visit} />
+        ) : undefined
+      }
     />
   );
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useRef } from 'react';
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { QueryClient } from '@tanstack/react-query';
 import { api } from '../client.ts';
 import type { components, paths } from '../schema';
@@ -927,6 +927,77 @@ export function useSurveyModelSurveyLine(
       ),
     enabled: enabled && scan !== undefined && line !== undefined,
     retry: false,
+  });
+}
+
+/** How far apart a scan and one of its cave's surveys are, as far as it is known. */
+export type SurveyModelComparison = components['schemas']['SurveyModelComparisonDto'];
+/** The same with how far each station is from scanned rock, the furthest first. */
+export type SurveyModelComparisonDetail = components['schemas']['SurveyModelComparisonDetailDto'];
+
+const COMPARISON_POLL_MS = 3000;
+
+/** How soon the comparisons are asked for again: while one is waited for, and not otherwise. */
+export function comparisonPollInterval(comparisons: readonly SurveyModelComparison[] | undefined): number | false {
+  return comparisons?.some(({ status }) => status === 'pending' || status === 'running') ? COMPARISON_POLL_MS : false;
+}
+
+/**
+ * The comparisons made of a scan. Whether one is still of the scan and the survey as they are is
+ * part of the answer, so it is asked again when the scan is placed anew or a survey is read again;
+ * the answer before stays until then, since its figures are most often the same ones.
+ */
+export function useSurveyModelComparisons(
+  scan: SurveyModelInfo | undefined,
+  lines: readonly SurveyModelInfo[],
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: queryKeys.surveyModelComparisonList(scan?.id ?? '', asPlacedAndRead(scan, lines)),
+    queryFn: () => unwrap(api.GET('/api/v1/survey-models/{id}/comparisons', { params: { path: { id: scan!.id } } })),
+    enabled: enabled && scan !== undefined,
+    placeholderData: keepPreviousData,
+    refetchInterval: (query) => comparisonPollInterval(query.state.data),
+  });
+}
+
+/** The stations of a comparison that has figures; asked again when the figures are new. */
+export function useSurveyModelComparisonStations(comparison: SurveyModelComparison | undefined) {
+  return useQuery({
+    queryKey: queryKeys.surveyModelComparison(
+      comparison?.scanModelId ?? '',
+      comparison?.id ?? '',
+      comparison?.finishedAt ?? '',
+    ),
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/survey-models/{id}/comparisons/{comparisonId}', {
+          params: { path: { id: comparison!.scanModelId, comparisonId: comparison!.id } },
+        }),
+      ),
+    enabled: comparison !== undefined && comparison.figures !== null,
+    select: (detail) => detail.stations,
+  });
+}
+
+/**
+ * Asks how far apart a scan and a survey are. The first time the scan's own run is asked to go on
+ * one step further, so its upload is asked for again and shows it.
+ */
+export function useCompareScanWithSurvey() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ scanId, lineId }: { scanId: string; lineId: string }) =>
+      unwrap(
+        api.POST('/api/v1/survey-models/{id}/comparisons', {
+          params: { path: { id: scanId } },
+          body: { lineModelId: lineId },
+        }),
+      ),
+    onSuccess: (_, { scanId }) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.surveyModelComparisons(scanId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.surveyUploads });
+    },
   });
 }
 

@@ -4786,6 +4786,57 @@
         "heightsRelative": "This survey's heights are counted from its own zero, so nothing says how high it lies in the scan. Give the survey its altitude, or place the scan on this survey's stations.",
         "truncated": "The survey is too large to draw whole: part of it is missing here.",
         "failed": "The survey could not be read."
+      },
+      "comparison": {
+        "compare": "Compare with the survey",
+        "again": "Compare again",
+        "title": "Scan and survey",
+        "preparing": "Waiting for the figures. The first time the scan is prepared for it, which can take some minutes; you can close this and come back.",
+        "age": {
+          "scanReplaced": "Made with an earlier version of the scan.",
+          "scanMoved": "Made before the scan was moved.",
+          "lineChanged": "Made with an earlier version of the survey."
+        },
+        "failedKept": "The last attempt failed. These are the figures from before.",
+        "near": "Half of the stations are within {{half}} m of scanned rock and nine of ten within {{nineOfTen}} m; the worst is {{worst}} m, at {{station}}.",
+        "legsThrough": "Legs that pass through scanned rock: {{through}} of {{legs}}.",
+        "covered": "Stations where the scan has rock at all: {{covered}} of {{stations}}. The others are further than {{reach}} m from any scanned point and are in no other figure.",
+        "height": {
+          "lower": "All stations lie about {{metres}} m lower than the scan. The two may use different kinds of height; it may also be another level of the cave, or a wrong placement.",
+          "higher": "All stations lie about {{metres}} m higher than the scan. The two may use different kinds of height; it may also be another level of the cave, or a wrong placement."
+        },
+        "caveat": "The distances are to the nearest scanned rock, whichever rock that is, so the true gap can be larger, and a shift along a straight passage hardly shows. They are approximate: the scan is compared at a detail of {{cell}} cm.",
+        "worst": "Furthest from scanned rock",
+        "through": "Legs through scanned rock",
+        "leg": "{{from}} – {{to}}",
+        "moreLegs": "Only the first {{count}} are listed.",
+        "station": "Station",
+        "distance": "Distance",
+        "metres": "{{metres}} m",
+        "fitted": "Placed on",
+        "fittedNote": "The scan was placed on stations of this survey (this many: {{count}}), so these are near by construction. Look at the others.",
+        "residual": "Left by the placing",
+        "notCovered": "no scanned rock near",
+        "legend": "Survey legs, by the station further from scanned rock",
+        "step": {
+          "under10cm": "under 10 cm",
+          "under25cm": "10 to 25 cm",
+          "under50cm": "25 to 50 cm",
+          "under1m": "50 cm to 1 m",
+          "over1m": "over 1 m",
+          "notScanned": "no scanned rock near"
+        },
+        "problem": {
+          "notPlaced": "The scan is not placed, so nothing says where the survey lies in it.",
+          "notTiled": "The scan has not been prepared for viewing yet, so it cannot be compared.",
+          "noSurvey": "The survey has no legs underground that could be compared.",
+          "farApart": "They do not lie in the same place. Check the coordinate system of the survey and the scan's placement.",
+          "outlineMissing": "The scan could not be prepared for comparing: its processing ended without what is needed, or its original is no longer here.",
+          "outlineInvalid": "What the scan's processing prepared for comparing cannot be used. Ask an administrator to look at the processing worker.",
+          "tooLarge": "The survey has too many stations to be compared at once.",
+          "workerUnavailable": "The scan has to be prepared for comparing first, and no processing worker that can do it is running on this server.",
+          "failed": "The comparison could not be made. Try again."
+        }
       }
     },
     "unsupportedTitle": "This browser cannot show the 3D view",
