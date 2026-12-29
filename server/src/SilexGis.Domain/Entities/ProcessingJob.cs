@@ -377,6 +377,19 @@ public static class ProcessingJobKinds
     public const string PipelineDataRead = "pipeline-data-read";
 
     /// <summary>
+    /// Read a linked repository's newest commit and the survey to be joined to it, and list the
+    /// stations of both. Payload: <c>{ "joinId": "…", "revision": n }</c>. No requester, as a build's
+    /// steps have none: whoever asked is looking at the page that waits for it.
+    /// </summary>
+    public const string PipelineJoinPrepare = "pipeline-join-prepare";
+
+    /// <summary>
+    /// Make the changed files a join's request asks for, and check them. Payload:
+    /// <c>{ "joinId": "…", "revision": n }</c>; a job whose revision is no longer the join's does nothing.
+    /// </summary>
+    public const string PipelineJoinCheck = "pipeline-join-check";
+
+    /// <summary>
     /// Reconcile the installation's git server with what SilexGIS says: everything on it, its
     /// accounts, its repositories and who may read and push them. No payload. Queued on a timer and
     /// after the changes that move access, deduplicated while one is queued.
@@ -414,6 +427,13 @@ public static class ProcessingJobKinds
     /// publication would wait behind any long job, holding its link's "one at a time" meanwhile.
     /// </summary>
     public static readonly IReadOnlyList<string> PublishLane = [PipelinePublish, PipelineReleaseFollowUp];
+
+    /// <summary>
+    /// The preparing and the checking of joins, which a worker of their own claims, one at a time:
+    /// somebody is waiting at the page, so they must not wait behind an import, and both read files
+    /// that anybody may have written, so no second one adds its memory to the first's.
+    /// </summary>
+    public static readonly IReadOnlyList<string> JoinLane = [PipelineJoinPrepare, PipelineJoinCheck];
 
     /// <summary>
     /// The git server's reconciliation and its token sweep, which a worker of their own claims: the

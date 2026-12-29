@@ -299,6 +299,12 @@ public static class MessageTemplateCatalog
     public const string NotifyPipelineRunFailed = "notify.pipeline-run-failed";
 
     /// <summary>
+    /// The trial build of a survey the recipient joins to a linked repository's project has ended,
+    /// well or not. To whoever started it alone; names the link and its cave, and nothing the trial found.
+    /// </summary>
+    public const string NotifyPipelineJoinTrialEnded = "notify.pipeline-join-trial-ended";
+
+    /// <summary>
     /// A repository linked to a cave was handed to the recipient, who now owns it. Says who handed
     /// it over and what owning one means, because it takes effect without being accepted.
     /// </summary>
@@ -2230,6 +2236,42 @@ public static class MessageTemplateCatalog
                     Construirea depozitului {projectName}, legat de peștera {caveName} pe {appName},
                     nu a reușit la pasul {stepName}. Pagina peșterii arată construirea și ce nu a
                     mers:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+            }),
+
+        // Says that the trial ended and not how: the outcome and the figures are on the join's page,
+        // which asks its reader's rights again.
+        new(
+            NotifyPipelineJoinTrialEnded,
+            MessageChannel.Email,
+            "The trial build of a survey being joined to a linked repository has ended.",
+            [AppName, DisplayName, "projectName", "caveName", "url", UnsubscribeUrl],
+            new Dictionary<string, MessageTemplateText>
+            {
+                ["en"] = new(
+                    "Trial finished: joining a survey to {projectName}",
+                    """
+                    Hello {displayName},
+
+                    The trial of your survey joined to the repository {projectName}, linked to the
+                    cave {caveName} on {appName}, has finished. The page of the join shows how it
+                    went:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+                ["ro"] = new(
+                    "Proba s-a încheiat: racordarea unei topografii la {projectName}",
+                    """
+                    Bună ziua {displayName},
+
+                    Proba topografiei tale racordate la depozitul {projectName}, legat de peștera
+                    {caveName} pe {appName}, s-a încheiat. Pagina racordării arată cum a ieșit:
 
                     {url}
 

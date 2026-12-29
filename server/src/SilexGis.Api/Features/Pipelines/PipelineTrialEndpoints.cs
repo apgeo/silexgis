@@ -117,6 +117,11 @@ public static class PipelineTrialEndpoints
             return ApiProblems.Conflict(PipelineRunEndpoints.NotFinishedCode, "This build has not ended yet.");
         }
 
+        if (run.JoinTrial)
+        {
+            return ApiProblems.Conflict(PipelineRunEndpoints.JoinTrialCode, "This build tries a survey joined to the project; try the scale on a build of the repository.");
+        }
+
         var steps = await db.PipelineStepRuns.AsNoTracking().Where(s => s.PipelineRunId == runId).ToListAsync(ct);
         if (PipelineRunMapping.MapTooLargeOf(steps) is not { } tooLarge)
         {

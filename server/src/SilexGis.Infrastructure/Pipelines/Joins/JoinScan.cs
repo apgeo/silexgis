@@ -1,0 +1,432 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using SilexGis.Domain.Pipelines.Joins;
+using Therion.Syntax;
+using Therion.Workspace.Editing;
+
+namespace SilexGis.Infrastructure.Pipelines.Joins;
+
+/// <summary>How large a survey may be, and how much its files may bring each other in, before it is read for a join.</summary>
+public sealed record JoinLimits
+{
+    public static JoinLimits Default { get; } = new();
+
+    public int FileBytes { get; init; } = 4 * 1024 * 1024;
+
+    public long SideBytes { get; init; } = 64L * 1024 * 1024;
+
+    /// <summary>The longest line, a line continued over several counted as one.</summary>
+    public int LineCharacters { get; init; } = 64 * 1024;
+
+    /// <summary>The words of one file, every sign that stands alone counted as one: what the parsers hold of a file is many times its text.</summary>
+    public int FileWords { get; init; } = 2_000_000;
+
+    /// <summary>The words read in all, a file read twice counted twice.</summary>
+    public long ReadWords { get; init; } = 8_000_000;
+
+    /// <summary>The blocks open at once in one file.</summary>
+    public int OpenBlocks { get; init; } = 64;
+
+    /// <summary>The blocks and files open at once along one chain of files that read each other.</summary>
+    public int OpenAlongFiles { get; init; } = 256;
+
+    /// <summary>The files read, a file read twice counted twice.</summary>
+    public long Reads { get; init; } = 20_000;
+
+    /// <summary>The bytes read, a file read twice counted twice.</summary>
+    public long ReadBytes { get; init; } = 256L * 1024 * 1024;
+
+    /// <summary>The stations of one side.</summary>
+    public int Stations { get; init; } = 50_000;
+
+    /// <summary>The characters one file's parser may pass over looking for the ends of blocks.</summary>
+    public long LookingCharacters { get; init; } = 512L * 1024 * 1024;
+}
+
+/// <summary>A reading stopped for a reason with a code (<see cref="JoinCodes.Failures"/>).</summary>
+/// <param name="code">The code.</param>
+/// <param name="file">The file it is about, relative to its side; null when about none.</param>
+public sealed class JoinRefusal(string code, string? file = null) : Exception($"{code}: {file}")
+{
+    public string Code { get; } = code;
+
+    public string? File { get; } = file;
+}
+
+/// <summary>One survey file as read: its text with how it was stored, and what the parser made of it.</summary>
+/// <param name="Path">Its path in its side.</param>
+/// <param name="FullPath">Its path under the side's made-up root, which the parser's marks are given in.</param>
+/// <param name="Reads">The files its lines bring in, by their paths in the side, in order; those the side has.</param>
+public sealed record JoinSource(string Path, string FullPath, SourceFile Text, ParseResult<TherionFile> Parse, IReadOnlyList<string> Reads)
+{
+    public TherionFile Ast => Parse.Value!;
+}
+
+/// <summary>
+/// The survey files a project's first file reaches, each held to its limits before any parser that
+/// has none of its own was given it.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Both sides of a join are written by somebody else — whoever commits to the repository, whoever
+/// sends an upload — and the parsers were written for a person's own files on their own machine: one
+/// calls itself for every nested block, another reads a file again for every line that names it, so
+/// that forty small files that each read the next one twice would be read a million million times.
+/// Everything they would do is therefore counted first, in steps that each cost no more than the
+/// text is long: a file's size and lines, then its words and blocks, and only then its parser; and
+/// last, over the graph of who reads whom, how often each file would be read.
+/// </para>
+/// <para>
+/// Which files a line brings in is asked of the parser itself, not worked out beside it: a line this
+/// check read otherwise than the parser would be a way around it.
+/// </para>
+/// <para>
+/// Drawings are never parsed: a join copies them and names them, and what little is asked of them is
+/// read line by line.
+/// </para>
+/// </remarks>
+public sealed class JoinScan
+{
+    private readonly Dictionary<string, JoinSource> sources;
+
+    private JoinScan(JoinTree tree, string root, string entry, Dictionary<string, JoinSource> sources, IReadOnlyList<string> drawings, IReadOnlyList<string> missing)
+    {
+        Tree = tree;
+        Root = root;
+        Entry = entry;
+        this.sources = sources;
+        Drawings = drawings;
+        Missing = missing;
+    }
+
+    public JoinTree Tree { get; }
+
+    /// <summary>The folder the side's paths are written under for the parsers; nothing of the side is in it.</summary>
+    public string Root { get; }
+
+    /// <summary>The file the reading began at.</summary>
+    public string Entry { get; }
+
+    public IReadOnlyDictionary<string, JoinSource> Sources => sources;
+
+    /// <summary>The drawings a line brings in, which the side has.</summary>
+    public IReadOnlyList<string> Drawings { get; }
+
+    /// <summary>What lines name and the side does not have.</summary>
+    public IReadOnlyList<string> Missing { get; }
+
+    /// <summary>
+    /// Reads what <paramref name="entry"/> reaches in <paramref name="tree"/>.
+    /// </summary>
+    /// <param name="root">An existing, empty folder of the caller's own; see <see cref="Root"/>.</param>
+    /// <exception cref="JoinRefusal">A limit is passed, or files read each other in a circle.</exception>
+    public static JoinScan Read(JoinTree tree, string entry, string root, JoinLimits limits, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        ArgumentNullException.ThrowIfNull(limits);
+        root = Path.GetFullPath(root);
+        if (!tree.Has(entry))
+        {
+            throw new JoinRefusal(JoinCodes.EntryMissing, entry);
+        }
+
+        var sources = new Dictionary<string, JoinSource>(StringComparer.Ordinal);
+        var weights = new Dictionary<string, Weight>(StringComparer.Ordinal);
+        var drawings = new List<string>();
+        var missing = new HashSet<string>(StringComparer.Ordinal);
+        long bytes = 0;
+        var waiting = new Queue<string>();
+        waiting.Enqueue(entry);
+        var seen = new HashSet<string>(StringComparer.Ordinal) { entry };
+        while (waiting.TryDequeue(out var path))
+        {
+            ct.ThrowIfCancellationRequested();
+            var content = tree.Read(path)!;
+            bytes += content.Length;
+            if (content.Length > limits.FileBytes || bytes > limits.SideBytes || seen.Count > limits.Reads)
+            {
+                throw new JoinRefusal(JoinCodes.TooLarge, path);
+            }
+
+            if (IsDrawing(path))
+            {
+                drawings.Add(path);
+                weights[path] = new Weight(content.Length, 0, 0);
+                continue;
+            }
+
+            var full = FullOf(root, path);
+            var text = SourceFileIo.Read(full, content);
+            var words = CheckText(text.Text, path, limits);
+            var depth = CheckBlocks(full, text.Text, path, limits);
+            var parse = Parse(full, text.Text);
+            if (parse.Value is not { } ast)
+            {
+                throw new JoinRefusal(JoinCodes.Unexpected, path);
+            }
+
+            // Survey lines written in the configuration itself are given to the survey parser as well,
+            // each time in a copy of the whole file.
+            var reads = new List<string>();
+            var bodies = InlineBodies(ast, text.Text).ToList();
+            if ((long)bodies.Count * text.Text.Length > limits.LookingCharacters)
+            {
+                throw new JoinRefusal(JoinCodes.TooLarge, path);
+            }
+
+            foreach (var (offset, length) in bodies)
+            {
+                var body = text.Text.Substring(offset, length);
+                depth = Math.Max(depth, CheckBlocks(full, body, path, limits));
+                CollectReads(ParseSurvey(full, Blanked(text.Text, offset, body)));
+            }
+
+            CollectReads(parse);
+            sources[path] = new JoinSource(path, full, text, parse, reads);
+            weights[path] = new Weight(content.Length, words, depth);
+
+            void CollectReads(ParseResult<TherionFile> parsed)
+            {
+                foreach (var (target, _) in SourceGraph.DependencySites(parsed.Value!, full, f => RelativeOf(root, f) is { } r && tree.Has(r)))
+                {
+                    if (RelativeOf(root, target) is not { } relative || !tree.Has(relative))
+                    {
+                        // Not a file of this side: it is neither looked for nor told apart from one that is not there.
+                        missing.Add(RelativeOf(root, target) ?? Path.GetFileName(target));
+                        continue;
+                    }
+
+                    reads.Add(relative);
+                    if (seen.Add(relative))
+                    {
+                        waiting.Enqueue(relative);
+                    }
+                }
+            }
+        }
+
+        CheckReads(entry, sources, weights, limits);
+        return new JoinScan(tree, root, entry, sources, drawings, [.. missing.Order(StringComparer.Ordinal)]);
+    }
+
+    /// <summary>The parser each kind of file is read with: by its name's ending, as every reader of the library chooses it.</summary>
+    public static ParseResult<TherionFile> Parse(string fullPath, string text) =>
+        Path.GetExtension(fullPath).Equals(".th", StringComparison.OrdinalIgnoreCase) ? ParseSurvey(fullPath, text) : new ThconfigParser().Parse(fullPath, text);
+
+    public static bool IsDrawing(string path) => path.EndsWith(".th2", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether a file is a Therion configuration rather than a survey, as its name's ending says.</summary>
+    public static bool IsConfiguration(string path) => !path.EndsWith(".th", StringComparison.OrdinalIgnoreCase) && !IsDrawing(path);
+
+    public static string FullOf(string root, string path) => Path.GetFullPath(Path.Combine(root, path.Replace('/', Path.DirectorySeparatorChar)));
+
+    /// <summary>A full path under <paramref name="root"/> as a path of the side; null for one outside it.</summary>
+    public static string? RelativeOf(string root, string fullPath)
+    {
+        var relative = Path.GetRelativePath(root, fullPath).Replace(Path.DirectorySeparatorChar, '/');
+        return relative is "." or ".." || relative.StartsWith("../", StringComparison.Ordinal) || Path.IsPathRooted(relative) ? null : relative;
+    }
+
+    private static ParseResult<TherionFile> ParseSurvey(string fullPath, string text) => new ThParser().Parse(fullPath, text);
+
+    /// <summary>The length of the lines, the number of words, and what the tokenizer itself would look through; answers the words.</summary>
+    private static int CheckText(string text, string path, JoinLimits limits)
+    {
+        var words = 0;
+        var line = 0;
+        var inWord = false;
+        long looking = 0;
+        var surfaces = new List<int>();
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (c is '\r' or '\n')
+            {
+                if (!Continues(text, i))
+                {
+                    line = 0;
+                }
+
+                inWord = false;
+                continue;
+            }
+
+            if (++line > limits.LineCharacters)
+            {
+                throw new JoinRefusal(JoinCodes.LineTooLong, path);
+            }
+
+            var alone = c is '=' or ',' or '[' or ']' or '{' or '}' or '(' or ')' or ':' or ';' or '"' or '#' or '\\';
+            if (c is ' ' or '\t')
+            {
+                inWord = false;
+            }
+            else if (alone || !inWord)
+            {
+                inWord = !alone;
+                if (++words > limits.FileWords)
+                {
+                    throw new JoinRefusal(JoinCodes.TooLarge, path);
+                }
+            }
+
+            // The tokenizer looks for the end of a surface from every line that begins with the word.
+            if ((c is 's' or 'S' or 'e' or 'E') && FirstOfLine(text, i))
+            {
+                if (WordAt(text, i, "surface"))
+                {
+                    surfaces.Add(i);
+                }
+                else if (WordAt(text, i, "endsurface"))
+                {
+                    looking += surfaces.Sum(s => (long)(i - s));
+                    surfaces.Clear();
+                }
+            }
+        }
+
+        looking += surfaces.Sum(s => (long)(text.Length - s));
+        return looking > limits.LookingCharacters ? throw new JoinRefusal(JoinCodes.TooLarge, path) : words;
+    }
+
+    private static int CheckBlocks(string fullPath, string text, string path, JoinLimits limits)
+    {
+        var heads = JoinBlockDepth.Heads(new TherionTokenizer().Tokenize(fullPath, text));
+        if (JoinBlockDepth.Looking(heads, text.Length) > limits.LookingCharacters)
+        {
+            throw new JoinRefusal(JoinCodes.TooLarge, path);
+        }
+
+        var depth = JoinBlockDepth.OfSurvey(heads);
+        return depth > limits.OpenBlocks ? throw new JoinRefusal(JoinCodes.TooDeep, path) : depth;
+    }
+
+    /// <summary>
+    /// How often every file would be read, by one sum per file: what a file costs is itself and what
+    /// each of its lines brings in, so files that read each other twice over are counted without
+    /// being read twice over.
+    /// </summary>
+    private static void CheckReads(string entry, Dictionary<string, JoinSource> sources, Dictionary<string, Weight> weights, JoinLimits limits)
+    {
+        var cost = new Dictionary<string, Cost>(StringComparer.Ordinal);
+        var open = new HashSet<string>(StringComparer.Ordinal);
+        var path = new Stack<(string File, int Next)>();
+        path.Push((entry, 0));
+        open.Add(entry);
+        while (path.TryPop(out var at))
+        {
+            var reads = sources.TryGetValue(at.File, out var source) ? source.Reads : [];
+            if (at.Next < reads.Count)
+            {
+                path.Push(at with { Next = at.Next + 1 });
+                var target = reads[at.Next];
+                if (open.Contains(target))
+                {
+                    throw new JoinRefusal(JoinCodes.Circle, target);
+                }
+
+                if (!cost.ContainsKey(target))
+                {
+                    open.Add(target);
+                    path.Push((target, 0));
+                }
+
+                continue;
+            }
+
+            var own = weights[at.File];
+            var sum = new Cost(1, own.Bytes, own.Words, own.Depth);
+            foreach (var target in reads)
+            {
+                var read = cost[target];
+                sum = new Cost(sum.Reads + read.Reads, sum.Bytes + read.Bytes, sum.Words + read.Words, Math.Max(sum.Depth, own.Depth + 1 + read.Depth));
+                if (sum.Reads > limits.Reads || sum.Bytes > limits.ReadBytes || sum.Words > limits.ReadWords)
+                {
+                    throw new JoinRefusal(JoinCodes.TooManyReads, at.File);
+                }
+            }
+
+            if (sum.Words > limits.ReadWords)
+            {
+                throw new JoinRefusal(JoinCodes.TooManyReads, at.File);
+            }
+
+            if (sum.Depth > limits.OpenAlongFiles)
+            {
+                throw new JoinRefusal(JoinCodes.TooDeep, at.File);
+            }
+
+            cost[at.File] = sum;
+            open.Remove(at.File);
+        }
+    }
+
+    /// <summary>The survey lines written between a bare <c>source</c> and <c>endsource</c> of a configuration, with where each begins.</summary>
+    private static IEnumerable<(int Offset, int Length)> InlineBodies(TherionFile file, string text)
+    {
+        foreach (var command in file.Children.OfType<UnknownCommand>())
+        {
+            if (!command.Keyword.Equals("source", StringComparison.OrdinalIgnoreCase)
+                || !string.IsNullOrWhiteSpace(command.RawArguments)
+                || command.Span.End.Line <= command.Span.Start.Line)
+            {
+                continue;
+            }
+
+            var start = Math.Clamp(command.Span.StartOffset, 0, text.Length);
+            var end = Math.Clamp(start + command.Span.Length, start, text.Length);
+            var from = text.IndexOf('\n', start, end - start);
+            if (from >= 0)
+            {
+                yield return (from + 1, end - from - 1);
+            }
+        }
+    }
+
+    /// <summary>The body with the text before it blanked, so that what the parser marks in it lies where it lies in the file.</summary>
+    private static string Blanked(string text, int offset, string body) =>
+        string.Create(offset + body.Length, (text, offset, body), static (span, state) =>
+        {
+            for (var i = 0; i < state.offset; i++)
+            {
+                span[i] = state.text[i] is '\r' or '\n' ? state.text[i] : ' ';
+            }
+
+            state.body.CopyTo(span[state.offset..]);
+        });
+
+    /// <summary>Whether the line that ends at <paramref name="end"/> goes on in the next: a <c>\</c> with nothing but blanks after it.</summary>
+    private static bool Continues(string text, int end)
+    {
+        var i = end - 1;
+        if (i >= 0 && text[end] == '\n' && text[i] == '\r')
+        {
+            i--;
+        }
+
+        while (i >= 0 && text[i] is ' ' or '\t')
+        {
+            i--;
+        }
+
+        return i >= 0 && text[i] == '\\';
+    }
+
+    private static bool FirstOfLine(string text, int i)
+    {
+        i--;
+        while (i >= 0 && text[i] is ' ' or '\t')
+        {
+            i--;
+        }
+
+        return i < 0 || text[i] is '\r' or '\n';
+    }
+
+    private static bool WordAt(string text, int i, string word) =>
+        string.Compare(text, i, word, 0, word.Length, StringComparison.OrdinalIgnoreCase) == 0
+        && (i + word.Length == text.Length || !(char.IsLetterOrDigit(text[i + word.Length]) || text[i + word.Length] is '-' or '_'));
+
+    private readonly record struct Weight(long Bytes, long Words, int Depth);
+
+    private readonly record struct Cost(long Reads, long Bytes, long Words, int Depth);
+}

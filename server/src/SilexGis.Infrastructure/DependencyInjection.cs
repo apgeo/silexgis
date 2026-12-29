@@ -18,6 +18,7 @@ using SilexGis.Infrastructure.Notifications;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines.Data;
 using SilexGis.Infrastructure.Pipelines.Events;
+using SilexGis.Infrastructure.Pipelines.Joins;
 using SilexGis.Infrastructure.Pipelines.Publishing;
 using SilexGis.Infrastructure.Pipelines.Sharing;
 using SilexGis.Infrastructure.Pipelines.Workers;
@@ -134,6 +135,8 @@ public static class DependencyInjection
             configuration.GetSection(Surveys.SurveyCompilerOptions.SectionName));
         services.Configure<Pipelines.PipelineOptions>(
             configuration.GetSection(Pipelines.PipelineOptions.SectionName));
+        services.Configure<Pipelines.Joins.PipelineJoinOptions>(
+            configuration.GetSection(Pipelines.Joins.PipelineJoinOptions.SectionName));
         // Checked while starting: a number of scans at once that does not exist would otherwise be
         // taken for the nearest one that does, and nobody would hear of it.
         services.AddOptions<Scans.ScanOptions>()
@@ -478,6 +481,7 @@ public static class DependencyInjection
         services.AddScoped<Pipelines.Engine.IApiStep, Pipelines.Steps.GitFetchStep>();
         services.AddScoped<Pipelines.Engine.IApiStep, Pipelines.Steps.ReleaseRecordStep>();
         services.AddScoped<Pipelines.Engine.IApiStep, Pipelines.Steps.TherionInputsStep>();
+        services.AddScoped<Pipelines.Engine.IApiStep, Pipelines.Steps.JoinApplyStep>();
         services.AddScoped<Pipelines.Engine.PipelineEngine>();
         services.AddScoped<Pipelines.Engine.StepSeat>();
         services.AddScoped<IProcessingJobHandler, Pipelines.Engine.PipelineStepJobHandler>();
@@ -492,6 +496,7 @@ public static class DependencyInjection
         services.AddPipelineEvents();
         services.AddPipelineSharing();
         services.AddPipelineWorkers();
+        services.AddPipelineJoins();
 
         // The installation's own git server, off unless switched on: one registration per part, each
         // in a file of its own.

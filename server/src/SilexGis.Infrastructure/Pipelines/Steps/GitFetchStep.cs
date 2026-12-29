@@ -9,6 +9,7 @@ using SilexGis.Domain.Pipelines;
 using SilexGis.Domain.Surveys;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines.Engine;
+using SilexGis.Infrastructure.Pipelines.Joins;
 using SilexGis.Infrastructure.Pipelines.Store;
 
 namespace SilexGis.Infrastructure.Pipelines.Steps;
@@ -35,6 +36,7 @@ public sealed class GitFetchStep(
     GitRemote git,
     PipelineSources sources,
     PipelineArtefactStore store,
+    PipelineJoinFolders joins,
     IOptions<PipelineOptions> options) : IApiStep
 {
     /// <summary>The code of a fetch whose stored access token cannot be read.</summary>
@@ -45,9 +47,6 @@ public sealed class GitFetchStep(
 
     /// <summary>The most a pipeline file may hold.</summary>
     public const long MaxDefinitionBytes = PipelineFile.MaxBytes;
-
-    /// <summary>How many of a project's earlier fetches are looked through for a stored snapshot of the commit.</summary>
-    private const int ShortCutLookBack = 20;
 
     public string Type => PipelineSteps.GitFetch;
 
@@ -70,10 +69,21 @@ public sealed class GitFetchStep(
         var shortCut = false;
         try
         {
-            var source = await sources.OfAsync(project, token);
-            var wanted = asked ?? await git.HeadAsync(source, work, token);
+            var joined = run.JoinTrial;
+            var source = joined ? null : await sources.OfAsync(project, token);
+            var wanted = asked ?? (source is null ? null : await git.HeadAsync(source, work, token))
+                ?? throw new PipelineStoreException(PipelineFailureSentences.JoinGone, "The trial names no commit.");
             context.Progress.Report(new StepProgress(request.AttemptId, 0.1, "Fetching the commit.", DateTimeOffset.UtcNow));
-            if (run.RetryFromStep != PipelineEngine.FetchStepId && await StoredSnapshotAsync(project.Id, run.Id, wanted, token) is { } stored)
+            if (source is null)
+            {
+                // The commit a join was made on may not be the branch's newest any more, which is all a
+                // fetch could take; the join kept the one it was made on.
+                await CopyJoinedCommitAsync(run, wanted, snapshot, token);
+                fetched = wanted;
+                shortCut = true;
+                context.Log.Write(StepLogStreams.Engine, $"Commit {wanted[..12]} is taken as the join was made on it.\n");
+            }
+            else if (run.RetryFromStep != PipelineEngine.FetchStepId && await StoredSnapshots.FindAsync(db, store, project.Id, wanted, run.Id, token) is { } stored)
             {
                 await store.MaterialiseAsync(stored.Sha256, stored.SizeBytes, snapshot, token);
                 fetched = wanted;
@@ -169,45 +179,19 @@ public sealed class GitFetchStep(
             JsonSerializer.SerializeToElement(data, JsonSerializerOptions.Web));
     }
 
-
-    /// <summary>The stored snapshot of <paramref name="commit"/> from one of the project's recent fetches, when it is still in the store.</summary>
-    private async Task<PipelineArtefact?> StoredSnapshotAsync(Guid projectId, Guid runId, string commit, CancellationToken ct)
+    private async Task CopyJoinedCommitAsync(PipelineRun run, string commit, string destination, CancellationToken ct)
     {
-        var fetches = await (
-            from step in db.PipelineStepRuns.AsNoTracking()
-            join run in db.PipelineRuns.AsNoTracking() on step.PipelineRunId equals run.Id
-            where run.PipelineProjectId == projectId && run.Id != runId && run.CommitSha == commit
-                && step.StepId == PipelineEngine.FetchStepId && step.Status == PipelineStatus.Succeeded
-            orderby step.FinishedAt descending
-            select new { step.Id, step.ResultData })
-            .Take(ShortCutLookBack)
-            .ToListAsync(ct);
-        foreach (var fetch in fetches.Where(f => CommitOf(f.ResultData) == commit))
-        {
-            var snapshot = await db.PipelineArtefacts.AsNoTracking()
-                .Where(a => a.PipelineStepRunId == fetch.Id && a.Port == "source")
-                .FirstOrDefaultAsync(ct);
-            if (snapshot is not null && store.Exists(snapshot.Sha256))
-            {
-                return snapshot;
-            }
-        }
-
-        return null;
-    }
-
-    private static string? CommitOf(string? resultData)
-    {
-        if (resultData is null)
-        {
-            return null;
-        }
-
-        using var document = JsonDocument.Parse(resultData);
-        return document.RootElement.ValueKind == JsonValueKind.Object
-            && document.RootElement.TryGetProperty("commit", out var commit) && commit.ValueKind == JsonValueKind.String
-            ? commit.GetString()
+        var kept = run.JoinId is { } id && await db.PipelineJoins.AsNoTracking().AnyAsync(j => j.Id == id && j.BaseSha == commit, ct)
+            ? joins.BasePath(id)
             : null;
+        if (kept is null || !File.Exists(kept))
+        {
+            throw new PipelineStoreException(PipelineFailureSentences.JoinGone, "The join this build tries is gone, or was prepared again on another commit.");
+        }
+
+        await using var source = File.OpenRead(kept);
+        await using var target = new FileStream(destination, FileMode.Create, FileAccess.Write);
+        await source.CopyToAsync(target, ct);
     }
 
     private static async Task<StepResultOutput> Output(string port, string path, string name, CancellationToken ct)

@@ -172,6 +172,9 @@ public static class AuditActions
     /// <summary>A linked repository was allowed to tell an outside address, or that was taken back.</summary>
     public const string LinkWebhookAllowed = "link_webhook_allowed";
 
+    /// <summary>The files that join a survey to a linked repository's project were downloaded.</summary>
+    public const string PipelineJoinDownloaded = "pipeline_join_downloaded";
+
     /// <summary>A public share of a repository's files was made, changed, confirmed or withdrawn.</summary>
     public const string PipelineShareChanged = "pipeline_share_changed";
 

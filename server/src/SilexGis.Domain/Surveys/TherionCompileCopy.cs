@@ -82,9 +82,67 @@ public static class TherionCompileCopy
     /// </summary>
     public static TherionCompileText ForCompile(string surveyText, IReadOnlyCollection<string> uploadedSketches)
     {
-        var sketches = uploadedSketches.ToHashSet(StringComparer.Ordinal);
         var lines = SplitLines(surveyText);
+        var drawn = MakeSketchesLive(lines, uploadedSketches);
 
+        var fixUncommented = false;
+        var live = Live(lines).Select(l => Tokens(l.Line)).ToList();
+        if (live.Any(t => t is ["cs", ..]) && !live.Any(t => t is ["fix", ..]))
+        {
+            for (var i = 0; i < lines.Count; i++)
+            {
+                var match = CommentedFix.Match(lines[i]);
+                if (match.Success && CsLiveBefore(lines, i))
+                {
+                    lines[i] = match.Groups["indent"].Value + match.Groups["command"].Value.TrimEnd();
+                    fixUncommented = true;
+                    break;
+                }
+            }
+        }
+
+        return new TherionCompileText(Normalise(string.Join('\n', lines)), drawn, fixUncommented);
+    }
+
+    /// <summary>
+    /// The survey with the lines about its sketches made live, and nothing else of it changed — neither
+    /// its letters nor its line ends: what becomes a file of somebody's project, where the rules that
+    /// only help the server's own compile do not belong.
+    /// </summary>
+    public static string WithSketches(string surveyText, IReadOnlyCollection<string> uploadedSketches)
+    {
+        var before = SplitLines(surveyText);
+        var lines = before.ToList();
+        MakeSketchesLive(lines, uploadedSketches);
+        var text = new StringBuilder(surveyText.Length);
+        var at = 0;
+        for (var i = 0; i < lines.Count; i++)
+        {
+            // Each line keeps the end it had, a file with both kinds included.
+            text.Append(lines[i]);
+            at += before[i].Length;
+            var end = Math.Min(at + (at < surveyText.Length && surveyText[at] == '\r' ? 2 : 1), surveyText.Length);
+            text.Append(surveyText, at, end - at);
+            at = end;
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>
+    /// The comments of the survey that hold a fixed point, by their place among its lines: the compiler
+    /// passes over them, and anyone who reads the file reads the position.
+    /// </summary>
+    public static IReadOnlyList<int> CommentedFixes(string surveyText)
+    {
+        var lines = SplitLines(surveyText);
+        return [.. Enumerable.Range(0, lines.Count).Where(i => CommentedFix.IsMatch(lines[i]))];
+    }
+
+    /// <summary>Makes live the inputs of the uploaded sketches and the maps drawn from them; answers the sketches then read, in their order.</summary>
+    private static List<string> MakeSketchesLive(List<string> lines, IReadOnlyCollection<string> uploadedSketches)
+    {
+        var sketches = uploadedSketches.ToHashSet(StringComparer.Ordinal);
         var liveInputs = new HashSet<string>(StringComparer.Ordinal);
         var drawn = new List<string>();
         foreach (var (line, _) in Live(lines))
@@ -165,23 +223,7 @@ public static class TherionCompileCopy
             i = end;
         }
 
-        var fixUncommented = false;
-        var live = Live(lines).Select(l => Tokens(l.Line)).ToList();
-        if (live.Any(t => t is ["cs", ..]) && !live.Any(t => t is ["fix", ..]))
-        {
-            for (var i = 0; i < lines.Count; i++)
-            {
-                var match = CommentedFix.Match(lines[i]);
-                if (match.Success && CsLiveBefore(lines, i))
-                {
-                    lines[i] = match.Groups["indent"].Value + match.Groups["command"].Value.TrimEnd();
-                    fixUncommented = true;
-                    break;
-                }
-            }
-        }
-
-        return new TherionCompileText(Normalise(string.Join('\n', lines)), drawn, fixUncommented);
+        return drawn;
     }
 
     /// <summary>

@@ -126,7 +126,8 @@ public static class LinkWiring
         ArgumentNullException.ThrowIfNull(project);
         var reference = GitRemote.RefOf(project.Branch);
         var source = await db.PipelineRuns.AsNoTracking()
-            .Where(r => r.PipelineProjectId == project.Id && r.Ref == reference && r.TrialScale == null && r.DefinitionSource != null)
+            .Where(r => r.PipelineProjectId == project.Id && r.Ref == reference && r.DefinitionSource != null)
+            .Where(PipelineRun.IsOrdinary)
             .OrderByDescending(r => r.CreatedAt)
             .ThenByDescending(r => r.Id)
             .Select(r => r.DefinitionSource)

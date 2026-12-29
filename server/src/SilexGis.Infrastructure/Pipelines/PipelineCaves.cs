@@ -225,7 +225,8 @@ public static class PipelineCaves
     public static async Task<IReadOnlyList<string>> DefinitionTargetsAsync(SilexGisDbContext db, Guid projectId, CancellationToken ct)
     {
         var newest = await db.PipelineRuns.AsNoTracking()
-            .Where(r => r.PipelineProjectId == projectId && r.Plan != null && r.TrialScale == null)
+            .Where(r => r.PipelineProjectId == projectId && r.Plan != null)
+            .Where(PipelineRun.IsOrdinary)
             .OrderByDescending(r => r.CreatedAt)
             .Select(r => new { r.Plan, r.DefinitionSource })
             .FirstOrDefaultAsync(ct);

@@ -928,6 +928,111 @@ public class DependencyRuleTests
         "Therion.Workspace.Import.TopodroidProjectScaffold",
         "Therion.Workspace.Import.TopodroidSurveyHeader",
         "Therion.Workspace.Import.TopodroidSurveyHeaderReader",
+
+        // Reading a project's source files, to join a survey to it. The tokenizer and the two parsers:
+        // text in, a syntax tree of immutable records out, and where in the text each of them stands.
+        // They open no file and start nothing. They do go one call deeper with every block, and a
+        // stack that runs out ends the process, so no file reaches them but through the one reader
+        // that has counted its blocks first, by the tokenizer and in a loop.
+        "Therion.Core.SourceLocation",
+        "Therion.Core.SourceSpan",
+        "Therion.Syntax.ParseResult`1",
+        "Therion.Syntax.ParserOptions",
+        "Therion.Syntax.ThconfigParser",
+        "Therion.Syntax.TherionToken",
+        "Therion.Syntax.TherionTokenKind",
+        "Therion.Syntax.TherionTokenizer",
+        "Therion.Syntax.ThParser",
+
+        // The records of that tree a join reads: the surveys, groups, centrelines and surfaces with what
+        // is in them, the lines that bring files in, tie stations, fix them or name a coordinate
+        // system or a declination, the maps with their members, and a line no parser knows.
+        "Therion.Syntax.BlockCommand",
+        "Therion.Syntax.CentrelineCommand",
+        "Therion.Syntax.CsCommand",
+        "Therion.Syntax.DataRow",
+        "Therion.Syntax.DeclinationCommand",
+        "Therion.Syntax.EquateCommand",
+        "Therion.Syntax.GroupCommand",
+        "Therion.Syntax.InputCommand",
+        "Therion.Syntax.MapCommand",
+        "Therion.Syntax.MapMemberRef",
+        "Therion.Syntax.StationFix",
+        "Therion.Syntax.SurfaceCommand",
+        "Therion.Syntax.SurveyCommand",
+        "Therion.Syntax.TherionCommand",
+        "Therion.Syntax.TherionFile",
+        "Therion.Syntax.TherionNode",
+        "Therion.Syntax.UnknownCommand",
+        "Therion.Syntax.XviFile",
+
+        // Splitting a line into its words and taking quotes off one: functions on a string. And which
+        // file a reference means, asked with a function of the caller's that says which files there
+        // are: arithmetic on paths, which looks at no disk of its own.
+        "Therion.Syntax.SourceGraph",
+        "Therion.Syntax.TherionStrings",
+
+        // The files of a project, given here as bytes in memory, and the reading of them all into
+        // surveys, shots, ties and fixed points under their full names: records out. The scan over
+        // two such readings that says whether one tells a position the other does not. The first of
+        // them can also walk a folder, which is not asked of it here; nothing is written or started,
+        // and the half of that namespace that runs git is not named.
+        "Therion.Workspace.History.ProjectFiles",
+        "Therion.Workspace.History.SensitiveDataScan",
+        "Therion.Workspace.History.SensitiveScan",
+        "Therion.Workspace.History.SnapshotEquate",
+        "Therion.Workspace.History.SnapshotFix",
+        "Therion.Workspace.History.SnapshotProblem",
+        "Therion.Workspace.History.SnapshotProblemKind",
+        "Therion.Workspace.History.SnapshotShot",
+        "Therion.Workspace.History.SnapshotSurvey",
+        "Therion.Workspace.History.SurveySnapshot",
+        "Therion.Workspace.History.SurveySnapshotReader",
+
+        // A survey file as text with its encoding, back to the bytes it came from: called with bytes in
+        // memory both ways, and refusing a letter the encoding cannot hold. Beside it the edits to
+        // such texts — a place, what stood there, what will — applied to a string, and the check that
+        // a set of them fits its files, asked with functions of the caller's. The class that writes a
+        // set of edits to disk is not named here: this application writes only copies of its own.
+        "Therion.Workspace.Editing.EditBatch",
+        "Therion.Workspace.Editing.EditBatchCheck",
+        "Therion.Workspace.Editing.EditBatchChecker",
+        "Therion.Workspace.Editing.FileCopy",
+        "Therion.Workspace.Editing.FileCreate",
+        "Therion.Workspace.Editing.FileTextEdits",
+        "Therion.Workspace.Editing.MapEditProblem",
+        "Therion.Workspace.Editing.MapMemberEdits",
+        "Therion.Workspace.Editing.MapMemberPlan",
+        "Therion.Workspace.Editing.SourceFile",
+        "Therion.Workspace.Editing.SourceFileIo",
+        "Therion.Workspace.Editing.TextEdit",
+        "Therion.Workspace.Editing.TextFileFormat",
+        "Therion.Workspace.Editing.TextSplicer",
+        "Therion.Workspace.Editing.UndecodableBytesException",
+        "Therion.Workspace.Editing.UnrepresentableCharacterException",
+
+        // The planner of the lines that join a survey to a project: the request and what it is told of
+        // the project in, a list of text edits out. It asks for its files through functions it is
+        // given, follows links only within the folder it is told of, which here holds nothing, and
+        // writes no file. With it the names it speaks in, and the model of a workspace its context
+        // holds, built here over nothing at all.
+        "Therion.Semantics.Linking.FileScopes",
+        "Therion.Semantics.Linking.SurveyScopeResolver",
+        "Therion.Semantics.QualifiedName",
+        "Therion.Semantics.SemanticModel",
+        "Therion.Semantics.WorkspaceSemanticModel",
+        "Therion.Workspace.Linking.LinkContext",
+        "Therion.Workspace.Linking.LinkCopy",
+        "Therion.Workspace.Linking.LinkDestination",
+        "Therion.Workspace.Linking.LinkMember",
+        "Therion.Workspace.Linking.LinkOptions",
+        "Therion.Workspace.Linking.LinkPlan",
+        "Therion.Workspace.Linking.LinkRequest",
+        "Therion.Workspace.Linking.LinkSide",
+        "Therion.Workspace.Linking.LinkWarning",
+        "Therion.Workspace.Linking.LinkWarningCode",
+        "Therion.Workspace.Linking.SourceSurvey",
+        "Therion.Workspace.Linking.SurveyLinkPlanner",
     };
 
     /// <summary>

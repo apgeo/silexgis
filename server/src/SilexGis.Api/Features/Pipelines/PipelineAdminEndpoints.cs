@@ -54,6 +54,7 @@ public static class PipelineAdminEndpoints
     public const string LaneRenderNode = "render-node";
     public const string LanePipeline = "pipeline";
     public const string LanePublish = "publish";
+    public const string LaneJoin = "join";
     public const string LaneGitServer = "git-server";
     public const string LaneKarstnet = "karstnet";
 
@@ -195,6 +196,7 @@ public static class PipelineAdminEndpoints
             (LaneRenderNode, JobLane.RenderNode),
             (LanePipeline, JobLane.Pipeline),
             (LanePublish, JobLane.Publish),
+            (LaneJoin, JobLane.Join),
         ];
 
         // The git server's lane is shown only on an installation that has one.

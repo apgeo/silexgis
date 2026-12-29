@@ -834,7 +834,7 @@ public sealed partial class PipelineEngine(
         // Whom the link tells is what its newest definition names, so a build of its own branch that
         // says what the branch has now writes the two lists; a trial, or a retry of the commit it was
         // asked for, says nothing new of the branch. It never allows anything: a person does that.
-        if (planned.Wiring is { } wiring && run.TrialScale is null
+        if (planned.Wiring is { } wiring && !run.IsTrial
             && string.Equals(run.Ref, GitRemote.RefOf(project.Branch), StringComparison.Ordinal)
             && !(run.Trigger == PipelineTrigger.Retry && string.Equals(asked, run.CommitSha, StringComparison.Ordinal)))
         {
@@ -878,7 +878,17 @@ public sealed partial class PipelineEngine(
         // The caves the build is held to for good, whatever the link covers later: its own cave and
         // every cave a binding names when it is planned, in the bin or not, whatever targets the plan
         // builds — the build keeps the repository's snapshot, which holds them all. A release copies them.
+        // A trial of a join holds the joined survey as well, so it is held to that one's cave too.
         run.CoveredCaves = [.. await PipelineCaves.HeldByBuildAsync(db, project, ct)];
+        if (run.JoinTrial)
+        {
+            var joined = await (
+                from tried in db.PipelineJoins
+                join upload in db.SurveyUploads on tried.SurveyUploadId equals upload.Id
+                where tried.Id == run.JoinId
+                select upload.CaveFeatureId).ToListAsync(ct);
+            run.CoveredCaves = [.. run.CoveredCaves.Union(joined.DefaultIfEmpty(PipelineCaves.GoneCave))];
+        }
 
         // The project's row is written under the run's lock, so this takes the run's row and then
         // the project's; a delete of the project or its cave takes them the other way. The two
@@ -888,7 +898,7 @@ public sealed partial class PipelineEngine(
         // project may have seen a later commit since, and must not be moved back to this one, or
         // the next look would build the later one again as if it were new.
         // A trial builds a commit somebody chose, not what the branch has: it says nothing new of it.
-        if (run.CommitSha is not null && run.TrialScale is null
+        if (run.CommitSha is not null && !run.IsTrial
             && !(run.Trigger == PipelineTrigger.Retry && string.Equals(asked, run.CommitSha, StringComparison.Ordinal)))
         {
             project.LastSeenCommit = run.CommitSha;
@@ -1023,6 +1033,12 @@ public sealed partial class PipelineEngine(
             ["caveName"] = cave?.Name ?? string.Empty,
             ["url"] = $"/caves/{project.CaveFeatureId}",
         };
+        if (!refused && run.JoinTrial)
+        {
+            QueueJoinTrialNotice(run, project, recipient, placeholders);
+            return;
+        }
+
         if (!refused)
         {
             placeholders["stepName"] = stepName;
@@ -1065,6 +1081,31 @@ public sealed partial class PipelineEngine(
                     project.CaveFeatureId);
             }
         }
+    }
+
+    /// <summary>
+    /// Tells whoever tries joining a survey that the trial has ended well, when they may still be told
+    /// about the repository and see every cave the trial covered. One that failed is told of by
+    /// <see cref="QueueFailureNoticeAsync"/>, with the same words: they say that it ended, and the
+    /// join's page how.
+    /// </summary>
+    private async Task QueueJoinTrialEndedAsync(PipelineRun run, CancellationToken ct)
+    {
+        var project = await db.PipelineProjects.AsNoTracking().SingleAsync(p => p.Id == run.PipelineProjectId, ct);
+        var cave = await db.Features.AsNoTracking().FirstOrDefaultAsync(f => f.Id == project.CaveFeatureId, ct);
+        if (run.RequestedBy is { } recipient && cave is not null
+            && await db.Users.AsNoTracking().AnyAsync(u => u.Id == recipient, ct)
+            && await audience.MayBeToldAsync(recipient, project, cave, run.CoveredCaves, ct) is not null)
+        {
+            QueueJoinTrialNotice(run, project, recipient, new Dictionary<string, string> { ["projectName"] = project.Name, ["caveName"] = cave.Name ?? string.Empty });
+        }
+    }
+
+    private void QueueJoinTrialNotice(PipelineRun run, PipelineProject project, Guid recipient, Dictionary<string, string> placeholders)
+    {
+        placeholders["url"] = $"/pipelines/joins/{run.JoinId}";
+        PipelineAudience.Enqueue(
+            db, recipient, NotificationCategory.JobCompleted, MessageTemplateCatalog.NotifyPipelineJoinTrialEnded, placeholders, project.CaveFeatureId);
     }
 
     /// <summary>The commit and its time as the fetch found them: what was built, whatever was asked for.</summary>
@@ -1385,6 +1426,10 @@ public sealed partial class PipelineEngine(
             run.ErrorCode = code;
             run.ErrorMessage = PipelineFailureSentences.For(code);
             await QueueFailureNoticeAsync(run, failed?.StepId ?? FetchStepId, ct);
+        }
+        else if (status == PipelineStatus.Succeeded && run.JoinTrial)
+        {
+            await QueueJoinTrialEndedAsync(run, ct);
         }
 
         // A build planned before builds recorded releases may have started a survey version in its
