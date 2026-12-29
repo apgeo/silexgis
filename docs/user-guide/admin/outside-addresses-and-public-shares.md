@@ -306,7 +306,7 @@ nothing of sharing; withdrawing still works. Switched on again, what was never w
 
 The operator also sets how much one visitor may take — requests a minute to a page and to its files, **at most
 two public files at once from one address**, eight at once for the whole installation, and a time limit after
-which one answer is cut off (thirty minutes unless the operator sets another) — and, if wanted, the longest a share may stay open. See the
+which one answer is cut off (thirty minutes unless the operator sets another) — and how large the zip of a whole share may be, and, if wanted, the longest a share may stay open. See the
 [configuration reference](../../INSTALL.md#configuration-reference).
 
 ### Before opening a share
@@ -323,8 +323,9 @@ This is the one look a share gets. Before you press **Open to the public…**:
    the plan, the elevation, the model.
 2. **Look for any other cave.** A Therion project often holds more than the cave it is linked to: a
    neighbouring cave, a system the survey joins, an old survey kept in the same folder. Every passage the files
-   draw becomes public, over a coordinate grid. A cave whose location is protected must not be among them — and
-   SilexGIS cannot tell you whether it is.
+   draw becomes public, over a coordinate grid. A cave whose location is protected must not be among them, unless
+   the share is marked **Protected cave**: then somebody confirmed that cave by name, and the list says who, when and
+   for which caves. Check that this is meant. SilexGIS cannot tell you whether the drawings show any other cave.
 3. **Read the names.** The files name the people who surveyed the cave; the share's page and the drawings will
    show them to anybody.
 4. **Read the title and the text** the share's page will show, and its end date.
@@ -339,8 +340,8 @@ opened, and the refusal says why.
 
 ### After opening: the marks
 
-An open share keeps serving each output's **newest published** file, with nobody looking again. To keep that
-seen:
+An open share that follows the newest publication keeps serving each output's **newest published** file, with nobody
+looking again. A share that keeps one version is never marked for a later publication. To keep the first kind seen:
 
 - **Each publication that changes a file of an open share** is recorded, the full administrators are told — those
   who may be told of that cave's repository — and the share is marked **"published since it was opened"**, with
@@ -355,7 +356,10 @@ marks; as with an opening, a share that changed meanwhile reloads the list and a
 should not be public, withdraw it.
 
 Adding a file to a share, or confirming it again for other caves, does more than mark it: the share goes back
-to **Waiting to be opened**.
+to **Waiting to be opened**. So does confirming a protected cave that was not confirmed before.
+
+Beside a share, the list can also show *Made over as well:* with the name of a cave the repository was linked to when
+that version was published, and is not linked to any more.
 
 ### The notices full administrators get
 

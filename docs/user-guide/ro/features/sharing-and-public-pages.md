@@ -151,11 +151,13 @@ unul sau le retrage.
 
 Un depozit legat de o peșteră își poate da desenele și modelele publicate — niciodată exporturile de
 date — oricui are o adresă: `…/p/builds/…`, o pagină cu un titlu, un text și până la douăzeci de
-fișiere, fiecare cu **Descarcă**, mereu cel mai nou publicat. Există doar unde operatorul instalării a
+fișiere, fiecare cu **Descarcă**, fie mereu cel mai nou publicat, fie o versiune care rămâne aceeași; un model 3D poate
+fi privit chiar pe pagină. Există doar unde operatorul instalării a
 pornit partajarea publică, iar o partajare se deschide doar după ce un administrator deplin s-a uitat
 la fișierele ei. **Tot ce desenează un depozit devine public**, inclusiv orice altă peșteră pe care o
 conține proiectul lui Therion — SilexGIS verifică peșterile de care este legat depozitul, nu ce arată
-desenele. Totul este în [Partajarea publică](repository-data-and-sharing.md#partajarea-publică), iar
+desenele. Fișierele unei peșteri cu poziția protejată se partajează doar când o persoană care are voie confirmă acea
+peșteră pe nume. Totul este în [Partajarea publică](repository-data-and-sharing.md#partajarea-publică), iar
 partea administratorilor deplini în
 [Adrese externe și partajări publice](../admin/outside-addresses-and-public-shares.md#partajări-publice).
 

@@ -308,7 +308,7 @@ Pornită din nou, ce nu a fost retras se deschide din nou.
 
 Operatorul stabilește și cât poate lua un vizitator — cereri pe minut la o pagină și la fișierele ei, **cel mult
 două fișiere publice odată de la aceeași adresă**, opt odată pentru toată instalarea și o limită de timp după care
-un răspuns este întrerupt (treizeci de minute, dacă operatorul nu stabilește alta) — și, dacă vrea, cât poate rămâne deschisă cel mult o partajare. Vezi
+un răspuns este întrerupt (treizeci de minute, dacă operatorul nu stabilește alta) —, cât de mare poate fi arhiva zip a unei partajări întregi și, dacă vrea, cât poate rămâne deschisă cel mult o partajare. Vezi
 [referința de configurare](../../../INSTALL.md#configuration-reference).
 
 ### Înainte să deschizi o partajare
@@ -326,7 +326,9 @@ Aceasta este singura privire pe care o primește o partajare. Înainte să apeș
 2. **Caută orice altă peșteră.** Un proiect Therion conține adesea mai mult decât peștera de care este legat: o
    peșteră vecină, un sistem în care se unește topografia, o topografie veche ținută în același dosar. Fiecare
    galerie desenată în fișiere devine publică, pe o grilă de coordonate. O peșteră cu poziția protejată nu are voie
-   să fie printre ele — iar SilexGIS nu îți poate spune dacă este.
+   să fie printre ele, decât dacă partajarea este marcată **Peșteră protejată**: atunci cineva a confirmat acea peșteră
+   pe nume, iar lista spune cine, când și pentru ce peșteri. Verifică dacă asta se dorește. SilexGIS nu îți poate spune
+   dacă desenele arată vreo altă peșteră.
 3. **Citește numele.** Fișierele numesc persoanele care au topografiat peștera; pagina partajării și desenele le vor
    arăta oricui.
 4. **Citește titlul și textul** pe care le va arăta pagina partajării, și data ei de încheiere.
@@ -341,8 +343,9 @@ publică acum singur — nu este deschisă, iar refuzul spune de ce.
 
 ### După deschidere: marcajele
 
-O partajare deschisă servește în continuare **cel mai nou fișier publicat** al fiecărui rezultat, fără ca cineva
-să se mai uite. Ca asta să rămână vizibil:
+O partajare deschisă care urmează cea mai nouă publicare servește în continuare **cel mai nou fișier publicat** al
+fiecărui rezultat, fără ca cineva să se mai uite. O partajare care păstrează o singură versiune nu este marcată niciodată
+pentru o publicare ulterioară. Ca primele să rămână vizibile:
 
 - **Fiecare publicare care schimbă un fișier al unei partajări deschise** este înregistrată, administratorii
   deplini sunt anunțați — cei care pot fi anunțați despre depozitul acelei peșteri — iar partajarea este marcată
@@ -357,7 +360,11 @@ acum și șterge marcajele; ca la deschidere, dacă partajarea s-a schimbat înt
 întreabă din nou. Dacă ce găsești nu ar trebui să fie public, retrage-o.
 
 Adăugarea unui fișier la o partajare sau confirmarea ei din nou pentru alte peșteri face mai mult decât s-o
-marcheze: partajarea se întoarce la **Așteaptă să fie deschise**.
+marcheze: partajarea se întoarce la **Așteaptă să fie deschise**. La fel și confirmarea unei peșteri protejate care nu
+fusese confirmată înainte.
+
+Lângă o partajare, lista poate arăta și *Făcute și pentru:*, cu numele unei peșteri de care depozitul era legat când s-a
+publicat acea versiune și de care nu mai este legat.
 
 ### Anunțurile pe care le primesc administratorii deplini
 

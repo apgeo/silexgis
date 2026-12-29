@@ -214,7 +214,7 @@ odometry, thinning, tiling); personal, a caving group's or the installation's.
 
 **Public share** — A page of a linked repository that anybody with its address can open without an
 account, with up to twenty of its published drawings and models to download, always the newest
-published. Only where the operator has switched public sharing on, and open only after a full
+published or one version that stays the same. Only where the operator has switched public sharing on, and open only after a full
 administrator has looked at it. → [Public sharing](features/repository-data-and-sharing.md#public-sharing)
 
 **Quick filter** — A saved filter pinned as a one-click chip on the map, the cave registry and

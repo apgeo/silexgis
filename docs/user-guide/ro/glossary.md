@@ -201,7 +201,7 @@ dintre *Obiect, Peșteră, Intrare de peșteră, Drumuire*.
 
 **Partajare publică** — O pagină a unui depozit legat pe care o poate deschide fără cont oricine are
 adresa ei, cu până la douăzeci dintre desenele și modelele lui publicate de descărcat, mereu cele mai
-noi publicate. Doar unde operatorul a pornit partajarea publică, și deschisă doar după ce un
+noi publicate sau o versiune care rămâne aceeași. Doar unde operatorul a pornit partajarea publică, și deschisă doar după ce un
 administrator deplin s-a uitat la ea.
 → [Partajarea publică](features/repository-data-and-sharing.md#partajarea-publică)
 

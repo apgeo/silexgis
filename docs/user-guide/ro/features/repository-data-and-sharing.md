@@ -17,7 +17,7 @@ departe. După o publicare mai pot urma trei lucruri. **Niciunul nu face nimic p
 |---|---|---|
 | [Datele topografiei](#datele-topografiei) | setările depozitului sau fișierul lui `silexgis.pipeline.yaml` — și apoi permis de o persoană | Citește numele topografilor, sesiunile topografice și stațiile marcate ca intrări și continuări, ca o persoană să le poată lega de registrul de persoane, de ture și de peșteră |
 | [Anunțarea altor sisteme](#anunțarea-altor-sisteme) | setările depozitului sau fișierul lui — numind o adresă definită de un administrator | Trimite un mesaj scurt, semnat, site-ului unui club sau unui releu, după fiecare construire sau fiecare publicare |
-| [Partajarea publică](#partajarea-publică) | cineva care poate partaja peșterile depozitului — și apoi deschisă de un administrator deplin | Dă o pagină publică și o adresă publică pentru fiecare fișier, care servesc mereu cele mai noi fișiere publicate |
+| [Partajarea publică](#partajarea-publică) | cineva care poate partaja peșterile depozitului — și apoi deschisă de un administrator deplin | Dă o pagină publică și o adresă publică pentru fiecare fișier, care servesc cele mai noi fișiere publicate sau păstrează o singură versiune publicată |
 
 Toate trei se află pe cardul **Depozite** al peșterii: deschide rândul unui depozit ca să vezi panourile
 **Datele topografiei** și **Partajare publică**, iar setările lui pentru **Alte sisteme**.
@@ -359,10 +359,12 @@ HTML: acestea numesc fiecare stație și persoană a proiectului.
 ### Facerea unei partajări
 
 **Partajează fișiere…** pe panoul **Partajare publică**. Cere dreptul de publicare pe depozit și dreptul de a
-**partaja fiecare peșteră de care este legat depozitul** și este refuzată cât timp o peșteră a depozitului are
-poziția protejată sau cât timp depozitul publică singur fiecare construire. Apoi: un titlu, un text afișat pe
-pagină, o dată de încheiere (niciuna sau una până la cât permite instalarea), fișierele — fiecare cu o etichetă și
-ultima parte a adresei lui — și cinci propoziții, mereu afișate:
+**partaja fiecare peșteră de care este legat depozitul** și este refuzată cât timp depozitul publică singur fiecare
+construire. O peșteră cu poziția protejată cere un pas în plus, vezi
+[O peșteră cu poziția protejată](#o-peșteră-cu-poziția-protejată). Apoi: un titlu, un text afișat pe
+pagină, o dată de încheiere (niciuna sau una până la cât permite instalarea), **Ce versiune** (vezi
+[Mereu cea mai nouă sau o singură versiune](#mereu-cea-mai-nouă-sau-o-singură-versiune)), fișierele — fiecare cu o
+etichetă și ultima parte a adresei lui — și propozițiile care spun ce înseamnă partajarea:
 
 > Oricine are adresa poate descărca aceste fișiere. Ele arată galeriile peșterii pe o grilă de coordonate și
 > numesc persoanele care au ridicat-o.
@@ -371,16 +373,64 @@ ultima parte a adresei lui — și cinci propoziții, mereu afișate:
 >
 > Fiecare fișier urmează cea mai nouă publicare: tot ce se publică ulterior devine public imediat.
 >
+> Un administrator deplin se uită la fișiere o singură dată, înainte ca partajarea să se deschidă: tot ce se publică
+> ulterior devine public fără o a doua privire. Administratorii deplini sunt anunțați de fiecare astfel de publicare,
+> iar partajarea este marcată până când unul dintre ei se uită din nou.
+>
 > Adresa fiecărui fișier conține adresa acestei partajări: cine primește legătura unui fișier poate deschide
 > toată pagina, iar adresa nu poate fi schimbată ulterior fără a strica legăturile deja puse.
 >
-> Partajarea se închide singură dacă poziția unei peșteri de care este legat depozitul devine protejată, dacă
-> depozitul este legat de alte peșteri sau dacă începe să publice singur fiecare construcție. SilexGIS nu poate
-> vedea ce altceva arată desenele.
+> Partajarea se închide singură dacă poziția unei peșteri de care este legat depozitul devine protejată și nimeni nu a
+> confirmat acea peșteră, dacă depozitul este legat de alte peșteri sau dacă începe să publice singur fiecare
+> construcție. SilexGIS nu poate vedea ce altceva arată desenele.
 
 și două căsuțe care trebuie bifate amândouă: *Am citit* și *Aceste fișiere arată doar: Peștera Exemplu. Am
 verificat că nu arată nicio altă peșteră cu poziția protejată.* — cu numele peșterilor de care este legat
 depozitul. Cine a bifat, când și pentru ce peșteri se înregistrează.
+
+### Mereu cea mai nouă sau o singură versiune
+
+**Ce versiune** se alege când faci partajarea și nu se mai poate schimba după aceea: fă în schimb altă partajare.
+
+- **Mereu cea mai nouă publicată** urmează publicările: tot ce se publică mai târziu devine public imediat.
+- **O versiune publicată, care rămâne aceeași** dă fișierele acelei versiuni și după publicările următoare. Corecturile
+  publicate mai târziu nu ajung în ea. Serverul păstrează acele fișiere cât timp partajarea este deschisă; retragerea
+  le eliberează. Pagina ei spune ce versiune arată și, când există una mai nouă, spune și asta, fără o legătură către
+  ea.
+
+Dacă cineva șterge sau înlocuiește de mână documentul peșterii făcut de o versiune păstrată, fișierul iese din
+partajare, iar o nouă publicare nu îl aduce înapoi.
+
+### O peșteră cu poziția protejată
+
+Fișierele unei peșteri protejate nu se partajează decât dacă o confirmi **pentru acea peșteră, pe nume**. Dialogul arată
+atunci un avertisment roșu:
+
+> Oricine are adresa află unde este această peșteră: desenele și modelele conțin coordonatele ei. Oamenii dau adresele
+> mai departe.
+>
+> O descărcare nu poate fi luată înapoi. Retragerea partajării sau protejarea din nou a peșterii nu șterge o copie pe
+> care o are deja cineva.
+
+Trebuie să vezi exact unde este peștera și să o poți partaja. Numele tău, momentul și peșterile se înregistrează, iar
+partajarea este marcată **Peșteră protejată** pentru administratori, care deschid în continuare fiecare partajare.
+
+O astfel de partajare se închide singură, până o confirmă cineva din nou, când:
+
+- SilexGIS constată că nu mai poți vedea exact unde este peștera sau nu o mai poți partaja — verifică la fiecare vizită
+  și, fără vizite, la fiecare câteva minute. Un drept dat înapoi mai târziu nu redeschide partajarea;
+- contul tău este șters;
+- depozitul este legat de altă peșteră sau devine protejată o peșteră pe care nu ai confirmat-o;
+- această peșteră nu mai este protejată și apoi este protejată din nou.
+
+Cât timp contul tău este doar blocat, partajarea este închisă și ea și se redeschide singură odată cu contul. **Pagina
+publică nu spune niciodată că o peșteră este protejată și nici de ce este închisă o partajare.**
+
+### Fișiere făcute pentru o peșteră de care depozitul nu mai este legat
+
+O versiune publicată ține minte peșterile de care era legat depozitul când a fost făcută. Dacă nu mai este legat de una
+dintre ele, dialogul numește acea peșteră, iar versiunea o poți partaja doar dacă poți partaja și acea peșteră.
+Versiunile pe care nu le poți partaja nu apar în listă. Administratorii văd numele peșterii lângă partajare.
 
 ### Tot ce desenează depozitul devine public
 
@@ -389,7 +439,7 @@ Peștera Exemplu al cărui proiect Therion conține și topografia unei peșteri
 același plan, pe aceeași grilă — iar SilexGIS nu are cum să știe. De aceea există a doua căsuță și de aceea se uită
 un administrator deplin înainte ca partajarea să se deschidă: cine cunoaște topografia este singura verificare
 care există. Partajarea unui depozit legat de mai multe peșteri se închide în întregime când oricare dintre ele
-este protejată.
+devine protejată și nimeni nu a confirmat acea peșteră.
 
 ### O deschide un administrator deplin
 
@@ -401,8 +451,9 @@ aștepte un administrator deplin.
 
 ### Publicările de mai târziu devin publice fără o a doua privire
 
-O partajare servește mereu **cel mai nou fișier publicat** al fiecărui rezultat, așa că **fiecare publicare de mai
-târziu devine publică imediat**, fără ca cineva să se mai uite. În schimb, SilexGIS face vizibilă fiecare astfel de
+O partajare care urmează cea mai nouă publicare servește **cel mai nou fișier publicat** al fiecărui rezultat, așa că
+**fiecare publicare de mai târziu devine publică imediat**, fără ca cineva să se mai uite. (O partajare care păstrează o
+singură versiune nu este atinsă de publicările următoare.) În schimb, SilexGIS face vizibilă fiecare astfel de
 schimbare: fiecare publicare care schimbă un fișier al unei partajări deschise este înregistrată, administratorii
 deplini sunt anunțați, iar partajarea este marcată **„publicat de la deschidere"**, cu data, pe panoul depozitului
 și pe pagina administratorilor, până când un administrator deplin se uită din nou la ea. O schimbare a titlului,
@@ -419,7 +470,9 @@ acestea:
 | Panoul spune | Ce o readuce |
 |---|---|
 | Așteaptă un administrator deplin | Un administrator deplin o deschide după ce se uită la fișiere |
-| Închisă: poziția unei peșteri este protejată | Poziția peșterii nemaifiind protejată |
+| Închisă: poziția unei peșteri este protejată | **Confirmă din nou…**, numind peștera protejată, și apoi un administrator deplin; sau poziția peșterii nemaifiind protejată |
+| Închisă: nu mai răspunde nimeni pentru partajarea peșterii protejate | **Confirmă din nou…** — de cineva care vede exact unde este peștera și o poate partaja |
+| Închisă: s-a schimbat ceva la peșterile ei (când nu poți vedea una dintre ele) | **Confirmă din nou…** — de cineva care vede toate peșterile de care țin fișierele |
 | Închisă: peșterile acestui depozit s-au schimbat | **Confirmă din nou…** pentru peșterile pe care le are acum depozitul — de cineva care le poate partaja pe toate |
 | Închisă: o peșteră a acestui depozit nu mai există | Confirmarea din nou; dacă ediția publicată încă numește peștera care nu mai există, mai întâi o publicare nouă |
 | Închisă: depozitul publică singur | Depozitul să nu mai publice singur fiecare construire |
@@ -448,16 +501,25 @@ dintr-odată toate partajările instalării.
 
 Adresa partajării este `https://<instalarea>/p/builds/…`; **Copiază adresa** de pe panou o dă celui care poate
 partaja depozitul. Pagina arată titlul, textul ca text simplu, numele peșterilor și fiecare fișier: eticheta,
-mărimea, *Versiunea 12 · publicată la 20 decembrie 2026* și **Descarcă**, plus data de încheiere, dacă există. Nu
-are vizualizator, previzualizare sau hartă. **Pagina nu spune nimic despre protecție**: nu poate promite ce nu
+mărimea, *Versiunea 12 · publicată la 20 decembrie 2026* și **Descarcă**, plus data de încheiere, dacă există. O
+partajare care păstrează o singură versiune o spune: *Această pagină arată versiunea 12, publicată la 20 decembrie 2026,
+și nu se schimbă când se publică una mai nouă.*
+
+- **Vezi în 3D**, lângă un model `.lox` sau `.3d`, îl desenează pe pagină. Nimic din vizualizator nu se încarcă până nu
+  apasă cineva; un browser care nu poate desena în 3D o spune, iar descărcarea rămâne.
+- **Descarcă tot (zip)** dă toate fișierele odată, când sunt cel puțin două și încap împreună în mărimea permisă de
+  operator (1024 MB, dacă nu este stabilită alta). Un fișier care încetează să fie partajat în timpul descărcării este
+  lăsat afară și numit în `NOT-INCLUDED.txt`, în arhivă.
+
+Desenele nu au previzualizare și nu există o hartă. **Pagina nu spune nimic despre protecție**: nu poate promite ce nu
 arată un desen. Fișierele partajării și datele pe care le citește pagina ei cer motoarelor de căutare să nu le
 indexeze; un link pus la vedere poate fi totuși găsit și urmat.
 
 ### Pentru site-ul unui club
 
 - **Pune un link la adresa unui fișier** — adresa butonului lui **Descarcă** de pe pagina partajării — în loc să
-  aduci fișierul pentru fiecare vizitator. Acea adresă dă mereu cel mai nou fișier publicat, așa că un buton de pe
-  pagina clubului nu trebuie schimbat niciodată.
+  aduci fișierul pentru fiecare vizitator. La o partajare care urmează cea mai nouă publicare, acea adresă dă mereu cel
+  mai nou fișier publicat, așa că un buton de pe pagina clubului nu trebuie schimbat niciodată.
 - Instalarea limitează cât poate lua o adresă: cereri pe minut, **cel mult două fișiere publice odată** și un
   răspuns este întrerupt după o limită de timp stabilită de operator. Un site care aduce fișierele pe propriul
   server trimite toți vizitatorii de la acea singură adresă, așa că adu-le o dată, păstrează copia și întreabă din
@@ -482,7 +544,8 @@ indexeze; un link pus la vedere poate fi totuși găsit și urmat.
   cerut-o un commit: hotărăște o persoană, de fiecare dată.
 - Nu trimite niciodată unei adrese externe o poziție, numele unei peșteri sau o persoană și nu spune niciodată
   nimic despre un depozit al unei peșteri cu poziția protejată.
-- Nu face niciodată publică o partajare înainte ca un administrator deplin să se fi uitat la ea și nu pretinde
+- Nu face niciodată publică o partajare înainte ca un administrator deplin să se fi uitat la ea, nu partajează
+  niciodată fișierele unei peșteri protejate fără ca o persoană cu nume să fi confirmat acea peșteră și nu pretinde
   niciodată, pe pagina publică, că un desen nu arată nimic protejat.
 
 ---
