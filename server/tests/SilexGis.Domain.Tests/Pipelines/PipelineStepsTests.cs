@@ -14,7 +14,7 @@ public class PipelineStepsTests
         var names = PipelineSteps.All.Select(StepTypeName.Of).ToList();
         names.ShouldBeUnique();
         names.ShouldBe([
-            "git.fetch@2", "therion.inputs@1", "therion.compile@4", "release.record@1",
+            "git.fetch@2", "therion.inputs@1", "therion.compile@4", "release.record@1", "join.apply@1",
             "git.fetch@1", "therion.compile@1", "ingest.upload@1", "therion.compile@2", "ingest.upload@2", "therion.compile@3",
             "ingest.upload@3", "ingest.archive@1",
         ]);
@@ -71,7 +71,7 @@ public class PipelineStepsTests
                 "ingest.upload@3", "ingest.archive@1",
             ]);
         PipelineSteps.All.Where(t => !t.Retired).Select(StepTypeName.Of)
-            .ShouldBe([PipelineSteps.GitFetch, PipelineSteps.TherionInputs, PipelineSteps.TherionCompile, PipelineSteps.ReleaseRecord]);
+            .ShouldBe([PipelineSteps.GitFetch, PipelineSteps.TherionInputs, PipelineSteps.TherionCompile, PipelineSteps.ReleaseRecord, PipelineSteps.JoinApply]);
         PipelineSteps.All.Where(t => t.Retired).ShouldAllBe(t => t.Inputs.Count == 0 && t.Outputs.Count == 0 && !t.Reusable);
     }
 

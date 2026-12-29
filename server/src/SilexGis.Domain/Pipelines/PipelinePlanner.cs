@@ -76,6 +76,11 @@ public sealed record PlannerTake(string Id, string Path);
 /// For a trial build, the scale it draws at in place of the definition's, as 1 to this; null for
 /// an ordinary build. A trial compiles and records nothing.
 /// </param>
+/// <param name="JoinId">
+/// For the trial build of a join, the join whose changed files are put into the commit before it is
+/// read and compiled; null for any other build. It records nothing either.
+/// </param>
+/// <param name="JoinChangeSet">With <paramref name="JoinId"/>, the hash of the set of changed files.</param>
 public sealed record PlannerInput(
     Guid RunId,
     Guid ProjectId,
@@ -94,7 +99,9 @@ public sealed record PlannerInput(
     Guid? RetryOf,
     string? RetryFrom,
     bool EveryCommit = false,
-    int? TrialScale = null);
+    int? TrialScale = null,
+    Guid? JoinId = null,
+    string? JoinChangeSet = null);
 
 /// <summary>
 /// Makes a run's plan from a resolved definition: the fetch the run started with, then for each
@@ -116,6 +123,11 @@ public sealed record PlannerInput(
 /// are keyed as an ordinary build's with that scale would be, so an ordinary build at that scale
 /// later reuses them.
 /// </para>
+/// <para>
+/// The trial build of a join (<see cref="PlannerInput.JoinId"/>) is the commit's own plan with one step
+/// after the fetch, which puts the join's changed files into the commit's; every reading and compile
+/// is given that step's files in place of the fetch's. It has no step at the end either.
+/// </para>
 /// </remarks>
 /// <remarks>
 /// Pure: the same input gives the same plan, byte for byte. A plan it makes that does not check is
@@ -127,6 +139,9 @@ public static class PipelinePlanner
     public const string ProjectKind = PipelineDefinition.TherionProjectKind;
 
     public const string FetchStepId = "fetch";
+
+    /// <summary>The step that puts a join's changed files into the commit, in the trial build of a join.</summary>
+    public const string JoinStepId = "join";
 
     /// <summary>The step that records a build's release, after every target's compile.</summary>
     public const string ReleaseStepId = "release";
@@ -195,7 +210,7 @@ public static class PipelinePlanner
             return Refused(PipelineDefinition.InvalidCode, "The definition names no target, or more than a build takes.");
         }
 
-        var trial = input.TrialScale is not null;
+        var trial = input.TrialScale is not null || input.JoinId is not null;
         var planned = new List<PlannedTarget>();
         foreach (var target in targets)
         {
@@ -206,7 +221,7 @@ public static class PipelinePlanner
             }
 
             var scale = input.TrialScale ?? target.Scale ?? input.DefaultScale;
-            var scaleGiven = trial || target.Scale is not null;
+            var scaleGiven = input.TrialScale is not null || target.Scale is not null;
 
             // A target that names only files of its own exports said what it wants: the
             // installation's default outputs are not added to it, the outputs it always takes are.
@@ -234,6 +249,22 @@ public static class PipelinePlanner
         var usable = input.Compiler is { Available: true, Confined: true };
         if (usable)
         {
+            // Whose files are read and compiled: the commit's, or the commit's with a join in them.
+            var sourceId = FetchStepId;
+            if (input.JoinId is { } join)
+            {
+                var joinType = Type(PipelineSteps.JoinApply);
+                sourceId = JoinStepId;
+                steps.Add(Step(
+                    JoinStepId,
+                    joinType,
+                    [FetchStepId],
+                    Element(new Dictionary<string, object?> { ["join"] = join, ["changeSet"] = input.JoinChangeSet }),
+                    [new StepInputRef("source", FetchStepId, "source")],
+                    (int)joinType.DefaultTimeout.TotalSeconds,
+                    target: null));
+            }
+
             foreach (var target in planned)
             {
                 var inputsId = InputsStepPrefix + target.Target.Id;
@@ -257,9 +288,9 @@ public static class PipelinePlanner
                 steps.Add(Step(
                     inputsId,
                     inputsType,
-                    [FetchStepId],
+                    [sourceId],
                     Element(reading),
-                    [new StepInputRef("source", FetchStepId, "source")],
+                    [new StepInputRef("source", sourceId, "source")],
                     (int)inputsType.DefaultTimeout.TotalSeconds,
                     target.Target.Id));
                 var parameters = Element(new Dictionary<string, object>
@@ -278,15 +309,15 @@ public static class PipelinePlanner
                 steps.Add(Step(
                     compileId,
                     compileType,
-                    [FetchStepId, inputsId],
+                    [sourceId, inputsId],
                     parameters,
-                    [new StepInputRef("source", FetchStepId, "source"), new StepInputRef("inputs", inputsId, "inputs")],
+                    [new StepInputRef("source", sourceId, "source"), new StepInputRef("inputs", inputsId, "inputs")],
                     checked(input.Compiler.TimeoutSeconds + (int)CompileAllowance.TotalSeconds),
                     target.Target.Id));
             }
 
-            // A trial records nothing: it makes the commit's files at another scale to be looked at,
-            // and what the repository's own settings build is what a release holds.
+            // A trial records nothing: it makes the commit's files at another scale, or with a join in
+            // them, to be looked at, and what the repository itself builds is what a release holds.
             if (!trial)
             {
                 steps.Add(ReleaseStep(CompiledMode, planned, steps));
@@ -330,7 +361,8 @@ public static class PipelinePlanner
                 input.Template,
                 input.RetryOf,
                 input.RetryFrom,
-                input.TrialScale),
+                input.TrialScale,
+                input.JoinId is null ? null : true),
             steps,
             warnings.Count > 0 ? warnings : null);
 
