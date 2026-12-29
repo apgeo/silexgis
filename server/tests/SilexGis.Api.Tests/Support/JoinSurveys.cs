@@ -65,13 +65,16 @@ internal static class JoinSurveys
 
     private const string Room = "  line wall\n    0 0\n    100 0\n    100 60\n    0 60\n    0 0\n  endline\n";
 
-    /// <summary>The survey to join, as TopoDroid writes one: its sketch and its map are comments, its position is live.</summary>
+    /// <summary>
+    /// The survey to join, as TopoDroid writes one: its sketch and its map are comments, its position is
+    /// live. The position is made up of digits that no time of day has, for the tests that look for it.
+    /// </summary>
     public const string New = """
         encoding utf-8
         survey branch -title "Invented branch"
           centreline
             cs long-lat
-            fix 0 24.000000 46.000000 500
+            fix 0 24.713596 46.291847 500
             date 2026.10.25
             data normal from to length compass clino
             0 1 5.20 30.0 -10.0

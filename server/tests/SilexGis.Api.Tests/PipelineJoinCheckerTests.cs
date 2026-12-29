@@ -82,8 +82,8 @@ public sealed class PipelineJoinCheckerTests : IDisposable
 
         copy.ShouldContain("input \"branch-1p.th2\"");
         copy.ShouldContain("map branch-plan -projection plan");
-        copy.ShouldNotContain("fix 0 24.000000 46.000000 500");
-        copy.ShouldContain(l => l.StartsWith('#') && l.Contains("fix 0 24.000000", StringComparison.Ordinal));
+        copy.ShouldNotContain("fix 0 24.713596 46.291847 500");
+        copy.ShouldContain(l => l.StartsWith('#') && l.Contains("fix 0 24.713596", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -103,7 +103,7 @@ public sealed class PipelineJoinCheckerTests : IDisposable
     [InlineData("\n", "    cs long-lat\n    fix 0 24.0 46.0 500 # the entrance\n    fix 1 \\\n24.1 46.1 501\n")]
     public void No_part_of_a_position_written_over_several_lines_is_left_live(string lineEnd, string fix)
     {
-        var text = JoinSurveys.New.Replace("    fix 0 24.000000 46.000000 500\n", fix, StringComparison.Ordinal).Replace("\n", lineEnd, StringComparison.Ordinal);
+        var text = JoinSurveys.New.Replace("    fix 0 24.713596 46.291847 500\n", fix, StringComparison.Ordinal).Replace("\n", lineEnd, StringComparison.Ordinal);
         foreach (var ownFixes in new[] { JoinRequest.OwnFixesComment, JoinRequest.OwnFixesRemove })
         {
             var result = Check(JoinSurveys.Request() with { OwnFixes = ownFixes }, survey: JoinSurveys.Survey(text));
@@ -128,7 +128,7 @@ public sealed class PipelineJoinCheckerTests : IDisposable
     {
         var chosen = Check(JoinSurveys.Request(), caveProtected: true);
         chosen.Check.Choices!.OwnFixes.ShouldBe(JoinRequest.OwnFixesRemove);
-        TextOf(chosen, "caves/branch.th").ShouldNotContain("24.000000");
+        TextOf(chosen, "caves/branch.th").ShouldNotContain("24.713596");
         Codes(chosen).ShouldContain(JoinCodes.PositionInFiles);
 
         // Left as a comment it is as readable as live: said for any cave.
@@ -404,7 +404,7 @@ public sealed class PipelineJoinCheckerTests : IDisposable
     [Fact]
     public void Points_with_a_coordinate_system_and_points_with_none_are_not_mixed()
     {
-        var text = JoinSurveys.New.Replace("    cs long-lat\n    fix 0 24.000000 46.000000 500\n", "    fix 0 10 20 30\n", StringComparison.Ordinal);
+        var text = JoinSurveys.New.Replace("    cs long-lat\n    fix 0 24.713596 46.291847 500\n", "    fix 0 10 20 30\n", StringComparison.Ordinal);
 
         Codes(Check(JoinSurveys.Request() with { OwnFixes = JoinRequest.OwnFixesKeep }, survey: JoinSurveys.Survey(text))).ShouldContain(JoinCodes.CsMixed);
     }
@@ -421,7 +421,7 @@ public sealed class PipelineJoinCheckerTests : IDisposable
         var copy = TextOf(renamed, "caves/branch.th");
         copy.ShouldContain("cs UTM34N");
         copy.Split('\n').Select(l => l.Trim()).ShouldNotContain("cs long-lat");
-        copy.ShouldContain("fix 0 24.000000 46.000000 500");
+        copy.ShouldContain("fix 0 24.713596 46.291847 500");
     }
 
     [Fact]
