@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Card, Flex, Skeleton, Tag, Typography, theme } from 'antd';
 import { useTranslation } from 'react-i18next';
+import { ApiError } from '../../../api/client.ts';
 import { usePipelineJoinDiff, type PipelineJoin } from '../../../api/hooks.ts';
 import { formatSize } from '../../attachments/fileFormat.ts';
 import { FONT_SIZE } from '../../../theme.ts';
 import Button from '../../Button.tsx';
 import { stops } from './findingLevels.ts';
+import { isRepositoryChanged, joinRequestErrorText } from './joinTexts.ts';
 
 /** The files a join changes and adds, and, when asked for, their lines. */
-export default function JoinChanges({ join, stale }: { join: PipelineJoin; stale: boolean }) {
+export default function JoinChanges({ join, stale, onRepositoryChanged }: { join: PipelineJoin; stale: boolean; onRepositoryChanged: () => void }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const check = join.check;
@@ -51,14 +53,14 @@ export default function JoinChanges({ join, stale }: { join: PipelineJoin; stale
               {t(open && current ? 'pipelineJoin.linesHide' : 'pipelineJoin.lines')}
             </Button>
           </div>
-          {open && current && <Lines join={join} />}
+          {open && current && <Lines join={join} onRepositoryChanged={onRepositoryChanged} />}
         </Flex>
       )}
     </Card>
   );
 }
 
-function Lines({ join }: { join: PipelineJoin }) {
+function Lines({ join, onRepositoryChanged }: { join: PipelineJoin; onRepositoryChanged: () => void }) {
   const { t } = useTranslation();
   const { token } = theme.useToken();
   const tones: Record<LineTone, string | undefined> = {
@@ -67,12 +69,18 @@ function Lines({ join }: { join: PipelineJoin }) {
     added: token.colorSuccessText,
     removed: token.colorErrorText,
   };
-  const { data: diff, isError, isPending } = usePipelineJoinDiff(join.id, join.revision, true);
+  const { data: diff, error, isError, isPending } = usePipelineJoinDiff(join.id, join.revision, true);
+  const changed = isRepositoryChanged(error);
+  useEffect(() => {
+    if (changed) {
+      onRepositoryChanged();
+    }
+  }, [changed, onRepositoryChanged]);
   if (isPending) {
     return <Skeleton active paragraph={{ rows: 3 }} title={false} />;
   }
   if (isError) {
-    return <Alert type="error" showIcon title={t('pipelineJoin.linesFailed')} />;
+    return <Alert type="error" showIcon title={error instanceof ApiError && error.code ? joinRequestErrorText(error, t) : t('pipelineJoin.linesFailed')} />;
   }
   return (
     <Flex vertical gap={4}>

@@ -55,4 +55,13 @@ export function joinRequestErrorText(error: unknown, t: Translate): string {
   return refused?.code ? joinRefusalText(refused.code, t) : pipelineRequestErrorText(error, t);
 }
 
+/**
+ * Whether a request was refused because the repository's address or branch is another one than the
+ * join was read from. Any request about the join may be, and only reading it again helps.
+ */
+export const isRepositoryChanged = (error: unknown): boolean =>
+  (error instanceof ApiError || error instanceof DownloadError) && error.code === REPOSITORY_CHANGED_CODE;
+
+export const REPOSITORY_CHANGED_CODE = 'pipeline_join.repository_changed';
+
 const said = (key: string) => i18n.exists(key);

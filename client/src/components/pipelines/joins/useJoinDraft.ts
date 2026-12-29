@@ -42,7 +42,9 @@ export function useJoinDraft(join: PipelineJoin, sendable: (request: JoinRequest
     const kept = readKept(join);
     return kept === null ? null : { request: kept, restMs: 0 };
   });
-  const [refused, setRefused] = useState<{ request: JoinRequest; error: unknown } | null>(null);
+  const [lastRefused, setRefused] = useState<{ request: JoinRequest; error: unknown; read: string } | null>(null);
+  // Once the project is read again the refusal is about something that is gone, and the change is sent anew.
+  const refused = lastRefused?.read === join.refreshAfter ? lastRefused : null;
   const [changedElsewhere, setChangedElsewhere] = useState(false);
 
   const send = useCallback(
@@ -58,11 +60,11 @@ export function useJoinDraft(join: PipelineJoin, sendable: (request: JoinRequest
               void queryClient.invalidateQueries({ queryKey: queryKeys.pipelineJoin(join.id), exact: true });
               return;
             }
-            setRefused({ request, error });
+            setRefused({ request, error, read: join.refreshAfter });
           },
         },
       ),
-    [mutate, queryClient, join.id],
+    [mutate, queryClient, join.id, join.refreshAfter],
   );
 
   const waiting = draft !== null && refused?.request !== draft.request && join.state !== 'preparing' && sendable(draft.request);

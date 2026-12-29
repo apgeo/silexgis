@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Alert, App, Breadcrumb, Card, Descriptions, Flex, Popconfirm, Select, Skeleton, Spin, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -23,7 +23,7 @@ import JoinModels from '../../components/pipelines/joins/JoinModels.tsx';
 import SimpleTieForm from '../../components/pipelines/joins/SimpleTieForm.tsx';
 import { isSendable } from '../../components/pipelines/joins/joinForm.ts';
 import { fitsSimple, tieFor, tiedStations, withStation } from '../../components/pipelines/joins/joinRequest.ts';
-import { joinFailureText, joinRequestErrorText } from '../../components/pipelines/joins/joinTexts.ts';
+import { REPOSITORY_CHANGED_CODE, isRepositoryChanged, joinFailureText, joinRefusalText, joinRequestErrorText } from '../../components/pipelines/joins/joinTexts.ts';
 import { useJoinDraft } from '../../components/pipelines/joins/useJoinDraft.ts';
 import { MODELS_ID, useJoinModels, type JoinModel } from '../../components/pipelines/joins/useJoinModels.ts';
 import { useNow } from '../../hooks/useNow.ts';
@@ -86,7 +86,13 @@ function JoinBody({ join }: { join: PipelineJoin }) {
   // The project has several main surveys and no place is chosen: files can be made, but nobody chose
   // where they read the survey from.
   const placeMissing = join.check?.findings.some((finding) => finding.level === 'simpleStops') === true;
-  const held = stale || placeMissing;
+  // The link names another repository or branch than the one read, and any request may be refused for it:
+  // it is said once, in one place, with the button that puts it right.
+  const [refusedAt, setRefusedAt] = useState<string | null>(null);
+  const noteRepositoryChanged = useCallback(() => setRefusedAt(join.refreshAfter), [join.refreshAfter]);
+  const repositoryChanged =
+    refusedAt === join.refreshAfter || join.cannotTryCode === REPOSITORY_CHANGED_CODE || isRepositoryChanged(draft.error);
+  const held = stale || placeMissing || repositoryChanged;
   const refreshAfter = new Date(join.refreshAfter);
   const mayRefresh = refreshAfter.getTime() <= now && !preparing;
 
@@ -231,7 +237,16 @@ function JoinBody({ join }: { join: PipelineJoin }) {
             data-testid="join-failed"
           />
         )}
-        {join.moved && !preparing && join.state !== 'failed' && (
+        {repositoryChanged && !preparing && join.state !== 'failed' && (
+          <Alert
+            type="warning"
+            showIcon
+            title={joinRefusalText(REPOSITORY_CHANGED_CODE, t)}
+            action={refreshButton(t('pipelineJoin.prepareAgain'))}
+            data-testid="join-repository-changed"
+          />
+        )}
+        {join.moved && !repositoryChanged && !preparing && join.state !== 'failed' && (
           <Alert
             type="warning"
             showIcon
@@ -284,10 +299,11 @@ function JoinBody({ join }: { join: PipelineJoin }) {
               onSearch={(side, text) => setProposals({ [side]: { text } })}
             />
             <JoinFindings join={join} stale={stale && join.check !== null} />
-            <JoinChanges join={join} stale={stale} />
+            <JoinChanges join={join} stale={stale} onRepositoryChanged={noteRepositoryChanged} />
             <JoinTrial
               join={join}
               held={held}
+              onRepositoryChanged={noteRepositoryChanged}
               model={
                 join.trial?.modelArtefactId ? (
                   <div>
@@ -298,7 +314,7 @@ function JoinBody({ join }: { join: PipelineJoin }) {
                 ) : undefined
               }
             />
-            <JoinDownload join={join} held={held} />
+            <JoinDownload join={join} held={held} onRepositoryChanged={noteRepositoryChanged} />
           </>
         )}
       </Flex>

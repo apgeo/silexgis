@@ -36,6 +36,7 @@ vi.mock('../../caveview/webglAvailable.ts', () => ({ webglAvailable: () => false
 vi.stubGlobal('Request', relativeRequest(globalThis.Request));
 
 const { default: PipelineJoinPage } = await import('./PipelineJoinPage.tsx');
+const { DownloadError } = await import('../../api/download.ts');
 
 let server: JoinServer;
 
@@ -163,6 +164,45 @@ describe('joining a survey to a project', () => {
     expect(screen.getByTestId('join-try')).toBeDisabled();
     expect(saves()).toHaveLength(1);
     expect(screen.getByTestId('join-station-new')).toHaveTextContent('7@branch');
+  });
+
+  it.each([
+    ['the trial', 'POST', '/trial', 'join-try'],
+    ['the lines', 'GET', '/diff', 'join-lines'],
+    ['the download', '', '', 'join-download'],
+  ])('says with the way out that the repository was changed, when %s is refused for it', async (_, method, path, button) => {
+    show(checked(REQUEST));
+    server.answer = (asked, at) =>
+      path !== '' && asked === method && at.endsWith(path) ? json({ code: 'pipeline_join.repository_changed' }, 409) : undefined;
+    downloadFile.mockRejectedValue(new DownloadError(409, { code: 'pipeline_join.repository_changed' }));
+    fireEvent.click(await screen.findByTestId(button));
+    const notice = await screen.findByTestId('join-repository-changed');
+    expect(notice).toHaveTextContent('address or branch');
+    expect(screen.getByTestId('join-try')).toBeDisabled();
+    expect(screen.getByTestId('join-download')).toBeDisabled();
+    fireEvent.click(within(notice).getByTestId('join-refresh'));
+    await waitFor(() => expect(server.asked).toContain(`POST /api/v1/pipeline-joins/${JOIN_ID}/refresh`));
+    await waitFor(() => expect(screen.queryByTestId('join-repository-changed')).toBeNull());
+  });
+
+  it('says that the repository was changed before anything is asked, and sends a refused change anew once it is read again', async () => {
+    show(checked(REQUEST, { canTry: false, cannotTryCode: 'pipeline_join.repository_changed' }));
+    expect(await screen.findByTestId('join-repository-changed')).toBeInTheDocument();
+    server.answer = (method) => (method === 'PUT' ? json({ code: 'pipeline_join.repository_changed' }, 409) : undefined);
+    await type(NEW, '7@', '7@branch');
+    await screen.findByTestId('join-save-failed');
+    expect(saves()).toHaveLength(1);
+    server.answer = (method, path) => {
+      if (method !== 'POST' || !path.endsWith('/refresh')) {
+        return undefined;
+      }
+      server.join = checked(REQUEST, { refreshAfter: '2026-01-02T00:00:00Z' });
+      return json(server.join);
+    };
+    fireEvent.click(screen.getByTestId('join-refresh'));
+    await waitFor(() => expect(saves()).toHaveLength(2));
+    expect(saves()[1]!.request.ties![0]!.stations![0]!.name).toBe('7@branch');
+    await waitFor(() => expect(screen.queryByTestId('join-repository-changed')).toBeNull());
   });
 
   it('puts what stops the join at the stations and in the list, and holds the files back', async () => {

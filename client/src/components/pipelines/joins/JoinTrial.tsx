@@ -16,7 +16,7 @@ import { formatFigure } from '../../../i18n/numberFormat.ts';
 import Button from '../../Button.tsx';
 import { pipelineErrorText } from '../pipelineProblems.ts';
 import BuildFirstButton from './BuildFirstButton.tsx';
-import { joinRefusalText, joinRequestErrorText, remarkText } from './joinTexts.ts';
+import { isRepositoryChanged, joinRefusalText, joinRequestErrorText, remarkText } from './joinTexts.ts';
 
 /** The remark no figure can stand in for: with a single tie nothing tells a wrong station from the right one. */
 const ONE_TIE_CODE = 'join.one_tie';
@@ -27,7 +27,18 @@ const ONE_TIE_CODE = 'join.one_tie';
  * <code>held</code> keeps the button off while what the person sees is not what the server has
  * checked: a change is still on its way, or the place has to be chosen first.
  */
-export default function JoinTrial({ join, held, model }: { join: PipelineJoin; held: boolean; model?: ReactNode }) {
+export default function JoinTrial({
+  join,
+  held,
+  model,
+  onRepositoryChanged,
+}: {
+  join: PipelineJoin;
+  held: boolean;
+  model?: ReactNode;
+  /** The page says it, with the way out beside it. */
+  onRepositoryChanged: () => void;
+}) {
   const { t } = useTranslation();
   const { message } = App.useApp();
   const attempt = useTryPipelineJoin(join.id);
@@ -40,7 +51,11 @@ export default function JoinTrial({ join, held, model }: { join: PipelineJoin; h
     try {
       await attempt.mutateAsync();
     } catch (error) {
-      message.error(joinRequestErrorText(error, t));
+      if (isRepositoryChanged(error)) {
+        onRepositoryChanged();
+      } else {
+        message.error(joinRequestErrorText(error, t));
+      }
     }
   };
 

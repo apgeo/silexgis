@@ -7,13 +7,13 @@ import type { PipelineJoin } from '../../../api/hooks.ts';
 import { DownloadError, downloadFile, pipelineJoinDownloadUrl } from '../../../api/download.ts';
 import Button from '../../Button.tsx';
 import { POSITION_CODE } from './findingLevels.ts';
-import { findingText, joinRequestErrorText } from './joinTexts.ts';
+import { findingText, isRepositoryChanged, joinRequestErrorText } from './joinTexts.ts';
 
 /**
  * Takes the changed files. Whoever reads the repository reads the position these may hold, so that
  * is said before the button, and so is whether a build ever tried them.
  */
-export default function JoinDownload({ join, held }: { join: PipelineJoin; held: boolean }) {
+export default function JoinDownload({ join, held, onRepositoryChanged }: { join: PipelineJoin; held: boolean; onRepositoryChanged: () => void }) {
   const { t } = useTranslation();
   const { message } = App.useApp();
   const [taking, setTaking] = useState(false);
@@ -25,7 +25,11 @@ export default function JoinDownload({ join, held }: { join: PipelineJoin; held:
     try {
       await downloadFile(pipelineJoinDownloadUrl(join.id));
     } catch (error) {
-      message.error(error instanceof DownloadError && error.code ? joinRequestErrorText(error, t) : t('pipelineJoin.downloadFailed'));
+      if (isRepositoryChanged(error)) {
+        onRepositoryChanged();
+      } else {
+        message.error(error instanceof DownloadError && error.code ? joinRequestErrorText(error, t) : t('pipelineJoin.downloadFailed'));
+      }
     } finally {
       setTaking(false);
     }
