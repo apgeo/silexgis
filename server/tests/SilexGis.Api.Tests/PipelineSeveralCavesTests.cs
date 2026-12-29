@@ -921,6 +921,7 @@ public sealed class PipelineSeveralCavesTests(PostgresFixture postgres) : IAsync
             new("GET", P + "/data/people", p + "/data/people"),
             new("GET", P + "/data/sessions", p + "/data/sessions"),
             new("GET", P + "/data/sessions/{sessionId:guid}/trips", $"{p}/data/sessions/{evidence.Session.Id}/trips"),
+            new("GET", P + "/data/sessions/{sessionId:guid}/new-trip", $"{p}/data/sessions/{evidence.Session.Id}/new-trip"),
             new("GET", P + "/data/stations", p + "/data/stations?kind=entrance"),
             new("POST", C, $"/api/v1/caves/{caveB}/pipeline-projects", PipelineRightsWorld.LinkBody("file:///nowhere")),
             new("PUT", P, p, PipelineRightsWorld.LinkBody("file:///nowhere", name: "Renamed", definition: TwoTargets())),

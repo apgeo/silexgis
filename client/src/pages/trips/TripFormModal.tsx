@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { DeleteOutlined, EllipsisOutlined, PlusOutlined } from '@ant-design/icons';
 import {
   Alert,
@@ -55,6 +55,21 @@ const { RangePicker } = DatePicker;
  */
 export type TripCreationIntent = 'report' | 'plan';
 
+/**
+ * What a new trip starts filled in with when it is made from something that already says it — a
+ * session of a survey. Everything but the cave is an ordinary field the author may change; the cave
+ * is listed on the trip when it is saved, since this form has no field for caves.
+ */
+export interface TripDraft {
+  title: string;
+  /** The day, `YYYY-MM-DD`; null leaves the dates for the author to choose. */
+  date: string | null;
+  people: { id: string; label: string }[];
+  caveId: string;
+  /** Said above the fields: where the values came from and what was left out. */
+  note?: ReactNode;
+}
+
 interface TripFormModalProps {
   open: boolean;
   trip: TripLogInfo | null; // null → create
@@ -63,6 +78,8 @@ interface TripFormModalProps {
    * created as, so the intent means nothing beside a `trip`.
    */
   intent?: TripCreationIntent;
+  /** Read only when creating, when the form opens. */
+  draft?: TripDraft;
   onClose: (savedId?: string) => void;
 }
 
@@ -274,7 +291,7 @@ function RosterField({
  * Trip editor. Attachments, incl. the completed report document, are managed on the
  * trip detail page (the entity must exist before files can be attached).
  */
-export default function TripFormModal({ open, trip, intent = 'report', onClose }: TripFormModalProps) {
+export default function TripFormModal({ open, trip, intent = 'report', draft, onClose }: TripFormModalProps) {
   const { t } = useTranslation();
   const { message } = App.useApp();
   const [form] = Form.useForm<FormValues>();
@@ -356,12 +373,17 @@ export default function TripFormModal({ open, trip, intent = 'report', onClose }
         });
       } else {
         form.setFieldsValue({
+          title: draft?.title,
           // Today, both ends: a trip logged without touching the date control is a day trip today,
           // and the field is a range, so a bare day would leave it failing its own required rule.
-          dates: [dayjs(), dayjs()],
+          // A draft that knows no day leaves the field empty instead: today would be a wrong
+          // answer that looks like one somebody gave.
+          dates: draft ? (draft.date ? [dayjs(draft.date), dayjs(draft.date)] : undefined) : [dayjs(), dayjs()],
           geom: null,
           meetingGeom: null,
-          participants: [],
+          participants: (draft?.people ?? []).map((person) => ({
+            person: { caverId: person.id, loadedName: person.label, name: person.label },
+          })),
           proposers: [],
           // What the door assumes: private for a report. A plan's default is the server's
           // answer, and it is written in below as soon as it arrives.
@@ -441,8 +463,9 @@ export default function TripFormModal({ open, trip, intent = 'report', onClose }
       geom: values.geom ?? null,
       meetingGeom: values.meetingGeom ?? null,
       // Not a cleared list — no list at all. Which caves the trip is about is recorded on its
-      // page, role by role, and this form must not be able to undo that by saving a title.
-      caveIds: null,
+      // page, role by role, and this form must not be able to undo that by saving a title. A new
+      // trip made from something about one cave lists that cave.
+      caveIds: !trip && draft ? [draft.caveId] : null,
       participants: toParticipants(stored.participants),
       proposers: toParticipants(stored.proposers),
       // An existing trip keeps the group it has; this form does not move a trip between groups.
@@ -553,6 +576,7 @@ export default function TripFormModal({ open, trip, intent = 'report', onClose }
         onValuesChange={edits.onValuesChange}
         onFieldsChange={attention.onFieldsChange}
       >
+        {!trip && draft?.note}
         <Form.Item name="title" label={t('trips.titleField')} rules={[{ required: true }]}>
           <Input maxLength={255} />
         </Form.Item>

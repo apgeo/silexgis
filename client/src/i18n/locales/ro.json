@@ -10278,6 +10278,24 @@
       "noTrips": "Nicio tură din acea zi nu are această peșteră.",
       "tripLine": "{{date}} · {{count}} persoane în comun"
     },
+    "newTrip": {
+      "button": "Creează o tură…",
+      "notAllowed": "Nu ai dreptul să înregistrezi ture aici.",
+      "title": "O tură nouă din topografie",
+      "next": "Completează tura",
+      "sameDay": "Aceste sesiuni au fost topografiate în aceeași zi, {{date}}. Bifează-le pe cele din această tură.",
+      "tripsThatDay_one": "{{count}} tură din acea zi are deja această peșteră. Dacă este aceeași tură, folosește „Găsește tura…”.",
+      "tripsThatDay": "{{count}} ture din acea zi au deja această peșteră. Dacă este una dintre ele, folosește „Găsește tura…”.",
+      "tripTitle": "Topografie în {{cave}}",
+      "tripTitlePlain": "Tură de topografie",
+      "filledIn_one": "Completat din {{count}} sesiune de topografie. Nimic nu se înregistrează până nu apeși Creează; apoi sesiunea se leagă de tură.",
+      "filledIn": "Completat din {{count}} sesiuni de topografie. Nimic nu se înregistrează până nu apeși Creează; apoi sesiunile se leagă de tură.",
+      "caveListed": "Tura va avea în listă peștera {{cave}}.",
+      "noDay": "Topografia nu dă ziua acestei sesiuni: alege tu datele.",
+      "notFilledIn": "Nume din topografie care nu au fost completate: {{names}}. Adaugă-le mai jos dacă au fost în tură.",
+      "notBound_one": "Tura a fost salvată, dar {{count}} sesiune nu a putut fi legată de ea. Folosește „Găsește tura…” la acea sesiune.",
+      "notBound": "Tura a fost salvată, dar {{count}} sesiuni nu au putut fi legate de ea. Folosește „Găsește tura…” la ele."
+    },
     "stations": {
       "entrancesTab": "Intrări",
       "leadsTab": "Continuări",

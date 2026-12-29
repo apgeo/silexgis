@@ -3,6 +3,7 @@ import { App, Empty, Flex, Modal, Segmented, Space, Spin, Table, Typography } fr
 import Button from '../../Button.tsx';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useCreateDoor } from '../../../api/hooks.ts';
 import {
   useActOnPipelineDataSession,
   usePipelineDataSessions,
@@ -12,12 +13,14 @@ import {
   type SurveySession,
 } from '../../../api/hooks/pipelineData.ts';
 import { pipelineDataRequestErrorText } from '../pipelineDataProblems.ts';
+import NewTripFromSession from './NewTripFromSession.tsx';
 import { EVIDENCE_FILTERS } from './pipelineDataValues.ts';
 
 /**
  * The sessions of a repository's survey, for a person to bind each to the trip it was surveyed on.
  * Only a trip that already lists the cave can be chosen: binding names the cave on the trip as
- * surveyed, and adding a cave to a trip is an edit of the trip, made where trips are edited.
+ * surveyed, and adding a cave to a trip is an edit of the trip, made where trips are edited. For a
+ * session with no trip yet, the ordinary form for a new one opens filled in from it.
  */
 export default function SessionsTab({ projectId, canBind }: { projectId: string; canBind: boolean }) {
   const { t } = useTranslation();
@@ -25,6 +28,8 @@ export default function SessionsTab({ projectId, canBind }: { projectId: string;
   const [filter, setFilter] = useState<EvidenceFilter | 'all'>('open');
   const [page, setPage] = useState(1);
   const [finding, setFinding] = useState<SurveySession | null>(null);
+  const [creating, setCreating] = useState<SurveySession | null>(null);
+  const mayRecordTrips = useCreateDoor('tripLogs').canCreate;
   const { data, isLoading } = usePipelineDataSessions(projectId, filter === 'all' ? undefined : filter, page);
   const act = useActOnPipelineDataSession(projectId);
 
@@ -96,6 +101,14 @@ export default function SessionsTab({ projectId, canBind }: { projectId: string;
                   <Button size="small" onClick={() => setFinding(row)}>
                     {t('pipelineData.sessions.find')}
                   </Button>
+                  <Button
+                    size="small"
+                    disabled={!mayRecordTrips}
+                    title={mayRecordTrips ? undefined : t('pipelineData.newTrip.notAllowed')}
+                    onClick={() => setCreating(row)}
+                  >
+                    {t('pipelineData.newTrip.button')}
+                  </Button>
                   <Button size="small" onClick={() => void run(row, { action: 'ignore' })}>
                     {t('pipelineData.sessions.ignore')}
                   </Button>
@@ -112,6 +125,7 @@ export default function SessionsTab({ projectId, canBind }: { projectId: string;
           },
         ]}
       />
+      {creating && <NewTripFromSession projectId={projectId} session={creating} onClose={() => setCreating(null)} />}
       {finding && (
         <FindTripDialog
           projectId={projectId}

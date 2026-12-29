@@ -11279,6 +11279,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pipeline-projects/{id}/data/sessions/{sessionId}/new-trip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the form for a new trip is filled in with from an open session: its day, cave and people, and the other open sessions of that day. Makes nothing. */
+        get: operations["getPipelineDataSessionNewTrip"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pipeline-projects/{id}/data/sessions/{sessionId}": {
         parameters: {
             query?: never;
@@ -17218,6 +17235,26 @@ export interface components {
             kind: string;
             key: string;
             state: string;
+        };
+        NewTripDraftDto: {
+            /** Format: date */
+            date: null | string;
+            cave: components["schemas"]["FeatureRefDto"];
+            titleMayNameCave: boolean;
+            /** Format: int32 */
+            tripsThatDay: number;
+            sessions: components["schemas"]["NewTripSessionDto"][];
+        };
+        NewTripSessionDto: {
+            /** Format: uuid */
+            id: string;
+            surveyPath: string;
+            surveyTitle: null | string;
+            title: null | string;
+            /** Format: double */
+            lengthM: null | number;
+            people: components["schemas"]["CaverRefDto"][];
+            notFilledIn: string[];
         };
         /** @enum {unknown} */
         NotificationCategory: "cavingGroupMembership" | "permissionGranted" | "tripParticipation" | "jobCompleted" | "securityAlerts" | "tripPlanning" | "tripCallout" | "commentReply" | "commentOnMine" | "groupAnnouncement" | "tripPublished" | "tripNeedsAttention" | "uploadAwaitingReview" | "uploadReviewed" | "expeditionUpdate" | "storageAlert" | "mapUpdated";
@@ -58568,6 +58605,56 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getPipelineDataSessionNewTrip: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewTripDraftDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

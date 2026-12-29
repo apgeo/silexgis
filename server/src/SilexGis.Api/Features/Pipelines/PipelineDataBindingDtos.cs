@@ -97,6 +97,30 @@ public sealed record SurveySessionDto(
 /// <param name="PeopleInCommon">People bound in the session who took part in the trip.</param>
 public sealed record TripSuggestionDto(Guid TripLogId, string Title, DateOnly Date, DateOnly? DateEnd, int PeopleInCommon);
 
+/// <summary>
+/// What the ordinary form for a new trip is filled in with from a survey session. Nothing is made
+/// by asking: the trip is made when a person saves the form.
+/// </summary>
+/// <param name="Date">The day of the session; null when the survey gives none.</param>
+/// <param name="Cave">The cave it surveyed.</param>
+/// <param name="TitleMayNameCave">The cave's location is not protected, so a trip's title may name it.</param>
+/// <param name="TripsThatDay">Trips the caller may read that list the cave on that day already.</param>
+/// <param name="Sessions">The session asked about first, then the other open sessions of that day in that cave.</param>
+public sealed record NewTripDraftDto(
+    DateOnly? Date, FeatureRefDto Cave, bool TitleMayNameCave, int TripsThatDay, IReadOnlyList<NewTripSessionDto> Sessions);
+
+/// <summary>One session a new trip may cover.</summary>
+/// <param name="Id">The session.</param>
+/// <param name="SurveyPath">The survey's path; empty for a session of the project as a whole.</param>
+/// <param name="SurveyTitle">The survey's title.</param>
+/// <param name="Title">The centreline's title.</param>
+/// <param name="LengthM">Its length.</param>
+/// <param name="People">The roster people its team is bound to; empty for a caller who may not read people.</param>
+/// <param name="NotFilledIn">Names of its team, as the survey gives them, that fill nobody in.</param>
+public sealed record NewTripSessionDto(
+    Guid Id, string SurveyPath, string? SurveyTitle, string? Title, decimal? LengthM,
+    IReadOnlyList<CaverRefDto> People, IReadOnlyList<string> NotFilledIn);
+
 /// <summary>A page of the link's evidence of one kind, filtered by state.</summary>
 /// <param name="State"><c>open</c>, <c>bound</c>, <c>ignored</c> or <c>gone</c> (no longer given by the survey); all when absent.</param>
 /// <param name="Target">Only this target's rows, for sessions.</param>

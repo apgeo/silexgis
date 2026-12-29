@@ -9,6 +9,7 @@ export type TargetData = components['schemas']['TargetDataDto'];
 export type SurveyPerson = components['schemas']['SurveyPersonDto'];
 export type SurveySession = components['schemas']['SurveySessionDto'];
 export type TripSuggestion = components['schemas']['TripSuggestionDto'];
+export type NewTripDraft = components['schemas']['NewTripDraftDto'];
 export type SurveyStation = components['schemas']['StationEvidenceDto'];
 
 /** The states an evidence list is filtered by; all of them when none is chosen. */
@@ -132,6 +133,26 @@ export function usePipelineDataSessionTrips(projectId: string, sessionId: string
         }),
       ),
     enabled: sessionId !== null,
+  });
+}
+
+/**
+ * What the form for a new trip is filled in with from an open session: its day, cave and people, and
+ * the other open sessions of that day. Asked afresh each time the form is opened, and once: a form
+ * somebody is filling in is not to change under them.
+ */
+export function usePipelineDataSessionNewTrip(projectId: string, sessionId: string) {
+  return useQuery({
+    queryKey: [...dataKey(projectId), 'new-trip', sessionId],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/pipeline-projects/{id}/data/sessions/{sessionId}/new-trip', {
+          params: { path: { id: projectId, sessionId } },
+        }),
+      ),
+    staleTime: Infinity,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
   });
 }
 

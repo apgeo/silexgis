@@ -42,6 +42,7 @@ public sealed class PipelineDataNoCoordinateTests(PostgresFixture postgres) : IA
             $"{world.Data}/people",
             $"{world.Data}/sessions",
             $"{world.Data}/sessions/{session.Id}/trips",
+            $"{world.Data}/sessions/{session.Id}/new-trip",
             $"{world.Data}/stations?kind=entrance",
             $"{world.Data}/stations?kind=lead",
             $"{world.Data}/stations?kind=lead&state=open",
@@ -84,6 +85,7 @@ public sealed class PipelineDataNoCoordinateTests(PostgresFixture postgres) : IA
         [
             typeof(PipelineDataDto), typeof(TargetDataDto), typeof(PipelineDataSummaryDto),
             typeof(SurveyPersonDto), typeof(SurveySessionDto), typeof(SessionPersonDto), typeof(TripSuggestionDto),
+            typeof(NewTripDraftDto),
             typeof(StationEvidenceDto), typeof(PipelineDataStationSourceDto), typeof(FeatureRefDto), typeof(CaverRefDto), typeof(TripRefDto),
         ];
         string[] placeWords = ["geom", "coordinate", "position", "latitude", "longitude", "lat", "lon", "lng", "bbox", "extent", "point", "x", "y", "z"];

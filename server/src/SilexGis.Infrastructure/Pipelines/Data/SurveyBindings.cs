@@ -35,6 +35,23 @@ public enum SurveyAct
 /// <param name="Existing">For a name somebody of the roster already has: that person, when the caller may read people.</param>
 public sealed record SurveyActRefusal(int Status, string Code, string? Needs = null, Guid? Existing = null);
 
+/// <summary>A survey session as a new trip would be filled in from it.</summary>
+/// <param name="Session">The session.</param>
+/// <param name="People">The roster people its team is bound to, each once; empty for a caller who may not read people.</param>
+/// <param name="NotFilledIn">The survey's own text of the names that fill nothing in: nobody is bound to them, or the caller may not be told who is.</param>
+public sealed record NewTripSession(PipelineSurveySession Session, IReadOnlyList<Guid> People, IReadOnlyList<string> NotFilledIn);
+
+/// <summary>What the ordinary form for a new trip is filled in with from a survey session.</summary>
+/// <param name="CaveId">The cave the session surveyed.</param>
+/// <param name="CaveName">Its name.</param>
+/// <param name="CaveProtected">
+/// The cave's location is protected, so its name does not belong in a text more people read than may
+/// see the cave — a trip's title is one.
+/// </param>
+/// <param name="TripsThatDay">Trips the caller may read that list the cave on that day already; none counted for a session with no day.</param>
+/// <param name="Sessions">The session asked about first, then the other open sessions of that day in that cave.</param>
+public sealed record NewTripDraft(Guid CaveId, string? CaveName, bool CaveProtected, int TripsThatDay, IReadOnlyList<NewTripSession> Sessions);
+
 /// <summary>
 /// The acts on a link's survey evidence — a name of the survey bound to a roster person, a session to
 /// a trip. The link's floor and its Edit right are the caller's to have asked; each act then asks
@@ -296,6 +313,86 @@ public static class SurveyBindings
                 .ThenByDescending(t => t.Trip.TripDate)
                 .Take(10),
         ];
+    }
+
+    /// <summary>
+    /// What a new trip is filled in with from an open session: its cave, its people, and the other
+    /// open sessions of the same day in the same cave, which one trip covers. Writes nothing: the
+    /// trip is made by the trips' own route when a person saves the form, and each session is then
+    /// bound by <see cref="SessionAsync"/>.
+    /// </summary>
+    /// <param name="mayReadPeople">
+    /// The roster's rule, asked of the caller by the route. Without it nobody is filled in and every
+    /// name is listed alike, so nothing says which of them somebody of the roster is bound to.
+    /// </param>
+    public static async Task<(NewTripDraft? Draft, SurveyActRefusal? Refusal)> NewTripAsync(
+        SilexGisDbContext db, AccessContext ctx, PipelineProject project, Guid sessionId, bool mayReadPeople, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(ctx);
+        ArgumentNullException.ThrowIfNull(project);
+        var asked = await db.PipelineSurveySessions.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Id == sessionId && s.PipelineProjectId == project.Id, ct);
+        if (asked is null || await PipelineCaves.CaveOfTargetAsync(db, project, asked.TargetId, ct) is not { } caveId)
+        {
+            return (null, new SurveyActRefusal(404, DataOutCodes.Data.NotFound));
+        }
+
+        if (asked.State != PipelineEvidenceState.Open)
+        {
+            return (null, new SurveyActRefusal(409, DataOutCodes.Data.StateChanged));
+        }
+
+        List<PipelineSurveySession> sessions = [asked];
+        var trips = 0;
+        if (asked.TopoDate is { } day)
+        {
+            var others = await db.PipelineSurveySessions.AsNoTracking()
+                .Where(s => s.PipelineProjectId == project.Id && s.Id != asked.Id && s.TopoDate == day
+                    && s.State == PipelineEvidenceState.Open && s.Present)
+                .OrderBy(s => s.SurveyFullName).ThenBy(s => s.SessionKey)
+                .ToListAsync(ct);
+            foreach (var target in others.GroupBy(s => s.TargetId, StringComparer.Ordinal))
+            {
+                if (await PipelineCaves.CaveOfTargetAsync(db, project, target.Key, ct) == caveId)
+                {
+                    sessions.AddRange(target);
+                }
+            }
+
+            trips = (await SuggestionsAsync(db, ctx, project, sessionId, ct))?.Count ?? 0;
+        }
+
+        var ids = sessions.Select(s => s.Id).ToList();
+        var team = await (
+                from sp in db.PipelineSurveySessionPeople.AsNoTracking()
+                join p in db.PipelineSurveyPeople.AsNoTracking() on sp.PipelineSurveyPersonId equals p.Id
+                where ids.Contains(sp.PipelineSurveySessionId)
+                orderby sp.Role, p.Surname, p.Given
+                select new { sp.PipelineSurveySessionId, p.Given, p.Surname, p.CaverId })
+            .ToListAsync(ct);
+        var cave = await db.Features.AsNoTracking().Where(f => f.Id == caveId)
+            .Select(f => new { f.Name, f.IsProtectedEffective }).FirstAsync(ct);
+        return (new NewTripDraft(
+            caveId,
+            cave.Name,
+            cave.IsProtectedEffective,
+            trips,
+            [
+                .. sessions.Select(s =>
+                {
+                    var members = team.Where(t => t.PipelineSurveySessionId == s.Id).ToList();
+                    return new NewTripSession(
+                        s,
+                        mayReadPeople ? [.. members.Where(m => m.CaverId != null).Select(m => m.CaverId!.Value).Distinct()] : [],
+                        [
+                            .. members.Where(m => !mayReadPeople || m.CaverId is null)
+                                .Select(m => string.Join(' ', new[] { m.Given, m.Surname }.Where(part => !string.IsNullOrWhiteSpace(part))))
+                                .Where(name => name.Length > 0)
+                                .Distinct(StringComparer.Ordinal),
+                        ]);
+                }),
+            ]), null);
     }
 
     private static void Decide(PipelineSurveyPerson row, PipelineEvidenceState state, Guid? caverId, Guid binder, DateTimeOffset now)

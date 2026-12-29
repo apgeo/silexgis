@@ -10278,6 +10278,24 @@
       "noTrips": "No trip that lists this cave on that day.",
       "tripLine": "{{date}} · {{count}} people in common"
     },
+    "newTrip": {
+      "button": "Create a trip…",
+      "notAllowed": "You may not record trips here.",
+      "title": "A new trip from the survey",
+      "next": "Fill in the trip",
+      "sameDay": "These sessions were surveyed on the same day, {{date}}. Tick the ones this trip covers.",
+      "tripsThatDay_one": "{{count}} trip of that day already lists this cave. If it is the same trip, use “Find the trip…” instead.",
+      "tripsThatDay": "{{count}} trips of that day already list this cave. If it is one of them, use “Find the trip…” instead.",
+      "tripTitle": "Surveying {{cave}}",
+      "tripTitlePlain": "Survey trip",
+      "filledIn_one": "Filled in from {{count}} survey session. Nothing is recorded until you press Create; the session is then tied to the trip.",
+      "filledIn": "Filled in from {{count}} survey sessions. Nothing is recorded until you press Create; the sessions are then tied to the trip.",
+      "caveListed": "The trip will list the cave {{cave}}.",
+      "noDay": "The survey gives no day for this session: choose the dates.",
+      "notFilledIn": "Names of the survey that were not filled in: {{names}}. Add them below if they were on the trip.",
+      "notBound_one": "The trip was saved, but {{count}} session could not be tied to it. Use “Find the trip…” on it.",
+      "notBound": "The trip was saved, but {{count}} sessions could not be tied to it. Use “Find the trip…” on them."
+    },
     "stations": {
       "entrancesTab": "Entrances",
       "leadsTab": "Leads",
