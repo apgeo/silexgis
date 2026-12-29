@@ -7,7 +7,7 @@ import Polygon from 'ol/geom/Polygon';
 import type Style from 'ol/style/Style';
 import { describe, expect, it } from 'vitest';
 import { createSurfaceFeatureLayer, SAVE_REFUSED, setFeatureTypeSymbols } from './featureLayer.ts';
-import { lithologyPalette } from './markerPalette.ts';
+import { interpretedPalette, lithologyPalette } from './markerPalette.ts';
 
 describe('feature styling', () => {
   const styleFn = createSurfaceFeatureLayer().getStyle() as (f: FeatureLike, r: number) => Style | Style[];
@@ -40,6 +40,18 @@ describe('feature styling', () => {
     pending.set('pendingNew', true);
     pending.set('featureTypeId', 7);
     expect(stylesFor(pending).some((s) => s.getImage())).toBe(true);
+  });
+
+  it('draws the kinds that record a reading in broken lines, and any other line whole', () => {
+    const line = (typeCode?: string) => {
+      const feature = new Feature(new LineString([[0, 0], [1, 1]]));
+      feature.setProperties({ typeCode });
+      return stylesFor(feature)[0].getStroke();
+    };
+    expect(line('lineament')?.getColor()).toBe(interpretedPalette.lineament);
+    expect(line('lineament')?.getLineDash()).not.toBeNull();
+    expect(line('fracture_line')?.getColor()).not.toBe(interpretedPalette.lineament);
+    expect(line('fracture_line')?.getLineDash() ?? null).toBeNull();
   });
 
   it('fills a geological unit by its class and leaves an unclassified one an outline', () => {

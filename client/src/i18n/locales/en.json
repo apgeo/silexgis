@@ -11239,20 +11239,43 @@
     "loading": "Comparing…",
     "passageRose": "Passage trend",
     "noPassageTrend": "This cave's line work has no measurable trend.",
-    "noStructureNearby": "No fracture trace you may place was mapped within reach.",
-    "noStructureInArea": "No fracture trace you may place was mapped in this area.",
+    "linesLabel": "Compare with",
+    "lines": {
+      "faults": "Fractures and faults",
+      "lineaments": "Lineaments",
+      "both": "Both"
+    },
+    "lineamentsNote": "A lineament is a line read off a picture of the ground that may be a fracture. A shaded relief shows best the lines that lie across its light and hides those that run along it, so lineaments traced under one light direction lean towards some directions.",
+    "noStructureNearby": {
+      "faults": "No fracture trace you may place was mapped within reach.",
+      "lineaments": "No lineament you may place was traced within reach.",
+      "both": "No fracture trace or lineament you may place was mapped within reach."
+    },
+    "noStructureInArea": {
+      "faults": "No fracture trace you may place was mapped in this area.",
+      "lineaments": "No lineament you may place was traced in this area.",
+      "both": "No fracture trace or lineament you may place was mapped in this area."
+    },
     "noDolines": "No outline here has a usable alignment.",
     "divergence": "Divergence",
     "meanSeparation": "Mean trends apart",
     "unitDegrees": "°",
     "noDivergence": "One side has nothing in it, so there is no disagreement to report. Nought here would claim agreement with a structure nobody has mapped.",
     "divergenceScale": "Nought means the two lie along each other; one means they lie across each other, a quarter turn apart.",
-    "linesOnly": "Mapped fracture and fault lines are compared here rose against rose, by length. Structural readings taken at a point — bedding, joints, fault planes — are plotted on a stereonet, and a cave's passages are tested against their strikes.",
+    "linesOnly": "Mapped lines are compared here rose against rose, by length. Structural readings taken at a point — bedding, joints, fault planes — are plotted on a stereonet, and a cave's passages are tested against their strikes.",
     "dolineModeElsewhere": "The comparison of depression long axes against fault strikes is asked of an area, on that area's own page.",
-    "structureRose": "Fracture traces ({{count}} within {{radius}} m)",
-    "areaStructureRose": "Fracture traces ({{count}} in this area)",
-    "truncatedNearest": "More fracture traces lie within reach than one comparison takes; the rose is built from the nearest of them.",
-    "truncatedArea": "This area holds more fracture traces than one comparison takes; the rose is built from part of them.",
+    "structureRose": {
+      "faults": "Fracture traces ({{count}} within {{radius}} m)",
+      "lineaments": "Lineaments ({{count}} within {{radius}} m)",
+      "both": "Fracture traces and lineaments ({{count}} within {{radius}} m)"
+    },
+    "areaStructureRose": {
+      "faults": "Fracture traces ({{count}} in this area)",
+      "lineaments": "Lineaments ({{count}} in this area)",
+      "both": "Fracture traces and lineaments ({{count}} in this area)"
+    },
+    "truncatedNearest": "More lines lie within reach than one comparison takes; the rose is built from the nearest of them.",
+    "truncatedArea": "This area holds more lines than one comparison takes; the rose is built from part of them.",
     "unmeasuredDolines_one": "{{count}} outline could not be measured (it crosses itself or has no width) and is left out of the rose.",
     "unmeasuredDolines": "{{count}} outlines could not be measured (they cross themselves or have no width) and are left out of the rose.",
     "dolineRose": "Depression long axes ({{count}} outlines)"
@@ -13528,6 +13551,24 @@
       "unmappedEntrances": "Entrances on unmapped ground"
     }
   },
+  "typedKinds": {
+    "fields": {
+      "seen_on": "Seen on",
+      "confidence": "Confidence",
+      "note": "Note"
+    },
+    "seen_on": {
+      "hillshade": "Shaded relief (hillshade)",
+      "imagery": "Satellite or air photograph",
+      "field": "In the field",
+      "other": "Other"
+    },
+    "confidence": {
+      "certain": "Certain",
+      "probable": "Probable",
+      "possible": "Possible"
+    }
+  },
   "structural": {
     "types": {
       "bedding": "Bedding",
@@ -14131,7 +14172,8 @@
       "cave": "Cave",
       "hill": "Hill",
       "geological_unit": "Geological unit",
-      "structural_measurement": "Structural measurement"
+      "structural_measurement": "Structural measurement",
+      "lineament": "Lineament"
     },
     "permissionGroups": {
       "full-administrators": "Full Administrators",

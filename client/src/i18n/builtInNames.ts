@@ -69,6 +69,7 @@ export const BUILT_IN_NAMES = {
     hill: 'Hill',
     geological_unit: 'Geological unit',
     structural_measurement: 'Structural measurement',
+    lineament: 'Lineament',
   },
   // Permission groups are recognised by their slug, which the server keeps fixed.
   permissionGroups: {

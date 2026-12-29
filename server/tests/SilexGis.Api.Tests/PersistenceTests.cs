@@ -109,6 +109,22 @@ public sealed class PersistenceTests : IDisposable, IClassFixture<PostgresFixtur
                 .ShouldBe(["measurement_type", "dip_direction", "dip", "note", "measured_on"], ignoreOrder: true);
         }
 
+        // A lineament is a line, needs no parent, and what a reader without exact view is shown of one is
+        // the ordinary answer.
+        GeometryClass[] lines = [GeometryClass.LineString, GeometryClass.MultiLineString];
+        foreach (var (code, shapes) in new[]
+        {
+            (FeatureTypeSeeds.Lineament, lines),
+        })
+        {
+            var kind = await db.FeatureTypes.SingleAsync(x => x.Code == code);
+            kind.Category.ShouldBe(FeatureCategory.Surface, code);
+            kind.RequiresParent.ShouldBeFalse(code);
+            kind.ProtectedDisplay.ShouldBe(ProtectedDisplay.SnapPoint, code);
+            kind.AcceptedGeometryClasses.ShouldBe(shapes, ignoreOrder: true, code);
+            kind.PropertiesSchema.ShouldNotBeNull(code);
+        }
+
         // The place's identifier keys, asserted as a set and as a shape.
         //
         // Flat and primitive is the contract, not a preference: the typed-properties renderers

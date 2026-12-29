@@ -156,6 +156,9 @@ of its list. → [Geology](features/geology.md#the-lithology-list)
 **Lead** — Something a trip left open. Collected onto a camp's leads board, with a promise
 grade and a state (open, checked, dead end, continues).
 
+**Lineament** — A line read off a picture of the ground that may be a fracture and has not been
+checked at the rock. → [Geology](features/geology.md#lineaments)
+
 **Link** — A named relation between two or more things of any kind, optionally pointing at a
 part rather than the whole. Distinct from **containment**. → [Links](features/links.md)
 

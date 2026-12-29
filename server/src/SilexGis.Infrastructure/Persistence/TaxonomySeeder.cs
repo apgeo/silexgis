@@ -679,6 +679,11 @@ public static class TaxonomySeeder
             // ordinary hierarchy, and like every point kind it is snapped where its reader may not
             // place it exactly. It needs no parent: most readings are taken at outcrops.
             (FeatureTypeSeeds.StructuralMeasurement, "Structural measurement", FeatureCategory.Surface, point, false, snap, "fgdc_bedding_inclined.svg", StructuralMeasurement.PropertiesSchemaJson()),
+
+            // A lineament is drawn as a line and carries how it was seen and how sure its reader
+            // was; its direction is worked out from the line. Kept apart from the mapped fracture,
+            // which is what a comparison against structure reads unless it is asked otherwise.
+            (FeatureTypeSeeds.Lineament, "Lineament", FeatureCategory.Surface, line, false, snap, null, Lineament.PropertiesSchemaJson()),
         ];
     }
 }

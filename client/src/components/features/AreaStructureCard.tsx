@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Card, Empty, Typography } from 'antd';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useAreaStructureComparison } from '../../api/hooks.ts';
+import { structureLinesOf, type StructureLines } from '../geology/structureLines.ts';
+import StructureLinesSelect from '../geology/StructureLinesSelect.tsx';
 import StructureComparisonView from '../statistics/StructureComparisonView.tsx';
 
 /**
@@ -28,19 +31,23 @@ export default function AreaStructureCard({
 }) {
   const { t } = useTranslation();
   const enabled = geometryType === 'Polygon' || geometryType === 'MultiPolygon';
-  const { data, isLoading, isError } = useAreaStructureComparison(featureId, enabled);
+  const [structureLines, setStructureLines] = useState<StructureLines>('faults');
+  const { data, isLoading, isError } = useAreaStructureComparison(featureId, enabled, structureLines);
 
   if (!enabled || isError) return null;
+  // What the answer was built from, not what is picked: the two differ while the next one loads.
+  const lines = structureLinesOf(data?.structureLines);
 
   return (
     <Card title={t('structureComparison.areaTitle')} style={{ marginBottom: 16 }}>
+      <StructureLinesSelect value={structureLines} onChange={setStructureLines} testId="area-structure-lines" />
       {isLoading || !data ? (
         <Empty description={t('structureComparison.loading')} />
       ) : (
         <StructureComparisonView
           testId="area-structure-comparison"
           leftTitle={t('structureComparison.dolineRose', { count: data.dolineCount })}
-          rightTitle={t('structureComparison.areaStructureRose', {
+          rightTitle={t(`structureComparison.areaStructureRose.${lines}`, {
             count: data.structureFeatureCount,
           })}
           left={
@@ -58,7 +65,7 @@ export default function AreaStructureCard({
           }
           divergence={data.divergence ?? null}
           leftEmpty={t('structureComparison.noDolines')}
-          rightEmpty={t('structureComparison.noStructureInArea')}
+          rightEmpty={t(`structureComparison.noStructureInArea.${lines}`)}
         />
       )}
       {data && data.unmeasuredDolineCount > 0 && (

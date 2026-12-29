@@ -11239,20 +11239,43 @@
     "loading": "Se compară…",
     "passageRose": "Direcția galeriilor",
     "noPassageTrend": "Traseele acestei peșteri nu au o direcție măsurabilă.",
-    "noStructureNearby": "Niciun traseu de fractură pe care îl poți localiza nu este cartat în apropiere.",
-    "noStructureInArea": "Niciun traseu de fractură pe care îl poți localiza nu este cartat în această zonă.",
+    "linesLabel": "Compară cu",
+    "lines": {
+      "faults": "Fracturi și falii",
+      "lineaments": "Lineamente",
+      "both": "Ambele"
+    },
+    "lineamentsNote": "Un lineament este o linie citită pe o imagine a terenului, care poate fi o fractură. Relieful umbrit arată cel mai bine liniile așezate de-a curmezișul luminii și le ascunde pe cele aflate de-a lungul ei, deci lineamentele trasate sub o singură direcție a luminii înclină spre anumite direcții.",
+    "noStructureNearby": {
+      "faults": "Niciun traseu de fractură pe care îl poți localiza nu este cartat în apropiere.",
+      "lineaments": "Niciun lineament pe care îl poți localiza nu este trasat în apropiere.",
+      "both": "Niciun traseu de fractură sau lineament pe care îl poți localiza nu este cartat în apropiere."
+    },
+    "noStructureInArea": {
+      "faults": "Niciun traseu de fractură pe care îl poți localiza nu este cartat în această zonă.",
+      "lineaments": "Niciun lineament pe care îl poți localiza nu este trasat în această zonă.",
+      "both": "Niciun traseu de fractură sau lineament pe care îl poți localiza nu este cartat în această zonă."
+    },
     "noDolines": "Niciun contur de aici nu are o aliniere utilizabilă.",
     "divergence": "Divergență",
     "meanSeparation": "Direcții medii la distanță de",
     "unitDegrees": "°",
     "noDivergence": "O parte nu conține nimic, deci nu există niciun dezacord de raportat. Zero aici ar susține un acord cu o structură pe care nimeni nu a cartat-o.",
     "divergenceScale": "Zero înseamnă că cele două se suprapun ca direcție; unu înseamnă că sunt perpendiculare, la un sfert de tură distanță.",
-    "linesOnly": "Aici se compară liniile de fractură și de falie cartate, rozetă cu rozetă, după lungime. Măsurătorile structurale luate într-un punct — strat, diaclaze, plane de falie — se reprezintă pe o stereogramă, iar galeriile unei peșteri se testează față de direcțiile lor.",
+    "linesOnly": "Aici se compară liniile cartate, rozetă cu rozetă, după lungime. Măsurătorile structurale luate într-un punct — strat, diaclaze, plane de falie — se reprezintă pe o stereogramă, iar galeriile unei peșteri se testează față de direcțiile lor.",
     "dolineModeElsewhere": "Compararea axelor lungi ale depresiunilor cu direcțiile faliilor se face pe o zonă, pe pagina zonei respective.",
-    "structureRose": "Trasee de fractură ({{count}} pe o rază de {{radius}} m)",
-    "areaStructureRose": "Trasee de fractură ({{count}} în această zonă)",
-    "truncatedNearest": "În rază se află mai multe trasee de fractură decât încap într-o comparație; roza este construită din cele mai apropiate dintre ele.",
-    "truncatedArea": "Această zonă conține mai multe trasee de fractură decât încap într-o comparație; roza este construită dintr-o parte a lor.",
+    "structureRose": {
+      "faults": "Trasee de fractură ({{count}} pe o rază de {{radius}} m)",
+      "lineaments": "Lineamente ({{count}} pe o rază de {{radius}} m)",
+      "both": "Trasee de fractură și lineamente ({{count}} pe o rază de {{radius}} m)"
+    },
+    "areaStructureRose": {
+      "faults": "Trasee de fractură ({{count}} în această zonă)",
+      "lineaments": "Lineamente ({{count}} în această zonă)",
+      "both": "Trasee de fractură și lineamente ({{count}} în această zonă)"
+    },
+    "truncatedNearest": "În rază se află mai multe linii decât încap într-o comparație; roza este construită din cele mai apropiate dintre ele.",
+    "truncatedArea": "Această zonă conține mai multe linii decât încap într-o comparație; roza este construită dintr-o parte a lor.",
     "unmeasuredDolines_one": "{{count}} contur nu a putut fi măsurat (se intersectează sau nu are lățime) și este lăsat în afara rozei.",
     "unmeasuredDolines": "{{count}} contururi nu au putut fi măsurate (se intersectează sau nu au lățime) și sunt lăsate în afara rozei.",
     "dolineRose": "Axele lungi ale depresiunilor ({{count}} contururi)"
@@ -13528,6 +13551,24 @@
       "unmappedEntrances": "Intrări pe teren necartat"
     }
   },
+  "typedKinds": {
+    "fields": {
+      "seen_on": "Văzut pe",
+      "confidence": "Încredere",
+      "note": "Notă"
+    },
+    "seen_on": {
+      "hillshade": "Relief umbrit",
+      "imagery": "Imagine satelitară sau aeriană",
+      "field": "Pe teren",
+      "other": "Altceva"
+    },
+    "confidence": {
+      "certain": "Sigur",
+      "probable": "Probabil",
+      "possible": "Posibil"
+    }
+  },
   "structural": {
     "types": {
       "bedding": "Stratificație",
@@ -14131,7 +14172,8 @@
       "cave": "Peșteră",
       "hill": "Deal",
       "geological_unit": "Unitate geologică",
-      "structural_measurement": "Măsurătoare structurală"
+      "structural_measurement": "Măsurătoare structurală",
+      "lineament": "Lineament"
     },
     "permissionGroups": {
       "full-administrators": "Administratori deplini",

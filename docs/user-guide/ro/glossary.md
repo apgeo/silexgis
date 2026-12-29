@@ -149,6 +149,9 @@ pe toată instalarea.
 **Istoric modificări** — Evidența la nivelul întregii instalări a ce s-a întâmplat. Distinctă de
 **istoricul** propriu al unei înregistrări. → [Istoric și modificări](features/history-and-audit.md)
 
+**Lineament** — O linie citită pe o imagine a terenului, care poate fi o fractură și nu a fost
+verificată la rocă. → [Geologie](features/geology.md#lineamente)
+
 **Link de partajare** — Un link revocabil către o singură înregistrare, public sau doar cu
 autentificare. Afișat o singură dată. Nu dezvăluie niciodată o locație protejată.
 → [Partajare](features/sharing-and-public-pages.md)

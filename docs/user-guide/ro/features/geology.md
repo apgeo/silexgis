@@ -1,4 +1,4 @@
-# Geologie: unități, măsurători structurale și stereograma
+# Geologie: unități, măsurători structurale, lineamente și stereograma
 
 🇬🇧 [English](../../features/geology.md) · 🇷🇴 **Română**
 
@@ -8,15 +8,15 @@
 
 ---
 
-Două feluri de înregistrări geologice pe care aplicația le păstrează pe hartă, și ce calculează din
-ele:
+Înregistrările geologice pe care aplicația le păstrează pe hartă și ce calculează din ele:
 
 | Înregistrare | Ce este | Ce alimentează |
 |---|---|---|
 | **Unitate geologică** | Conturul unui singur fel de rocă, așa cum îl desenează o hartă geologică | Împărțirea **Geologia din interiorul zonei** din statisticile unei zone carstice |
 | **Măsurătoare structurală** | O citire luată într-un punct — stratificație, o diaclază, un plan de falie — ca direcție de înclinare și înclinare | O **stereogramă** a măsurătorilor și testul **Watson U²** al galeriilor unei peșteri față de direcțiile lor |
+| **Lineament** | O linie dreaptă citită pe o imagine a terenului, care poate fi o fractură | [Comparația direcțiilor](#galeriile-față-de-liniile-cartate), când o alegi |
 
-Amândouă sunt [obiecte](surface-features.md) obișnuite: le desenezi, le editezi, le stabilești
+Toate sunt [obiecte](surface-features.md) obișnuite: le desenezi, le editezi, le stabilești
 vizibilitatea și le protejezi poziția la fel ca pentru orice alt obiect. Aici e descris doar ce au
 ele în plus.
 
@@ -210,6 +210,29 @@ Orientarea spune cum stă un plan, nu unde se află, așa că este desenată ori
 
 ---
 
+## Lineamente
+
+Un **lineament** este un tip de linie pentru ce vezi pe o imagine a terenului, dar nu ai verificat la
+rocă: o vale dreaptă, un șir de doline, o treaptă în relief, o margine în vegetație. Poate fi o
+fractură. După ce cineva a găsit fractura, deseneaz-o ca **Linie de fractură / Falie**.
+
+| Câmp | |
+|---|---|
+| **Văzut pe** | Relief umbrit · Imagine satelitară sau aeriană · Pe teren · Altceva |
+| **Încredere** | Sigur · Probabil · Posibil |
+| **Notă** | Text liber |
+
+Niciunul dintre cele trei nu este obligatoriu. Nu există câmp pentru direcție: aplicația o calculează
+din linia desenată de tine, așa că cele două nu se pot contrazice.
+
+Îl desenezi pe hartă ca pe orice altă linie. Pe un relief umbrit,
+[rotește lumina](terrain.md#rotirea-luminii-pe-un-relief-umbrit) înainte să consideri că ai terminat:
+o linie care merge de-a lungul luminii nu se vede. Pe hartă, un lineament este o linie violetă
+întreruptă, ca să nu fie luat drept falie cartată. Este [protejat](../admin/location-protection.md)
+ca orice altă linie: cine nu are voie să-i vadă poziția exactă nu primește deloc linia.
+
+---
+
 ## Stereograma
 
 O **stereogramă** pune multe măsurători pe același desen, ca o familie de diaclaze sau poziția
@@ -255,10 +278,27 @@ galeriilor cu structura în două feluri:
 
 | Față de | Cum |
 |---|---|
-| **Liniile** de fractură și de falie cartate | Rozetă cu rozetă, după lungime |
+| **Liniile** cartate — fracturi și falii, lineamente sau amândouă | Rozetă cu rozetă, după lungime |
 | **Măsurătorile** structurale de tipul ales | Direcțiile lor, cu testul **Watson U²** |
 
-Al doilea răspunde la o întrebare de statistică: *pot proveni direcțiile galeriilor și direcțiile
+### Galeriile față de liniile cartate
+
+**Compară cu** alege din ce linii se face rozeta:
+
+| Alegere | Linii |
+|---|---|
+| **Fracturi și falii** | Liniile desenate ca **Linie de fractură / Falie**. Cu ele se deschide cardul |
+| **Lineamente** | Liniile citite pe imagini |
+| **Ambele** | Cele două împreună, fiecare linie după lungimea ei |
+
+Aceeași alegere este și pe cardul **Depresiunile față de structura cartată** al unei zone. Cele două
+feluri sunt ținute separat în mod implicit pentru că nu sunt dovezi egale: o falie a fost cartată la
+rocă, iar lineamentele trasate sub o singură lumină înclină spre direcțiile pe care lumina aceea le
+arată cel mai bine. Cardul o spune ori de câte ori în rozetă sunt lineamente.
+
+### Galeriile față de măsurători
+
+Partea aceasta răspunde la o întrebare de statistică: *pot proveni direcțiile galeriilor și direcțiile
 măsurate din aceeași distribuție?* Arată:
 
 | | |
@@ -302,6 +342,8 @@ card alege tipul de plan folosit atât de test, cât și de stereogramă.
 - Nu socotește carstificabilă o litologie din afara propriei liste, orice ar spune formularul.
 - Nu completează **Tipul de rocă** al unei peșteri din harta geologică și nici invers.
 - Nu ghicește direcția unei măsurători orizontale.
+- Nu socotește un lineament drept falie și nu adaugă lineamente într-o comparație în care nu le-ai
+  cerut.
 - Nu decide care dintre două unități suprapuse, de roci diferite, are dreptate.
 
 ---

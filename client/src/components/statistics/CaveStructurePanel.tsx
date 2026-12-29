@@ -8,6 +8,8 @@ import { useCaveStereonet } from '../../api/hooks/structural.ts';
 import MeasurementTypeSelect from '../geology/MeasurementTypeSelect.tsx';
 import StereonetDiagram from '../geology/StereonetDiagram.tsx';
 import StrikeComparisonSection from '../geology/StrikeComparisonSection.tsx';
+import { structureLinesOf, type StructureLines } from '../geology/structureLines.ts';
+import StructureLinesSelect from '../geology/StructureLinesSelect.tsx';
 import StructureComparisonView from './StructureComparisonView.tsx';
 import SurveyBasisNote from './SurveyBasisNote.tsx';
 import StatisticsCardReadFailed from './StatisticsCardReadFailed.tsx';
@@ -21,8 +23,8 @@ import StatisticsCardReadFailed from './StatisticsCardReadFailed.tsx';
  * that a guarded cave is here.
  * </p>
  * <p>
- * Two kinds of structure are on the other side. Mapped fracture and fault <em>lines</em> are set
- * against the passage rose against rose, by length. Readings taken at a point — bedding, joints,
+ * Two kinds of structure are on the other side. Mapped <em>lines</em> — fractures and faults, or
+ * lineaments, or both as the reader picks — are set against the passage rose against rose, by length. Readings taken at a point — bedding, joints,
  * fault planes — are set against it by their strikes with Watson's U², and plotted as poles on a
  * stereonet; the reader picks which kind of plane both of those read.
  * </p>
@@ -30,7 +32,13 @@ import StatisticsCardReadFailed from './StatisticsCardReadFailed.tsx';
 export default function CaveStructurePanel({ caveId }: { caveId: string }) {
   const { t } = useTranslation();
   const [measurementType, setMeasurementType] = useState('');
-  const { data, isLoading, isError, error, refetch } = useCaveStructureComparison(caveId, undefined, measurementType || undefined);
+  const [structureLines, setStructureLines] = useState<StructureLines>('faults');
+  const { data, isLoading, isError, error, refetch } = useCaveStructureComparison(
+    caveId,
+    undefined,
+    measurementType || undefined,
+    structureLines,
+  );
   const stereonet = useCaveStereonet(caveId, measurementType || undefined);
 
   if (isError) {
@@ -41,6 +49,8 @@ export default function CaveStructurePanel({ caveId }: { caveId: string }) {
 
   const body = () => {
     if (isLoading || !data) return <Empty description={t('structureComparison.loading')} />;
+    // What the answer was built from, not what is picked: the two differ while the next one loads.
+    const lines = structureLinesOf(data.structureLines);
 
     return (
       <StructureComparisonView
@@ -48,8 +58,8 @@ export default function CaveStructurePanel({ caveId }: { caveId: string }) {
         leftTitle={t('structureComparison.passageRose')}
         rightTitle={
           data.radiusMetres === null
-            ? t('structureComparison.areaStructureRose', { count: data.structureFeatureCount })
-            : t('structureComparison.structureRose', {
+            ? t(`structureComparison.areaStructureRose.${lines}`, { count: data.structureFeatureCount })
+            : t(`structureComparison.structureRose.${lines}`, {
                 count: data.structureFeatureCount,
                 radius: Math.round(data.radiusMetres),
               })
@@ -66,13 +76,14 @@ export default function CaveStructurePanel({ caveId }: { caveId: string }) {
         }
         divergence={data.divergence ?? null}
         leftEmpty={t('structureComparison.noPassageTrend')}
-        rightEmpty={t('structureComparison.noStructureNearby')}
+        rightEmpty={t(`structureComparison.noStructureNearby.${lines}`)}
       />
     );
   };
 
   return (
     <Card title={t('structureComparison.caveTitle')} style={{ marginBottom: 16 }}>
+      <StructureLinesSelect value={structureLines} onChange={setStructureLines} testId="cave-structure-lines" />
       {body()}
       {data?.structureTruncated && (
         <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }} data-testid="cave-structure-truncated">

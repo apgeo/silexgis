@@ -32,6 +32,13 @@ export const surfaceFeaturePalette = {
 } as const;
 
 /**
+ * What was read rather than found. Away from the brown every mapped feature is drawn in; see `lineKindAppearance.ts`.
+ */
+export const interpretedPalette = {
+  lineament: '#7b2d8b',
+} as const;
+
+/**
  * Geological units, filled by rock class. The karstifiable classes take the blues, violets and
  * teals geology maps conventionally give carbonates and evaporites; the others take earth tones
  * and greys, so karstifiable ground reads as one family at a glance before any one class is

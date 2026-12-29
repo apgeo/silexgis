@@ -45,7 +45,8 @@ public class ShippedTaxonomyOrderTests
             ["sinkhole", "pit", "pitch", "chimney", "tunnel", "lake", "water_flow", "fracture_line", "peak", "wall",
                 "bivouac", "exploration_point", "desobstruction", "continuation", "calm", "detritus", "driller", "flag",
                 "generic", "arrow", "stalactite", "calcite_dome", "cave_sector", "karst_area", "massif", "cave_system",
-                "building", "work_area", "cave_area", "cave_place", "surface_area", "cave", "hill"],
+                "building", "work_area", "cave_area", "cave_place", "surface_area", "cave", "hill",
+                "geological_unit", "structural_measurement", "lineament"],
             [.. TaxonomySeeder.FeatureTypeSeedOrder]
         },
     };

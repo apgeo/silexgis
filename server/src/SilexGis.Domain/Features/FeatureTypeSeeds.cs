@@ -98,4 +98,11 @@ public static class FeatureTypeSeeds
     /// of those into "no readings here" without failing anything.
     /// </summary>
     public const string StructuralMeasurement = "structural_measurement";
+
+    /// <summary>
+    /// A lineament: a trace read off a picture of the ground that may be a fracture. Resolved by
+    /// this code where a rose of structure is built from lineaments instead of, or together with,
+    /// mapped fractures; see <see cref="FractureLine"/> for what a silent rename would do to that.
+    /// </summary>
+    public const string Lineament = "lineament";
 }

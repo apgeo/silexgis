@@ -12426,6 +12426,7 @@ export interface components {
             dolines: null | components["schemas"]["OrientationSummary"];
             structure: null | components["schemas"]["OrientationSummary"];
             divergence: null | components["schemas"]["RoseDivergence"];
+            structureLines: string;
         };
         AreaSystemFiguresDto: {
             /** Format: uuid */
@@ -13436,6 +13437,7 @@ export interface components {
             structure: null | components["schemas"]["OrientationSummary"];
             divergence: null | components["schemas"]["RoseDivergence"];
             measuredStrikes: components["schemas"]["MeasuredStrikeComparisonDto"];
+            structureLines: string;
         };
         CaveSummaryDto: {
             /** Format: uuid */
@@ -35183,6 +35185,7 @@ export interface operations {
                 RadiusMetres?: number;
                 AreaId?: string;
                 MeasurementType?: string;
+                StructureLines?: string;
             };
             header?: never;
             path: {
@@ -35225,6 +35228,7 @@ export interface operations {
         parameters: {
             query?: {
                 FeatureTypeId?: number;
+                StructureLines?: string;
             };
             header?: never;
             path: {

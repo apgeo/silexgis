@@ -7,6 +7,7 @@ import {
   measurementTypeLabel,
   structuralFieldLabel,
 } from './structural.ts';
+import { typedKindFieldLabel, typedKindValueLabel } from './typedKinds.ts';
 
 export { GEOLOGICAL_UNIT_TYPE_CODE };
 
@@ -47,9 +48,8 @@ export function lithologyLabel(t: TFunction, code: string | null | undefined): s
 }
 
 /**
- * The words for one value of a typed enum property. Only the geological unit's lithology and a
- * structural reading's plane kind have shipped translations; every other enum value is shown as
- * stored, as before.
+ * The words for one value of a typed enum property. The geological unit's lithology, a structural
+ * reading's plane kind and the closed lists of a lineament have shipped translations; every other enum value is shown as stored, as before.
  */
 export function typedEnumLabel(
   t: TFunction,
@@ -63,12 +63,12 @@ export function typedEnumLabel(
   if (featureTypeCode === STRUCTURAL_MEASUREMENT_TYPE_CODE && fieldKey === MEASUREMENT_TYPE_KEY) {
     return measurementTypeLabel(t, value);
   }
-  return value;
+  return typedKindValueLabel(t, featureTypeCode, fieldKey, value) ?? value;
 }
 
 /**
- * The label of a typed field: a structural reading's fields in the reader's language, every other
- * field by its schema title, as before.
+ * The label of a typed field: the fields of a structural reading and a lineament in the reader's
+ * language, every other field by its schema title, as before.
  */
 export function typedFieldLabel(
   t: TFunction,
@@ -78,7 +78,7 @@ export function typedFieldLabel(
 ): string {
   return featureTypeCode === STRUCTURAL_MEASUREMENT_TYPE_CODE
     ? structuralFieldLabel(t, fieldKey, schemaTitle)
-    : schemaTitle;
+    : (typedKindFieldLabel(t, featureTypeCode, fieldKey) ?? schemaTitle);
 }
 
 /** A stored typed value as a reader sees it: translated where words are shipped, else as stored. */

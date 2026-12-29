@@ -93,18 +93,19 @@ public static class StructureLineSql
 
     /// <summary>
     /// The structural line pieces within <paramref name="metres"/> of a cave that the caller may
-    /// both read and place exactly.
+    /// both read and place exactly, of whichever kinds of line <paramref name="featureTypeIds"/>
+    /// names. The ceiling is over all of them together.
     /// </summary>
     public static async Task<IReadOnlyList<StructureLineSegmentRow>> NearCaveAsync(
         SilexGisDbContext db,
         AccessContext ctx,
         Guid caveFeatureId,
-        long featureTypeId,
+        IReadOnlyCollection<long> featureTypeIds,
         double metres,
         int maxFeatures,
         CancellationToken ct)
     {
-        var (sql, parameters) = BuildNearCave(ctx, caveFeatureId, featureTypeId, metres, maxFeatures);
+        var (sql, parameters) = BuildNearCave(ctx, caveFeatureId, featureTypeIds, metres, maxFeatures);
         var connection = db.Database.GetDbConnection();
         var rows = await connection.QueryAsync<StructureLineSegmentRow>(
             new CommandDefinition(sql, parameters, cancellationToken: ct));
@@ -129,11 +130,11 @@ public static class StructureLineSql
         SilexGisDbContext db,
         AccessContext ctx,
         Guid areaFeatureId,
-        long featureTypeId,
+        IReadOnlyCollection<long> featureTypeIds,
         int maxFeatures,
         CancellationToken ct)
     {
-        var (sql, parameters) = BuildInArea(ctx, areaFeatureId, featureTypeId, maxFeatures);
+        var (sql, parameters) = BuildInArea(ctx, areaFeatureId, featureTypeIds, maxFeatures);
         var connection = db.Database.GetDbConnection();
         var rows = await connection.QueryAsync<StructureLineSegmentRow>(
             new CommandDefinition(sql, parameters, cancellationToken: ct));
@@ -145,11 +146,11 @@ public static class StructureLineSql
     /// The area-scoped statement and its parameters, exposed for the same reason the buffer one is.
     /// </summary>
     public static (string Sql, DynamicParameters Parameters) BuildInArea(
-        AccessContext ctx, Guid areaFeatureId, long featureTypeId, int maxFeatures)
+        AccessContext ctx, Guid areaFeatureId, IReadOnlyCollection<long> featureTypeIds, int maxFeatures)
     {
         var (visibleSql, exactSql, parameters) = AccessSql.FeatureLayerFragments(ctx, "f");
         parameters.Add("sl_area_id", areaFeatureId);
-        parameters.Add("sl_type_id", featureTypeId);
+        parameters.Add("sl_type_ids", featureTypeIds.ToArray());
         parameters.Add("sl_max_features", maxFeatures);
 
         // An area has no point to measure nearness from, so the cut is by id: the same cut on
@@ -161,7 +162,7 @@ public static class StructureLineSql
                 WHERE f.deleted_at IS NULL
                   AND f.geom IS NOT NULL
                   AND ST_Dimension(f.geom) = 1
-                  AND f.feature_type_id = @sl_type_id
+                  AND f.feature_type_id = ANY(@sl_type_ids)
                   AND {ContainmentSql.Under("sl_area_id")}
                   AND {visibleSql}
                   AND {exactSql}
@@ -181,13 +182,13 @@ public static class StructureLineSql
     public static (string Sql, DynamicParameters Parameters) BuildNearCave(
         AccessContext ctx,
         Guid caveFeatureId,
-        long featureTypeId,
+        IReadOnlyCollection<long> featureTypeIds,
         double metres,
         int maxFeatures)
     {
         var (visibleSql, exactSql, parameters) = AccessSql.FeatureLayerFragments(ctx, "f");
         parameters.Add("sl_cave_id", caveFeatureId);
-        parameters.Add("sl_type_id", featureTypeId);
+        parameters.Add("sl_type_ids", featureTypeIds.ToArray());
         parameters.Add("sl_metres", metres);
         parameters.Add("sl_max_features", maxFeatures);
         parameters.Add("sl_lat_metres", MetresPerDegreeLatitude);
@@ -225,7 +226,7 @@ public static class StructureLineSql
                 WHERE f.deleted_at IS NULL
                   AND f.geom IS NOT NULL
                   AND ST_Dimension(f.geom) = 1
-                  AND f.feature_type_id = @sl_type_id
+                  AND f.feature_type_id = ANY(@sl_type_ids)
                   AND f.geom && centre.b
                   AND {withinReach}
                   AND {visibleSql}
