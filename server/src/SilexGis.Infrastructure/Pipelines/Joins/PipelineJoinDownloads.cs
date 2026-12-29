@@ -13,8 +13,10 @@ namespace SilexGis.Infrastructure.Pipelines.Joins;
 /// <param name="Branch">The branch read.</param>
 /// <param name="Commit">The commit the files were made on.</param>
 /// <param name="Trial">How the trial of exactly these files ended; null when they were not tried.</param>
+/// <param name="Selected">Whether the model of that trial holds the new survey; null when it cannot be told.</param>
 /// <param name="Position">Whether the files give, or may give, the exact position of a cave.</param>
-public sealed record JoinNote(bool Romanian, string Repository, string Branch, string Commit, PipelineStatus? Trial, bool Position);
+public sealed record JoinNote(
+    bool Romanian, string Repository, string Branch, string Commit, PipelineStatus? Trial, bool? Selected, bool Position);
 
 /// <summary>
 /// Hands over the changed files kept for a join: as a patch to look at, and as a zip with the files
@@ -102,12 +104,16 @@ public sealed class PipelineJoinDownloads(PipelineJoinFolders folders)
         Line(
             note.Trial switch
             {
+                PipelineStatus.Succeeded when note.Selected == false =>
+                    "Tried with a build, which ended well, but does NOT hold the new survey: the project's configuration does not select it. The build says nothing of whether the join is right.",
                 PipelineStatus.Succeeded => "Tried with a build, which ended well.",
                 PipelineStatus.Failed => "Tried with a build, which FAILED. Look at the build before you use these files.",
                 _ => "Not tried with a build.",
             },
             note.Trial switch
             {
+                PipelineStatus.Succeeded when note.Selected == false =>
+                    "Încercate cu o construire, care s-a terminat cu bine, dar NU cuprinde topografia nouă: configurația proiectului nu o selectează. Construirea nu spune nimic despre cât de corectă e racordarea.",
                 PipelineStatus.Succeeded => "Încercate cu o construire, care s-a terminat cu bine.",
                 PipelineStatus.Failed => "Încercate cu o construire, care A EȘUAT. Uită-te la construire înainte să folosești fișierele.",
                 _ => "Neîncercate cu o construire.",

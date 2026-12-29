@@ -55,6 +55,15 @@ public sealed class PipelineJoinMeasures(
             project?.Measured, survey?.Measured, joined?.Measured, Links(JoinRequest.Parse(join.Request)), Holds(joined?.Surveys, summary));
     }
 
+    /// <summary>Whether the model of the join's ended <paramref name="trial"/> holds the new survey; null when that cannot be told.</summary>
+    public async Task<bool?> SelectedAsync(PipelineJoin join, PipelineRun trial, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(join);
+        ArgumentNullException.ThrowIfNull(trial);
+        var summary = JoinSummary.Parse(join.Summary);
+        return Holds((await OfBuildAsync(trial.Id, summary.Reading?.Target, ct))?.Surveys, summary);
+    }
+
     /// <summary>Every station made one with another, and every one given a position, holds the survey once.</summary>
     private static int Links(JoinRequest? request) =>
         (request?.Ties ?? []).Sum(t => t.Kind == JoinTie.Equate ? Math.Max((t.Stations?.Count ?? 0) - 1, 0) : 1);

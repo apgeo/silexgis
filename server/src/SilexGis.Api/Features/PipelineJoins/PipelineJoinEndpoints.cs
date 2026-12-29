@@ -536,6 +536,7 @@ public static class PipelineJoinEndpoints
         PipelineJoinRights rights,
         PipelineJoinDownloads downloads,
         PipelineJoinBuilds builds,
+        PipelineJoinMeasures measures,
         IAccessContextAccessor accessAccessor,
         HttpContext http,
         CancellationToken ct)
@@ -561,14 +562,15 @@ public static class PipelineJoinEndpoints
         }
 
         http.Response.RegisterForDisposeAsync(set);
-        var trial = await builds.TrialAsync(ctx, own.Project, own.Join, ct);
+        var trial = await builds.TrialAsync(ctx, own.Project, own.Join, ct) is { } latest && PipelineJoinBuilds.IsCurrent(own.Join, latest) ? latest : null;
         var language = await ReadingLanguage.ForAccountAsync(db, ctx.UserId, http.Request.Headers.AcceptLanguage, ct);
         var note = new JoinNote(
             language == "ro",
             own.Project.Name,
             own.Join.BaseRef.Replace("refs/heads/", string.Empty, StringComparison.Ordinal),
             own.Join.BaseSha!,
-            trial is not null && PipelineJoinBuilds.IsCurrent(own.Join, trial) ? trial.Status : null,
+            trial?.Status,
+            trial is { Status: PipelineStatus.Succeeded } ? await measures.SelectedAsync(own.Join, trial, ct) : null,
             JoinSummary.Parse(own.Join.Summary).Check?.PositionInFiles == true);
 
         // Who took a copy of the files, and nothing of what is in them.
