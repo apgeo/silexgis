@@ -40,6 +40,9 @@ The run waits its turn behind other terrain work, and appears in the list with i
 covers at most 4 million cells, the ground around it included, and at most one degree from south
 to north. One that would be larger is refused at once.
 
+One account may have **3 runs waiting** and **keep 50**. Past either, the form says so: wait for one to
+finish, or delete one you no longer need.
+
 **Choosing the cell.** A cell finer than the elevation itself adds nothing: the shape between two
 measured heights is only guessed. The list warns when that is so.
 
@@ -104,7 +107,8 @@ card says:
   place is moved to the cell with the most drained ground within two cells, and the card says how
   far. For a doline mapped as an outline, it is the cell inside the outline that most ground drains
   to;
-- **whether water stops there**, in a closed hollow, or runs on;
+- **whether water stops there**, in a closed hollow, or runs on. Where the computed ground ends at the
+  place, the card says that instead, because where the water goes next is not known;
 - **whether it reaches the edge of the computed ground.** The size is then given as *at least*,
   because more ground may lie beyond;
 - which run it came from, and what that run did with hollows.
@@ -126,7 +130,8 @@ features, and the feature is yours to name, describe and share.
 - **A catchment outline leads to the place it was drawn for.** So for a feature you may not place
   exactly the answer is the same as for one that does not exist. When the feature's location is
   protected and you may place it, the card warns you, and a saved outline starts with its own
-  location protected. Leave it so.
+  location protected and with a description that leaves out its size, which would point at the place.
+  Leave it so.
 - Runs, pictures and catchments are for signed-in accounts. They are never exported and never on a
   shared link. A catchment saved as a feature is a feature like any other, and follows the rules of
   one.
@@ -139,6 +144,7 @@ features, and the feature is yours to name, describe and share.
 | What you see | Why | What to do |
 |---|---|---|
 | **Older ground** | The elevation has been replaced since the run | Run it again |
+| **Area deleted** | The area was deleted. Only whoever asked for the run and full administrators still see it | Delete the run |
 | **Files missing** | The installation was restored from a backup, which does not hold these pictures | Delete the run and ask for it again |
 | *The installation holds no elevation over that area* | The prepared elevation does not reach there | An administrator can build it |
 | *It took longer than this installation allows* | Too many cells for this server | Use a larger cell |

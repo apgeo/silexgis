@@ -19,6 +19,7 @@ using SilexGis.Domain.Geo;
 using SilexGis.Domain.Terrain;
 using SilexGis.Domain.Tests;
 using SilexGis.Infrastructure.Analysis;
+using SilexGis.Infrastructure.Import;
 using SilexGis.Infrastructure.Jobs;
 using SilexGis.Infrastructure.Persistence;
 
@@ -37,7 +38,9 @@ namespace SilexGis.Api.Tests;
 public sealed class TerrainSearchTests : IAsyncLifetime, IDisposable
 {
     private const string Url = "/api/v1/terrain-searches";
-    private const double West = 61d;
+    // On the middle line of the projected system outlines are measured in, where it measures true:
+    // far from it, areas come out larger than the ground.
+    private const double West = 27d;
     private const double North = -47d;
 
     // About a metre and three quarters on the ground.
@@ -265,12 +268,17 @@ public sealed class TerrainSearchTests : IAsyncLifetime, IDisposable
             candidate.GetProperty("score").ValueKind.ShouldBe(JsonValueKind.Null);
             candidate.GetProperty("recorded").GetArrayLength().ShouldBe(0);
 
-            // The cones are round in pixels, and a pixel is narrower than it is tall.
-            var tall = hollow.Radius * Pixel * 111_320;
+            // The cones are round in pixels, and a pixel is narrower than it is tall. In level
+            // ground the outline runs to the first cell that is level, so it lies outside the true
+            // rim by up to a cell, and by up to the pixel the heights were read between.
+            const double PixelM = Pixel * 111_320;
+            const double Outside = 2 + PixelM;
+            var tall = hollow.Radius * PixelM;
             var wide = tall * Math.Cos(47 * Math.PI / 180);
-            candidate.GetProperty("areaM2").GetDouble().ShouldBe(Math.PI * tall * wide, Math.PI * tall * wide * 0.12);
-            candidate.GetProperty("longAxisM").GetDouble().ShouldBe(2 * tall, 5);
-            candidate.GetProperty("shortAxisM").GetDouble().ShouldBe(2 * wide, 5);
+            candidate.GetProperty("areaM2").GetDouble()
+                .ShouldBeInRange(Math.PI * tall * wide * 0.97, Math.PI * (tall + Outside) * (wide + Outside));
+            candidate.GetProperty("longAxisM").GetDouble().ShouldBeInRange(1.97 * tall, 2 * (tall + Outside));
+            candidate.GetProperty("shortAxisM").GetDouble().ShouldBeInRange(1.97 * wide, 2 * (wide + Outside));
         }
 
         // Nobody else is told it exists, in the same words as for one that does not.
@@ -311,10 +319,11 @@ public sealed class TerrainSearchTests : IAsyncLifetime, IDisposable
 
         // In the deepest one a sinkhole whose position is protected and one that is private to its
         // owner; in the middle one a sinkhole anybody may place.
-        await SinkholeAsync(Deep.Column, Deep.Row, locationProtected: true, visibility: "authenticated");
-        await SinkholeAsync(Deep.Column + 2, Deep.Row, locationProtected: false, visibility: "private");
+        var guarded = await SinkholeAsync(Deep.Column, Deep.Row, locationProtected: true, visibility: "authenticated");
+        var closed = await SinkholeAsync(Deep.Column + 2, Deep.Row, locationProtected: false, visibility: "private");
         var open = await SinkholeAsync(Middle.Column, Middle.Row, locationProtected: false, visibility: "authenticated");
 
+        const string Azimuth = "longAxisAzimuthDegrees";
         // The list read again, and a search made afresh, are what they were but for the open one.
         var after = await CandidatesAsync(reviewer, bare);
         var again = await SearchAsync(reviewer, Depressions(area));
@@ -324,7 +333,11 @@ public sealed class TerrainSearchTests : IAsyncLifetime, IDisposable
         for (var i = 0; i < before.Count; i++)
         {
             Without(after[i], "recorded").ShouldBe(Without(before[i], "recorded"));
-            Without(fresh[i], "recorded", "id").ShouldBe(Without(before[i], "recorded", "id"));
+            // The direction of a round hollow's longest side is worked out anew and differs beyond
+            // the eighth decimal, on either side of north.
+            Without(fresh[i], "recorded", "id", Azimuth).ShouldBe(Without(before[i], "recorded", "id", Azimuth));
+            var turned = Math.Abs(fresh[i].GetProperty(Azimuth).GetDouble() - before[i].GetProperty(Azimuth).GetDouble());
+            Math.Min(turned, 180 - turned).ShouldBeLessThan(1e-6);
         }
 
         foreach (var list in new[] { after, fresh })
@@ -337,8 +350,11 @@ public sealed class TerrainSearchTests : IAsyncLifetime, IDisposable
         (await reviewer.GetFromJsonAsync<JsonElement>($"{Url}/{again}/candidates"))
             .GetProperty("recordedChecked").GetBoolean().ShouldBeTrue();
 
-        // Their owner, over the same ground, is shown both.
-        Recorded((await CandidatesAsync(owner, await SearchAsync(owner, Depressions(area))))[0]).Count.ShouldBe(2);
+        // Their owner, over the same ground, is shown both. An editor reads what others keep to
+        // themselves too, so sinkholes other tests accepted here may stand beside them.
+        var shown = Recorded((await CandidatesAsync(owner, await SearchAsync(owner, Depressions(area))))[0]);
+        shown.ShouldContain(guarded);
+        shown.ShouldContain(closed);
 
         // Accepting over the hidden ones is answered exactly as accepting over untouched ground.
         var over = await reviewer.PostAsJsonAsync($"{Url}/{bare}/accept", Accept(Id(after[0])));
@@ -399,7 +415,7 @@ public sealed class TerrainSearchTests : IAsyncLifetime, IDisposable
         made.Count.ShouldBe(2);
         var accepted = await CandidatesAsync(reviewer, id);
         var featureId = accepted[0].GetProperty("featureId").GetGuid();
-        var sinkhole = await reviewer.GetFromJsonAsync<JsonElement>($"/api/v1/features/{featureId}");
+        var sinkhole = (await reviewer.GetFromJsonAsync<JsonElement>($"/api/v1/features/{featureId}")).GetProperty("feature");
         sinkhole.GetProperty("visibility").GetString().ShouldBe("private");
         sinkhole.GetProperty("geometry").GetProperty("type").GetString().ShouldBe("Polygon");
         sinkhole.GetProperty("properties").GetProperty("depth_m").GetDouble()
@@ -407,7 +423,7 @@ public sealed class TerrainSearchTests : IAsyncLifetime, IDisposable
         // Its measured shape is the candidate's: one statement measures both.
         (await reviewer.GetFromJsonAsync<JsonElement>($"/api/v1/features/{featureId}/morphometry"))
             .GetProperty("areaM2").GetDouble().ShouldBe(accepted[0].GetProperty("areaM2").GetDouble(), 0.01);
-        (await owner.GetAsync($"/api/v1/features/{featureId}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await reader.GetAsync($"/api/v1/features/{featureId}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
 
         // Filed as one import, which says where they came from.
         var batches = await BatchesAsync();
@@ -415,7 +431,7 @@ public sealed class TerrainSearchTests : IAsyncLifetime, IDisposable
         batch.CreatedCount.ShouldBe(2);
         batch.Source.ShouldBe(ImportSource.TerrainSearch);
         (await reviewer.GetFromJsonAsync<JsonElement>($"/api/v1/import-batches/{batch.Id}"))
-            .GetProperty("source").GetString().ShouldBe("terrainSearch");
+            .GetProperty("batch").GetProperty("source").GetString().ShouldBe("terrainSearch");
 
         // An accepted candidate is not rejected while its sinkhole stands.
         (await PostAsync(reviewer, $"{Url}/{id}/review", new { candidateIds = new[] { ids[0] }, state = "rejected" }))
@@ -460,6 +476,37 @@ public sealed class TerrainSearchTests : IAsyncLifetime, IDisposable
     }
 
     [Fact]
+    public async Task A_protected_sinkhole_keeps_no_figure_that_a_search_of_the_same_ground_would_find_it_by()
+    {
+        var id = await SearchAsync(reviewer, Depressions(await AreaAsync()));
+        var candidates = await CandidatesAsync(reviewer, id);
+        await PostAsync(reviewer, $"{Url}/{id}/accept", AcceptAs("authenticated", true, Id(candidates[1])));
+        var featureId = (await CandidatesAsync(reviewer, id))[1].GetProperty("featureId").GetGuid();
+        var figures = new[] { "depthM", "areaM2", "roundness", "score", "depth_m", "diameter_m" };
+
+        // Whoever may read it and not place it learns that it was imported, by whom and when, and
+        // is told nothing of what the search measured or which of its candidates it was.
+        var read = (await FlowGround.OkAsync(reader.GetAsync($"/api/v1/features/{featureId}"))).GetProperty("feature");
+        read.GetProperty("geometry").ValueKind.ShouldBe(JsonValueKind.Null);
+        var told = await FlowGround.OkAsync(reader.GetAsync($"/api/v1/features/{featureId}/import-provenance"));
+        told.GetProperty("sourceProperties").ValueKind.ShouldBe(JsonValueKind.Null);
+        told.GetProperty("batch").GetProperty("source").GetString().ShouldBe("terrainSearch");
+
+        // Whoever may place it is told which search and candidate, and no figure either.
+        var mine = await FlowGround.OkAsync(reviewer.GetAsync($"/api/v1/features/{featureId}/import-provenance"));
+        mine.GetProperty("sourceProperties").GetProperty("terrainSearchId").GetGuid().ShouldBe(id);
+        mine.GetProperty("sourceProperties").GetProperty("candidate").GetInt32().ShouldBe(2);
+        foreach (var figure in figures)
+        {
+            read.GetRawText().ShouldNotContain($"\"{figure}\"");
+            told.GetRawText().ShouldNotContain($"\"{figure}\"");
+            mine.GetRawText().ShouldNotContain($"\"{figure}\"");
+        }
+
+        await PostAsync(reviewer, $"{Url}/{id}/undo", new { });
+    }
+
+    [Fact]
     public async Task Accepting_needs_the_right_to_create_the_feature_and_an_account_whose_uploads_land_at_once()
     {
         var area = await AreaAsync();
@@ -484,6 +531,137 @@ public sealed class TerrainSearchTests : IAsyncLifetime, IDisposable
         // Setting aside creates nothing and stays open to them.
         (await PostAsync(reviewer, $"{Url}/{id}/review", new { candidateIds = new[] { candidate }, state = "unsure" }))
             .GetProperty("changed").GetInt32().ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Undoing_a_whole_search_takes_back_a_candidate_accepted_while_the_undo_was_waiting()
+    {
+        var id = await SearchAsync(reviewer, Depressions(await AreaAsync()));
+        var ids = (await CandidatesAsync(reviewer, id)).Select(Id).ToArray();
+        await PostAsync(reviewer, $"{Url}/{id}/accept", Accept(ids[0]));
+        var batch = (await BatchesAsync()).ShouldHaveSingleItem();
+        var late = await SinkholeAsync(Middle.Column, Middle.Row, locationProtected: false, visibility: "private");
+
+        Task<HttpResponseMessage> undo;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            // What accepting does, stopped between taking the import's row and being done with it.
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            await ImportBatchLockSql.LockAsync(db, [batch.Id], default);
+            undo = reviewer.PostAsJsonAsync($"{Url}/{id}/undo", new { });
+            await LockWaits.WaitAsync(factory, undo);
+            db.ImportBatchItems.Add(new ImportBatchItem
+            {
+                ImportBatchId = batch.Id,
+                FeatureId = late,
+                Action = SilexGis.Domain.Import.ImportDecisionAction.Create,
+            });
+            var candidate = await db.TerrainCandidates.SingleAsync(c => c.Id == ids[1]);
+            candidate.State = TerrainCandidateState.Accepted;
+            candidate.FeatureId = late;
+            candidate.ImportBatchId = batch.Id;
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+        }
+
+        (await FlowGround.OkAsync(undo)).GetProperty("changed").GetInt32().ShouldBe(2);
+        (await owner.GetAsync($"/api/v1/features/{late}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await CandidatesAsync(reviewer, id)).ShouldAllBe(c => c.GetProperty("state").GetString() == "new");
+    }
+
+    // ---------- how many, and what is left of one whose area is gone ----------
+
+    [Fact]
+    public async Task An_account_has_so_many_searches_waiting_and_kept_and_two_requests_at_once_count_each_other()
+    {
+        var search = Depressions(await AreaAsync());
+        await AskAsync(reviewer, search);
+        await AskAsync(reviewer, search);
+
+        var both = await Task.WhenAll(reviewer.PostAsJsonAsync(Url, search), reviewer.PostAsJsonAsync(Url, search));
+        both.Select(r => r.StatusCode).Order().ShouldBe([HttpStatusCode.Accepted, HttpStatusCode.Conflict]);
+        Code(await both.Single(r => r.StatusCode == HttpStatusCode.Conflict).Content.ReadAsStringAsync())
+            .ShouldBe("terrain_search.too_many_waiting");
+        await AskAsync(reader, search);
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            var one = await db.TerrainSearches.AsNoTracking().FirstAsync(s => s.RequestedByUserId == reviewerId);
+            await db.TerrainSearches.Where(s => s.RequestedByUserId == reviewerId).ExecuteDeleteAsync();
+            db.TerrainSearches.AddRange(Enumerable.Range(0, TerrainRunLimits.MaxKept).Select(_ => new TerrainSearch
+            {
+                Kind = one.Kind,
+                AreaFeatureId = one.AreaFeatureId,
+                CellMeters = one.CellMeters,
+                Parameters = one.Parameters,
+                RequestedByUserId = reviewerId,
+                Status = TerrainSearchStatus.Failed,
+            }));
+            await db.SaveChangesAsync();
+        }
+
+        var full = await reviewer.PostAsJsonAsync(Url, search);
+        full.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        Code(await full.Content.ReadAsStringAsync()).ShouldBe("terrain_search.too_many_kept");
+        var oldest = (await reviewer.GetFromJsonAsync<JsonElement>(Url)).EnumerateArray().Last().GetProperty("id").GetGuid();
+        (await reviewer.DeleteAsync($"{Url}/{oldest}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await AskAsync(reviewer, search);
+    }
+
+    [Fact]
+    public async Task A_search_over_a_deleted_area_is_shown_to_its_asker_and_administrators_only_to_be_deleted()
+    {
+        var area = await AreaAsync();
+        var id = await SearchAsync(reviewer, Depressions(area));
+        var candidate = Id((await CandidatesAsync(reviewer, id))[0]);
+        var name = $"ts-adm-{Guid.NewGuid():N}@t.local";
+        await AuthHelper.CreateUserAsync(factory, GlobalRoles.Admin, name);
+        using var admin = await AuthHelper.BearerClientAsync(factory, name);
+
+        // Only closed to them, it is not there, and nothing says why.
+        await SetVisibilityAsync(Visibility.Private);
+        (await ListedAsync(reviewer)).ShouldBeNull();
+        Shape(await (await reviewer.GetAsync($"{Url}/{id}")).Content.ReadAsStringAsync())
+            .ShouldBe(Shape(await (await reviewer.GetAsync($"{Url}/{Guid.NewGuid()}")).Content.ReadAsStringAsync()));
+        await SetVisibilityAsync(Visibility.Authenticated);
+        (await ListedAsync(reviewer)).ShouldNotBeNull().GetProperty("areaDeleted").GetBoolean().ShouldBeFalse();
+
+        (await owner.DeleteAsync($"/api/v1/features/{area}")).IsSuccessStatusCode.ShouldBeTrue();
+
+        foreach (var client in new[] { reviewer, admin })
+        {
+            foreach (var seen in new[]
+            {
+                (await ListedAsync(client)).ShouldNotBeNull(), await client.GetFromJsonAsync<JsonElement>($"{Url}/{id}"),
+            })
+            {
+                seen.GetProperty("areaDeleted").GetBoolean().ShouldBeTrue();
+                seen.GetProperty("areaName").ValueKind.ShouldBe(JsonValueKind.Null);
+            }
+
+            (await client.GetAsync($"{Url}/{id}/candidates")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+            (await client.PostAsJsonAsync($"{Url}/{id}/accept", Accept(candidate))).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        }
+
+        (await ListedAsync(owner)).ShouldBeNull();
+        (await owner.GetAsync($"{Url}/{id}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await reviewer.DeleteAsync($"{Url}/{id}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        async Task<JsonElement?> ListedAsync(HttpClient client)
+        {
+            var found = (await client.GetFromJsonAsync<JsonElement>(Url)).EnumerateArray()
+                .Where(s => s.GetProperty("id").GetGuid() == id).ToList();
+            return found.Count == 0 ? null : found[0];
+        }
+
+        async Task SetVisibilityAsync(Visibility visibility)
+        {
+            await using var scope = factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            await db.Features.Where(f => f.Id == area).ExecuteUpdateAsync(s => s.SetProperty(f => f.Visibility, visibility));
+        }
     }
 
     // ---------- entrances ----------
@@ -563,6 +741,9 @@ public sealed class TerrainSearchTests : IAsyncLifetime, IDisposable
 
     private static object Accept(params Guid[] ids) =>
         new { candidateIds = ids, visibility = "private", cavingGroupId = (Guid?)null, locationProtected = false };
+
+    private static object AcceptAs(string visibility, bool locationProtected, params Guid[] ids) =>
+        new { candidateIds = ids, visibility, cavingGroupId = (Guid?)null, locationProtected };
 
     private async Task<Guid> SearchAsync(HttpClient client, object request)
     {

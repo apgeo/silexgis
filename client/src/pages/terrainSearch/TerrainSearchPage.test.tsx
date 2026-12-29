@@ -106,6 +106,15 @@ describe('the searches', () => {
     expect(screen.getAllByTestId('terrain-search-coarse-tag')).toHaveLength(1);
     expect(screen.getAllByTestId('terrain-search-open')).toHaveLength(1);
   });
+
+  it('offer one over a deleted area to be deleted and for nothing else', () => {
+    state.searches = [inventedSearch({ areaDeleted: true, areaName: null })];
+    show();
+    expect(screen.getByTestId('terrain-search-area-deleted')).toHaveTextContent(i18n.t('terrainSearch.areaDeletedTag'));
+    expect(screen.queryByTestId('terrain-search-open')).toBeNull();
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.getByTestId('terrain-search-delete')).toBeInTheDocument();
+  });
 });
 
 describe('asking for a search', () => {
@@ -137,5 +146,12 @@ describe('asking for a search', () => {
     await chooseArea();
     fireEvent.click(await screen.findByTestId('terrain-search-start'));
     expect(await screen.findByTestId('terrain-search-refusal')).toHaveTextContent('The cell is too coarse.');
+
+    // The limits have words in the reader's language.
+    state.run.mockRejectedValue(new ApiError(409, 'terrain_search.too_many_kept', 'server words'));
+    fireEvent.click(screen.getByTestId('terrain-search-start'));
+    await waitFor(() =>
+      expect(screen.getByTestId('terrain-search-refusal')).toHaveTextContent(i18n.t('terrainSearch.form.refusals.too_many_kept')),
+    );
   });
 });

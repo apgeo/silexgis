@@ -98,7 +98,7 @@ public sealed class LocalWhiteboxToolsTests : IDisposable
 
     [Theory]
     [InlineData("Geomorphons", "dem.tif", "forms.tif", "50", null)]
-    [InlineData("Slope", "dem.tif", "forms.tif", "50", "not a tool this application runs")]
+    [InlineData("Aspect", "dem.tif", "forms.tif", "50", "not a tool this application runs")]
     [InlineData("InstallWbExtension", "dem.tif", "forms.tif", "50", "not a tool this application runs")]
     [InlineData("Geomorphons", "/etc/passwd", "forms.tif", "50", "not a plain file name")]
     [InlineData("Geomorphons", "../dem.tif", "forms.tif", "50", "not a plain file name")]

@@ -59,6 +59,10 @@ public sealed class TerrainCatchmentRequestValidator : AbstractValidator<Terrain
 /// least the catchment can be.
 /// </param>
 /// <param name="EndsHere">Whether water stops at the place: it lies in a closed hollow the run kept.</param>
+/// <param name="StopsAtEdge">
+/// Whether the place lies where the computed ground ends, with nothing lower that is known of:
+/// where the water goes from there cannot be said, neither that it stops nor that it runs on.
+/// </param>
 /// <param name="Longitude">The centre of the cell the catchment was taken from.</param>
 /// <param name="MovedMeters">How far that is from the place asked about; null for an outline.</param>
 /// <param name="SourceIsProtected">
@@ -73,6 +77,7 @@ public sealed record TerrainCatchmentDto(
     double AreaM2,
     bool ReachesEdge,
     bool EndsHere,
+    bool StopsAtEdge,
     double Longitude,
     double Latitude,
     double? MovedMeters,
@@ -215,6 +220,7 @@ public static class TerrainCatchmentEndpoints
             catchment.AreaM2,
             catchment.ReachesEdge,
             directions.IsSink(from),
+            directions.LeavesSight(from),
             centre.X,
             centre.Y,
             moved,

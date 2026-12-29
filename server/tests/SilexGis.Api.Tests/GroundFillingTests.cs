@@ -81,6 +81,34 @@ public sealed class GroundFillingTests : IDisposable
                 () => Filling(tools).FillAsync(directory, grid, ground, false, CancellationToken.None));
     }
 
+    [Fact]
+    public async Task A_run_the_programs_own_threads_stopped_is_tried_again()
+    {
+        var tools = new FillingWhiteboxTools { Stumbles = 2 };
+        var grid = InventedGround.Grid(20, 20);
+        var ground = InventedGround.Surface(grid, (c, r) => 5d + InventedGround.Cone(c, r, 10, 10, 6, 3));
+
+        var made = await Filling(tools).FillAsync(directory, grid, ground, withDrainage: false, CancellationToken.None);
+
+        made.FilledM.ShouldBe(InventedGround.Filled(grid, ground));
+        tools.Ran.ShouldBe([GroundFilling.FillTool, GroundFilling.FillTool, GroundFilling.FillTool]);
+    }
+
+    [Fact]
+    public async Task The_tries_together_stay_inside_the_time_one_run_is_given()
+    {
+        var limit = TimeSpan.FromMilliseconds(500);
+        var tools = new FillingWhiteboxTools { Stumbles = 100, StumbleAfter = TimeSpan.FromMilliseconds(200) };
+        WhiteboxArgument[] arguments = [WhiteboxArgument.Input("dem", "in.tif"), WhiteboxArgument.Output("output", "out.tif")];
+
+        await Should.ThrowAsync<TimeoutException>(() => tools.RunSteadilyAsync(
+            new WhiteboxRunRequest(directory, GroundFilling.FillTool, arguments, limit), CancellationToken.None));
+
+        tools.Given[0].ShouldBe(limit);
+        tools.Given.Count.ShouldBeInRange(2, 3);
+        tools.Given.Zip(tools.Given.Skip(1)).ShouldAllBe(pair => pair.Second <= pair.First - tools.StumbleAfter + TimeSpan.FromMilliseconds(20));
+    }
+
     [WhiteboxFact]
     public async Task The_real_program_fills_rough_ground_as_the_exact_method_does_and_gathers_all_its_water()
     {

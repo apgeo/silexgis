@@ -16628,7 +16628,7 @@ export interface components {
         ImportProvenanceDto: {
             batch: components["schemas"]["ImportBatchDto"];
             item: components["schemas"]["ImportBatchItemDto"];
-            sourceProperties: components["schemas"]["JsonElement"];
+            sourceProperties: null | components["schemas"]["JsonElement"];
         };
         /** @enum {unknown} */
         ImportReviewDecision: "pending" | "accepted" | "rejected" | "superseded" | "failed";
@@ -23521,6 +23521,7 @@ export interface components {
             areaM2: number;
             reachesEdge: boolean;
             endsHere: boolean;
+            stopsAtEdge: boolean;
             /** Format: double */
             longitude: number;
             /** Format: double */
@@ -23764,6 +23765,7 @@ export interface components {
             sizeBytes: number;
             /** Format: double */
             noData: number;
+            areaDeleted: boolean;
             mine: boolean;
             requestedByName: null | string;
             mayDelete: boolean;
@@ -23906,6 +23908,7 @@ export interface components {
             foundCount: number;
             counts: components["schemas"]["TerrainSearchCountsDto"];
             canUndo: boolean;
+            areaDeleted: boolean;
             mine: boolean;
             requestedByName: null | string;
             /** Format: date-time */

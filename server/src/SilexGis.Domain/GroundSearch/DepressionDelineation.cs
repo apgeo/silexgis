@@ -21,6 +21,27 @@ public sealed record DepressionLimits(double MinDepthM, double MinAreaM2)
     public const double NestingShare = 0.25d;
 
     public double NestingStepM => MinDepthM * NestingShare;
+
+    /// <summary>
+    /// How much a hollow has to grow, as a share of its own depth, before it counts as another
+    /// hollow around itself; at most <see cref="MostGrowthM"/>.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="NestingStepM"/> alone lets a deep, rough hollow be cut into slices a finger thick
+    /// when the least depth is small: every one nearly the size of the whole, none of them a thing
+    /// anybody would point at, and together more than a server can hold.
+    /// </remarks>
+    public const double GrowthShare = 0.1d;
+
+    /// <summary>
+    /// The most <see cref="GrowthShare"/> asks for, in metres. <see cref="NestingStepM"/> asks for
+    /// as much at a least depth of one metre, the least a search starts from, so from there on the
+    /// growth changes nothing.
+    /// </summary>
+    public const double MostGrowthM = 0.25d;
+
+    /// <summary>How much higher a hollow of a depth has to spill than it last did to count again.</summary>
+    public static double GrowthStepM(double depthM) => Math.Min(MostGrowthM, depthM * GrowthShare);
 }
 
 /// <summary>One closed depression: the ground below the lowest point of its rim.</summary>
@@ -77,9 +98,23 @@ public static class DepressionDelineation
     /// <summary>Depths below this, in metres, are the rounding of single-precision heights and not ground.</summary>
     public const double DepthNoiseM = 0.001d;
 
+    /// <summary>
+    /// The most cells the hollows of one search may hold together, counted once for every hollow a
+    /// cell lies in: ten times the cells of the largest search. Ground at the thresholds a search
+    /// starts from stays far below it; past it the thresholds are too fine for the ground.
+    /// </summary>
+    public const long MaxCopiedCells = 10 * TerrainSearchRules.MaxCells;
+
+    // How many cells are gone through between two looks at whether the search was called off.
+    private const int CellsBetweenChecks = 1 << 14;
+
     /// <summary>The depressions of a grid, each after the one it lies in.</summary>
     /// <param name="elevation">The heights in metres, one per cell, not-a-number where unknown.</param>
     /// <param name="filled">The same ground with every depression filled to its spill height.</param>
+    /// <exception cref="TerrainSearchException">
+    /// The hollows lie so many deep inside each other that together they hold more than
+    /// <see cref="MaxCopiedCells"/>.
+    /// </exception>
     public static IReadOnlyList<DelineatedDepression> Find(
         EvidenceGrid grid,
         float[] elevation,
@@ -96,7 +131,7 @@ public static class DepressionDelineation
             throw new ArgumentException("One height and one filled height for every cell of the grid.", nameof(elevation));
         }
 
-        var work = new Work(grid, elevation, limits);
+        var work = new Work(grid, elevation, limits, ct);
         var seen = new bool[grid.CellCount];
         var queue = new Queue<int>();
         Span<int> around = stackalloc int[8];
@@ -151,6 +186,13 @@ public static class DepressionDelineation
         public double FloorM;
         public List<Node> Inside = [];
 
+        /// <summary>The highest of the heights at which the depressions inside it spill.</summary>
+        /// <remarks>Kept beside them: looking for it at every meeting of pools would go through all of them each time.</remarks>
+        public double HighestInsideM = double.NegativeInfinity;
+
+        /// <summary>The height at which it was last closed as a depression itself.</summary>
+        public double ClosedAtM = double.NegativeInfinity;
+
         // The water rises, so no cell stands above its surface; what has to be told apart is only
         // the cells standing exactly at it.
         public double SurfaceM;
@@ -163,17 +205,24 @@ public static class DepressionDelineation
             SurfaceM = level;
         }
 
+        public void TakeInsideOf(Pool other)
+        {
+            Inside.AddRange(other.Inside);
+            HighestInsideM = Math.Max(HighestInsideM, other.HighestInsideM);
+        }
+
         /// <summary>How many cells lie below a level the water has reached.</summary>
         public int Below(double level) => level > SurfaceM ? Cells.Count : Cells.Count - AtSurface;
     }
 
     /// <summary>A depression found, before it has a number.</summary>
-    private sealed record Node(int[] Cells, int DeepestCell, double SpillM, double FloorM, List<Node> Inside);
+    private sealed record Node(List<int> Cells, int DeepestCell, double SpillM, double FloorM, List<Node> Inside);
 
-    private sealed class Work(EvidenceGrid grid, float[] elevation, DepressionLimits limits)
+    private sealed class Work(EvidenceGrid grid, float[] elevation, DepressionLimits limits, CancellationToken ct)
     {
         private readonly double cellArea = grid.CellMeters * grid.CellMeters;
         private readonly List<Node> outermost = [];
+        private long copied;
 
         // The pool each cell has been put in while one outermost depression is taken apart: a link
         // towards the cell that stands for its pool, -1 for dry ground.
@@ -191,8 +240,15 @@ public static class DepressionDelineation
             var pools = new Dictionary<int, Pool>();
             Span<int> around = stackalloc int[8];
             Span<int> meeting = stackalloc int[8];
+            var untilCheck = CellsBetweenChecks;
             foreach (var cell in order)
             {
+                if (--untilCheck == 0)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    untilCheck = CellsBetweenChecks;
+                }
+
                 double level = elevation[cell];
                 var met = 0;
                 var count = GridCells.Around(grid, cell, around);
@@ -227,7 +283,8 @@ public static class DepressionDelineation
             // Every cell lies below the one spill height they share, so one pool holds them all.
             foreach (var pool in pools.Values)
             {
-                outermost.AddRange(Close(pool, spillM));
+                Close(pool, spillM);
+                outermost.AddRange(pool.Inside);
             }
 
             foreach (var cell in order)
@@ -251,9 +308,9 @@ public static class DepressionDelineation
             }
 
             var kept = pools[largest];
-            if (counting >= 2)
+            if (counting >= 2 && CountsAt(kept, level))
             {
-                kept.Inside = CountsAt(kept, level) ? Close(kept, level) : [];
+                Close(kept, level);
             }
 
             foreach (var root in meeting)
@@ -264,14 +321,12 @@ public static class DepressionDelineation
                 }
 
                 var pool = pools[root];
-                if (counting < 2)
+                if (counting >= 2 && CountsAt(pool, level))
                 {
-                    kept.Inside.AddRange(pool.Inside);
+                    Close(pool, level);
                 }
-                else if (CountsAt(pool, level))
-                {
-                    kept.Inside.AddRange(Close(pool, level));
-                }
+
+                kept.TakeInsideOf(pool);
 
                 if (pool.FloorM < kept.FloorM)
                 {
@@ -290,17 +345,38 @@ public static class DepressionDelineation
         private bool CountsAt(Pool pool, double level) => Counts(level - pool.FloorM, pool.Below(level));
 
         /// <summary>
-        /// A pool as a depression spilling at a level — or, when it is hardly deeper than the
-        /// depressions already closed inside it, those depressions in its place.
+        /// Makes a pool a depression spilling at a level, holding those already closed inside it —
+        /// or, when it is hardly deeper than they are or than it was itself, leaves them in its place.
         /// </summary>
-        private List<Node> Close(Pool pool, double level)
+        private void Close(Pool pool, double level)
         {
-            if (pool.Inside.Count > 0 && level - pool.Inside.Max(n => n.SpillM) < limits.NestingStepM)
+            if (level - pool.HighestInsideM < limits.NestingStepM
+                || level - pool.ClosedAtM < DepressionLimits.GrowthStepM(level - pool.FloorM))
             {
-                return pool.Inside;
+                return;
             }
 
-            return [new Node([.. pool.Cells.Where(c => elevation[c] < level)], pool.DeepestCell, level, pool.FloorM, pool.Inside)];
+            // Counted before they are copied, so that ground past the bound costs neither the memory nor the time.
+            copied += pool.Below(level);
+            if (copied > MaxCopiedCells)
+            {
+                throw new TerrainSearchException(
+                    TerrainSearchFailures.TooManyHollows,
+                    "The ground holds too many hollows inside each other at these thresholds. "
+                    + "Raise the least depth or the least area, or use a larger cell.");
+            }
+
+            var cells = new List<int>(pool.Below(level));
+            foreach (var cell in pool.Cells)
+            {
+                if (elevation[cell] < level)
+                {
+                    cells.Add(cell);
+                }
+            }
+
+            pool.Inside = [new Node(cells, pool.DeepestCell, level, pool.FloorM, pool.Inside)];
+            (pool.HighestInsideM, pool.ClosedAtM) = (level, level);
         }
 
         private int Root(int cell)
@@ -326,6 +402,7 @@ public static class DepressionDelineation
 
             while (waiting.TryPop(out var next))
             {
+                ct.ThrowIfCancellationRequested();
                 var (node, parent) = next;
                 var index = found.Count;
                 found.Add(new DelineatedDepression(

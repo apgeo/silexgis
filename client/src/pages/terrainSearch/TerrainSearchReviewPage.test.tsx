@@ -155,6 +155,25 @@ describe('what the list says', () => {
     expect(screen.getByText(i18n.t('terrainSearch.entrancesCaveat'))).toBeInTheDocument();
   });
 
+  it('says before everything is undone that later changes and what lies inside go too', async () => {
+    show(inventedSearch({ canUndo: true }), three());
+    fireEvent.click(screen.getByTestId('terrain-review-undo-all'));
+    expect(await screen.findByText(/changed in them since, and anything filed inside them/)).toBeInTheDocument();
+  });
+
+  it('says what a protected sinkhole is accepted without', () => {
+    show(inventedSearch(), three());
+    expect(screen.queryByTestId('terrain-accept-protected-hint')).toBeNull();
+    fireEvent.click(screen.getByTestId('terrain-accept-protected'));
+    expect(screen.getByTestId('terrain-accept-protected-hint')).toHaveTextContent('Depth and diameter are then left empty');
+  });
+
+  it('shows no list of a search whose area was deleted', () => {
+    show(inventedSearch({ areaDeleted: true, areaName: null }), three());
+    expect(screen.getByTestId('terrain-review-area-deleted')).toBeInTheDocument();
+    expect(screen.queryByTestId('terrain-accept')).toBeNull();
+  });
+
   it('says a search is not there without saying whose it is', () => {
     show(null);
     expect(screen.getByTestId('terrain-review-missing')).toBeInTheDocument();

@@ -111,6 +111,28 @@ public sealed class TerrainCatchmentTests(PostgresFixture postgres) : IAsyncLife
     }
 
     [Fact]
+    public async Task Where_the_computed_ground_ends_the_water_neither_stops_nor_is_said_to_run_on()
+    {
+        var run = await ground.RunAsync(ground.Owner, await ground.AreaAsync());
+        var box = await FlowGround.OkAsync(ground.Owner.GetAsync($"{FlowGround.Results}/{run}"));
+
+        // Beyond the rim the ground falls away on every side, so its corner is the lowest of it.
+        var corner = await AskAsync(ground.Owner, new
+        {
+            resultId = run,
+            longitude = box.GetProperty("west").GetDouble() + 1e-5,
+            latitude = box.GetProperty("north").GetDouble() - 1e-5,
+            snapMeters = 0,
+        });
+        corner.GetProperty("endsHere").GetBoolean().ShouldBeFalse();
+        corner.GetProperty("stopsAtEdge").GetBoolean().ShouldBeTrue();
+
+        var bottom = await AskAsync(ground.Owner, new { longitude = FlowGround.Longitude, latitude = FlowGround.Latitude });
+        bottom.GetProperty("endsHere").GetBoolean().ShouldBeTrue();
+        bottom.GetProperty("stopsAtEdge").GetBoolean().ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task A_feature_the_caller_may_not_place_is_answered_as_one_that_does_not_exist()
     {
         var hidden = await ground.SinkholeAsync(locationProtected: true);
@@ -141,7 +163,23 @@ public sealed class TerrainCatchmentTests(PostgresFixture postgres) : IAsyncLife
                 Url, new { resultId = hidden, here.longitude, here.latitude })))
             .ShouldBe(await FlowGround.ShapeAsync(await ground.Viewer.PostAsJsonAsync(
                 Url, new { resultId = Guid.NewGuid(), here.longitude, here.latitude })));
-        await AskAsync(ground.Owner, here);
+        (await AskAsync(ground.Owner, here)).GetProperty("resultId").GetGuid().ShouldBe(hidden);
+
+        // An open run beside it is the one that answers the viewer, although the hidden one is newer.
+        var open = await ground.RunAsync(ground.Owner, await ground.AreaAsync());
+        var newer = await ground.RunAsync(ground.Owner, await ground.AreaAsync(locationProtected: true));
+        (await AskAsync(ground.Owner, here)).GetProperty("resultId").GetGuid().ShouldBe(newer);
+        (await AskAsync(ground.Viewer, here)).GetProperty("resultId").GetGuid().ShouldBe(open);
+
+        // Nor does a hidden run without its files say that it is there.
+        (await ground.Owner.DeleteAsync($"{FlowGround.Results}/{open}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        foreach (var id in new[] { hidden, newer })
+        {
+            Directory.Delete(Path.Combine(ground.BuildRoot, "terrain-flow", id.ToString("N")), recursive: true);
+        }
+
+        (await FlowGround.CodeAsync(await ground.Owner.PostAsJsonAsync(Url, here))).ShouldBe("terrain_flow.files_missing");
+        (await FlowGround.CodeAsync(await ground.Viewer.PostAsJsonAsync(Url, here))).ShouldBe("terrain_flow.not_covered");
     }
 
     [Fact]

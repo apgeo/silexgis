@@ -106,7 +106,7 @@ public sealed class GroundFilling(IWhiteboxTools tools, IOptions<WhiteboxOptions
         WhiteboxRunResult result;
         try
         {
-            result = await tools.RunAsync(
+            result = await tools.RunSteadilyAsync(
                 new WhiteboxRunRequest(directory, tool, arguments, options.Value.Timeout), ct);
         }
         catch (WhiteboxUnavailableException e)

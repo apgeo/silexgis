@@ -171,7 +171,11 @@ public static class TerrainSearchEndpoints
             places[areaId] = await protection.MayScopeByAsync(ctx, areaId, ct);
         }
 
-        return TypedResults.Ok(await ToDtosAsync([.. rows.Where(r => places[r.AreaFeatureId])], ctx, user, db, ct));
+        // A search over an area that has been deleted is listed so that it can be deleted too; one
+        // over an area that is only closed to the caller is not there.
+        var deleted = await DeletedStudyAreas.AmongAsync(db, rows.Select(r => r.AreaFeatureId), ct);
+        return TypedResults.Ok(await ToDtosAsync(
+            [.. rows.Where(r => places[r.AreaFeatureId] || deleted.Contains(r.AreaFeatureId))], ctx, user, db, ct, deleted));
     }
 
     private static async Task<Results<Ok<TerrainSearchDto>, UnauthorizedHttpResult, ProblemHttpResult>> GetAsync(
@@ -190,9 +194,18 @@ public static class TerrainSearchEndpoints
         }
 
         var (search, refusal) = await FindAsync(id, db, protection, ctx, decide: false, ct);
-        return refusal is not null
+        if (refusal is null)
+        {
+            return TypedResults.Ok((await ToDtosAsync([search!], ctx, user, db, ct))[0]);
+        }
+
+        var row = TerrainSearchAccess.MayAsk(ctx)
+            ? await db.TerrainSearches.AsNoTracking().ReadableBy(ctx).FirstOrDefaultAsync(s => s.Id == id, ct)
+            : null;
+        var deleted = row is null ? [] : await DeletedStudyAreas.AmongAsync(db, [row.AreaFeatureId], ct);
+        return deleted.Count == 0
             ? refusal
-            : TypedResults.Ok((await ToDtosAsync([search!], ctx, user, db, ct))[0]);
+            : TypedResults.Ok((await ToDtosAsync([row!], ctx, user, db, ct, deleted))[0]);
     }
 
     private static async Task<Results<Accepted<TerrainSearchDto>, UnauthorizedHttpResult, ProblemHttpResult>> RunAsync(
@@ -266,6 +279,19 @@ public static class TerrainSearchEndpoints
                     : "The elevation in use does not say how finely it was measured. Write that on the terrain page first.");
         }
 
+        // Counted and added in one turn, so that two requests at once cannot both find room for one.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await TerrainRunLimitSql.TakeTurnAsync(db, TerrainRunKind.GroundSearch, ctx.UserId, ct);
+        var own = db.TerrainSearches.Where(s => s.RequestedByUserId == ctx.UserId);
+        if (TerrainRunGate.Refusal(
+            RoutePrefix,
+            await own.CountAsync(
+                s => s.Status == TerrainSearchStatus.Queued || s.Status == TerrainSearchStatus.Computing, ct),
+            await own.CountAsync(ct)) is { } full)
+        {
+            return full;
+        }
+
         var search = new TerrainSearch
         {
             Kind = request.Kind,
@@ -284,6 +310,7 @@ public static class TerrainSearchEndpoints
             RequestedBy = ctx.UserId,
         });
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
 
         return TypedResults.Accepted(
             $"/api/v1/terrain-searches/{search.Id}", (await ToDtosAsync([search], ctx, user, db, ct))[0]);
@@ -550,9 +577,17 @@ public static class TerrainSearchEndpoints
     private static Polygon Rounded(Polygon outline) => outline.Factory.CreatePolygon(
         [.. outline.ExteriorRing.Coordinates.Select(c => new Coordinate(Degrees(c.X), Degrees(c.Y)))]);
 
-    /// <summary>Each search as this reader sees it; only ever given ones the reader has been found able to read.</summary>
+    /// <summary>
+    /// Each search as this reader sees it; only ever given ones the reader has been found able to
+    /// read, or their own over an area in <paramref name="deletedAreas"/>.
+    /// </summary>
     private static async Task<List<TerrainSearchDto>> ToDtosAsync(
-        IReadOnlyList<TerrainSearch> rows, AccessContext ctx, UserContext user, SilexGisDbContext db, CancellationToken ct)
+        IReadOnlyList<TerrainSearch> rows,
+        AccessContext ctx,
+        UserContext user,
+        SilexGisDbContext db,
+        CancellationToken ct,
+        HashSet<Guid>? deletedAreas = null)
     {
         var labels = await ProfileDirectory.ResolveLabelsAsync(db, user, rows.Select(r => r.RequestedByUserId), ct);
         var areaIds = rows.Select(r => r.AreaFeatureId).Distinct().ToList();
@@ -592,6 +627,7 @@ public static class TerrainSearchEndpoints
                     Count(r.Id, TerrainCandidateState.Rejected),
                     Count(r.Id, TerrainCandidateState.Unsure)),
                 r.ImportBatchId is not null,
+                deletedAreas?.Contains(r.AreaFeatureId) ?? false,
                 r.RequestedByUserId == ctx.UserId,
                 labels.GetValueOrDefault(r.RequestedByUserId),
                 r.ComputedAt,

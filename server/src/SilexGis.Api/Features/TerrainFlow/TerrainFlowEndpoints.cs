@@ -60,6 +60,10 @@ public sealed record TerrainFlowPictureDto(
 /// Whether the run is finished but what it wrote is no longer on the disk, as after a restore from
 /// a backup. It can only be deleted and asked for again.
 /// </param>
+/// <param name="AreaDeleted">
+/// Whether the area it was run over has been deleted. Shown to whoever asked for the run and to full
+/// administrators only, without the area's name, its box or a picture: all that is left is to delete it.
+/// </param>
 /// <param name="Mine">Whether the reader asked for this run.</param>
 /// <param name="MayDelete">Whether the server would accept this reader's deleting it.</param>
 public sealed record TerrainFlowResultDto(
@@ -90,6 +94,7 @@ public sealed record TerrainFlowResultDto(
     bool FilesMissing,
     long SizeBytes,
     double NoData,
+    bool AreaDeleted,
     bool Mine,
     string? RequestedByName,
     bool MayDelete,
@@ -150,6 +155,10 @@ public sealed class TerrainFlowRunRequestValidator : AbstractValidator<TerrainFl
 /// <b>Who may read a run</b> is decided in one place, <see cref="TerrainFlowResultAccess"/>: the
 /// terrain right, and the area it was run over, which the reader must be able to place today. A
 /// run the reader may not read is answered exactly as one that does not exist, by every route.
+/// </para>
+/// <para>
+/// <b>When the area is deleted</b> nobody can read the run any more. Whoever asked for it and full
+/// administrators are still told that it is there, so that it can be deleted with its pictures.
 /// </para>
 /// </remarks>
 public static class TerrainFlowEndpoints
@@ -233,8 +242,11 @@ public static class TerrainFlowEndpoints
             .Where(r => areaFeatureId == null || r.AreaFeatureId == areaFeatureId)
             .OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id)
             .ToListAsync(ct);
-        var readable = await resultAccess.ReadableAsync(ctx, rows, ct);
-        return TypedResults.Ok(await ToDtosAsync(readable, ctx, user, db, workspace, tokens, ct));
+        var stranded = await resultAccess.StrandedAsync(ctx, rows, ct);
+        var shown = (await resultAccess.ReadableAsync(ctx, rows, ct)).Select(r => r.Id).ToHashSet();
+        shown.UnionWith(stranded);
+        return TypedResults.Ok(await ToDtosAsync(
+            [.. rows.Where(r => shown.Contains(r.Id))], stranded, ctx, user, db, workspace, tokens, ct));
     }
 
     private static async Task<Results<Ok<TerrainFlowResultDto>, UnauthorizedHttpResult, ProblemHttpResult>> GetAsync(
@@ -259,10 +271,16 @@ public static class TerrainFlowEndpoints
             return ApiProblems.Forbidden(ForbiddenCode);
         }
 
-        var row = await resultAccess.ReadAsync(ctx, id, ct);
-        return row is null
+        var row = await db.TerrainFlowResults.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct);
+        if (row is null)
+        {
+            return ApiProblems.NotFound(NotFoundCode);
+        }
+
+        var stranded = await resultAccess.StrandedAsync(ctx, [row], ct);
+        return stranded.Count == 0 && (await resultAccess.ReadableAsync(ctx, [row], ct)).Count == 0
             ? ApiProblems.NotFound(NotFoundCode)
-            : TypedResults.Ok((await ToDtosAsync([row], ctx, user, db, workspace, tokens, ct))[0]);
+            : TypedResults.Ok((await ToDtosAsync([row], stranded, ctx, user, db, workspace, tokens, ct))[0]);
     }
 
     private static async Task<Results<Accepted<TerrainFlowResultDto>, UnauthorizedHttpResult, ProblemHttpResult>> RunAsync(
@@ -325,6 +343,19 @@ public static class TerrainFlowEndpoints
             return ApiProblems.Conflict(NoTerrainCode, "This installation has no elevation built.");
         }
 
+        // Counted and added in one turn, so that two requests at once cannot both find room for one.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await TerrainRunLimitSql.TakeTurnAsync(db, TerrainRunKind.WaterFlow, ctx.UserId, ct);
+        var own = db.TerrainFlowResults.Where(r => r.RequestedByUserId == ctx.UserId);
+        if (TerrainRunGate.Refusal(
+            RoutePrefix,
+            await own.CountAsync(
+                r => r.Status == TerrainFlowResultStatus.Queued || r.Status == TerrainFlowResultStatus.Computing, ct),
+            await own.CountAsync(ct)) is { } full)
+        {
+            return full;
+        }
+
         var row = new TerrainFlowResult
         {
             AreaFeatureId = request.AreaFeatureId,
@@ -343,10 +374,11 @@ public static class TerrainFlowEndpoints
             RequestedBy = ctx.UserId,
         });
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
 
         return TypedResults.Accepted(
             $"/api/v1/terrain/flow/results/{row.Id}",
-            (await ToDtosAsync([row], ctx, user, db, workspace, tokens, ct))[0]);
+            (await ToDtosAsync([row], [], ctx, user, db, workspace, tokens, ct))[0]);
     }
 
     private static async Task<Results<NoContent, UnauthorizedHttpResult, ProblemHttpResult>> DeleteAsync(
@@ -424,10 +456,12 @@ public static class TerrainFlowEndpoints
 
     /// <summary>
     /// Each row as this reader sees it. Only ever given rows the reader has been found able to
-    /// read, which is what makes naming the area and minting addresses safe here.
+    /// read, which is what makes naming the area and minting addresses safe here — or, named in
+    /// <paramref name="stranded"/>, rows whose area is deleted, of which nothing of the ground is said.
     /// </summary>
     private static async Task<List<TerrainFlowResultDto>> ToDtosAsync(
         IReadOnlyList<TerrainFlowResult> rows,
+        HashSet<Guid> stranded,
         AccessContext ctx,
         UserContext user,
         SilexGisDbContext db,
@@ -448,7 +482,8 @@ public static class TerrainFlowEndpoints
 
         return [.. rows.Select(row =>
         {
-            var summary = row.Status == TerrainFlowResultStatus.Ready ? TerrainFlowSummary.Deserialize(row.Summary) : null;
+            var areaDeleted = stranded.Contains(row.Id);
+            var summary = row.Status == TerrainFlowResultStatus.Ready && !areaDeleted ? TerrainFlowSummary.Deserialize(row.Summary) : null;
             var token = summary is null ? null : Uri.EscapeDataString(tokens.CreateToken(row.Id));
             var pictures = (summary?.Products ?? [])
                 .Select(p => new TerrainFlowPictureDto(
@@ -470,10 +505,10 @@ public static class TerrainFlowEndpoints
                 row.Status,
                 row.ErrorCode,
                 row.Message,
-                row.West,
-                row.South,
-                row.East,
-                row.North,
+                areaDeleted ? null : row.West,
+                areaDeleted ? null : row.South,
+                areaDeleted ? null : row.East,
+                areaDeleted ? null : row.North,
                 row.Columns,
                 row.Rows,
                 summary?.AreaCells,
@@ -482,9 +517,11 @@ public static class TerrainFlowEndpoints
                 summary?.SourceMeters,
                 summary?.ToolVersion,
                 pictures,
-                row.Status == TerrainFlowResultStatus.Ready && (pictures.Count == 0 || pictures.Any(p => p.Url is null)),
+                row.Status == TerrainFlowResultStatus.Ready && !areaDeleted
+                    && (pictures.Count == 0 || pictures.Any(p => p.Url is null)),
                 row.SizeBytes,
                 CavePotentialRasterWriter.NoData,
+                areaDeleted,
                 row.RequestedByUserId == ctx.UserId,
                 labels.GetValueOrDefault(row.RequestedByUserId),
                 MayDelete(ctx, row),

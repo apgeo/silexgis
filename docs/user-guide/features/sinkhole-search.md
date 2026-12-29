@@ -37,6 +37,9 @@ set it up.
 
 The search runs on the server. You can leave the page; the list shows when it is **Ready**.
 
+One account may have **3 searches waiting** and **keep 50**. Past either, the form says so: wait for
+one to finish, or delete one you no longer need.
+
 | Elevation measured every | Closed depressions | Possible entrances |
 |---|---|---|
 | 2 m or finer | Yes | Yes |
@@ -112,6 +115,8 @@ state. **Picture of the ground** puts one of the installation's
 outlines. A hillshade makes a sinkhole easiest to recognise.
 
 At most 2,000 candidates are kept for one search. When more were found, the page gives the number.
+Very low figures over broken ground can give too many hollows inside each other to take apart. The
+search then fails and says so: raise the least depth or the least area, or use a larger cell.
 
 ### Accepting
 
@@ -126,13 +131,21 @@ It gets the **visibility**, **caving group** and **protection** chosen in the pa
 Visibility starts as *private*. From then on it is a feature like any other: you can rename it, correct
 its outline, or delete it.
 
+**A protected sinkhole is accepted without its depth and diameter.** Somebody who may read the
+sinkhole, but not see where it is, could otherwise make the same search and find it by them. If you
+type them in later, everybody who may read the feature sees them.
+
 ### Undoing
 
 **N** on an accepted candidate deletes the feature made from it, and the candidate becomes undecided
-again. **Undo all accepted** does this for the whole search. The features also appear as one batch
+again. **Undo all accepted** does this for the whole search. **What was changed in a
+feature since, and anything filed inside it, goes with it.** The features also appear as one batch
 under **Geodata → Imports**, and can be taken back there.
 
 Deleting a **search** removes the list and keeps the features already made from it.
+
+When the **area itself is deleted**, its searches read **Area deleted** to whoever asked for them and
+to full administrators. They can no longer be opened, only deleted.
 
 ---
 

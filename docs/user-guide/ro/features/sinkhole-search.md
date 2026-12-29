@@ -37,6 +37,9 @@ configurează.
 
 Căutarea rulează pe server. Poți părăsi pagina; lista arată când este **Gata**.
 
+Un cont poate avea **3 căutări în așteptare** și poate **păstra 50**. Peste oricare dintre ele,
+formularul o spune: așteaptă să se termine una sau șterge una de care nu mai ai nevoie.
+
 | Elevație măsurată la fiecare | Depresiuni închise | Posibile intrări |
 |---|---|---|
 | 2 m sau mai fin | Da | Da |
@@ -112,7 +115,9 @@ stare. **Imaginea terenului** pune sub contururi una dintre
 pe o umbrire a reliefului.
 
 Se păstrează cel mult 2.000 de candidați pentru o căutare. Când s-au găsit mai mulți, pagina spune
-câți.
+câți. Cifre foarte mici pe un teren frământat pot da prea multe adâncituri una în alta pentru a fi
+separate. Căutarea eșuează atunci și o spune: ridică adâncimea minimă sau suprafața minimă ori
+folosește o celulă mai mare.
 
 ### Acceptarea
 
@@ -127,13 +132,21 @@ Primește **vizibilitatea**, **grupul** și **protecția** alese în panoul de d
 Vizibilitatea pornește de la *privat*. De atunci este un obiect ca oricare altul: îl poți redenumi, îi
 poți corecta conturul sau îl poți șterge.
 
+**O dolină protejată este acceptată fără adâncime și diametru.** Altfel, cineva care poate citi
+dolina, dar nu poate vedea unde este, ar putea face aceeași căutare și ar găsi-o după ele. Dacă le
+scrii mai târziu, le vede oricine poate citi obiectul.
+
 ### Anularea
 
 **N** pe un candidat acceptat șterge obiectul creat din el, iar candidatul este din nou de hotărât.
-**Anulează toate acceptările** face asta pentru toată căutarea. Obiectele apar și ca un singur lot la
+**Anulează toate acceptările** face asta pentru toată căutarea. **Odată cu obiectul dispar și
+modificările făcute în el între timp și tot ce a fost așezat în interiorul lui.** Obiectele apar și ca un singur lot la
 **Geodate → Importuri** și pot fi retrase de acolo.
 
 Ștergerea unei **căutări** șterge lista și păstrează obiectele deja create din ea.
+
+Când **zona însăși este ștearsă**, căutările ei apar cu **Zonă ștearsă** pentru cine le-a cerut și
+pentru administratorii cu drepturi depline. Nu mai pot fi deschise, doar șterse.
 
 ---
 

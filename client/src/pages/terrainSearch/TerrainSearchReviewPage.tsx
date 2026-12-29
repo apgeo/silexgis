@@ -61,7 +61,7 @@ export default function TerrainSearchReviewPage() {
   const { t } = useTranslation();
   const mayReadTerrain = useCan('terrain', 'read');
   const { data: search, isLoading, isError } = useTerrainSearch(id, mayReadTerrain);
-  const { data: list, isError: listFailed } = useTerrainCandidates(id, search?.status === 'ready');
+  const { data: list, isError: listFailed } = useTerrainCandidates(id, search?.status === 'ready' && !search.areaDeleted);
 
   return (
     <div style={{ padding: 24 }} data-testid="terrain-review-page">
@@ -70,7 +70,7 @@ export default function TerrainSearchReviewPage() {
         {search
           ? t('terrainSearch.reviewTitle', {
               kind: t(`terrainSearch.kinds.${search.kind}`),
-              area: search.areaName ?? t('terrainSearch.unnamedArea'),
+              area: search.areaDeleted ? t('terrainSearch.areaDeletedTag') : search.areaName ?? t('terrainSearch.unnamedArea'),
             })
           : t('terrainSearch.title')}
       </Typography.Title>
@@ -78,6 +78,8 @@ export default function TerrainSearchReviewPage() {
         <Alert type="info" showIcon title={t('terrainSearch.needsTerrain')} />
       ) : isError || listFailed ? (
         <Alert type="error" showIcon data-testid="terrain-review-missing" title={t('terrainSearch.notFound')} />
+      ) : search?.areaDeleted ? (
+        <Alert type="info" showIcon data-testid="terrain-review-area-deleted" title={t('terrainSearch.areaDeleted')} />
       ) : search?.status === 'failed' ? (
         <Alert type="error" showIcon title={searchFailureText(t, search.errorCode)} />
       ) : isLoading || !search || !list ? (
@@ -251,6 +253,11 @@ function Review({
               {t('terrainSearch.accept.protected')}
             </Checkbox>
           </Flex>
+          {given.locationProtected && !entrances && (
+            <Typography.Text type="secondary" className="hint-text" data-testid="terrain-accept-protected-hint">
+              {t('terrainSearch.accept.protectedHint')}
+            </Typography.Text>
+          )}
         </Card>
       )}
       <Row gutter={[16, 16]}>
@@ -274,7 +281,7 @@ function Review({
             />
             {search.mine && search.canUndo && (
               <Popconfirm
-                title={t('terrainSearch.undoAllConfirm', { count: search.counts.accepted })}
+                title={t('terrainSearch.undoAllConfirm')}
                 okText={t('common.ok')}
                 cancelText={t('common.cancel')}
                 onConfirm={() => void undoAll()}

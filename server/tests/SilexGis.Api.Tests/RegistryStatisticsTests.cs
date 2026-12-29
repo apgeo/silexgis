@@ -1249,7 +1249,8 @@ public sealed class RegistryStatisticsTests : IAsyncLifetime, IDisposable, IClas
         var counts = await ReadJsonAsync(viewer, $"facets?region={region}&caveTypeId={caveTypeId}");
         FacetCount(counts, "caveTypes", caveTypeId).ShouldBe(2);
         FacetCount(counts, "caveTypes", otherCaveTypeId).ShouldBe(1);
-        counts.GetProperty("basisKind").GetString().ShouldNotBeNullOrWhiteSpace();
+        counts.GetProperty("basisKind").GetString().ShouldBe("facets");
+        counts.GetProperty("basis").GetString().ShouldNotBeNull().ShouldContain("by region");
 
         // The other controls' choices are not taken out, in either direction.
         RegionCount(counts, region).ShouldBe(2);

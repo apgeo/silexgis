@@ -66,6 +66,12 @@ public sealed class TerrainFlowDirections
     /// </summary>
     public bool IsSink(int cell) => directions[cell] == 0 && !AtEdge(cell);
 
+    /// <summary>
+    /// Whether water is lost sight of in this cell: it lies at the edge of the computed ground or
+    /// beside a hole in it, and no neighbour that is known of is lower.
+    /// </summary>
+    public bool LeavesSight(int cell) => directions[cell] == 0 && AtEdge(cell);
+
     /// <summary>How many places among these cells keep their water, a level floor counting once.</summary>
     public int SinksIn(bool[] among)
     {

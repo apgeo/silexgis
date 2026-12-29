@@ -10587,7 +10587,8 @@
       "readable": "Computed over the caves you may read. Somebody with different access sees different figures for the same registry, and both are right.",
       "placeable": "Computed over the caves you may read and may place exactly. A cave whose position is closed to you is counted in the registry's totals and appears under no place, because a count under a place would say where it is.",
       "area": "Computed over the caves you may read and may place exactly, inside the area you named. A cave whose position is closed to you is absent from these figures altogether, totals included, because a count inside a named area would say it is there.",
-      "surveyed": "Computed over the caves you may read, measured from their surveys. A cave whose position is closed to you is counted as one without this measurement, as its own page shows you none of it either. Somebody with different access sees different figures, and both are right."
+      "surveyed": "Computed over the caves you may read, measured from their surveys. A cave whose position is closed to you is counted as one without this measurement, as its own page shows you none of it either. Somebody with different access sees different figures, and both are right.",
+      "facets": "The counts by cave type and by rock are over the caves you may read. The counts by region are only over those you may also place exactly, because a count under a place would say where a cave is; so the two need not add up to the same number."
     },
     "distributionTitle": "Distribution across the registry",
     "asVisibleToYou": "Counted over the caves you may read. Somebody with different access sees different figures for the same registry, and both are right.",
@@ -14537,6 +14538,8 @@
     "new": "New search",
     "none": "No search yet. Start one over an area to see what its ground shows.",
     "unnamedArea": "Unnamed area",
+    "areaDeletedTag": "Area deleted",
+    "areaDeleted": "The area this search was made over has been deleted, so its list can no longer be read. Delete the search.",
     "cell": "{{meters}} m cells",
     "measured": "elevation every {{meters}} m",
     "coarseTag": "Coarse elevation",
@@ -14570,7 +14573,7 @@
     "featureGone": "The feature made from it has been deleted, or you can no longer read it.",
     "undoFirst": "This one was accepted. Undo it first (N) to decide otherwise.",
     "undoAll": "Undo all accepted",
-    "undoAllConfirm": "Delete every feature made from this search that still exists? The candidates become undecided again.",
+    "undoAllConfirm": "Delete every feature made from this search that still exists? What was changed in them since, and anything filed inside them, goes with them. The candidates become undecided again.",
     "undone_one": "{{count}} candidate is undecided again.",
     "undone": "{{count}} candidates are undecided again.",
     "columns": {
@@ -14627,6 +14630,7 @@
       "title": "Accepted candidates become sinkholes with",
       "titleEntrances": "Accepted candidates become exploration points with",
       "protected": "Protect the exact location",
+      "protectedHint": "Depth and diameter are then left empty: somebody who may read the sinkhole, but not see where it is, could find it by them.",
       "groupMissing": "Choose the group that may see what you accept.",
       "notAllowed": "Your account may not create features, so it cannot accept candidates."
     },
@@ -14667,7 +14671,11 @@
       "resolution": "The elevation here is measured every {{meters}} m.",
       "resolutionUnstated": "The elevation here seems to be measured about every {{meters}} m, but its source does not say so.",
       "startingPoints": "The figures below are starting points, not published thresholds. Change them if the list comes back too long or too short.",
-      "cell": "Cell size (m)"
+      "cell": "Cell size (m)",
+      "refusals": {
+        "too_many_waiting": "You already have as many searches waiting as one account may. Wait for one to finish, or delete one.",
+        "too_many_kept": "You already keep as many searches as one account may. Delete one you no longer need, then ask again."
+      }
     },
     "cannot": {
       "no_elevation": "There is no elevation over this area.",
@@ -14682,6 +14690,7 @@
       "too_coarse": "The elevation is too coarse for an entrance to show in it, or does not say how fine it is.",
       "analysis_unavailable": "The terrain analysis program is not available on this installation. Ask an administrator.",
       "analysis_timed_out": "The search took longer than this installation allows. Try a larger cell or a smaller area.",
+      "too_many_hollows": "At these thresholds the ground holds too many hollows inside each other. Raise the least depth or the least area, or use a larger cell.",
       "failed": "The search failed. Try again."
     },
     "refusals": {
@@ -14719,6 +14728,9 @@
       "groundReplacedHint": "This run was made from an elevation that has since been replaced.",
       "filesMissing": "The files of this run are no longer on the server. Delete it and run it again.",
       "filesMissingTag": "Files missing",
+      "areaDeletedTag": "Area deleted",
+      "areaDeletedName": "a deleted area",
+      "areaDeleted": "The area this run was made over has been deleted, so it can no longer be shown. Delete the run.",
       "summary": "Places where water stops: {{sinks}}. Ground that also takes in water from beyond what was computed: {{edge}} %.",
       "tooFine": "The elevation here is only as fine as {{source}} m. A larger cell gives a steadier result.",
       "showOnMap": "Show on map",
@@ -14740,7 +14752,11 @@
       "shallowHint": "Small hollows are often flaws of the elevation. Leave 0 to keep every hollow.",
       "start": "Run",
       "queued": "Queued. The run appears in the list when it is ready.",
-      "failed": "The run could not be queued."
+      "failed": "The run could not be queued.",
+      "refusals": {
+        "too_many_waiting": "You already have as many runs waiting as one account may. Wait for one to finish, or delete one.",
+        "too_many_kept": "You already keep as many runs as one account may. Delete one you no longer need, then ask again."
+      }
     },
     "hollows": {
       "kept": "hollows kept",
@@ -14812,12 +14828,14 @@
       "fromOutline": "Taken from the lowest-lying cell inside the outline.",
       "endsHere": "Water stops here, in a closed hollow.",
       "runsOn": "Water runs on from here.",
+      "stopsAtEdge": "The computed ground ends here, so where the water goes next is not known.",
       "run": "Run of {{date}}, {{hollows}}.",
       "caveat": "Surface water only. On karst, water underground often crosses these lines: the catchment of the cave can be quite different, and only tracing shows it.",
       "protected": "This place has its location protected, and the outline leads to it. If you save it, keep it protected too.",
       "save": "Save as a feature",
       "name": "Surface catchment",
       "description": "Surface catchment from the shape of the ground: {{size}}, {{cell}} cells, {{hollows}}. Water underground may take another way.",
+      "descriptionProtected": "Surface catchment from the shape of the ground: {{cell}} cells, {{hollows}}. Water underground may take another way.",
       "failed": "The catchment could not be worked out.",
       "refusals": {
         "not_covered": "No water-flow run covers this place yet. Ask for one over an area that holds it, on the Water flow page.",

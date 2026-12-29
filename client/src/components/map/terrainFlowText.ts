@@ -9,6 +9,12 @@ export function terrainFlowFailureText(t: TFunction, errorCode: string | null | 
   return t(`terrainFlow.failures.${key}`, { defaultValue: t('terrainFlow.failures.failed') });
 }
 
+/** Why a run was not taken: in the reader's language where the reason has words, else as the server says it. */
+export function terrainFlowRefusalText(t: TFunction, code: string | null | undefined, detail: string | null | undefined): string {
+  const said = detail ? detail : t('terrainFlow.run.failed');
+  return t(`terrainFlow.run.refusals.${(code ?? '').replace(/^terrain_flow\./, '')}`, { defaultValue: said });
+}
+
 /** What a run did with the closed hollows, in a few words. */
 export function hollowsText(
   t: TFunction,

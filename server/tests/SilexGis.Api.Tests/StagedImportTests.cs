@@ -423,6 +423,56 @@ public sealed class StagedImportTests : IAsyncLifetime, IDisposable, IClassFixtu
             .ShouldBe($"P. Provenance {tag}");
     }
 
+    /// <summary>
+    /// A source row's own columns often hold its coordinates, so they are told to whoever may place
+    /// the feature exactly and to nobody else — of a cave as much as of its entrance.
+    /// </summary>
+    [Fact]
+    public async Task The_source_row_of_a_protected_feature_is_told_only_to_whoever_may_place_it()
+    {
+        await AuthHelper.CreateUserAsync(factory, GlobalRoles.Viewer, $"si-viewer-{tag}@t.local");
+        using var viewer = await AuthHelper.BearerClientAsync(factory, $"si-viewer-{tag}@t.local");
+        var source = $"P. Ascunsa {tag}";
+        var geofileId = await UploadGpxAsync(SimpleGpx(source, 45.83, 25.73));
+        var commit = await CommitAsync(editor, geofileId, SourceIds(await PreviewAsync(editor, geofileId)));
+        var batchId = commit.GetProperty("batch").GetProperty("id").GetGuid();
+        var featureId = (await GetJsonAsync(editor, $"/api/v1/import-batches/{batchId}"))
+            .GetProperty("items").EnumerateArray().Single().GetProperty("featureId").GetGuid();
+        var url = $"/api/v1/features/{featureId}/import-provenance";
+
+        await SetAsync(cave: false, entrance: false);
+        var open = await GetJsonAsync(viewer, url);
+        open.GetProperty("sourceProperties").GetProperty("name").GetString().ShouldBe(source);
+        open.GetProperty("item").GetProperty("sourceFeatureId").ValueKind.ShouldBe(JsonValueKind.Number);
+
+        foreach (var (cave, entrance) in new[] { (true, false), (false, true) })
+        {
+            await SetAsync(cave, entrance);
+            var closed = await GetJsonAsync(viewer, url);
+            closed.GetProperty("sourceProperties").ValueKind.ShouldBe(JsonValueKind.Null);
+            closed.GetProperty("item").GetProperty("sourceFeatureId").ValueKind.ShouldBe(JsonValueKind.Null);
+            closed.GetProperty("batch").GetProperty("id").GetGuid().ShouldBe(batchId);
+            (await GetJsonAsync(editor, url)).GetProperty("sourceProperties").GetProperty("name").GetString()
+                .ShouldBe(source);
+        }
+
+        // The cave is opened to every account first: the point is a reader who may read it.
+        async Task SetAsync(bool cave, bool entrance)
+        {
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            var writer = scope.ServiceProvider.GetRequiredService<SilexGis.Infrastructure.Features.FeatureWriteService>();
+            var entranceId = await db.CaveEntrances.Where(e => e.CaveFeatureId == featureId).Select(e => e.Id).SingleAsync();
+            await db.Features.Where(f => f.Id == featureId || f.Id == entranceId)
+                .ExecuteUpdateAsync(s => s.SetProperty(f => f.Visibility, Visibility.Authenticated));
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            await writer.SetLocationProtectedAsync(featureId, cave);
+            await writer.SetLocationProtectedAsync(entranceId, entrance);
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+        }
+    }
+
     // ---------- the resumable review ----------
 
     [Fact]

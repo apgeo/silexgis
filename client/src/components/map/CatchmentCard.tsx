@@ -146,7 +146,11 @@ export default function CatchmentCard() {
                     distance: metres(data.movedMeters),
                     cell: metres(data.cellMeters),
                   }),
-              data.endsHere ? t('terrainFlow.catchment.endsHere') : t('terrainFlow.catchment.runsOn'),
+              data.endsHere
+                ? t('terrainFlow.catchment.endsHere')
+                : data.stopsAtEdge
+                  ? t('terrainFlow.catchment.stopsAtEdge')
+                  : t('terrainFlow.catchment.runsOn'),
               t('terrainFlow.catchment.run', {
                 hollows: hollowsText(t, i18n.language, data),
                 date: data.computedAt ? new Date(data.computedAt).toLocaleDateString(i18n.resolvedLanguage) : '—',
@@ -178,11 +182,18 @@ export default function CatchmentCard() {
             busy={create.isPending}
             initial={{
               name: t('terrainFlow.catchment.name'),
-              description: t('terrainFlow.catchment.description', {
-                cell: metres(data.cellMeters),
-                hollows: hollowsText(t, i18n.language, data),
-                size: groundText(t, i18n.language, data.areaM2),
-              }),
+              // Whoever may read the saved feature reads this too. The size of a catchment would
+              // point at the place it was drawn for, so of a protected one it is not written down.
+              description: data.sourceIsProtected
+                ? t('terrainFlow.catchment.descriptionProtected', {
+                    cell: metres(data.cellMeters),
+                    hollows: hollowsText(t, i18n.language, data),
+                  })
+                : t('terrainFlow.catchment.description', {
+                    cell: metres(data.cellMeters),
+                    hollows: hollowsText(t, i18n.language, data),
+                    size: groundText(t, i18n.language, data.areaM2),
+                  }),
               featureTypeId: generic?.id,
               locationProtected: data.sourceIsProtected,
             }}

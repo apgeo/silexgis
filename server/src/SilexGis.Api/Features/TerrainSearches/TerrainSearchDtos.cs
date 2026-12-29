@@ -44,6 +44,10 @@ public sealed record TerrainSearchCountsDto(int New, int Accepted, int Rejected,
 /// <param name="Coarse">Whether the elevation read was so coarse that only the largest sinkholes could be found.</param>
 /// <param name="FoundCount">How many met the thresholds. More than are listed when the list was cut.</param>
 /// <param name="CanUndo">Whether features made from it can still be taken back.</param>
+/// <param name="AreaDeleted">
+/// Whether the area it was made over has been deleted. The search can then only be deleted: its
+/// candidates are read and decided by nobody.
+/// </param>
 /// <param name="Mine">Whether the reader asked for it, and so decides its candidates.</param>
 public sealed record TerrainSearchDto(
     Guid Id,
@@ -63,6 +67,7 @@ public sealed record TerrainSearchDto(
     int FoundCount,
     TerrainSearchCountsDto Counts,
     bool CanUndo,
+    bool AreaDeleted,
     bool Mine,
     string? RequestedByName,
     DateTimeOffset? ComputedAt,

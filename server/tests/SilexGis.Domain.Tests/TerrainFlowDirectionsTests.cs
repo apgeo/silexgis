@@ -47,6 +47,8 @@ public sealed class TerrainFlowDirectionsTests
         var bottom = Grid.IndexOf(10, Size - 1);
 
         directions.IsSink(bottom).ShouldBeFalse();
+        directions.LeavesSight(bottom).ShouldBeTrue();
+        directions.LeavesSight(Grid.IndexOf(10, 3)).ShouldBeFalse();
         directions.CatchmentOf(bottom).Count.ShouldBe(Size);
         directions.SinksIn([.. Enumerable.Repeat(true, Grid.CellCount)]).ShouldBe(0);
     }
@@ -63,6 +65,7 @@ public sealed class TerrainFlowDirectionsTests
         var bottom = Grid.IndexOf(10, 10);
 
         directions.IsSink(bottom).ShouldBeTrue();
+        directions.LeavesSight(bottom).ShouldBeFalse();
         directions.SinksIn([.. Enumerable.Repeat(true, Grid.CellCount)]).ShouldBe(1);
         var catchment = directions.CatchmentOf(bottom);
 

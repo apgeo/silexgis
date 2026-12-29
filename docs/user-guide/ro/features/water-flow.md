@@ -40,6 +40,9 @@ Rularea își așteaptă rândul după celelalte lucrări de relief și apare î
 rulare acoperă cel mult 4 milioane de celule, cu tot cu terenul din jur, și cel mult un grad de la
 sud la nord. Una mai mare este refuzată imediat.
 
+Un cont poate avea **3 rulări în așteptare** și poate **păstra 50**. Peste oricare dintre ele,
+formularul o spune: așteaptă să se termine una sau șterge una de care nu mai ai nevoie.
+
 **Alegerea celulei.** O celulă mai fină decât datele de altitudine nu adaugă nimic: forma dintre
 două altitudini măsurate este doar ghicită. Lista avertizează când este așa.
 
@@ -104,7 +107,9 @@ hartă, iar un card spune:
   mutat în celula cu cel mai mult teren drenat aflată la cel mult două celule, iar cardul spune cât
   de departe. Pentru o dolină desenată ca un contur, este celula din interior spre care se drenează
   cel mai mult teren;
-- **dacă apa se oprește acolo**, într-o depresiune închisă, sau curge mai departe;
+- **dacă apa se oprește acolo**, într-o depresiune închisă, sau curge mai departe. Unde
+  terenul calculat se termină chiar în acel loc, cardul spune asta, pentru că nu se știe încotro merge
+  apa mai departe;
 - **dacă ajunge la marginea terenului calculat.** Mărimea este dată atunci ca *cel puțin*, pentru că
   dincolo poate mai fi teren;
 - din ce rulare provine și ce a făcut acea rulare cu depresiunile.
@@ -126,7 +131,8 @@ obiecte, iar obiectul este al tău: îl numești, îl descrii și îl partajezi 
 - **Conturul unui bazin duce la locul pentru care a fost desenat.** De aceea, pentru un obiect pe
   care nu îl poți localiza exact, răspunsul este același ca pentru unul care nu există. Când poziția
   obiectului este protejată și tu îl poți localiza, cardul te avertizează, iar un contur salvat
-  pornește cu propria poziție protejată. Lasă-l așa.
+  pornește cu propria poziție protejată și cu o descriere fără mărimea lui, care ar arăta spre acel loc.
+  Lasă-l așa.
 - Rulările, imaginile și bazinele sunt pentru conturi autentificate. Nu sunt exportate niciodată și
   nu apar niciodată pe un link partajat. Un bazin salvat ca obiect este un obiect ca oricare altul
   și urmează regulile lui.
@@ -139,6 +145,7 @@ obiecte, iar obiectul este al tău: îl numești, îl descrii și îl partajezi 
 | Ce vezi | De ce | Ce faci |
 |---|---|---|
 | **Relief mai vechi** | Datele de altitudine au fost înlocuite de la rulare încoace | Rulează din nou |
+| **Zonă ștearsă** | Zona a fost ștearsă. Rularea o mai văd doar cine a cerut-o și administratorii deplini | Șterge rularea |
 | **Fișiere lipsă** | Instalarea a fost restaurată dintr-o copie de siguranță, care nu cuprinde aceste imagini | Șterge rularea și cere-o din nou |
 | *Instalarea nu are date de altitudine pentru acea zonă* | Datele pregătite nu ajung până acolo | Un administrator le poate genera |
 | *A durat mai mult decât permite această instalare* | Prea multe celule pentru acest server | Folosește o celulă mai mare |

@@ -10587,7 +10587,8 @@
       "readable": "Calculat pe peșterile pe care ai voie să le citești. Cineva cu alt acces vede alte cifre pentru același registru, iar ambele sunt corecte.",
       "placeable": "Calculat pe peșterile pe care ai voie să le citești și să le localizezi exact. O peșteră a cărei poziție îți este închisă este numărată în totalurile registrului și nu apare sub niciun loc, pentru că un număr sub un loc ar spune unde se află.",
       "area": "Calculat pe peșterile pe care ai voie să le citești și să le localizezi exact, în zona indicată de tine. O peșteră a cărei poziție îți este închisă lipsește cu totul din aceste cifre, totalurile incluse, pentru că un număr într-o zonă numită ar spune că ea se află acolo.",
-      "surveyed": "Calculat pe peșterile pe care ai voie să le citești, măsurat din cartările lor. O peșteră a cărei poziție îți este închisă este numărată ca una fără această măsurătoare, la fel cum nici pagina ei nu ți-o arată. Cineva cu alt acces vede alte cifre, iar ambele sunt corecte."
+      "surveyed": "Calculat pe peșterile pe care ai voie să le citești, măsurat din cartările lor. O peșteră a cărei poziție îți este închisă este numărată ca una fără această măsurătoare, la fel cum nici pagina ei nu ți-o arată. Cineva cu alt acces vede alte cifre, iar ambele sunt corecte.",
+      "facets": "Numerele pe tip de peșteră și pe rocă sunt calculate pe peșterile pe care ai voie să le citești. Cele pe regiune sunt calculate doar pe peșterile pe care ai voie și să le localizezi exact, pentru că un număr sub un loc ar spune unde se află o peșteră; de aceea cele două nu dau neapărat același total."
     },
     "distributionTitle": "Distribuție în registru",
     "asVisibleToYou": "Calculat pe peșterile pe care le poți citi. Cineva cu alte drepturi vede alte cifre pentru același registru, și amândoi au dreptate.",
@@ -14537,6 +14538,8 @@
     "new": "Căutare nouă",
     "none": "Nicio căutare încă. Pornește una pe o zonă ca să vezi ce arată terenul ei.",
     "unnamedArea": "Zonă fără nume",
+    "areaDeletedTag": "Zonă ștearsă",
+    "areaDeleted": "Zona în care s-a făcut această căutare a fost ștearsă, deci lista ei nu mai poate fi citită. Șterge căutarea.",
     "cell": "celule de {{meters}} m",
     "measured": "elevație la fiecare {{meters}} m",
     "coarseTag": "Elevație grosieră",
@@ -14570,7 +14573,7 @@
     "featureGone": "Obiectul creat din el a fost șters sau nu îl mai poți citi.",
     "undoFirst": "Acesta a fost acceptat. Anulează întâi acceptarea (N) pentru a hotărî altfel.",
     "undoAll": "Anulează toate acceptările",
-    "undoAllConfirm": "Ștergi toate obiectele create din această căutare care mai există? Candidații devin din nou de hotărât.",
+    "undoAllConfirm": "Ștergi toate obiectele create din această căutare care mai există? Odată cu ele dispar și modificările făcute între timp și tot ce a fost așezat în interiorul lor. Candidații devin din nou de hotărât.",
     "undone_one": "{{count}} candidat este din nou de hotărât.",
     "undone": "Candidați din nou de hotărât: {{count}}.",
     "columns": {
@@ -14627,6 +14630,7 @@
       "title": "Candidații acceptați devin doline cu",
       "titleEntrances": "Candidații acceptați devin puncte de explorare cu",
       "protected": "Protejează locația exactă",
+      "protectedHint": "Adâncimea și diametrul rămân atunci necompletate: cineva care poate citi dolina, dar nu poate vedea unde este, ar putea-o găsi după ele.",
       "groupMissing": "Alege grupul care poate vedea ce accepți.",
       "notAllowed": "Contul tău nu poate crea obiecte, deci nu poate accepta candidați."
     },
@@ -14667,7 +14671,11 @@
       "resolution": "Elevația de aici este măsurată la fiecare {{meters}} m.",
       "resolutionUnstated": "Elevația de aici pare măsurată cam la fiecare {{meters}} m, dar sursa ei nu o spune.",
       "startingPoints": "Cifrele de mai jos sunt puncte de pornire, nu praguri publicate. Schimbă-le dacă lista iese prea lungă sau prea scurtă.",
-      "cell": "Mărimea celulei (m)"
+      "cell": "Mărimea celulei (m)",
+      "refusals": {
+        "too_many_waiting": "Ai deja în așteptare atâtea căutări câte poate avea un cont. Așteaptă să se termine una sau șterge una.",
+        "too_many_kept": "Păstrezi deja atâtea căutări câte poate avea un cont. Șterge una de care nu mai ai nevoie, apoi cere din nou."
+      }
     },
     "cannot": {
       "no_elevation": "Nu există elevație pentru această zonă.",
@@ -14682,6 +14690,7 @@
       "too_coarse": "Elevația este prea grosieră ca o intrare să se vadă în ea sau nu spune cât de fină este.",
       "analysis_unavailable": "Programul de analiză a terenului nu este disponibil pe această instalare. Întreabă un administrator.",
       "analysis_timed_out": "Căutarea a durat mai mult decât permite această instalare. Încearcă o celulă mai mare sau o zonă mai mică.",
+      "too_many_hollows": "La aceste praguri terenul are prea multe adâncituri una în alta. Ridică adâncimea minimă sau suprafața minimă ori folosește o celulă mai mare.",
       "failed": "Căutarea a eșuat. Încearcă din nou."
     },
     "refusals": {
@@ -14719,6 +14728,9 @@
       "groundReplacedHint": "Această rulare a fost făcută dintr-un model de altitudine care a fost înlocuit între timp.",
       "filesMissing": "Fișierele acestei rulări nu mai sunt pe server. Șterge-o și ruleaz-o din nou.",
       "filesMissingTag": "Fișiere lipsă",
+      "areaDeletedTag": "Zonă ștearsă",
+      "areaDeletedName": "o zonă ștearsă",
+      "areaDeleted": "Zona pentru care s-a făcut această rulare a fost ștearsă, deci rularea nu mai poate fi arătată. Șterge rularea.",
       "summary": "Locuri unde apa se oprește: {{sinks}}. Teren care primește apă și din afara zonei calculate: {{edge}} %.",
       "tooFine": "Altitudinea de aici are un detaliu de numai {{source}} m. O celulă mai mare dă un rezultat mai sigur.",
       "showOnMap": "Arată pe hartă",
@@ -14740,7 +14752,11 @@
       "shallowHint": "Depresiunile mici sunt adesea greșeli ale modelului de altitudine. Lasă 0 pentru a le păstra pe toate.",
       "start": "Rulează",
       "queued": "Pusă în așteptare. Rularea apare în listă când este gata.",
-      "failed": "Rularea nu a putut fi pusă în așteptare."
+      "failed": "Rularea nu a putut fi pusă în așteptare.",
+      "refusals": {
+        "too_many_waiting": "Ai deja în așteptare atâtea rulări câte poate avea un cont. Așteaptă să se termine una sau șterge una.",
+        "too_many_kept": "Păstrezi deja atâtea rulări câte poate avea un cont. Șterge una de care nu mai ai nevoie, apoi cere din nou."
+      }
     },
     "hollows": {
       "kept": "depresiuni păstrate",
@@ -14812,12 +14828,14 @@
       "fromOutline": "Luat din celula cea mai joasă din interiorul conturului.",
       "endsHere": "Apa se oprește aici, într-o depresiune închisă.",
       "runsOn": "Apa curge mai departe de aici.",
+      "stopsAtEdge": "Terenul calculat se termină aici, deci nu se știe încotro merge apa mai departe.",
       "run": "Rulare din {{date}}, {{hollows}}.",
       "caveat": "Doar apa de suprafață. În carst, apa subterană trece adesea peste aceste linii: bazinul peșterii poate fi cu totul altul și numai trasarea îl arată.",
       "protected": "Acest loc are poziția protejată, iar conturul duce la el. Dacă îl salvezi, păstrează-l și pe el protejat.",
       "save": "Salvează ca obiect",
       "name": "Bazin de suprafață",
       "description": "Bazin de suprafață din forma reliefului: {{size}}, celule de {{cell}}, {{hollows}}. Apa subterană poate avea alt drum.",
+      "descriptionProtected": "Bazin de suprafață din forma reliefului: celule de {{cell}}, {{hollows}}. Apa subterană poate avea alt drum.",
       "failed": "Bazinul nu a putut fi calculat.",
       "refusals": {
         "not_covered": "Nicio rulare a scurgerii apei nu acoperă încă acest loc. Cere una pentru o zonă care îl cuprinde, în pagina Scurgerea apei.",

@@ -306,7 +306,8 @@ export default function MapPage() {
   const { data: cavePotential } = useCavePotentialResults(mayReadTerrain);
   const cavePotentialResults = useMemo(() => cavePotential ?? [], [cavePotential]);
   const { data: terrainFlow } = useTerrainFlowResults(mayReadTerrain);
-  const terrainFlowResults = useMemo(() => terrainFlow ?? [], [terrainFlow]);
+  // A run whose area was deleted has nothing left to draw: its own page lists it, to be deleted.
+  const terrainFlowResults = useMemo(() => (terrainFlow ?? []).filter((run) => !run.areaDeleted), [terrainFlow]);
 
   // The toolbar mixes drawing new features with modifying existing ones, so either
   // domain-level right shows it — and so does the right to change the one feature selected, which

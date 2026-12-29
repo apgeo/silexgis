@@ -9,6 +9,7 @@ import {
   type TerrainFlowAvailability,
   type TerrainFlowRunRequest,
 } from '../../api/hooks/terrainFlow.ts';
+import { terrainFlowRefusalText } from '../../components/map/terrainFlowText.ts';
 import { featureListToken } from '../../filters/featureList.ts';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue.ts';
 import { formatFigure } from '../../i18n/numberFormat.ts';
@@ -27,7 +28,8 @@ interface Props {
  *
  * Keeping the hollows is the choice made beforehand: on karst a doline takes the water in, and a
  * run that filled it would draw a stream across it. Whether the area can be used is the server's
- * to say, and a refusal is shown in its own words, which name the limit.
+ * to say, and a refusal this application has no words for is shown in the server's, which name
+ * the limit.
  */
 export default function TerrainFlowRunForm({ limits, onClose }: Props) {
   const { t, i18n } = useTranslation();
@@ -66,7 +68,11 @@ export default function TerrainFlowRunForm({ limits, onClose }: Props) {
       message.success(t('terrainFlow.run.queued'));
       onClose();
     } catch (error) {
-      setRefusal(error instanceof ApiError && error.detail ? error.detail : t('terrainFlow.run.failed'));
+      setRefusal(
+        error instanceof ApiError
+          ? terrainFlowRefusalText(t, error.code, error.detail)
+          : t('terrainFlow.run.failed'),
+      );
     }
   };
 

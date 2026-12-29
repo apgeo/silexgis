@@ -28,6 +28,7 @@ export function inventedSearch(over: Partial<TerrainSearchInfo> = {}): TerrainSe
     foundCount: 3,
     counts: { new: 3, accepted: 0, rejected: 0, unsure: 0 },
     canUndo: false,
+    areaDeleted: false,
     mine: true,
     requestedByName: 'Ana Pop',
     computedAt: '2026-12-01T10:05:00Z',

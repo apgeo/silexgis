@@ -206,8 +206,7 @@ public static class ImportBatchEndpoints
     /// </summary>
     private static string? RecordedTitle(string json)
     {
-        var properties = ParseProperties(json);
-        if (properties.ValueKind != JsonValueKind.Object
+        if (ParseProperties(json) is not { ValueKind: JsonValueKind.Object } properties
             || !properties.TryGetProperty("title", out var title)
             || title.ValueKind != JsonValueKind.String)
         {
@@ -356,6 +355,20 @@ public static class ImportBatchEndpoints
             return ApiProblems.NotFound("import_batch.not_found");
         }
 
+        // What the source said of the object is told only to a caller who may place it: a file's
+        // columns hold coordinates as often as not. A cave is placed by its entrances, and one of
+        // them can be protected by itself, so each has to be placeable too.
+        List<Guid> placing = [featureId];
+        if (feature.Kind == FeatureKind.Cave)
+        {
+            placing.AddRange(await db.CaveEntrances.AsNoTracking().IgnoreQueryFilters()
+                .Where(e => e.CaveFeatureId == featureId)
+                .Select(e => e.Id)
+                .ToListAsync(ct));
+        }
+
+        var exact = (await protection.ExactViewIdsAsync(ctx, placing, ct)).IsSupersetOf(placing);
+
         // The row an updating line changed is named only if the caller may see it, as in a batch's
         // own detail.
         var attached = item.AttachedToFeatureId is { } aid
@@ -378,7 +391,7 @@ public static class ImportBatchEndpoints
                 feature.Kind,
                 feature.DeletedAt is not null,
                 item.AttachedToFeatureId,
-                item.SourceFeatureId,
+                exact ? item.SourceFeatureId : null,
                 item.RuleId,
                 item.RuleName,
                 item.Action,
@@ -390,7 +403,7 @@ public static class ImportBatchEndpoints
                 item.UndoneAt,
                 attached?.Name,
                 attached?.DeletedAt is not null),
-            ParseProperties(item.SourceProperties)));
+            exact ? ParseProperties(item.SourceProperties) : null));
     }
 
     /// <summary>Your own confirmations, plus every one for an administrator.</summary>
@@ -423,7 +436,7 @@ public static class ImportBatchEndpoints
         return (await GeofileReads.FindManyAsync(db, protection, ctx, ids, ct)).ToDictionary(g => g.Id, g => g.Name);
     }
 
-    private static JsonElement ParseProperties(string json)
+    private static JsonElement? ParseProperties(string json)
     {
         try
         {
@@ -432,7 +445,7 @@ public static class ImportBatchEndpoints
         }
         catch (JsonException)
         {
-            return default;
+            return null;
         }
     }
 }

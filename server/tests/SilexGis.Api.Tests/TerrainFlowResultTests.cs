@@ -6,7 +6,9 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Shouldly;
 using SilexGis.Api.Tests.Support;
+using SilexGis.Domain;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Terrain;
 
 namespace SilexGis.Api.Tests;
 
@@ -144,10 +146,126 @@ public sealed class TerrainFlowResultTests(PostgresFixture postgres) : IAsyncLif
         var id = await ground.RunAsync(ground.Owner, area);
         await FlowGround.OkAsync(ground.Viewer.GetAsync($"{Url}/{id}"));
 
-        await ground.InDatabaseAsync(db => db.Features.Where(f => f.Id == area)
-            .ExecuteUpdateAsync(s => s.SetProperty(f => f.LocationProtected, true)));
+        await ground.ProtectAsync(area);
 
-        (await ground.Viewer.GetAsync($"{Url}/{id}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        // The area itself may still be read, only not placed: that is what takes the run away.
+        await FlowGround.OkAsync(ground.Viewer.GetAsync($"/api/v1/features/{area}"));
+        (await FlowGround.ShapeAsync(await ground.Viewer.GetAsync($"{Url}/{id}")))
+            .ShouldBe(await FlowGround.ShapeAsync(await ground.Viewer.GetAsync($"{Url}/{Guid.NewGuid()}")));
+        (await FlowGround.OkAsync(ground.Viewer.GetAsync(Url))).EnumerateArray()
+            .ShouldNotContain(r => r.GetProperty("id").GetGuid() == id);
+        (await FlowGround.CodeAsync(await ground.Viewer.PostAsJsonAsync(
+                FlowGround.Catchment, new { longitude = FlowGround.Longitude, latitude = FlowGround.Latitude })))
+            .ShouldBe("terrain_flow.not_covered");
+        await FlowGround.OkAsync(ground.Owner.GetAsync($"{Url}/{id}"));
+    }
+
+    [Fact]
+    public async Task A_run_over_a_deleted_area_is_shown_to_its_asker_and_administrators_only_to_be_deleted()
+    {
+        var area = await ground.AreaAsync();
+        var id = await ground.RunAsync(ground.Owner, area);
+        var folder = Path.Combine(ground.BuildRoot, "terrain-flow", id.ToString("N"));
+        var name = $"fl-adm-{Guid.NewGuid():N}@t.local";
+        await AuthHelper.CreateUserAsync(ground.Factory, GlobalRoles.Admin, name);
+        using var admin = await AuthHelper.BearerClientAsync(ground.Factory, name);
+
+        (await ground.Owner.DeleteAsync($"/api/v1/features/{area}")).IsSuccessStatusCode.ShouldBeTrue();
+
+        foreach (var client in new[] { ground.Owner, admin })
+        {
+            var listed = (await FlowGround.OkAsync(client.GetAsync(Url))).EnumerateArray()
+                .Single(r => r.GetProperty("id").GetGuid() == id);
+            foreach (var seen in new[] { listed, await FlowGround.OkAsync(client.GetAsync($"{Url}/{id}")) })
+            {
+                seen.GetProperty("areaDeleted").GetBoolean().ShouldBeTrue();
+                seen.GetProperty("mayDelete").GetBoolean().ShouldBeTrue();
+                seen.GetProperty("filesMissing").GetBoolean().ShouldBeFalse();
+                seen.GetProperty("pictures").GetArrayLength().ShouldBe(0);
+                foreach (var withheld in new[] { "areaName", "west", "south", "east", "north" })
+                {
+                    seen.GetProperty(withheld).ValueKind.ShouldBe(JsonValueKind.Null, withheld);
+                }
+            }
+
+            // It answers no question about the ground any more.
+            (await FlowGround.CodeAsync(await client.PostAsJsonAsync(
+                    FlowGround.Catchment, new { longitude = FlowGround.Longitude, latitude = FlowGround.Latitude })))
+                .ShouldBe("terrain_flow.not_covered");
+        }
+
+        (await FlowGround.OkAsync(ground.Viewer.GetAsync(Url))).EnumerateArray()
+            .ShouldNotContain(r => r.GetProperty("id").GetGuid() == id);
+        (await FlowGround.ShapeAsync(await ground.Viewer.GetAsync($"{Url}/{id}")))
+            .ShouldBe(await FlowGround.ShapeAsync(await ground.Viewer.GetAsync($"{Url}/{Guid.NewGuid()}")));
+
+        (await ground.Owner.DeleteAsync($"{Url}/{id}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        Directory.Exists(folder).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task An_area_closed_to_whoever_ran_over_it_does_not_look_deleted_to_them()
+    {
+        var area = await ground.AreaAsync();
+        var id = await ground.RunAsync(ground.Viewer, area);
+        await FlowGround.OkAsync(ground.Viewer.GetAsync($"{Url}/{id}"));
+
+        // Closed two ways: still read but not placed, and not read at all.
+        await ground.ProtectAsync(area);
+        await AbsentAsync();
+        await ground.ProtectAsync(area, locationProtected: false);
+        await FlowGround.OkAsync(ground.Viewer.GetAsync($"{Url}/{id}"));
+        await ground.InDatabaseAsync(db => db.Features.Where(f => f.Id == area)
+            .ExecuteUpdateAsync(s => s.SetProperty(f => f.Visibility, Visibility.Private)));
+        await AbsentAsync();
+
+        // Taking it away works all the same.
+        (await ground.Viewer.DeleteAsync($"{Url}/{id}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        async Task AbsentAsync()
+        {
+            (await FlowGround.OkAsync(ground.Viewer.GetAsync(Url))).EnumerateArray()
+                .ShouldNotContain(r => r.GetProperty("id").GetGuid() == id);
+            (await FlowGround.ShapeAsync(await ground.Viewer.GetAsync($"{Url}/{id}")))
+                .ShouldBe(await FlowGround.ShapeAsync(await ground.Viewer.GetAsync($"{Url}/{Guid.NewGuid()}")));
+        }
+    }
+
+    [Fact]
+    public async Task An_account_has_so_many_runs_waiting_and_kept_and_two_requests_at_once_count_each_other()
+    {
+        var run = new { areaFeatureId = await ground.AreaAsync(), cellMeters = 50 };
+        await ground.AskAsync(ground.Owner, run);
+        var second = await ground.AskAsync(ground.Owner, run);
+
+        // Room for one more, asked for twice at the same moment.
+        var both = await Task.WhenAll(ground.Owner.PostAsJsonAsync(Url, run), ground.Owner.PostAsJsonAsync(Url, run));
+        both.Select(r => r.StatusCode).Order().ShouldBe([HttpStatusCode.Accepted, HttpStatusCode.Conflict]);
+        (await FlowGround.CodeAsync(both.Single(r => r.StatusCode == HttpStatusCode.Conflict)))
+            .ShouldBe("terrain_flow.too_many_waiting");
+
+        // Somebody else has room of their own, and deleting one makes room.
+        await ground.AskAsync(ground.Viewer, run);
+        (await ground.Owner.DeleteAsync($"{Url}/{second}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await ground.AskAsync(ground.Owner, run);
+
+        await ground.InDatabaseAsync(async db =>
+        {
+            await db.TerrainFlowResults.Where(r => r.RequestedByUserId == ground.OwnerId).ExecuteDeleteAsync();
+            db.TerrainFlowResults.AddRange(Enumerable.Range(0, TerrainRunLimits.MaxKept).Select(_ => new TerrainFlowResult
+            {
+                AreaFeatureId = run.areaFeatureId,
+                CellMeters = 50,
+                RequestedByUserId = ground.OwnerId,
+                Status = TerrainFlowResultStatus.Failed,
+            }));
+            await db.SaveChangesAsync();
+        });
+        var full = await ground.Owner.PostAsJsonAsync(Url, run);
+        full.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await FlowGround.CodeAsync(full)).ShouldBe("terrain_flow.too_many_kept");
+        await ground.InDatabaseAsync(async db =>
+            (await db.TerrainFlowResults.CountAsync(r => r.RequestedByUserId == ground.OwnerId)).ShouldBe(TerrainRunLimits.MaxKept));
     }
 
     [Theory]
