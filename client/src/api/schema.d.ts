@@ -23764,6 +23764,7 @@ export interface components {
             sizeBytes: number;
             /** Format: double */
             noData: number;
+            areaDeleted: boolean;
             mine: boolean;
             requestedByName: null | string;
             mayDelete: boolean;
@@ -23906,6 +23907,7 @@ export interface components {
             foundCount: number;
             counts: components["schemas"]["TerrainSearchCountsDto"];
             canUndo: boolean;
+            areaDeleted: boolean;
             mine: boolean;
             requestedByName: null | string;
             /** Format: date-time */

@@ -56,6 +56,20 @@ public sealed class TerrainFlowResultAccess(SilexGisDbContext db, FeatureProtect
     }
 
     /// <summary>
+    /// Of these runs, the ones whose area has been deleted and that the account may still take away:
+    /// its own, and every one for a full administrator. Nobody may read them any more.
+    /// </summary>
+    public async Task<HashSet<Guid>> StrandedAsync(
+        AccessContext ctx, IReadOnlyList<TerrainFlowResult> rows, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        ArgumentNullException.ThrowIfNull(rows);
+        var own = rows.Where(r => ctx.IsFullAdmin || r.RequestedByUserId == ctx.UserId).ToList();
+        var deleted = await DeletedStudyAreas.AmongAsync(db, own.Select(r => r.AreaFeatureId), ct);
+        return [.. own.Where(r => deleted.Contains(r.AreaFeatureId)).Select(r => r.Id)];
+    }
+
+    /// <summary>
     /// The run of this id when the account may read it, or null: for one that does not exist and
     /// for one the account may not read alike.
     /// </summary>

@@ -144,6 +144,9 @@ under **Geodata → Imports**, and can be taken back there.
 
 Deleting a **search** removes the list and keeps the features already made from it.
 
+When the **area itself is deleted**, its searches read **Area deleted** to whoever asked for them and
+to full administrators. They can no longer be opened, only deleted.
+
 ---
 
 ## What "Recorded" means

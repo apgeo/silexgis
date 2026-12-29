@@ -143,6 +143,7 @@ features, and the feature is yours to name, describe and share.
 | What you see | Why | What to do |
 |---|---|---|
 | **Older ground** | The elevation has been replaced since the run | Run it again |
+| **Area deleted** | The area was deleted. Only whoever asked for the run and full administrators still see it | Delete the run |
 | **Files missing** | The installation was restored from a backup, which does not hold these pictures | Delete the run and ask for it again |
 | *The installation holds no elevation over that area* | The prepared elevation does not reach there | An administrator can build it |
 | *It took longer than this installation allows* | Too many cells for this server | Use a larger cell |

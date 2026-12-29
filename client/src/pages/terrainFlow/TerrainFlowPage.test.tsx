@@ -54,7 +54,7 @@ const ready = {
   id: 'r-1', areaFeatureId: 'area-1', areaName: 'Invented plateau', cellMeters: 10, marginMeters: 1000,
   depressions: 'keep', shallowMeters: 0, terrainBuildActive: false, status: 'ready', errorCode: null,
   west: 20, south: 45, east: 20.1, north: 45.1, areaCells: 1000, edgeFedCells: 120, sinks: 4, sourceMeters: 30,
-  pictures: [], filesMissing: false, mine: true, mayDelete: true, computedAt: '2026-12-01T10:00:00Z',
+  pictures: [], filesMissing: false, areaDeleted: false, mine: true, mayDelete: true, computedAt: '2026-12-01T10:00:00Z',
   createdAt: '2026-12-01T09:00:00Z',
 } as unknown as TerrainFlowResultInfo;
 
@@ -98,6 +98,15 @@ describe('the water-flow page', () => {
     expect(table).toContain('12 %');
     expect(table).toContain('Older ground');
     expect(screen.getByTestId('terrain-flow-too-fine').textContent).toContain('30 m');
+  });
+
+  it('offers a run over a deleted area to be deleted and for nothing else', () => {
+    state.results = [{ ...ready, areaDeleted: true, areaName: null, west: null, south: null, east: null, north: null }];
+    show();
+    expect(screen.getByTestId('terrain-flow-area-deleted').textContent).toBe('Area deleted');
+    expect(screen.queryByTestId('terrain-flow-show')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Unnamed area' })).toBeNull();
+    expect(screen.getByTestId('terrain-flow-delete')).toBeTruthy();
   });
 
   it('switches the drained ground on and goes to the map there', () => {

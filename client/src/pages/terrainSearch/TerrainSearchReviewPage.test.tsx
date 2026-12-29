@@ -168,6 +168,12 @@ describe('what the list says', () => {
     expect(screen.getByTestId('terrain-accept-protected-hint')).toHaveTextContent('Depth and diameter are then left empty');
   });
 
+  it('shows no list of a search whose area was deleted', () => {
+    show(inventedSearch({ areaDeleted: true, areaName: null }), three());
+    expect(screen.getByTestId('terrain-review-area-deleted')).toBeInTheDocument();
+    expect(screen.queryByTestId('terrain-accept')).toBeNull();
+  });
+
   it('says a search is not there without saying whose it is', () => {
     show(null);
     expect(screen.getByTestId('terrain-review-missing')).toBeInTheDocument();

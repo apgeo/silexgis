@@ -145,6 +145,9 @@ modificările făcute în el între timp și tot ce a fost așezat în interioru
 
 Ștergerea unei **căutări** șterge lista și păstrează obiectele deja create din ea.
 
+Când **zona însăși este ștearsă**, căutările ei apar cu **Zonă ștearsă** pentru cine le-a cerut și
+pentru administratorii cu drepturi depline. Nu mai pot fi deschise, doar șterse.
+
 ---
 
 ## Ce înseamnă „Înregistrat"

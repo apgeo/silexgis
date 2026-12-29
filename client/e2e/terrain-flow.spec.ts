@@ -119,6 +119,7 @@ const run = {
     url: `/api/v1/terrain/flow/results/${RUN}/content/${slug}?token=e2e`,
   })),
   filesMissing: false,
+  areaDeleted: false,
   sizeBytes: 100_000,
   noData: -9999,
   mine: true,

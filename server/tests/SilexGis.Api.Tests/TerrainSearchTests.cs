@@ -610,6 +610,60 @@ public sealed class TerrainSearchTests : IAsyncLifetime, IDisposable
         await AskAsync(reviewer, search);
     }
 
+    [Fact]
+    public async Task A_search_over_a_deleted_area_is_shown_to_its_asker_and_administrators_only_to_be_deleted()
+    {
+        var area = await AreaAsync();
+        var id = await SearchAsync(reviewer, Depressions(area));
+        var candidate = Id((await CandidatesAsync(reviewer, id))[0]);
+        var name = $"ts-adm-{Guid.NewGuid():N}@t.local";
+        await AuthHelper.CreateUserAsync(factory, GlobalRoles.Admin, name);
+        using var admin = await AuthHelper.BearerClientAsync(factory, name);
+
+        // Only closed to them, it is not there, and nothing says why.
+        await SetVisibilityAsync(Visibility.Private);
+        (await ListedAsync(reviewer)).ShouldBeNull();
+        Shape(await (await reviewer.GetAsync($"{Url}/{id}")).Content.ReadAsStringAsync())
+            .ShouldBe(Shape(await (await reviewer.GetAsync($"{Url}/{Guid.NewGuid()}")).Content.ReadAsStringAsync()));
+        await SetVisibilityAsync(Visibility.Authenticated);
+        (await ListedAsync(reviewer)).ShouldNotBeNull().GetProperty("areaDeleted").GetBoolean().ShouldBeFalse();
+
+        (await owner.DeleteAsync($"/api/v1/features/{area}")).IsSuccessStatusCode.ShouldBeTrue();
+
+        foreach (var client in new[] { reviewer, admin })
+        {
+            foreach (var seen in new[]
+            {
+                (await ListedAsync(client)).ShouldNotBeNull(), await client.GetFromJsonAsync<JsonElement>($"{Url}/{id}"),
+            })
+            {
+                seen.GetProperty("areaDeleted").GetBoolean().ShouldBeTrue();
+                seen.GetProperty("areaName").ValueKind.ShouldBe(JsonValueKind.Null);
+            }
+
+            (await client.GetAsync($"{Url}/{id}/candidates")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+            (await client.PostAsJsonAsync($"{Url}/{id}/accept", Accept(candidate))).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        }
+
+        (await ListedAsync(owner)).ShouldBeNull();
+        (await owner.GetAsync($"{Url}/{id}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await reviewer.DeleteAsync($"{Url}/{id}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        async Task<JsonElement?> ListedAsync(HttpClient client)
+        {
+            var found = (await client.GetFromJsonAsync<JsonElement>(Url)).EnumerateArray()
+                .Where(s => s.GetProperty("id").GetGuid() == id).ToList();
+            return found.Count == 0 ? null : found[0];
+        }
+
+        async Task SetVisibilityAsync(Visibility visibility)
+        {
+            await using var scope = factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            await db.Features.Where(f => f.Id == area).ExecuteUpdateAsync(s => s.SetProperty(f => f.Visibility, visibility));
+        }
+    }
+
     // ---------- entrances ----------
 
     [Fact]

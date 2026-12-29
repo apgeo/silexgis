@@ -101,9 +101,15 @@ export default function TerrainFlowPage() {
                 key: 'area',
                 render: (_, result) => (
                   <Flex gap={4} wrap align="center">
-                    <Link to={`/features/${result.areaFeatureId}`}>
-                      {result.areaName ?? t('terrainFlow.page.unnamedArea')}
-                    </Link>
+                    {result.areaDeleted ? (
+                      <Tooltip title={t('terrainFlow.page.areaDeleted')}>
+                        <Tag data-testid="terrain-flow-area-deleted">{t('terrainFlow.page.areaDeletedTag')}</Tag>
+                      </Tooltip>
+                    ) : (
+                      <Link to={`/features/${result.areaFeatureId}`}>
+                        {result.areaName ?? t('terrainFlow.page.unnamedArea')}
+                      </Link>
+                    )}
                     {result.terrainBuildActive === false && (
                       <Tooltip title={t('terrainFlow.page.groundReplacedHint')}>
                         <Tag>{t('terrainFlow.page.groundReplaced')}</Tag>
@@ -186,7 +192,7 @@ export default function TerrainFlowPage() {
                 key: 'actions',
                 render: (_, result) => (
                   <Space size={4}>
-                    {result.status === 'ready' && !result.filesMissing && (
+                    {result.status === 'ready' && !result.filesMissing && !result.areaDeleted && (
                       <Button
                         size="small"
                         icon={<EnvironmentOutlined />}
@@ -211,7 +217,9 @@ export default function TerrainFlowPage() {
                           danger
                           icon={<DeleteOutlined />}
                           aria-label={t('terrainFlow.page.deleteOf', {
-                            name: result.areaName ?? t('terrainFlow.page.unnamedArea'),
+                            name: result.areaDeleted
+                              ? t('terrainFlow.page.areaDeletedName')
+                              : (result.areaName ?? t('terrainFlow.page.unnamedArea')),
                           })}
                           data-testid="terrain-flow-delete"
                         />

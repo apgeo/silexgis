@@ -143,6 +143,7 @@ obiecte, iar obiectul este al tău: îl numești, îl descrii și îl partajezi 
 | Ce vezi | De ce | Ce faci |
 |---|---|---|
 | **Relief mai vechi** | Datele de altitudine au fost înlocuite de la rulare încoace | Rulează din nou |
+| **Zonă ștearsă** | Zona a fost ștearsă. Rularea o mai văd doar cine a cerut-o și administratorii deplini | Șterge rularea |
 | **Fișiere lipsă** | Instalarea a fost restaurată dintr-o copie de siguranță, care nu cuprinde aceste imagini | Șterge rularea și cere-o din nou |
 | *Instalarea nu are date de altitudine pentru acea zonă* | Datele pregătite nu ajung până acolo | Un administrator le poate genera |
 | *A durat mai mult decât permite această instalare* | Prea multe celule pentru acest server | Folosește o celulă mai mare |

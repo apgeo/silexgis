@@ -106,6 +106,15 @@ describe('the searches', () => {
     expect(screen.getAllByTestId('terrain-search-coarse-tag')).toHaveLength(1);
     expect(screen.getAllByTestId('terrain-search-open')).toHaveLength(1);
   });
+
+  it('offer one over a deleted area to be deleted and for nothing else', () => {
+    state.searches = [inventedSearch({ areaDeleted: true, areaName: null })];
+    show();
+    expect(screen.getByTestId('terrain-search-area-deleted')).toHaveTextContent(i18n.t('terrainSearch.areaDeletedTag'));
+    expect(screen.queryByTestId('terrain-search-open')).toBeNull();
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.getByTestId('terrain-search-delete')).toBeInTheDocument();
+  });
 });
 
 describe('asking for a search', () => {

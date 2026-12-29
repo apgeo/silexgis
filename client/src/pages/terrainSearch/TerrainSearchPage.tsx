@@ -68,9 +68,14 @@ export default function TerrainSearchPage() {
               {
                 title: t('terrainSearch.columns.area'),
                 key: 'area',
-                render: (_, search) => (
-                  <Link to={`/features/${search.areaFeatureId}`}>{search.areaName ?? t('terrainSearch.unnamedArea')}</Link>
-                ),
+                render: (_, search) =>
+                  search.areaDeleted ? (
+                    <Tooltip title={t('terrainSearch.areaDeleted')}>
+                      <Tag data-testid="terrain-search-area-deleted">{t('terrainSearch.areaDeletedTag')}</Tag>
+                    </Tooltip>
+                  ) : (
+                    <Link to={`/features/${search.areaFeatureId}`}>{search.areaName ?? t('terrainSearch.unnamedArea')}</Link>
+                  ),
               },
               {
                 title: t('terrainSearch.columns.ground'),
@@ -134,7 +139,7 @@ export default function TerrainSearchPage() {
                 key: 'actions',
                 render: (_, search) => (
                   <Space size={4}>
-                    {search.status === 'ready' && (
+                    {search.status === 'ready' && !search.areaDeleted && (
                       <Link to={`/terrain-searches/${search.id}`} data-testid="terrain-search-open">
                         <UnorderedListOutlined aria-hidden /> {t('terrainSearch.review')}
                       </Link>
