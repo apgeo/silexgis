@@ -203,7 +203,18 @@ export class Color {
 export const Material = {
   ColorType: 'Color',
   fromType(type: string, uniforms: Record<string, unknown>) {
-    return { type, uniforms, destroyed: false, destroy() { this.destroyed = true; } };
+    return {
+      type,
+      uniforms,
+      destroyed: false,
+      /** The library throws for anything destroyed twice, which is what a shared material comes to. */
+      destroy() {
+        if (this.destroyed) {
+          throw new Error('This object was destroyed, i.e., destroy() was called.');
+        }
+        this.destroyed = true;
+      },
+    };
   },
 };
 
@@ -1151,6 +1162,13 @@ export class PolylineCollection {
   removeAll() {
     this.polylines.length = 0;
   }
+
+  /** A line owns its material, and takes it along when the collection goes. */
+  destroy() {
+    for (const { material } of this.polylines) {
+      (material as { destroy?: () => void }).destroy?.();
+    }
+  }
 }
 
 /** A dot as the collection stores it. */
@@ -1625,6 +1643,9 @@ class FakePrimitiveCollection {
     }
     this.items.splice(index, 1);
     (primitive as { destroyed?: boolean }).destroyed = true;
+    if (primitive instanceof PolylineCollection) {
+      primitive.destroy();
+    }
     return true;
   }
 }

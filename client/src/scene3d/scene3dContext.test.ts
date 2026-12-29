@@ -4185,6 +4185,7 @@ describe('a scan on its own', () => {
       legs: [
         { from: 0, to: 1, color: '#00ff00' },
         { from: 1, to: 2 },
+        { from: 2, to: 1 }, // two alike, which must not share what each of them destroys
         { from: 0, to: 2, surface: true, color: '#00ff00' },
       ],
     });
@@ -4197,12 +4198,12 @@ describe('a scan on its own', () => {
     for (const collection of [legs, marks, names]) {
       expect(collection.modelMatrix).toEqual(cloud.modelMatrix);
     }
-    expect(legs.polylines.map((leg) => (leg.positions[1] as unknown as { y: number }).y)).toEqual([0, 200, 200]);
+    expect(legs.polylines.map((leg) => (leg.positions[1] as unknown as { y: number }).y)).toEqual([0, 200, 0, 200]);
     const colours = legs.polylines.map((leg) => leg.material.uniforms.color as { css: string; alpha: number });
     expect(colours[0].css).toBe('#00ff00');
     expect(colours[1].css).not.toBe('#00ff00');
     expect(colours[0].alpha).toBe(1);
-    expect(colours[2].alpha).toBeLessThan(1);
+    expect(colours[3].alpha).toBeLessThan(1);
     expect(marks.points).toHaveLength(3);
     expect(names.labels.map((label) => label.text)).toEqual(['b']);
 

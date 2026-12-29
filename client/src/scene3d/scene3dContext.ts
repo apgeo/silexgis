@@ -3947,26 +3947,14 @@ class CesiumLocalScan3D implements Scene3DLocalScan {
     if (survey) {
       const at = survey.stations.map((station) => new Cartesian3(station.x, station.y, station.z));
       const legs = new PolylineCollection({ modelMatrix: this.frame });
-      // Legs of one colour are added together: the collection draws a run of lines of one material
-      // in one call, and a survey may have tens of thousands.
-      const byColour = new Map<string, Scene3DScanSurvey['legs'][number][]>();
       for (const leg of survey.legs) {
-        const key = `${leg.color ?? SURVEY_COLOR}${leg.surface ? ' surface' : ''}`;
-        const group = byColour.get(key);
-        if (group) {
-          group.push(leg);
-        } else {
-          byColour.set(key, [leg]);
-        }
-      }
-      for (const group of byColour.values()) {
-        const color = Color.fromCssColorString(group[0].color ?? SURVEY_COLOR);
+        const color = Color.fromCssColorString(leg.color ?? SURVEY_COLOR);
+        // One each: a line owns its material and destroys it when it goes. The collection draws all
+        // the lines whose materials say the same in one call, so a large survey costs no more by it.
         const material = Material.fromType(Material.ColorType, {
-          color: group[0].surface ? color.withAlpha(SURVEY_SURFACE_ALPHA) : color,
+          color: leg.surface ? color.withAlpha(SURVEY_SURFACE_ALPHA) : color,
         });
-        for (const leg of group) {
-          legs.add({ positions: [at[leg.from], at[leg.to]], width: SURVEY_WIDTH, material, id: 'scan-survey' });
-        }
+        legs.add({ positions: [at[leg.from], at[leg.to]], width: SURVEY_WIDTH, material, id: 'scan-survey' });
       }
       this.surveyLegs = primitives.add(legs);
       const marks = new PointPrimitiveCollection({ modelMatrix: this.frame });
