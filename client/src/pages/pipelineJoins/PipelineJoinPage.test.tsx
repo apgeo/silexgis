@@ -1,0 +1,276 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { App } from 'antd';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import i18n from '../../i18n';
+import {
+  JOIN_ID,
+  aCheck,
+  aJoin,
+  aReading,
+  checked,
+  joinServer,
+  json,
+  relativeRequest,
+  type JoinServer,
+} from '../../components/pipelines/joins/joinTestServer.ts';
+import { withSimpleTie } from '../../components/pipelines/joins/joinRequest.ts';
+import type { JoinRequest, PipelineJoin } from '../../api/hooks.ts';
+
+vi.mock('../../auth/auth.tsx', async () => {
+  const actual = await vi.importActual<typeof import('../../auth/auth.tsx')>('../../auth/auth.tsx');
+  return { ...actual, userManager: { getUser: () => Promise.resolve(null) } };
+});
+
+const downloadFile = vi.fn();
+vi.mock('../../api/download.ts', async () => {
+  const actual = await vi.importActual<typeof import('../../api/download.ts')>('../../api/download.ts');
+  return { ...actual, downloadFile: (url: string) => downloadFile(url) as Promise<void> };
+});
+
+vi.stubGlobal('Request', relativeRequest(globalThis.Request));
+
+const { default: PipelineJoinPage } = await import('./PipelineJoinPage.tsx');
+
+let server: JoinServer;
+
+const TIE = { new: '0@branch', project: '12@north.system' };
+const REQUEST = withSimpleTie(null, TIE);
+
+function show(join: PipelineJoin) {
+  server = joinServer(join);
+  vi.stubGlobal('fetch', (input: Request) => server.fetch(input));
+  return render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <App>
+        <MemoryRouter initialEntries={[`/pipelines/joins/${JOIN_ID}`]}>
+          <Routes>
+            <Route path="/pipelines/joins/:joinId" element={<PipelineJoinPage />} />
+            <Route path="/caves/:id" element={<div>the cave</div>} />
+          </Routes>
+        </MemoryRouter>
+      </App>
+    </QueryClientProvider>,
+  );
+}
+
+const field = (name: RegExp) => screen.findByRole('combobox', { name });
+const NEW = /Station of the new survey/;
+const PROJECT = /Same point in the project/;
+
+/** Opens a station field, types, and takes the first row, all by keyboard. */
+async function type(name: RegExp, text: string, row: string) {
+  const input = await field(name);
+  input.focus();
+  fireEvent.change(input, { target: { value: text } });
+  await screen.findByRole('option', { name: row });
+  fireEvent.keyDown(input, { key: 'Enter', keyCode: 13 });
+}
+
+const saves = () => server.sent.filter((body) => typeof body === 'object' && body !== null && 'revision' in body) as { revision: number; request: JoinRequest }[];
+
+beforeEach(async () => {
+  await i18n.changeLanguage('en');
+  sessionStorage.clear();
+  downloadFile.mockReset().mockResolvedValue(undefined);
+});
+afterEach(cleanup);
+
+describe('joining a survey to a project', () => {
+  it('ties two stations typed into the fields, keeps them at the server and lets them be tried and taken', async () => {
+    show(aJoin());
+    expect(await screen.findByTestId('join-try')).toBeDisabled();
+    expect(screen.getByTestId('join-download')).toBeDisabled();
+
+    await type(NEW, '0@b', '0@branch');
+    await waitFor(() => expect(screen.getByTestId('join-station-new-announced')).toHaveTextContent('0@branch'));
+    expect(screen.getByTestId('join-choose-other')).toBeInTheDocument();
+    // One station makes no tie, and the server would refuse to keep it.
+    expect(saves()).toEqual([]);
+
+    await type(PROJECT, '12', '12@north.system');
+    await waitFor(() => expect(saves()).toHaveLength(1));
+    expect(saves()[0]).toEqual({ revision: 0, request: REQUEST });
+
+    await waitFor(() => expect(screen.getByTestId('join-try')).toBeEnabled());
+    expect(screen.getByTestId('join-files')).toHaveTextContent('surveys/branch.th');
+    expect(screen.getByTestId('join-read-from')).toHaveTextContent('north.system');
+    expect(screen.getByTestId('join-download-state')).toHaveTextContent('Not tried');
+    fireEvent.click(screen.getByTestId('join-download'));
+    await waitFor(() => expect(downloadFile).toHaveBeenCalledWith(`/api/v1/pipeline-joins/${JOIN_ID}/download`));
+  });
+
+  it('keeps a half-chosen tie over a reload', async () => {
+    const { unmount } = show(aJoin());
+    await type(NEW, '0@b', '0@branch');
+    await screen.findByTestId('join-choose-other');
+    unmount();
+    show(aJoin());
+    expect(await screen.findByTestId('join-choose-other')).toBeInTheDocument();
+    expect(screen.getByTestId('join-station-new')).toHaveTextContent('0@branch');
+  });
+
+  it('brings more stations when the last row is chosen by keyboard, and stays open', async () => {
+    show(aJoin());
+    const input = await field(NEW);
+    input.focus();
+    fireEvent.mouseDown(input);
+    await screen.findByRole('option', { name: '0@branch' });
+    fireEvent.keyDown(input, { key: 'ArrowUp', keyCode: 38 });
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 13 });
+    await waitFor(() => expect(server.asked.some((one) => one.includes('after=50'))).toBe(true));
+    expect(saves()).toEqual([]);
+    // The list closes itself a moment after a choice; this row is none.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(input).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('takes with a quick Enter only a station that has what was typed in its name', async () => {
+    show(aJoin());
+    const input = await field(NEW);
+    input.focus();
+    fireEvent.mouseDown(input);
+    // The whole list stands open, its first row ready to be taken.
+    await screen.findByRole('option', { name: '0@branch' });
+    fireEvent.change(input, { target: { value: '1@b' } });
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 13 });
+    await waitFor(() => expect(screen.getByTestId('join-station-new-announced')).toHaveTextContent('1@branch'));
+  });
+
+  it('gives way to another window that was quicker, and says so', async () => {
+    show(checked(REQUEST));
+    await screen.findByTestId('join-try');
+    const theirs = withSimpleTie(null, { ...TIE, project: '13@north.system' });
+    server.join = checked(theirs, { revision: 5 });
+    await type(NEW, '7@', '7@branch');
+    expect(await screen.findByTestId('join-changed-elsewhere')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('join-station-project')).toHaveTextContent('13@north.system'));
+    expect(screen.getByTestId('join-station-new')).toHaveTextContent('0@branch');
+    expect(saves()).toHaveLength(1);
+  });
+
+  it('says why a change was not kept, does not send it again by itself, and lets nothing be tried meanwhile', async () => {
+    show(checked(REQUEST));
+    await screen.findByTestId('join-try');
+    server.answer = (method) => (method === 'PUT' ? json({ code: 'pipeline_join.repository_changed' }, 409) : undefined);
+    await type(NEW, '7@', '7@branch');
+    expect(await screen.findByTestId('join-save-failed')).toHaveTextContent('address or branch');
+    expect(screen.getByTestId('join-try')).toBeDisabled();
+    expect(saves()).toHaveLength(1);
+    expect(screen.getByTestId('join-station-new')).toHaveTextContent('7@branch');
+  });
+
+  it('puts what stops the join at the stations and in the list, and holds the files back', async () => {
+    show(checked(REQUEST, {}, [{ code: 'join.station_unknown', level: 'stops', field: 'ties[0]', name: '12@north.system', file: null }]));
+    expect(await screen.findByTestId('join-ties-error')).toHaveTextContent('12@north.system');
+    expect(screen.getByTestId('join-findings-stops')).toBeInTheDocument();
+    expect(screen.getByTestId('join-try')).toBeDisabled();
+    expect(screen.getByTestId('join-download')).toBeDisabled();
+  });
+
+  it('holds the files back while the project has several main surveys and no place is chosen', async () => {
+    show(checked(REQUEST, {}, [{ code: 'join.several_roots', level: 'simpleStops', field: 'place', name: null, file: null }]));
+    expect(await screen.findByTestId('join-finding-join.several_roots')).toBeInTheDocument();
+    expect(screen.getByTestId('join-try')).toBeDisabled();
+    expect(screen.getByTestId('join-download')).toBeDisabled();
+  });
+
+  it('warns before the download that the files place a cave', async () => {
+    show(checked(REQUEST, { check: aCheck({ positionInFiles: true }) }));
+    expect(await screen.findByTestId('join-download-position')).toHaveTextContent('exact position');
+  });
+
+  it('says of a trial that ended well what its figures say, the missing loop first, and the numbers side by side', async () => {
+    show(
+      checked(REQUEST, {
+        trial: {
+          runId: 'r-trial', status: 'succeeded', errorCode: null, current: true, createdAt: '2026-01-01T00:00:00Z',
+          finishedAt: '2026-01-01T00:01:00Z', modelArtefactId: null, modelFileName: null,
+        },
+      }),
+    );
+    server.answer = (_, path) =>
+      path.endsWith('/comparison')
+        ? json({
+            trialRunId: 'r-trial', trialStatus: 'succeeded', trialCurrent: true, beforeRunId: 'r-before', commit: null,
+            figures: {
+              project: { lengthM: 1200.5, depthM: 80, loops: 2, averageLoopErrorPercent: 1.25, pieces: 1 },
+              newSurvey: { lengthM: 100, depthM: 9, loops: 0, averageLoopErrorPercent: null, pieces: 1 },
+              joined: { lengthM: 1300.5, depthM: 84, loops: 2, averageLoopErrorPercent: 1.25, pieces: 1 },
+              loopsBefore: [], loopsAfter: [{ errorPercent: 2.5, errorM: 0.5, lengthM: 20, stations: '1 - 2 - 1' }], newLoops: 0,
+              remarks: [{ code: 'join.no_fixed_point' }, { code: 'join.one_tie' }],
+            },
+          })
+        : undefined;
+    const comparison = await screen.findByTestId('join-comparison');
+    const alerts = within(comparison).getAllByRole('alert');
+    expect(alerts[0]).toHaveTextContent('One tie makes no loop');
+    expect(within(comparison).getByText('1,300.5 m')).toBeInTheDocument();
+    expect(within(comparison).getByText(/2\.5 % — 0\.5 m over 20 m/)).toBeInTheDocument();
+    expect(screen.getByTestId('join-download-state')).toHaveTextContent('ended well');
+  });
+
+  it('offers to build the commit first when nothing was built of it', async () => {
+    show(checked(REQUEST, { before: null }));
+    server.answer = (method, path) => (method === 'POST' && path.endsWith('/builds') ? json({}, 202) : undefined);
+    fireEvent.click(await screen.findByTestId('join-build-first'));
+    await waitFor(() => expect(server.asked).toContain('POST /api/v1/pipeline-projects/p1/builds'));
+  });
+
+  it('says why a trial cannot be started here', async () => {
+    show(checked(REQUEST, { canTry: false, cannotTryCode: 'pipeline_join.trial_needs_compiler' }));
+    expect(await screen.findByTestId('join-cannot-try')).toHaveTextContent('still download');
+    expect(screen.getByTestId('join-download')).toBeEnabled();
+  });
+
+  it('shows the lines only when asked', async () => {
+    show(checked(REQUEST));
+    const button = await screen.findByTestId('join-lines');
+    expect(server.asked.some((one) => one.endsWith('/diff'))).toBe(false);
+    fireEvent.click(button);
+    expect(await screen.findByTestId('join-diff')).toHaveTextContent('+input ../surveys/branch');
+  });
+
+  it('says that it reads, why it could not, and reads again when asked', async () => {
+    show(aJoin({ state: 'preparing', reading: null, commit: null }));
+    expect(await screen.findByTestId('join-preparing')).toBeInTheDocument();
+    cleanup();
+    show(aJoin({ state: 'failed', errorCode: 'join.entry_missing', reading: null }));
+    expect(await screen.findByTestId('join-failed')).toHaveTextContent('main file');
+    fireEvent.click(screen.getByTestId('join-refresh'));
+    await waitFor(() => expect(server.asked).toContain(`POST /api/v1/pipeline-joins/${JOIN_ID}/refresh`));
+  });
+
+  it('says that the branch moved, and from when it can be read again', async () => {
+    show(checked(REQUEST, { moved: true, refreshAfter: new Date(Date.now() + 40_000).toISOString() }));
+    expect(await screen.findByTestId('join-moved')).toBeInTheDocument();
+    expect(screen.getByTestId('join-refresh')).toBeDisabled();
+    expect(screen.getByTestId('join-refresh-after')).toBeInTheDocument();
+    // The files of the commit that was read can still be taken.
+    expect(screen.getByTestId('join-download')).toBeEnabled();
+  });
+
+  it('lets another main file be read when the project has several', async () => {
+    show(aJoin({ reading: aReading({ targets: [{ id: 'main', thconfig: 'thconfig' }, { id: 'north', thconfig: 'north.thconfig' }] }) }));
+    fireEvent.mouseDown(await screen.findByRole('combobox', { name: 'Main file' }));
+    fireEvent.click(await screen.findByText('north (north.thconfig)'));
+    await waitFor(() => expect(server.sent).toContainEqual({ targetId: 'north' }));
+  });
+
+  it("answers somebody else's, an expired and an invented join alike", async () => {
+    show(aJoin());
+    cleanup();
+    show(aJoin({ id: 'another' }));
+    expect(await screen.findByTestId('join-unavailable')).toHaveTextContent('does not exist, or it is not yours');
+  });
+
+  it('removes the join and goes back to the repositories', async () => {
+    show(checked(REQUEST));
+    fireEvent.click(await screen.findByTestId('join-remove'));
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Remove' })).at(-1)!);
+    expect(await screen.findByText('the cave')).toBeInTheDocument();
+    expect(server.asked).toContain(`DELETE /api/v1/pipeline-joins/${JOIN_ID}`);
+  });
+});

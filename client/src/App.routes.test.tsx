@@ -2,6 +2,7 @@
 import { matchRoutes } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import { routes } from './App.tsx';
+import { joinPath } from './components/pipelines/joins/joinPath.ts';
 import { RESLINK_TARGET_TYPES, targetTypeEntry } from './components/reslinks/registry.ts';
 
 const SOME_ID = '00000000-0000-0000-0000-000000000001';
@@ -107,6 +108,11 @@ describe('the addresses this application hands out', () => {
   // maintenance page, to the same readers, and reached from nowhere else.
   it('include the builds queue page the sidebar offers', () => {
     expect(pageFor('/admin/pipelines')).toBeTruthy();
+  });
+
+  // A survey's page and a repository's card both send people here, by an address they build.
+  it('include the page a survey is joined to a project on', () => {
+    expect(pageFor(joinPath(SOME_ID))).toBeTruthy();
   });
 
   // The build workers: offered by the sidebar beside the render nodes, and reached from nowhere else.

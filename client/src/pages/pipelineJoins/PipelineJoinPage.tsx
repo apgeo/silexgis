@@ -1,0 +1,240 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { Alert, App, Breadcrumb, Card, Descriptions, Flex, Popconfirm, Select, Skeleton, Spin, Typography } from 'antd';
+import { useTranslation } from 'react-i18next';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ApiError } from '../../api/client.ts';
+import {
+  useCaveSummary,
+  useDeletePipelineJoin,
+  usePipelineJoin,
+  useRefreshPipelineJoin,
+  type PipelineJoin,
+} from '../../api/hooks.ts';
+import Button from '../../components/Button.tsx';
+import PageHeader from '../../components/PageHeader.tsx';
+import JoinChanges from '../../components/pipelines/joins/JoinChanges.tsx';
+import JoinDownload from '../../components/pipelines/joins/JoinDownload.tsx';
+import JoinFindings from '../../components/pipelines/joins/JoinFindings.tsx';
+import JoinTrial from '../../components/pipelines/joins/JoinTrial.tsx';
+import SimpleTieForm from '../../components/pipelines/joins/SimpleTieForm.tsx';
+import { isSendable } from '../../components/pipelines/joins/joinForm.ts';
+import { joinFailureText, joinRequestErrorText } from '../../components/pipelines/joins/joinTexts.ts';
+import { useJoinDraft } from '../../components/pipelines/joins/useJoinDraft.ts';
+import { useNow } from '../../hooks/useNow.ts';
+
+/** How often the page looks whether the branch may be read again, in milliseconds. */
+const REFRESH_TICK_MS = 5000;
+
+/**
+ * Joining a new survey to a repository's Therion project: choose the station the two share, see
+ * what would change, try it with one build, compare, take the files. It lives for days and is the
+ * person's own; nothing on it writes to the repository.
+ *
+ * A join that is somebody else's, one that expired and one whose project the person may no longer
+ * change are all answered as if they had never been, and the page cannot tell them apart either.
+ */
+export default function PipelineJoinPage() {
+  const { t } = useTranslation();
+  const { joinId } = useParams<{ joinId: string }>();
+  const { data: join, isPending, error, refetch } = usePipelineJoin(joinId);
+  const missing = error instanceof ApiError && error.status === 404;
+
+  return (
+    <div style={{ padding: 24, maxWidth: 1100 }}>
+      {missing || (error && !join) ? (
+        <Alert
+          type={missing ? 'warning' : 'error'}
+          showIcon
+          title={t(missing ? 'pipelineJoin.notFound' : 'pipelineJoin.loadFailed')}
+          action={missing ? undefined : <Button onClick={() => void refetch()}>{t('common.retry')}</Button>}
+          data-testid="join-unavailable"
+        />
+      ) : isPending || !join ? (
+        <Skeleton active paragraph={{ rows: 6 }} />
+      ) : (
+        <JoinBody key={join.id} join={join} />
+      )}
+    </div>
+  );
+}
+
+function JoinBody({ join }: { join: PipelineJoin }) {
+  const { t, i18n } = useTranslation();
+  const { message } = App.useApp();
+  const navigate = useNavigate();
+  const { data: cave } = useCaveSummary(join.caveId);
+  const remove = useDeletePipelineJoin(join);
+  const refresh = useRefreshPipelineJoin(join.id);
+  const draft = useJoinDraft(join, isSendable);
+  const now = useNow(REFRESH_TICK_MS);
+
+  const reading = join.reading;
+  const preparing = join.state === 'preparing';
+  const checking = join.state === 'checking' || draft.saving;
+  // What stands below is of the last check. While a change is not at the server or is not checked
+  // yet, it is about something else than what the form shows.
+  const stale = draft.unsent || checking || !join.checkCurrent;
+  // The project has several main surveys and no place is chosen: files can be made, but nobody chose
+  // where they read the survey from.
+  const placeMissing = join.check?.findings.some((finding) => finding.level === 'simpleStops') === true;
+  const held = stale || placeMissing;
+  const refreshAfter = new Date(join.refreshAfter);
+  const mayRefresh = refreshAfter.getTime() <= now && !preparing;
+
+  const readAgain = async (targetId?: string) => {
+    try {
+      await refresh.mutateAsync(targetId);
+    } catch (error) {
+      message.error(joinRequestErrorText(error, t));
+    }
+  };
+
+  const discard = async () => {
+    try {
+      await remove.mutateAsync();
+      message.success(t('pipelineJoin.removed'));
+      void navigate(`/caves/${join.caveId}#repositories`);
+    } catch (error) {
+      message.error(joinRequestErrorText(error, t));
+    }
+  };
+
+  const refreshButton = (label: string) => (
+    <Flex vertical gap={4}>
+      <Button size="small" loading={refresh.isPending} disabled={!mayRefresh} onClick={() => void readAgain()} data-testid="join-refresh">
+        {label}
+      </Button>
+      {!mayRefresh && !preparing && (
+        <Typography.Text type="secondary" data-testid="join-refresh-after">
+          {t('pipelineJoin.refreshAfter', { time: refreshAfter.toLocaleTimeString(i18n.language) })}
+        </Typography.Text>
+      )}
+    </Flex>
+  );
+
+  return (
+    <>
+      <Breadcrumb
+        style={{ marginBottom: 8 }}
+        items={[
+          { title: <Link to="/caves">{t('caves.title')}</Link> },
+          { title: <Link to={`/caves/${join.caveId}#repositories`}>{cave?.name ?? '…'}</Link> },
+          { title: t('pipelineJoin.surveyInProject', { survey: join.uploadTitle, project: join.projectName }) },
+        ]}
+      />
+      <PageHeader
+        title={t('pipelineJoin.title')}
+        destructive={
+          <Popconfirm title={t('pipelineJoin.removeConfirm')} okText={t('pipelineJoin.remove')} onConfirm={() => void discard()}>
+            <Button danger loading={remove.isPending} data-testid="join-remove">
+              {t('pipelineJoin.remove')}
+            </Button>
+          </Popconfirm>
+        }
+      />
+      <Typography.Paragraph type="secondary">{t('pipelineJoin.explain')}</Typography.Paragraph>
+
+      <Flex vertical gap={16}>
+        <Card size="small" data-testid="join-about">
+          <Descriptions size="small" column={1}>
+            <Descriptions.Item label={t('pipelineJoin.surveyLabel')}>{join.uploadTitle}</Descriptions.Item>
+            <Descriptions.Item label={t('pipelineJoin.projectTitle')}>{join.projectName}</Descriptions.Item>
+            <Descriptions.Item label={t('pipelineJoin.branch')}>{join.branch}</Descriptions.Item>
+            {join.commit && (
+              <Descriptions.Item label={t('pipelineJoin.commit')}>
+                <Typography.Text code data-testid="join-commit">
+                  {join.commit.slice(0, 12)}
+                </Typography.Text>
+              </Descriptions.Item>
+            )}
+            {reading && reading.targets.length > 1 && (
+              <Descriptions.Item label={t('pipelineJoin.target')}>
+                <Flex vertical gap={4}>
+                  <Select
+                    aria-label={t('pipelineJoin.target')}
+                    value={reading.target ?? undefined}
+                    disabled={!mayRefresh || refresh.isPending}
+                    onChange={(target: string) => void readAgain(target)}
+                    options={reading.targets.map((target) => ({ value: target.id, label: `${target.id} (${target.thconfig})` }))}
+                    popupMatchSelectWidth={false}
+                    data-testid="join-target"
+                  />
+                  <Typography.Text type="secondary">{t('pipelineJoin.targetHint')}</Typography.Text>
+                </Flex>
+              </Descriptions.Item>
+            )}
+            <Descriptions.Item label={t('pipelineJoin.keptUntil')}>
+              <span>
+                {new Date(join.expiresAt).toLocaleDateString(i18n.language)}{' '}
+                <Typography.Text type="secondary">{t('pipelineJoin.keptUntilHint')}</Typography.Text>
+              </span>
+            </Descriptions.Item>
+          </Descriptions>
+        </Card>
+
+        {preparing && (
+          <Alert
+            type="info"
+            showIcon
+            icon={<Spin size="small" />}
+            title={t('pipelineJoin.preparing')}
+            description={t('pipelineJoin.preparingHint')}
+            role="status"
+            data-testid="join-preparing"
+          />
+        )}
+        {join.state === 'failed' && (
+          <Alert
+            type="error"
+            showIcon
+            title={t('pipelineJoin.failed')}
+            description={joinFailureText(join.errorCode ?? '', t)}
+            action={refreshButton(t('pipelineJoin.prepareAgain'))}
+            data-testid="join-failed"
+          />
+        )}
+        {join.moved && !preparing && join.state !== 'failed' && (
+          <Alert
+            type="warning"
+            showIcon
+            title={t('pipelineJoin.moved')}
+            action={refreshButton(t('pipelineJoin.refresh'))}
+            data-testid="join-moved"
+          />
+        )}
+        {draft.changedElsewhere && <Alert type="warning" showIcon title={t('pipelineJoin.changedElsewhere')} data-testid="join-changed-elsewhere" />}
+
+        {reading && !preparing && (
+          <>
+            <Card
+              size="small"
+              title={t('pipelineJoin.stationsTitle')}
+              extra={
+                <Typography.Text type="secondary" role="status" data-testid="join-progress">
+                  {draft.saving ? t('pipelineJoin.saving') : join.state === 'checking' ? t('pipelineJoin.checking') : ''}
+                </Typography.Text>
+              }
+            >
+              <Flex vertical gap={12}>
+                <SimpleTieForm join={join} draft={draft} />
+                {draft.error !== null && (
+                  <Alert
+                    type="error"
+                    showIcon
+                    title={t('pipelineJoin.saveFailed')}
+                    description={joinRequestErrorText(draft.error, t)}
+                    data-testid="join-save-failed"
+                  />
+                )}
+              </Flex>
+            </Card>
+            <JoinFindings join={join} stale={stale && join.check !== null} />
+            <JoinChanges join={join} stale={stale} />
+            <JoinTrial join={join} held={held} />
+            <JoinDownload join={join} held={held} />
+          </>
+        )}
+      </Flex>
+    </>
+  );
+}

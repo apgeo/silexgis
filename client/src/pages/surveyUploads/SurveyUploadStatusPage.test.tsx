@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { ApiError } from '../../api/client.ts';
-import type { SurveyUpload } from '../../api/hooks.ts';
+import type { PipelineJoinTarget, SurveyUpload } from '../../api/hooks.ts';
 
 /**
  * The status page of one upload: what a reader sees, and what only someone who may write the cave
@@ -20,6 +20,10 @@ let upload: SurveyUpload | undefined;
 let uploadError: unknown;
 let canWrite: boolean;
 let groups: { id: string; versions: { id: string; version: string; status: string; statusPageUrl: string }[] }[];
+
+let joinTargets: PipelineJoinTarget[] = [];
+const targetsAsked = vi.fn();
+const beginJoin = vi.fn();
 
 vi.mock('../../api/hooks.ts', async () => {
   const actual = await vi.importActual<typeof import('../../api/hooks.ts')>('../../api/hooks.ts');
@@ -37,6 +41,12 @@ vi.mock('../../api/hooks.ts', async () => {
     useMakeScanSurface: () => ({ mutateAsync: vi.fn(), isPending: false }),
     useMintSurveyUploadPublicLink: () => ({ mutateAsync: mintMutate, isPending: false }),
     useRevokeSurveyUploadPublicLink: () => ({ mutateAsync: revokeMutate, isPending: false }),
+    usePipelineStatus: () => ({ data: { enabled: true } }),
+    useJoinTargets: (id: string, enabled: boolean) => {
+      targetsAsked(id, enabled);
+      return { data: enabled ? joinTargets : undefined };
+    },
+    useCreatePipelineJoin: () => ({ mutateAsync: beginJoin, isPending: false }),
     useSurveyUploadPreferences: () => ({
       data: { alwaysOutputs: [], publicLinks: true, defaultLinkAudience: 'organization' },
     }),
@@ -104,6 +114,9 @@ beforeEach(() => {
   upload = made();
   uploadError = undefined;
   canWrite = true;
+  joinTargets = [];
+  targetsAsked.mockReset();
+  beginJoin.mockReset().mockResolvedValue({ id: 'j1' });
 });
 
 afterEach(cleanup);
@@ -573,5 +586,62 @@ describe('the upload status page', () => {
     uploadError = new ApiError(404, 'survey_upload.not_found');
     show();
     expect(screen.getByTestId('survey-upload-unavailable')).toHaveTextContent('not found');
+  });
+});
+
+describe('joining the survey to a project', () => {
+  const therion = () =>
+    made({
+      files: [
+        { name: 'inv1.th', role: 'therionSource', status: 'stored', declaredSize: 20, receivedSize: 20, sha256: null, refusalCode: null, sourceId: null, documentId: null, contentUrl: null },
+      ],
+    });
+  const target = (over: Partial<PipelineJoinTarget> = {}): PipelineJoinTarget => ({
+    projectId: 'p1',
+    projectName: 'Invented system',
+    branch: 'main',
+    joinId: null,
+    ...over,
+  });
+
+  it('is offered only where the server names a project, and asked only for a Therion survey of a cave that may be written', () => {
+    joinTargets = [target()];
+    show();
+    expect(screen.queryByTestId('survey-upload-join')).toBeNull();
+    expect(targetsAsked).toHaveBeenLastCalledWith('u1', false);
+    cleanup();
+
+    upload = therion();
+    show();
+    expect(screen.getByTestId('survey-upload-join')).toBeInTheDocument();
+    cleanup();
+
+    joinTargets = [];
+    show();
+    expect(screen.queryByTestId('survey-upload-join')).toBeNull();
+    cleanup();
+
+    canWrite = false;
+    show();
+    expect(targetsAsked).toHaveBeenLastCalledWith('u1', false);
+  });
+
+  it('begins at once with one project, and goes on with a join already open', async () => {
+    upload = therion();
+    joinTargets = [target({ joinId: 'j1' })];
+    show();
+    expect(screen.getByTestId('survey-upload-join')).toHaveTextContent('Go on with the join');
+    fireEvent.click(screen.getByTestId('survey-upload-join'));
+    await waitFor(() => expect(beginJoin).toHaveBeenCalledWith({ uploadId: 'u1', projectId: 'p1', targetId: null }));
+  });
+
+  it('asks which project when there are several', async () => {
+    upload = therion();
+    joinTargets = [target(), target({ projectId: 'p2', projectName: 'Another system' })];
+    show();
+    fireEvent.click(screen.getByTestId('survey-upload-join'));
+    fireEvent.click(await screen.findByRole('radio', { name: /Another system/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Begin' }));
+    await waitFor(() => expect(beginJoin).toHaveBeenCalledWith({ uploadId: 'u1', projectId: 'p2', targetId: null }));
   });
 });

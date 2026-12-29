@@ -432,6 +432,14 @@ export const queryKeys = {
   pipelinePublishPreview: (projectId: string, release: number, targets: readonly string[] | null, rollback: boolean) =>
     ['pipelines', 'preview', projectId, release, targets?.join(',') ?? '*', rollback] as const,
   pipelineSlotByEntity: (kind: string, id: string) => ['pipelines', 'by-entity', kind, id] as const,
+  pipelineJoinTargets: (uploadId: string) => ['pipeline-joins', 'targets', uploadId] as const,
+  pipelineJoinUploads: (projectId: string) => ['pipeline-joins', 'uploads', projectId] as const,
+  pipelineJoin: (id: string) => ['pipeline-joins', 'one', id] as const,
+  pipelineJoinStations: (id: string, readingKey: string) => ['pipeline-joins', 'stations', id, readingKey] as const,
+  pipelineJoinPlaces: (id: string, revision: number) => ['pipeline-joins', 'places', id, revision] as const,
+  pipelineJoinDiff: (id: string, revision: number) => ['pipeline-joins', 'diff', id, revision] as const,
+  pipelineJoinComparison: (id: string, trialRunId: string, beforeRunId: string | null) =>
+    ['pipeline-joins', 'comparison', id, trialRunId, beforeRunId] as const,
   pipelineQueue: ['pipelines', 'admin', 'queue'] as const,
   pipelineAdminBuilds: ['pipelines', 'admin', 'builds'] as const,
   pipelineWorkers: ['pipeline-workers'] as const,
