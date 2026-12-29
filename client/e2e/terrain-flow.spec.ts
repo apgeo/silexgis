@@ -274,9 +274,10 @@ test('the catchment above a place on the map is drawn, says what it does not kno
     const answer = await created;
     expect(answer.ok(), `keeping the outline answered ${answer.status()}`).toBeTruthy();
     kept = ((await answer.json()) as { id: string }).id;
-    const feature = await asPerson<{ name: string; geometry: { type: string } | null }>(
-      page, 'GET', `/api/v1/features/${kept}`,
-    );
+    // One feature is answered in an envelope: the common view beside what its kind adds.
+    const { feature } = await asPerson<{
+      feature: { name: string; geometry: { type: string } | null };
+    }>(page, 'GET', `/api/v1/features/${kept}`);
     expect(feature.name).toBe(name);
     expect(feature.geometry?.type).toMatch(/Polygon$/);
 
