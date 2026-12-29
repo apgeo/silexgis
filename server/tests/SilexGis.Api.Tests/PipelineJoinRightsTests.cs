@@ -257,7 +257,7 @@ public sealed class PipelineJoinRightsTests(PostgresFixture postgres) : IAsyncLi
         await joins.CheckedAsync(id, new JoinRequest(Ties: [fix]));
         var trial = await joins.TriedAsync(id);
 
-        string[] numbers = [number, "5100321.5", "812.75", "24.000000", "46.000000", "5100000"];
+        string[] numbers = [number, "5100321.5", "812.75", "24.713596", "46.291847", "5100000"];
         void Clean(string where, string text) => numbers.Where(n => text.Contains(n, StringComparison.Ordinal)).ShouldBeEmpty(where);
 
         foreach (var side in new[] { "new", "project" })
@@ -301,6 +301,6 @@ public sealed class PipelineJoinRightsTests(PostgresFixture postgres) : IAsyncLi
 
         checkedJoin.GetProperty("check").GetProperty("choices").GetProperty("ownFixes").GetString().ShouldBe("remove");
         checkedJoin.GetProperty("check").GetProperty("positionInFiles").GetBoolean().ShouldBeTrue();
-        (await other.Owner.GetStringAsync($"{JoinWorld.Route}/{id}/diff")).ShouldNotContain("24.000000");
+        (await other.Owner.GetStringAsync($"{JoinWorld.Route}/{id}/diff")).ShouldNotContain("24.713596");
     }
 }
