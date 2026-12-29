@@ -52,6 +52,13 @@ de tip de rocă devine litologia lor — vezi [Importul unei hărți geologice](
 Caută după nume, editează detaliile unui fișier, șterge-l — ceea ce îi șterge și obiectele
 importate, iar confirmarea o spune.
 
+**Înlocuiește fișierul** dă unui strat un fișier mai nou. SilexGIS te întreabă întâi și îți spune cine vede stratul: nu se
+verifică a cui peșteră este desenată în fișier. Stratul își păstrează numele, stilul, cine îl vede și peștera și este desenat
+ca înainte până când este citit fișierul nou; dacă nu poate fi citit, stratul rămâne cum este, iar lista spune de ce
+(*Fișierul nou nu a fost preluat*). Fișierul nou trebuie să fie în același format. Un shapefile este un `.zip` cu `.shp`,
+`.shx`, `.dbf` și `.prj` direct în rădăcină, toate cu același nume; unul fără `.prj` este refuzat, pentru că nimic nu spune
+unde se află.
+
 **Când o peșteră îți este închisă.** Dacă ai legat un strat sau o hartă de o peșteră pe care nu o mai poți vedea, acestea
 dispar din listele tale și de pe hartă. Pagina arată atunci un anunț, *Un strat al tău este legat de o peșteră pe care nu o
 poți vedea*, cu câte un rând pentru fiecare: ce fel este și ziua în care l-ai încărcat, nimic mai mult. Îl poți șterge de

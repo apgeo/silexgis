@@ -141,7 +141,7 @@ proprie. Liniile `export` proprii ale depozitului sunt lăsate deoparte la const
 | Cheie | Obligatorie | Valoare | Ce înseamnă |
 |---|---|---|---|
 | `id` | da | un nume | Un nume stabil pentru rezultat. Dacă îl redenumești, devine un rezultat nou. |
-| `from-thconfig` | da | o cale care se termină în `.pdf`, `.svg`, `.lox`, `.3d`, `.kml`, `.csv`, `.sql` sau `.html` | Un fișier scris de exporturile proprii ale configurației, relativ la rădăcina depozitului. Therion scrie o cale relativă de ieșire lângă configurația care o numește. Cere `ownExports: true` pe țintă. |
+| `from-thconfig` | da | o cale care se termină în `.pdf`, `.svg`, `.lox`, `.3d`, `.kml`, `.shp`, `.csv`, `.sql` sau `.html` | Un fișier scris de exporturile proprii ale configurației, relativ la rădăcina depozitului. Therion scrie o cale relativă de ieșire lângă configurația care o numește. Cere `ownExports: true` pe țintă. |
 | `publish` | nu | vezi mai jos | Ce face publicarea cu rezultatul. |
 
 ### Publicarea unui rezultat
@@ -151,11 +151,37 @@ desen devine document, orice altceva este doar de descărcat.
 
 | Cheie | Obligatorie | Valoare | Ce înseamnă |
 |---|---|---|---|
-| `to` | da | `none`, `survey-model`, `document`, `vector-layer` sau `data` | `none`: doar de descărcat. `survey-model`: doar un model. `vector-layer`: doar KML-ul. `data`: doar exportul SQL — citit pentru [datele topografiei](repository-data-and-sharing.md#datele-topografiei), cel mult un rezultat al unei ținte. |
+| `to` | da | `none`, `survey-model`, `document`, `vector-layer` sau `data` | `none`: doar de descărcat. `survey-model`: doar un model. `vector-layer`: doar un KML sau un shapefile — vezi [O hartă ca strat](#o-hartă-ca-strat). `data`: doar exportul SQL — citit pentru [datele topografiei](repository-data-and-sharing.md#datele-topografiei), cel mult un rezultat al unei ținte. |
 | `title` | nu | text, 1–200 de caractere | Numele lucrului făcut. Lipsind: numele depozitului și al rezultatului. |
 | `current` | nu | `true` sau `false` | Doar `survey-model`: cere marcajul de model curent al peșterii. |
 | `overlay` | nu | `{ kind: map-sheet, placement: manual }` | Doar `document`, un plan în PDF: îl pune și pe hartă ca planșă, poziționată după propria georeferențiere sau o dată, manual. |
 | `bind` | nu | `persons`, `sessions`, `entrances`, `leads`, fiecare `off` sau `review` | Doar `data`: ce se citește din topografie ca să lege oamenii. Lipsind: toate patru, `review`. |
+
+### O hartă ca strat
+
+O hartă exportată în formatul esri al Therion poate deveni un strat al hărții, cu galeriile, pereții și liniile desenate de
+tine. Scrie exportul în configurație și ia același fișier ca sursă a unui strat:
+
+```
+export map -fmt esri -o gis/plan.shp
+```
+
+```yaml
+targets:
+  - id: main
+    thconfig: cave/thconfig
+    ownExports: true
+    outputs:
+      - lox
+      - id: plan-layer
+        from-thconfig: cave/gis/plan.shp
+        publish: { to: vector-layer }
+```
+
+Therion face un dosar de shapefile-uri, pe care SilexGIS îl ia ca o singură arhivă zip. Calea începe de la rădăcina
+depozitului, iar `-o` începe de la dosarul configurației; scrie exportul sub acel dosar, pentru că o cale care iese din el
+cu `../` nu mai este găsită. Configurația are nevoie de un sistem de coordonate (`cs`): fără el Therion nu scrie niciun
+fișier `.prj`, iar stratul nu se face.
 
 ### Șablonul `silexgis/default@1`
 
@@ -400,7 +426,7 @@ Ce este refuzat și de ce:
 | Fișierul de pipeline are o versiune pe care acest server nu o citește. | Se citește doar versiunea 1. |
 | Fișierul de pipeline descrie un tip de proiect pe care acest server nu îl construiește. | Doar `therion-project`. |
 | Fișierul de pipeline folosește ceva ce nu există în această versiune SilexGIS. | O cheie plănuită pentru mai târziu — `scans` la început; `publish`, `from-thconfig`, `needs` pe o țintă; `needs` pe un rezultat; `visibility` în `publish`; `encoding` într-un `export` — și, cu propoziții proprii (în engleză): verificarea `quality.survey-report`; după o construire sau o publicare, un pas altul decât `webhook` (*„Watchers are always told; remove this step."* pentru `notify.watchers`); `bind` cu `on` sau `propose` (*„Binding without review is not in this version of SilexGIS."*); `bind` cu `surveys` (*„Binding surveys is not in this version of SilexGIS."*). |
-| Fișierul de pipeline publică un rezultat ca ceva ce acesta nu poate fi. | `survey-model` pe altceva decât un model, `vector-layer` pe altceva decât un KML, `data` pe altceva decât un export SQL; `current`, `overlay` sau `bind` cu alt `to`. |
+| Fișierul de pipeline publică un rezultat ca ceva ce acesta nu poate fi. | `survey-model` pe altceva decât un model, `vector-layer` pe altceva decât un KML sau un shapefile, `data` pe altceva decât un export SQL; `current`, `overlay` sau `bind` cu alt `to`. |
 | Fișierul de pipeline preia un fișier scris de exporturile proprii ale configurației, dar nu păstrează acele exporturi (ownExports: true). | Un rezultat `from-thconfig` într-o țintă fără `ownExports: true`. |
 | Fișierul de pipeline cere ca două rezultate ale aceleiași ținte să fie citite ca datele topografiei ei. | Doar un singur rezultat al unei ținte poate fi citit ca date. |
 | Fișierul de pipeline numește o adresă externă de două ori după o construcție sau de două ori după o publicare. | Id-ul aceleiași adrese de două ori în `after-build` sau de două ori în `after-publish`. |

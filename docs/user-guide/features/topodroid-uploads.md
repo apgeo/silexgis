@@ -304,6 +304,14 @@ of a survey of the cave, exactly as if somebody had uploaded it.
   photo, say — is not compiled again: the build says *Nothing this survey reads has changed*, and
   the version an earlier commit made stands. When a configuration names its files in a way the
   build cannot follow, it says so and compiles every commit instead.
+- Beside each file a build compiled, **Save as a document of the cave** keeps that one file without publishing the
+  release. The first time you choose a title; the next time the same output is saved, SilexGIS offers to add it as a new
+  revision of that document. When the repository also covers a cave whose location is protected, or one that fewer people
+  may read, the document is private to you, because the file may draw that cave too. The same happens later, by itself,
+  when such a cave becomes protected.
+- When a release is published from a repository kept on this installation's own git server, a git tag is left on its
+  commit (`silexgis/live/…`), so whoever clones the repository sees what was published and when. The tag holds numbers
+  and a time, and no name. **Tag each publication**, in the repository's settings, turns it off.
 - **Compile every commit**, on a repository's card, has every new commit compiled and made a new
   version, whatever it changed. An administrator can switch the same on for the whole installation
   under [Installation settings → Repository builds](../admin/messaging.md#repository-builds); off there, each repository still chooses for itself.

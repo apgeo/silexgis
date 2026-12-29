@@ -51,6 +51,12 @@ into their lithology — see [Importing a geology map](geology.md#importing-a-ge
 Search by name, edit a geofile's details, delete it — which deletes its imported features
 with it, and the confirmation says so.
 
+**Replace the file** gives a layer a newer file. SilexGIS asks first, and says who sees the layer: the file is not checked
+for whose cave it draws. The layer keeps its name, style, audience and cave, and is drawn as it was until the new file has
+been read; if it cannot be read, the layer stays as it is and the list says why (*The new file was not taken*). The new file
+has to be of the same format. A shapefile is a `.zip` with the `.shp`, `.shx`, `.dbf` and `.prj` at the top, all with the same
+name; one without a `.prj` is refused, because nothing says where it lies.
+
 **When a cave is closed to you.** If you tied a layer or a map to a cave you may no longer see, it disappears from your
 lists and from the map. The page then shows a notice, *A layer of yours is tied to a cave you may not see*, with one line
 for each: what kind it is and the day you uploaded it, and nothing more. You can delete it there. To have it untied from

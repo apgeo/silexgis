@@ -311,6 +311,14 @@ versiune nouă a unei topografii a peșterii, întocmai ca și cum cineva ar fi 
   această topografie*, iar versiunea făcută de un commit anterior rămâne. Când o configurație își numește
   fișierele într-un fel pe care construirea nu îl poate urmări, o spune și compilează în schimb
   fiecare commit.
+- Lângă fiecare fișier compilat de o construire, **Salvează ca document al peșterii** păstrează doar acel fișier, fără să
+  publici ediția. Prima dată alegi un titlu; data următoare când salvezi același rezultat, SilexGIS îți propune să îl adaugi
+  ca revizie nouă a acelui document. Când depozitul cuprinde și o peșteră cu poziția protejată, sau una pe care o pot citi
+  mai puține persoane, documentul îl vezi doar tu, pentru că fișierul o poate desena și pe ea. La fel se întâmplă mai târziu,
+  de la sine, când o astfel de peșteră devine protejată.
+- Când se publică o ediție dintr-un depozit ținut pe serverul git al acestei instalări, pe commitul ei rămâne o etichetă
+  git (`silexgis/live/…`), ca oricine clonează depozitul să vadă ce s-a publicat și când. Eticheta conține numere și o
+  oră, fără niciun nume. **Etichetează fiecare publicare**, în setările depozitului, o oprește.
 - **Compilează fiecare commit**, pe cardul unui depozit, face ca fiecare commit nou să fie
   compilat și să devină o versiune nouă, orice ar fi schimbat. Un administrator poate porni
   același lucru pentru toată instalarea, din [Setările instalației → Construiri din depozite](../admin/messaging.md#construiri-din-depozite); oprit acolo,

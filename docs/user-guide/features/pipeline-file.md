@@ -140,7 +140,7 @@ them with `ownExports: true`.
 | Key | Required | Value | What it means |
 |---|---|---|---|
 | `id` | yes | a name | A stable name for the output. Renaming it makes a new output. |
-| `from-thconfig` | yes | a path ending in `.pdf`, `.svg`, `.lox`, `.3d`, `.kml`, `.csv`, `.sql` or `.html` | A file the configuration's own exports write, relative to the repository's root. Therion writes a relative output path beside the configuration that names it. Needs `ownExports: true` on the target. |
+| `from-thconfig` | yes | a path ending in `.pdf`, `.svg`, `.lox`, `.3d`, `.kml`, `.shp`, `.csv`, `.sql` or `.html` | A file the configuration's own exports write, relative to the repository's root. Therion writes a relative output path beside the configuration that names it. Needs `ownExports: true` on the target. |
 | `publish` | no | a mapping (see below) | What publishing the output does. |
 
 ### Publishing an output
@@ -150,11 +150,37 @@ drawing becomes a document, anything else is a download only.
 
 | Key | Required | Value | What it means |
 |---|---|---|---|
-| `to` | yes | `none`, `survey-model`, `document`, `vector-layer` or `data` | `none`: a download only. `survey-model`: a model only. `vector-layer`: the KML only. `data`: the SQL export only — read for [survey data](repository-data-and-sharing.md#survey-data), at most one output of a target. |
+| `to` | yes | `none`, `survey-model`, `document`, `vector-layer` or `data` | `none`: a download only. `survey-model`: a model only. `vector-layer`: a KML or a shapefile only — see [A map as a layer](#a-map-as-a-layer). `data`: the SQL export only — read for [survey data](repository-data-and-sharing.md#survey-data), at most one output of a target. |
 | `title` | no | text, 1–200 characters | The name of what is made. Left out: the repository's name and the output's. |
 | `current` | no | `true` or `false` | `survey-model` only: ask for the cave's current mark. |
 | `overlay` | no | `{ kind: map-sheet, placement: manual }` | `document` only, a plan in PDF: also lay it on the map as a sheet, placed by its own georeferencing or by hand once. |
 | `bind` | no | a mapping of `persons`, `sessions`, `entrances`, `leads`, each `off` or `review` | `data` only: what is read from the survey for people to bind. Left out: all four, `review`. |
+
+### A map as a layer
+
+A map exported in Therion's esri format can become a layer of the map, with the passages, walls and lines you drew.
+Write the export in the configuration, and take the same file as the source of a layer:
+
+```
+export map -fmt esri -o gis/plan.shp
+```
+
+```yaml
+targets:
+  - id: main
+    thconfig: cave/thconfig
+    ownExports: true
+    outputs:
+      - lox
+      - id: plan-layer
+        from-thconfig: cave/gis/plan.shp
+        publish: { to: vector-layer }
+```
+
+Therion makes a folder of shapefiles, which SilexGIS takes as one zip. The path starts at the top of the repository, while
+`-o` starts at the configuration's folder; write the export beneath that folder, because a path that climbs out of it with
+`../` is not found again. The configuration needs a coordinate system (`cs`): without one Therion writes no `.prj` file, and
+the layer is not made.
 
 ### The template `silexgis/default@1`
 
@@ -397,7 +423,7 @@ What is refused, and why:
 | The pipeline file is of a version this server does not read. | Only version 1 is read. |
 | The pipeline file describes a kind of project this server does not build. | Only `therion-project`. |
 | The pipeline file uses something that is not in this version of SilexGIS. | A key planned for later — `scans` at the top; `publish`, `from-thconfig`, `needs` on a target; `needs` on an output; `visibility` in `publish`; `encoding` in an `export` — and, with sentences of their own: the check `quality.survey-report`; a step other than `webhook` after a build or a publication (*"Watchers are always told; remove this step."* for `notify.watchers`); `bind` with `on` or `propose` (*"Binding without review is not in this version of SilexGIS."*); `bind` with `surveys` (*"Binding surveys is not in this version of SilexGIS."*). |
-| The pipeline file publishes an output as something it cannot be. | `survey-model` on anything but a model, `vector-layer` on anything but a KML, `data` on anything but an SQL export; `current`, `overlay` or `bind` with another `to`. |
+| The pipeline file publishes an output as something it cannot be. | `survey-model` on anything but a model, `vector-layer` on anything but a KML or a shapefile, `data` on anything but an SQL export; `current`, `overlay` or `bind` with another `to`. |
 | The pipeline file takes a file its configuration's own exports write, but does not keep those exports (ownExports: true). | A `from-thconfig` output in a target without `ownExports: true`. |
 | The pipeline file asks two outputs of one target to be read as its survey's data. | Only one output of a target can be read as data. |
 | The pipeline file names one outside address twice after a build, or twice after a publication. | One address's id twice in `after-build`, or twice in `after-publish`. |
