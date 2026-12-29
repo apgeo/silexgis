@@ -9273,7 +9273,7 @@
   },
   "pipelines": {
     "charts": {
-      "title": "Compilările în timp",
+      "title": "Construirile în timp",
       "period": "Perioada",
       "periods": {
         "7": "7 zile",
@@ -9282,7 +9282,7 @@
         "364": "Un an"
       },
       "asTable": "Arată ca tabel",
-      "buildsByResult": "Compilări după rezultat",
+      "buildsByResult": "Construiri după rezultat",
       "stepsByResult": "Pași după rezultat",
       "waiting": "Timp de așteptare",
       "duration": "Durată",
@@ -9295,10 +9295,10 @@
       "median": "mediana",
       "longest": "maximul",
       "notMeasured": "Nimic măsurat",
-      "noBuilds": "Nicio compilare nu s-a încheiat în această perioadă.",
+      "noBuilds": "Nicio construire nu s-a încheiat în această perioadă.",
       "noSteps": "Niciun pas nu a rulat aici în această perioadă.",
-      "total_one": "O compilare, reușite: {{well}} ({{share}} %)",
-      "total": "Compilări: {{count}}, reușite: {{well}} ({{share}} %)",
+      "total_one": "O construire, reușite: {{well}} ({{share}} %)",
+      "total": "Construiri: {{count}}, reușite: {{well}} ({{share}} %)",
       "stepTotal_one": "Un pas, reușiți: {{well}} ({{share}} %)",
       "stepTotal": "Pași: {{count}}, reușiți: {{well}} ({{share}} %)",
       "imageLabel": "Grafic: {{title}}. Cifrele sunt în tabelul de mai jos.",
@@ -9306,8 +9306,8 @@
       "tableCaptionWeeks": "Aceleași cifre pe săptămâni. Săptămânile fără nimic lipsesc.",
       "day": "Ziua",
       "weekFrom": "Săptămâna din",
-      "keptSince": "Cea mai veche compilare păstrată s-a încheiat pe {{day}}. Cele mai vechi au fost șterse, împreună cu cifrele lor.",
-      "note": "O compilare se numără în ziua în care s-a încheiat (UTC). Mediana: jumătate nu au durat mai mult.",
+      "keptSince": "Cea mai veche construire păstrată s-a încheiat pe {{day}}. Cele mai vechi au fost șterse, împreună cu cifrele lor.",
+      "note": "O construire se numără în ziua în care s-a încheiat (UTC). Mediana: jumătate nu au durat mai mult.",
       "loadFailed": "Cifrele nu au putut fi citite."
     },
     "title": "Depozite",
