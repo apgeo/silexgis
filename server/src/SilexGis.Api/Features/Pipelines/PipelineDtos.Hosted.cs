@@ -45,9 +45,9 @@ public sealed record PipelineGitServerOptionsDto(
 public sealed record PipelineAttachableRepositoryDto(string Name);
 
 /// <summary>Who may push a hosted link's branch, and whether its publications are tagged.</summary>
-/// <param name="ProtectBranch">True: SilexGIS alone. False: SilexGIS and the people who may change where the link fetches from.</param>
+/// <param name="ProtectBranch">True: SilexGIS alone. False: SilexGIS and the people who may change where the link fetches from. Left out, as it is.</param>
 /// <param name="TagPublications">Whether each publication leaves a tag on its commit; left out, as it is.</param>
-public sealed record PipelineDraftSettingsRequest(bool ProtectBranch, bool? TagPublications = null);
+public sealed record PipelineDraftSettingsRequest(bool? ProtectBranch = null, bool? TagPublications = null);
 
 public sealed class PipelineDraftSettingsRequestValidator : AbstractValidator<PipelineDraftSettingsRequest>
 {

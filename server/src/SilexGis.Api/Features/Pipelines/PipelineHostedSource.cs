@@ -275,7 +275,7 @@ internal static class PipelineHostedSource
             return ApiProblems.Conflict(GitAccessCodes.NotHosted, "This link reads a repository at an address; its host decides who may push.");
         }
 
-        if (request.ProtectBranch)
+        if (request.ProtectBranch == true)
         {
             return ApiProblems.Conflict(
                 GitAccessCodes.ProtectionNeedsDrafts,
@@ -288,9 +288,9 @@ internal static class PipelineHostedSource
             await db.SaveChangesAsync(ct);
         }
 
-        if (project.ProtectBranch != request.ProtectBranch)
+        if (request.ProtectBranch is { } protect && project.ProtectBranch != protect)
         {
-            project.ProtectBranch = request.ProtectBranch;
+            project.ProtectBranch = protect;
             await db.SaveChangesAsync(ct);
         }
 
