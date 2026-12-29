@@ -486,10 +486,10 @@ public sealed class PipelineFileValidatorTests
         { "a path for a step", "[ { id: a, uses: ../../bin/sh, target: main } ]", PipelineFile.StepUnknown, "/steps/0/uses" },
         { "commands in no image", "[ { id: a, uses: run.shell, target: main, with: { script: 'true' } } ]", PipelineFile.Schema, "/steps/0/with" },
         { "commands in an image's address", "[ { id: a, uses: run.shell, target: main, with: { image: 'evil.example/x:latest', script: 'true' } } ]", PipelineFile.Schema, "/steps/0/with/image" },
-        { "commands that ask for the network", "[ { id: a, uses: run.shell, target: main, with: { image: tools, script: 'true', network: egress } } ]", PipelineFile.Schema, "/steps/0/with" },
-        { "commands that ask for a secret", "[ { id: a, uses: run.shell, target: main, with: { image: tools, script: 'true', secrets: [token] } } ]", PipelineFile.Schema, "/steps/0/with" },
+        { "commands that ask for the network", "[ { id: a, uses: run.shell, target: main, with: { image: tools, script: 'true', network: egress } } ]", PipelineFile.Schema, "/steps/0/with/network" },
+        { "commands that ask for a secret", "[ { id: a, uses: run.shell, target: main, with: { image: tools, script: 'true', secrets: [token] } } ]", PipelineFile.Schema, "/steps/0/with/secrets" },
         { "commands without end", "[ { id: a, uses: run.shell, target: main, with: { image: tools, script: 'true', seconds: 999999 } } ]", PipelineFile.Schema, "/steps/0/with/seconds" },
-        { "a step that takes commands' settings", "[ { id: a, uses: files.bundle, target: main, with: { script: 'true' } } ]", PipelineFile.Schema, "/steps/0/with" },
+        { "a step that takes commands' settings", "[ { id: a, uses: files.bundle, target: main, with: { script: 'true' } } ]", PipelineFile.Schema, "/steps/0/with/script" },
         { "an id that climbs out", "[ { id: ../../a, uses: survey.loops, target: main } ]", PipelineFile.Schema, "/steps/0/id" },
         { "no target among several", "[ { id: a, uses: survey.loops } ]", PipelineFile.StepTargetNeeded, "/steps/0" },
         { "a target the file does not have", "[ { id: a, uses: survey.loops, target: other } ]", PipelineFile.TargetUnknown, "/steps/0/target" },
@@ -516,20 +516,34 @@ public sealed class PipelineFileValidatorTests
     [Fact]
     public void More_steps_than_a_file_may_have_are_refused_once_however_many_they_are()
     {
-        var many = string.Concat(Enumerable.Range(0, 300).Select(i => $"  - {{ id: s{i}, uses: survey.loops, target: main }}\n"));
+        static string Steps(int count) =>
+            TwoTargets + "steps:\n" + string.Concat(Enumerable.Range(0, count).Select(i => $"  - {{ id: s{i}, uses: survey.loops, target: main }}\n"));
 
-        var result = Validate(TwoTargets + "steps:\n" + many);
+        Validate(Steps(PipelineYamlReader.MaxItems)).Problems.Select(p => p.Code).ShouldBe([PipelineFile.StepsTooMany]);
 
-        result.Problems.Select(p => p.Code).ShouldBe([PipelineFile.StepsTooMany]);
+        // A list longer than any the format has is given up on while it is read.
+        PipelineYamlReader.Read(Encoding.UTF8.GetBytes(Steps(300))).Problem.ShouldNotBeNull().Code.ShouldBe(PipelineFile.TooLarge);
     }
 
     [Fact]
     public void A_long_list_of_needs_is_refused_and_answered_in_a_bounded_list()
     {
-        var needs = string.Join(", ", Enumerable.Range(0, 5000).Select(i => $"n{i}"));
+        static string Names(int count) => string.Join(", ", Enumerable.Range(0, count).Select(i => $"n{i}"));
+        static string[] Files(int needs) =>
+        [
+            TwoTargets + $"steps: [ {{ id: a, uses: survey.loops, target: main, needs: [{Names(needs)}] }} ]\n",
+            TwoTargets + $"stages: [ {{ id: a, needs: [{Names(needs)}] }} ]\n",
+        ];
 
-        Validate(TwoTargets + $"steps: [ {{ id: a, uses: survey.loops, target: main, needs: [{needs}] }} ]\n").Problems.Count.ShouldBeInRange(1, 50);
-        Validate(TwoTargets + $"stages: [ {{ id: a, needs: [{needs}] }} ]\n").Problems.Count.ShouldBeInRange(1, 50);
+        foreach (var file in Files(PipelineYamlReader.MaxItems))
+        {
+            Validate(file).Problems.Count.ShouldBeInRange(1, 50);
+        }
+
+        foreach (var file in Files(5000))
+        {
+            PipelineYamlReader.Read(Encoding.UTF8.GetBytes(file)).Problem.ShouldNotBeNull().Code.ShouldBe(PipelineFile.TooLarge);
+        }
     }
 
     [Fact]

@@ -104,6 +104,7 @@ public sealed class PipelineStageTests(PostgresFixture postgres) : IAsyncLifetim
     public async Task The_file_of_the_release_on_a_stage_is_downloaded_by_the_stages_name()
     {
         var first = await ReleaseAsync("a1", Drawn);
+        await world.World.DbAsync(db => ReleaseBuildTestData.BuildOfAsync(db, first));
         await ReleaseAsync("a2", Drawn);
         await MovedAsync(world.World["owner"].Client, "drawn", first.Number);
 
