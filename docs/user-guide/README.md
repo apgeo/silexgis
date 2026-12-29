@@ -60,6 +60,7 @@ linking out to the reference pages for detail.
 [Karst analyses](features/karst-analyses.md) ·
 [Geology and the stereonet](features/geology.md) ·
 [Cave potential](features/cave-potential.md) ·
+[Water flow and catchments](features/water-flow.md) ·
 [Geodata files](features/geodata.md) ·
 [Georeferenced raster maps](features/georeferenced-maps.md) ·
 [The national cave catalogue](features/cave-catalogue.md) ·
