@@ -412,7 +412,10 @@ public sealed class ImportCommitService(
             .AsNoTracking()
             .Where(i => i.ImportBatchId == batch.Id)
             .ToListAsync(ct);
-        var items = allItems.Where(i => i.FeatureId != null).ToList();
+
+        // A line taken back by itself earlier is not taken back again: its object may have been
+        // restored since, by somebody who meant to keep it.
+        var items = allItems.Where(i => i.FeatureId != null && i.UndoneAt is null).ToList();
 
         var createdIds = items.Select(i => i.FeatureId!.Value).ToHashSet();
         // A line naming a trip is a line that *created* one. The lines of a device-recording
@@ -564,6 +567,12 @@ public sealed class ImportCommitService(
                 .ToListAsync(ct);
             RecordRemoval(going, userId);
             await db.Attachments.Where(a => attachmentIds.Contains(a.Id)).ExecuteDeleteAsync(ct);
+        }
+
+        // Candidates accepted from a search of the ground go back to the list, to be decided again.
+        if (batch.Source == ImportSource.TerrainSearch)
+        {
+            await TerrainSearches.TerrainCandidateDecisions.ReopenAsync(db, batch.Id, createdIds, ct);
         }
 
         batch.RevertedAt = DateTimeOffset.UtcNow;

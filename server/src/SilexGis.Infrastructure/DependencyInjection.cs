@@ -604,6 +604,10 @@ public static class DependencyInjection
         services.AddScoped<Terrain.TerrainFlowAnalysis>();
         services.AddScoped<Terrain.TerrainFlowResultAccess>();
         services.AddScoped<IProcessingJobHandler, TerrainFlowRunHandler>();
+        services.AddScoped<TerrainSearches.GroundFilling>();
+        services.AddScoped<TerrainSearches.TerrainCandidateFinder>();
+        services.AddScoped<TerrainSearches.TerrainCandidateDecisions>();
+        services.AddScoped<IProcessingJobHandler, TerrainSearchHandler>();
         services.AddScoped<IProcessingJobHandler, TerrainDerivativeHandler>();
 
         // Turning those rasters into tiles. The program that does that is a command-line tool, run

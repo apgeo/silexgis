@@ -165,6 +165,8 @@ public static class TestDataTables
         ["survey_topology_references"] = X("written only where the optional karstnet worker runs, by its check of the network figures"),
         ["analysis_results"] = X("kept only once somebody asks how close two caves come"),
         ["terrain_flow_results"] = X("written only when somebody asks the optional analysis program for a run"),
+        ["terrain_searches"] = X("written only when somebody asks for a search of the elevation, which needs the optional analysis program"),
+        ["terrain_candidates"] = X("what such a search found"),
         ["karst_analyses"] = X("written only when somebody asks the optional karstnet worker for an analysis"),
         ["render_nodes"] = X("machines an administrator admits to render flybys; the installation's configuration, not data"),
         ["flyby_renders"] = X("written only when somebody asks for a flyby to be rendered on the server, and deleted after its keeping time"),

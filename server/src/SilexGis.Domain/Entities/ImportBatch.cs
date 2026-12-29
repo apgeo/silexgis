@@ -213,6 +213,13 @@ public enum ImportSource : short
     /// the same batch, so one undo takes the whole import back.
     /// </summary>
     SpeleolocArchive = 5,
+
+    /// <summary>
+    /// Candidates a search of the ground found, accepted from its review list. There is no file:
+    /// the source is the installation's own elevation. The record belongs to the search, so it
+    /// grows with each candidate accepted until it is undone.
+    /// </summary>
+    TerrainSearch = 6,
 }
 
 /// <summary>How the objects in a batch came to exist.</summary>

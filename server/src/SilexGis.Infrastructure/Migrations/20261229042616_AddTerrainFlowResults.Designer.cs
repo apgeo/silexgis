@@ -1069,6 +1069,59 @@ namespace SilexGis.Infrastructure.Migrations
                     b.ToTable("album_shares", (string)null);
                 });
 
+            modelBuilder.Entity("SilexGis.Domain.Entities.AnalysisResult", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ComputedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("computed_at");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("fingerprint");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid?>("OtherSubjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("other_subject_id");
+
+                    b.Property<string>("Result")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("result");
+
+                    b.Property<Guid>("SubjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subject_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_analysis_results");
+
+                    b.HasIndex("OtherSubjectId")
+                        .HasDatabaseName("ix_analysis_results_other_subject_id");
+
+                    b.HasIndex("SubjectId")
+                        .HasDatabaseName("ix_analysis_results_subject_id");
+
+                    b.HasIndex("Kind", "SubjectId", "OtherSubjectId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_analysis_results_kind_subjects");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("Kind", "SubjectId", "OtherSubjectId"), false);
+
+                    b.ToTable("analysis_results", (string)null);
+                });
+
             modelBuilder.Entity("SilexGis.Domain.Entities.ApiAccessKey", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1541,6 +1594,10 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<bool?>("AllEntrancesRecorded")
+                        .HasColumnType("boolean")
+                        .HasColumnName("all_entrances_recorded");
+
                     b.Property<decimal?>("Altitude")
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)")
@@ -1578,6 +1635,10 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)")
                         .HasColumnName("discovery_date");
+
+                    b.Property<int?>("DiscoveryYear")
+                        .HasColumnType("integer")
+                        .HasColumnName("discovery_year");
 
                     b.Property<int>("EntranceCount")
                         .HasColumnType("integer")
@@ -14170,6 +14231,22 @@ namespace SilexGis.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_album_shares_albums_album_id");
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.AnalysisResult", b =>
+                {
+                    b.HasOne("SilexGis.Domain.Entities.Feature", null)
+                        .WithMany()
+                        .HasForeignKey("OtherSubjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_analysis_results_features_other_subject_id");
+
+                    b.HasOne("SilexGis.Domain.Entities.Feature", null)
+                        .WithMany()
+                        .HasForeignKey("SubjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_analysis_results_features_subject_id");
                 });
 
             modelBuilder.Entity("SilexGis.Domain.Entities.ApiAccessKey", b =>

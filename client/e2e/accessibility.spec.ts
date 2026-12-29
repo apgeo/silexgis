@@ -858,6 +858,7 @@ test.describe('the screens the accessibility sweep found broken', () => {
       '/admin/terrain',
       '/cave-potential',
       '/terrain-flow',
+      '/terrain-searches',
       '/catalogue/speologie',
     ]) {
       await gotoRoute(page, route);

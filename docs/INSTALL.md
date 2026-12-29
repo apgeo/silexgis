@@ -1466,7 +1466,8 @@ every cell of the elevation model, first, and the water-flow runs behind
 [surface catchments](user-guide/features/water-flow.md) — are not something the application's own
 raster library can compute. They are run by [WhiteboxTools](https://www.whiteboxgeo.com/), a separate program
 (the MIT-licensed open core, version 2.4.0), when the installation chooses to run it. Without it
-those analyses are listed as not available, saying why; everything else works as before. What the
+those analyses are listed as not available, saying why; everything else works as before. The search for sinkholes and
+possible entrances needs it too. What the
 program is given is an elevation raster and nothing else — never a cave's position.
 
 **In Docker**, start the analysis overlay and tell the application to use it:

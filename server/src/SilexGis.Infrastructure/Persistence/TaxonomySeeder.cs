@@ -606,7 +606,7 @@ public static class TaxonomySeeder
             ("peak", "Peak", FeatureCategory.Surface, point, false, snap, "peak.png", null),
             ("wall", "Wall / Crag", FeatureCategory.Surface, line, false, snap, "fracture_line.png", null),
             ("bivouac", "Bivouac", FeatureCategory.Surface, point, false, snap, "bivouac.png", null),
-            ("exploration_point", "Exploration point", FeatureCategory.Surface, point, false, snap, "exploration_point.png", null),
+            (FeatureTypeSeeds.ExplorationPoint, "Exploration point", FeatureCategory.Surface, point, false, snap, "exploration_point.png", null),
             ("desobstruction", "Desobstruction", FeatureCategory.Surface, point, false, snap, "desobstruction.png", null),
             // By the shared constant rather than a literal: something else resolves this kind by
             // code and answers with an empty board if it is not found, which a rename here would

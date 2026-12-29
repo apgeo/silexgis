@@ -50,6 +50,7 @@ import {
   ProfileOutlined,
   ReadOutlined,
   SafetyCertificateOutlined,
+  ScanOutlined,
   ScheduleOutlined,
   SettingOutlined,
   ShareAltOutlined,
@@ -321,6 +322,9 @@ export function buildNavItems(t: TFunction, gates: NavGates): NavEntry[] {
       // Where surface water runs over an area. Everything on it needs the terrain right, which the
       // page says to a reader who lacks it.
       { key: 'terrain-flow', icon: <NodeIndexOutlined />, label: t('nav.terrainFlow') },
+      // Looking for sinkholes and entrances in the elevation. Needs the terrain right too, which
+      // the page says itself.
+      { key: 'terrain-searches', icon: <ScanOutlined />, label: t('nav.terrainSearches') },
     ]),
     // The filing tree is readable by anyone who may read documents at all; what
     // is on a shelf is decided per document, not by hiding the shelf.

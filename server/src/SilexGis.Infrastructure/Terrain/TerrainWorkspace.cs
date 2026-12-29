@@ -189,6 +189,8 @@ public sealed class TerrainWorkspace(IOptions<TerrainBuildOptions> options, ILog
 
     /// <summary>Not a build's name either.</summary>
     private const string FlowDirectoryName = "terrain-flow";
+    /// <summary>Not a build's name either, for the same reason.</summary>
+    private const string TerrainSearchDirectoryName = "terrain-search";
 
     private readonly string root = Path.GetFullPath(options.Value.BuildRoot, AppContext.BaseDirectory);
     private readonly string spool = Path.GetFullPath(options.Value.SpoolRoot, AppContext.BaseDirectory);
@@ -389,6 +391,24 @@ public sealed class TerrainWorkspace(IOptions<TerrainBuildOptions> options, ILog
 
         return found;
     }
+
+    /// <summary>
+    /// An empty directory for one search of the ground to exchange files with the analysis program
+    /// in. Nothing in it outlives the search: what a search finds is kept as rows.
+    /// </summary>
+    public string NewTerrainSearchRun(Guid searchId)
+    {
+        var directory = TerrainSearchRunFor(searchId);
+        Discard(directory);
+        Directory.CreateDirectory(directory);
+        return directory;
+    }
+
+    /// <summary>Takes away what a search left in its directory.</summary>
+    public void RemoveTerrainSearchRun(Guid searchId) => Discard(TerrainSearchRunFor(searchId));
+
+    private string TerrainSearchRunFor(Guid searchId) =>
+        Path.Combine(root, TerrainSearchDirectoryName, searchId.ToString("N"));
 
     /// <summary>Whether this build's pyramid is where terrain is served from, asked of the disk.</summary>
     /// <remarks>

@@ -276,6 +276,13 @@ public static class ProcessingJobKinds
     public const string TerrainFlowRun = "terrain-flow-run";
 
     /// <summary>
+    /// Search one area's elevation for closed depressions or for signs of cave entrances, and write
+    /// what is found as candidates for somebody to review. On the terrain lane, for the reasons a
+    /// cave-potential run is.
+    /// </summary>
+    public const string TerrainSearch = "terrain-search";
+
+    /// <summary>
     /// Download a region of a planet build of OpenStreetMap vector tiles as the installation's own
     /// basemap, and make it the one served. Asked for by an administrator, one at a time.
     /// </summary>
@@ -474,7 +481,7 @@ public static class ProcessingJobKinds
     public static readonly IReadOnlyList<string> TerrainLane =
         [
             TerrainBuild, TerrainDerivative, BasemapExtract, TestDataGenerate, TestDataRemove,
-            CavePotentialRun, TerrainFlowRun,
+            CavePotentialRun, TerrainFlowRun, TerrainSearch,
         ];
 
     /// <summary>

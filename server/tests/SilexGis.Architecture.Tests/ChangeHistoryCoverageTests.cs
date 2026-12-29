@@ -129,6 +129,8 @@ public class ChangeHistoryCoverageTests
         ["SyncSet"] = "a person's own choice of what their device carries",
         ["SyncSetMember"] = "a person's own choice of what their device carries",
         ["SyncSurveyModelRemoval"] = Machinery + ": a note to phones that a model went",
+        ["TerrainCandidate"] = "a place a search of the ground proposes, waiting to be looked at; the feature made from one, "
+            + "and its taking back, are in the history",
         ["TerrainBuildRaster"] = Derived + ": a terrain build's output",
         ["TerrainBuildSource"] = Machinery + ": what a terrain build read",
         ["TerrainDerivativeRaster"] = Derived + ": a terrain layer's output",
@@ -222,6 +224,7 @@ public class ChangeHistoryCoverageTests
             ["server/src/SilexGis.Infrastructure/Jobs/SurveyCompilationHandler.cs"] = (0, 1, Processing),
             ["server/src/SilexGis.Infrastructure/Jobs/SurveyGraphHandler.cs"] = (0, 1, Processing),
             ["server/src/SilexGis.Infrastructure/Jobs/SurveyMeshHandler.cs"] = (0, 1, Processing),
+            ["server/src/SilexGis.Infrastructure/Jobs/TerrainSearchHandler.cs"] = (0, 1, Processing),
             ["server/src/SilexGis.Infrastructure/Jobs/SurveyUploadPipelineHandler.cs"] = (0, 2, Processing),
             ["server/src/SilexGis.Infrastructure/Jobs/TerrainDerivativeHandler.cs"] = (0, 1, Processing),
             ["server/src/SilexGis.Infrastructure/Jobs/TextExtractionHandler.cs"] = (0, 1, Processing),
