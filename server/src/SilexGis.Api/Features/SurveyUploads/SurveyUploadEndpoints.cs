@@ -14,7 +14,6 @@ using SilexGis.Domain.Permissions;
 using SilexGis.Domain.Pipelines;
 using SilexGis.Domain.Scans;
 using SilexGis.Domain.Surveys;
-using SilexGis.Infrastructure.Jobs;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Scans;
@@ -758,19 +757,7 @@ public static partial class SurveyUploadEndpoints
         db.Features.AsNoTracking()
             .FirstOrDefaultAsync(f => f.Id == id && f.Kind == FeatureKind.Cave && f.DeletedAt == null, ct);
 
-    /// <summary>
-    /// The processing job for an upload, added to the same save as the status change that asks
-    /// for it. No requester is named: the generic "your job finished" notice would arrive with
-    /// nothing to say about a survey, and the notice an upload deserves links to its own page.
-    /// </summary>
-    private static void Queue(SilexGisDbContext db, SurveyUpload upload) =>
-        db.ProcessingJobs.Add(new ProcessingJob
-        {
-            // A point cloud waits on a worker for minutes to hours, so its run goes on the
-            // scans' lane under a kind of its own; the run itself is the same.
-            Kind = ScanOrigins.IsScan(upload.Source) ? ProcessingJobKinds.PointCloudPipeline : ProcessingJobKinds.SurveyUploadPipeline,
-            Payload = JsonSerializer.Serialize(new SurveyUploadPipelinePayload(upload.Id), JsonSerializerOptions.Web),
-        });
+    private static void Queue(SilexGisDbContext db, SurveyUpload upload) => SurveyUploadRunQueue.Add(db, upload);
 
     private static async Task CloseBatchAsync(SilexGisDbContext db, Guid batchId, DateTimeOffset now, CancellationToken ct)
     {
