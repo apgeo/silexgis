@@ -14683,6 +14683,7 @@
       "too_coarse": "The elevation is too coarse for an entrance to show in it, or does not say how fine it is.",
       "analysis_unavailable": "The terrain analysis program is not available on this installation. Ask an administrator.",
       "analysis_timed_out": "The search took longer than this installation allows. Try a larger cell or a smaller area.",
+      "too_many_hollows": "At these thresholds the ground holds too many hollows inside each other. Raise the least depth or the least area, or use a larger cell.",
       "failed": "The search failed. Try again."
     },
     "refusals": {

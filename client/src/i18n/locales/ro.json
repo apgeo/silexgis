@@ -14685,6 +14685,7 @@
       "too_coarse": "Elevația este prea grosieră ca o intrare să se vadă în ea sau nu spune cât de fină este.",
       "analysis_unavailable": "Programul de analiză a terenului nu este disponibil pe această instalare. Întreabă un administrator.",
       "analysis_timed_out": "Căutarea a durat mai mult decât permite această instalare. Încearcă o celulă mai mare sau o zonă mai mică.",
+      "too_many_hollows": "La aceste praguri terenul are prea multe adâncituri una în alta. Ridică adâncimea minimă sau suprafața minimă ori folosește o celulă mai mare.",
       "failed": "Căutarea a eșuat. Încearcă din nou."
     },
     "refusals": {

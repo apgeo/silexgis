@@ -112,6 +112,8 @@ state. **Picture of the ground** puts one of the installation's
 outlines. A hillshade makes a sinkhole easiest to recognise.
 
 At most 2,000 candidates are kept for one search. When more were found, the page gives the number.
+Very low figures over broken ground can give too many hollows inside each other to take apart. The
+search then fails and says so: raise the least depth or the least area, or use a larger cell.
 
 ### Accepting
 

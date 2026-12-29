@@ -112,7 +112,9 @@ stare. **Imaginea terenului** pune sub contururi una dintre
 pe o umbrire a reliefului.
 
 Se păstrează cel mult 2.000 de candidați pentru o căutare. Când s-au găsit mai mulți, pagina spune
-câți.
+câți. Cifre foarte mici pe un teren frământat pot da prea multe adâncituri una în alta pentru a fi
+separate. Căutarea eșuează atunci și o spune: ridică adâncimea minimă sau suprafața minimă ori
+folosește o celulă mai mare.
 
 ### Acceptarea
 

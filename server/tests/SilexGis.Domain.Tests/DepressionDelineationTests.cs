@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Diagnostics;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using NetTopologySuite.Geometries;
 using Shouldly;
+using SilexGis.Domain.Entities;
 using SilexGis.Domain.GroundSearch;
 using SilexGis.Domain.Potential;
 
@@ -240,6 +245,94 @@ public sealed class DepressionDelineationTests
         var filled = InventedGround.Filled(grid, ground);
         var held = found.Where(d => d.Parent is null).SelectMany(d => d.Cells).ToHashSet();
         held.ShouldAllBe(c => filled[c] > ground[c]);
+    }
+
+    // The figures were taken before the nesting step grew with the depth. Whatever keeps a search
+    // at the least thresholds within bounds must not move a search at the ones it starts from.
+    [Theory]
+    [InlineData(TerrainSearchKind.Depressions, 1d, 12d, 40, 37, "4A09901FEAB1E14F")]
+    [InlineData(TerrainSearchKind.Depressions, 30d, 60d, 73, 58, "E196B517DDB1DE7E")]
+    [InlineData(TerrainSearchKind.Entrances, 1d, 12d, 52, 44, "B578CE1A25D38224")]
+    public void At_the_thresholds_a_search_starts_from_the_hollows_are_these(
+        TerrainSearchKind kind, double cellMeters, double relief, int hollows, int nested, string digest)
+    {
+        var start = TerrainSearchRules.Defaults(kind, cellMeters, verticalAccuracyM: null);
+        var grid = InventedGround.Grid(300, 300, cellMeters);
+        var ground = RoughBasin(grid, relief, roughness: relief / 20d);
+
+        var found = DepressionDelineation.Find(
+            grid, ground, InventedGround.Filled(grid, ground), new DepressionLimits(start.MinDepthM, start.MinAreaM2));
+
+        var all = string.Join('\n', found.Select(d => string.Create(
+            CultureInfo.InvariantCulture,
+            $"{d.Parent} {d.DeepestCell} {d.Cells.Count} {d.SpillElevationM:F4} {d.FloorElevationM:F4}")));
+        (found.Count, found.Count(d => d.Parent is not null), Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(all)))[..16])
+            .ShouldBe((hollows, nested, digest));
+    }
+
+    [Fact]
+    public void Growth_asks_for_nothing_a_least_depth_of_a_metre_does_not()
+    {
+        DepressionLimits.GrowthStepM(0.1d).ShouldBe(0.01d, 1e-12);
+        DepressionLimits.GrowthStepM(2d).ShouldBe(0.2d, 1e-12);
+        DepressionLimits.GrowthStepM(1_000d).ShouldBe(0.25d, 1e-12);
+        new DepressionLimits(1d, 0d).NestingStepM.ShouldBeGreaterThanOrEqualTo(DepressionLimits.MostGrowthM);
+        TerrainSearchRules.Defaults(TerrainSearchKind.Depressions, 0.25d, null).MinDepthM.ShouldBeGreaterThanOrEqualTo(1d);
+        TerrainSearchRules.Defaults(TerrainSearchKind.Entrances, 0.25d, null).MinDepthM.ShouldBeGreaterThanOrEqualTo(1d);
+    }
+
+    [Fact]
+    public void A_large_rough_basin_is_searched_at_the_least_thresholds_within_the_bound_and_can_be_called_off()
+    {
+        var grid = InventedGround.Grid(800, 800);
+        var ground = RoughBasin(grid, relief: 20d, roughness: 0.3d);
+        var filled = InventedGround.Filled(grid, ground);
+        Enumerable.Range(0, ground.Length).Count(c => filled[c] - ground[c] > 0.001f).ShouldBeGreaterThan(450_000);
+
+        var took = Stopwatch.StartNew();
+        var found = DepressionDelineation.Find(grid, ground, filled, new DepressionLimits(0.1d, 0d));
+
+        found.Count.ShouldBeGreaterThan(1_000);
+        // The basin itself is among them, and not only the pits in its slopes.
+        found.Max(d => d.Cells.Count).ShouldBeGreaterThan(300_000);
+        found.Sum(d => (long)d.Cells.Count).ShouldBeLessThanOrEqualTo(DepressionDelineation.MaxCopiedCells);
+        took.Elapsed.ShouldBeLessThan(TimeSpan.FromMinutes(2));
+
+        // Called off half way, which is among the hollows already found: it stops there and does
+        // not first draw every one of them.
+        using var calledOff = new CancellationTokenSource(took.Elapsed / 2);
+        Should.Throw<OperationCanceledException>(
+            () => DepressionDelineation.Find(grid, ground, filled, new DepressionLimits(0.1d, 0d), calledOff.Token));
+    }
+
+    [Fact]
+    public void Ground_that_nests_past_the_bound_fails_by_name_before_the_cells_are_copied()
+    {
+        // Hollows at every height of a basin two kilometres deep: thousands of them, each inside
+        // the next and each nearly the size of the basin.
+        var grid = InventedGround.Grid(320, 320);
+        var ground = RoughBasin(grid, relief: 2_000d, roughness: 60d);
+        var filled = InventedGround.Filled(grid, ground);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var failure = Should.Throw<TerrainSearchException>(
+            () => DepressionDelineation.Find(grid, ground, filled, new DepressionLimits(0.1d, 0d)));
+
+        failure.Code.ShouldBe(TerrainSearchFailures.TooManyHollows);
+        (GC.GetAllocatedBytesForCurrentThread() - before).ShouldBeLessThan(2L * sizeof(int) * DepressionDelineation.MaxCopiedCells);
+    }
+
+    /// <summary>A round basin the width of the grid, with wide bumps in it and every cell a little off.</summary>
+    private static float[] RoughBasin(EvidenceGrid grid, double relief, double roughness)
+    {
+        var random = new Random(11);
+        var middle = (grid.Columns - 1) / 2d;
+        var bumps = Enumerable.Range(0, Math.Min(150, grid.Columns / 2))
+            .Select(_ => (C: random.Next(grid.Columns), R: random.Next(grid.Rows), S: 3 + (random.NextDouble() * 15), H: random.NextDouble() * relief / 3d))
+            .ToArray();
+        return InventedGround.Surface(grid, (c, r) =>
+            500d + (relief * (Math.Pow(c - middle, 2) + Math.Pow(r - middle, 2)) / (middle * middle))
+            + bumps.Sum(b => InventedGround.Cone(c, r, b.C, b.R, b.S, b.H)) + (random.NextDouble() * roughness));
     }
 
     private static IReadOnlyList<DelineatedDepression> Find(EvidenceGrid grid, float[] ground) =>

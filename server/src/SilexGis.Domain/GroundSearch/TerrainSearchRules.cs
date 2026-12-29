@@ -243,6 +243,9 @@ public static class TerrainSearchFailures
     /// <summary>The analysis program took longer than the installation allows.</summary>
     public const string AnalysisTimedOut = "terrain_search.analysis_timed_out";
 
+    /// <summary>At these thresholds the ground nests more hollows inside each other than one search may hold.</summary>
+    public const string TooManyHollows = "terrain_search.too_many_hollows";
+
     /// <summary>Anything else.</summary>
     public const string Failed = "terrain_search.failed";
 }
