@@ -479,6 +479,7 @@ public static class SurveyModelEndpoints
         api.MapSurveyModelPlacementEndpoints();
         api.MapSurveyModelCentrelineEndpoints();
         api.MapSurveyModelSurveyLineEndpoints();
+        api.MapSurveyModelComparisonEndpoints();
 
         return api;
     }

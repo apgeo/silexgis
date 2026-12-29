@@ -134,6 +134,9 @@ public class SurveyUploadPipelineHandler(
             return;
         }
 
+        // What waited for this run to prepare the scan is told that nothing more comes.
+        await ScanComparisons.QueueWaitingAsync(db, payload.SurveyUploadId, ct);
+
         // A run somebody had asked to stop, and whose runner was lost before it did, has stopped.
         var stopping = await db.SurveyUploads.AsNoTracking()
             .AnyAsync(u => u.Id == payload.SurveyUploadId && u.StopRequestedAt != null, ct);
@@ -206,6 +209,7 @@ public class SurveyUploadPipelineHandler(
             // Asked to stop, and the application restarted before it had: the run is ended where it
             // was, and not started over to find that out.
             await StopScanAsync(scan, upload, upload.Stage ?? SurveyUploadStage.Archive, ct);
+            await ReleaseComparisonsAsync(upload.Id, ct);
             return;
         }
 
@@ -214,6 +218,12 @@ public class SurveyUploadPipelineHandler(
             // Deleted, or no longer waiting for this run: a job left over from a state the upload has
             // since left has nothing to do.
             logger.LogInformation("Survey upload {UploadId} is not waiting for this run; nothing to do", payload.SurveyUploadId);
+            if (scan is not null)
+            {
+                // The application may have stopped between the end of the run and what follows it.
+                await ReleaseComparisonsAsync(scan.UploadId, ct);
+            }
+
             return;
         }
 
@@ -384,10 +394,42 @@ public class SurveyUploadPipelineHandler(
         }
         finally
         {
+            if (scan is not null)
+            {
+                await ReleaseComparisonsAsync(upload.Id, ct);
+            }
+
             if (runDirectory is not null && !keepRunDirectory)
             {
                 DeleteRunDirectory(runDirectory);
             }
+        }
+    }
+
+    /// <summary>
+    /// Lets the comparisons with a survey go on that waited for this run to prepare the scan, however
+    /// it ended: each finds what the run made, or says that it made nothing. While the scan is still
+    /// being processed, by another process or by this one again, they go on waiting by themselves.
+    /// Never turns a finished run into a failed one.
+    /// </summary>
+    private async Task ReleaseComparisonsAsync(Guid uploadId, CancellationToken ct)
+    {
+        if (ct.IsCancellationRequested)
+        {
+            // The host is stopping: the run is taken up again and ends then, or finds that it has ended.
+            return;
+        }
+
+        try
+        {
+            // Whatever a failed stage left half-added must not ride along with this save.
+            db.ChangeTracker.Clear();
+            await ScanComparisons.QueueWaitingAsync(db, uploadId, ct);
+            await db.SaveChangesAsync(ct);
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested)
+        {
+            logger.LogWarning(e, "The comparisons waiting for survey upload {UploadId} could not be queued", uploadId);
         }
     }
 

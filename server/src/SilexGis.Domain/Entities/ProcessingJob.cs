@@ -310,6 +310,13 @@ public static class ProcessingJobKinds
     public const string PointCloudPipeline = "point-cloud-pipeline";
 
     /// <summary>
+    /// Work out how far apart a scan and a survey of the same cave are, from the outline a run of the
+    /// scan made. Payload: <c>{ "comparisonId": "…" }</c>. On the general lane: it computes for
+    /// seconds and waits on no worker.
+    /// </summary>
+    public const string ScanComparison = "scan-comparison";
+
+    /// <summary>
     /// Closes survey uploads whose device stopped sending before every file arrived. The files
     /// that did arrive stay archived — they are the caver's. Payload: <c>{}</c>.
     /// </summary>
