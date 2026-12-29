@@ -4800,7 +4800,8 @@
         "failedKept": "The last attempt failed. These are the figures from before.",
         "near": "Half of the stations are within {{half}} m of scanned rock and nine of ten within {{nineOfTen}} m; the worst is {{worst}} m, at {{station}}.",
         "legsThrough": "Legs that pass through scanned rock: {{through}} of {{legs}}.",
-        "covered": "Stations where the scan has rock at all: {{covered}} of {{stations}}. The others are further than {{reach}} m from any scanned point and are in no other figure.",
+        "covered": "Stations where the scan has rock at all: {{covered}} of {{stations}}.",
+        "othersFurther": "The others are further than {{reach}} m from any scanned point and are in no other figure.",
         "height": {
           "lower": "All stations lie about {{metres}} m lower than the scan. The two may use different kinds of height; it may also be another level of the cave, or a wrong placement.",
           "higher": "All stations lie about {{metres}} m higher than the scan. The two may use different kinds of height; it may also be another level of the cave, or a wrong placement."

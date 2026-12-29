@@ -4800,7 +4800,8 @@
         "failedKept": "Ultima încercare a eșuat. Acestea sunt cifrele dinainte.",
         "near": "Jumătate dintre stații se află la cel mult {{half}} m de roca scanată, iar nouă din zece la cel mult {{nineOfTen}} m; cea mai îndepărtată este la {{worst}} m: {{station}}.",
         "legsThrough": "Vize care trec prin roca scanată: {{through}} din {{legs}}.",
-        "covered": "Stații lângă care scanarea are rocă: {{covered}} din {{stations}}. Celelalte sunt la mai mult de {{reach}} m de orice punct scanat și nu intră în nicio altă cifră.",
+        "covered": "Stații lângă care scanarea are rocă: {{covered}} din {{stations}}.",
+        "othersFurther": "Celelalte sunt la mai mult de {{reach}} m de orice punct scanat și nu intră în nicio altă cifră.",
         "height": {
           "lower": "Toate stațiile se află cu aproximativ {{metres}} m mai jos decât scanarea. Poate că cele două folosesc feluri diferite de altitudine; poate fi și alt nivel al peșterii sau o plasare greșită.",
           "higher": "Toate stațiile se află cu aproximativ {{metres}} m mai sus decât scanarea. Poate că cele două folosesc feluri diferite de altitudine; poate fi și alt nivel al peșterii sau o plasare greșită."

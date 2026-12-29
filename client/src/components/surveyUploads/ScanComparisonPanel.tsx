@@ -146,8 +146,9 @@ function FiguresInWords({ figures }: { figures: Figures }) {
           {t('scene3d.pointCloud.comparison.covered', {
             covered: whole(figures.covered),
             stations: whole(figures.stations),
-            reach: whole(figures.reachM),
           })}
+          {figures.covered < figures.stations &&
+            ` ${t('scene3d.pointCloud.comparison.othersFurther', { reach: whole(figures.reachM) })}`}
         </Typography.Text>
       )}
       <Typography.Text type="secondary">

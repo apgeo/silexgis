@@ -201,6 +201,14 @@ describe('the comparison in the viewer', () => {
     expect(screen.queryByTestId('scan-compare-again')).toBeNull();
   });
 
+  it('speaks of the stations with no rock near only when there are some', () => {
+    comparisons = [row({ figures: { ...figures, covered: 5 } })];
+    render(<Viewer />);
+    const words = screen.getByTestId('scan-comparison-figures');
+    expect(words).toHaveTextContent('Stations where the scan has rock at all: 5 of 5.');
+    expect(words).not.toHaveTextContent('The others');
+  });
+
   it('leads to the stations and to the legs that go through rock', () => {
     render(<Viewer />);
     fireEvent.click(within(screen.getByTestId('scan-comparison-worst')).getByRole('button', { name: 'mid' }));
