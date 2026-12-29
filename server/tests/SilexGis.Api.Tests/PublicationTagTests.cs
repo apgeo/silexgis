@@ -11,6 +11,7 @@ using SilexGis.Domain;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.GitAccess;
 using SilexGis.Domain.Pipelines.Publishing;
+using SilexGis.Infrastructure.Jobs;
 using SilexGis.Infrastructure.Pipelines.Store;
 
 namespace SilexGis.Api.Tests;
@@ -115,6 +116,37 @@ public sealed class PublicationTagTests(PostgresFixture postgres) : IAsyncLifeti
         (await PublicationAsync(number)).Status.ShouldBe(PipelinePublicationStatus.Applied);
     }
 
+    /// <summary>
+    /// A job the queue gave up — its runner lost on every attempt — or one that failed for another reason
+    /// than the server's says so on the publication, which otherwise would read "being written" for good.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_tag_whose_job_ended_without_writing_it_says_so(bool abandoned)
+    {
+        var number = await PublishAsync(await ReleaseAsync(FirstCommit));
+        var job = (await QueuedAsync()).ShouldHaveSingleItem();
+        await using (var scope = world.Factory.Services.CreateAsyncScope())
+        {
+            var handler = scope.ServiceProvider.GetServices<IProcessingJobHandler>().Single(h => h.Kind == ProcessingJobKinds.GitPublishTag);
+            handler.RunsAgainAfter(new ProcessingJob { Kind = job.Kind, Payload = job.Payload, Attempts = 1 }, new TimeoutException(), CancellationToken.None)
+                .ShouldBeTrue("a database away for a moment costs the tag nothing");
+            if (abandoned)
+            {
+                await handler.AbandonedAsync(job, CancellationToken.None);
+            }
+            else
+            {
+                world.Server.Broken = true;
+                await Should.ThrowAsync<InvalidOperationException>(() => handler.ExecuteAsync(job, CancellationToken.None));
+            }
+        }
+
+        (await TagAsync(number)).GetProperty("errorCode").GetString().ShouldBe(PublicationTags.FailedCode);
+        (await PublicationAsync(number)).Status.ShouldBe(PipelinePublicationStatus.Applied);
+    }
+
     [Fact]
     public async Task A_name_somebody_pushed_on_another_commit_is_left_alone_and_one_already_written_is_not_written_twice()
     {
@@ -153,7 +185,12 @@ public sealed class PublicationTagTests(PostgresFixture postgres) : IAsyncLifeti
         (await QueuedAsync()).ShouldBeEmpty();
         world.Server.TagsOf(repository).ShouldBeEmpty();
 
-        // A caller that says nothing of tags leaves the switch as it is.
+        // A caller that says nothing of tags leaves the switch as it is, and one that says nothing of the
+        // branch leaves its rule: the two are changed by different people at different times.
+        await world.DbAsync(db => db.PipelineProjects.Where(p => p.Id == linkId).ExecuteUpdateAsync(s => s.SetProperty(p => p.ProtectBranch, true)));
+        (await Owner.PutAsJsonAsync($"/api/v1/pipeline-projects/{linkId}/draft-settings", new { tagPublications = false }))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await world.DbAsync(db => db.PipelineProjects.Where(p => p.Id == linkId).Select(p => p.ProtectBranch).SingleAsync())).ShouldBeTrue();
         (await Owner.PutAsJsonAsync($"/api/v1/pipeline-projects/{linkId}/draft-settings", new { protectBranch = false }))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await HostedAsync()).GetProperty("tagPublications").GetBoolean().ShouldBeFalse();

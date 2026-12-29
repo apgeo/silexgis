@@ -42,6 +42,20 @@ public sealed class GitPublishTagHandler(
 {
     public string Kind => ProcessingJobKinds.GitPublishTag;
 
+    // A second run writes nothing twice, so a database that was away for a moment costs the tag nothing.
+    public bool RetriesPassingFailures => true;
+
+    /// <summary>
+    /// A tag whose job was given up says so, instead of reading as one still being written for good.
+    /// Nothing is asked of the server: whether the lost attempt wrote it is not known, and a tag that is
+    /// there is harmless.
+    /// </summary>
+    public Task AbandonedAsync(ProcessingJob job, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        return PayloadOf(job) is { } payload ? GiveUpAsync(payload.PublicationId, ct) : Task.CompletedTask;
+    }
+
     /// <summary>
     /// Gives an applied publication its tag's name and queues the writing of it, both added to the
     /// context for the caller's transaction. Nothing for a link of an address, one whose tags are off,
@@ -64,8 +78,31 @@ public sealed class GitPublishTagHandler(
     public async Task ExecuteAsync(ProcessingJob job, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(job);
-        if (PayloadOf(job) is not { } payload
-            || await db.PipelinePublications.FirstOrDefaultAsync(p => p.Id == payload.PublicationId, ct) is not { } publication
+        if (PayloadOf(job) is not { } payload)
+        {
+            return;
+        }
+
+        try
+        {
+            await TagAsync(payload, ct);
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested && !JobRetry.WillBeRetried(job, e, ct))
+        {
+            db.ChangeTracker.Clear();
+            await GiveUpAsync(payload.PublicationId, CancellationToken.None);
+            throw;
+        }
+    }
+
+    private Task GiveUpAsync(Guid publicationId, CancellationToken ct) =>
+        db.PipelinePublications
+            .Where(p => p.Id == publicationId && p.TagName != null && p.TaggedAt == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.TagErrorCode, PublicationTags.FailedCode), ct);
+
+    private async Task TagAsync(TagPayload payload, CancellationToken ct)
+    {
+        if (await db.PipelinePublications.FirstOrDefaultAsync(p => p.Id == payload.PublicationId, ct) is not { } publication
             || publication is not { Status: PipelinePublicationStatus.Applied, TaggedAt: null, TagName: { } tag })
         {
             return;

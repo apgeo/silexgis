@@ -54,6 +54,9 @@ internal sealed class FakeGitServer : IGitServer
     /// <summary>Every call fails as a refused credential.</summary>
     public bool Unauthorized { get; set; }
 
+    /// <summary>Every call fails in a way that is no answer of a git server: a defect, not a failure to wait out.</summary>
+    public bool Broken { get; set; }
+
     /// <summary>The calls made, by name, in order.</summary>
     public ConcurrentQueue<string> Calls { get; } = new();
 
@@ -441,6 +444,11 @@ internal sealed class FakeGitServer : IGitServer
     private Task<T> Run<T>(string call, Func<T> body)
     {
         Calls.Enqueue(call);
+        if (Broken)
+        {
+            return Task.FromException<T>(new InvalidOperationException("The stand-in is broken on purpose."));
+        }
+
         if (Down)
         {
             return Task.FromException<T>(new GitServerException(GitServerFailure.Unreachable));
