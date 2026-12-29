@@ -191,6 +191,8 @@ const DYNAMIC_KEY_FAMILIES: readonly string[] = [
   'pipelineData.people.rung.',
   'pipelineJoin.failures.',
   'pipelineJoin.findings.',
+  'pipelineJoin.full.reasons.',
+  'pipelineJoin.full.wrong.',
   'pipelineJoin.hints.',
   'pipelineJoin.refusals.',
   'pipelineJoin.remarks.',

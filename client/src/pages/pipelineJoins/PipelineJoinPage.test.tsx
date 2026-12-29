@@ -283,3 +283,112 @@ describe('joining a survey to a project', () => {
     expect(await field(NEW)).toBeEnabled();
   });
 });
+
+describe('all the options of a join', () => {
+  const more = async () => fireEvent.click(await screen.findByTestId('join-more-options'));
+
+  it('opens by itself for a request the short form cannot show, and offers no way back until it can', async () => {
+    show(checked({ ...REQUEST, comment: 'one line' }));
+    expect(await screen.findByTestId('join-full-form')).toBeInTheDocument();
+    expect(screen.getByTestId('join-more-options')).toBeDisabled();
+    fireEvent.change(screen.getByTestId('join-comment'), { target: { value: '' } });
+    await waitFor(() => expect(screen.getByTestId('join-more-options')).toBeEnabled());
+    fireEvent.click(screen.getByTestId('join-more-options'));
+    expect(screen.queryByTestId('join-full-form')).toBeNull();
+    expect(screen.getByTestId('join-station-new')).toHaveTextContent('0@branch');
+  });
+
+  it('adds a tie, keeps it here until it is whole, and sends the whole request', async () => {
+    show(checked(REQUEST));
+    await more();
+    fireEvent.click(screen.getByTestId('join-add-tie'));
+    expect(screen.getByTestId('join-incomplete')).toBeInTheDocument();
+    expect(screen.getByTestId('join-try')).toBeDisabled();
+    const second = within(screen.getByTestId('join-tie-1'));
+    for (const [name, text, row] of [[NEW, '4@', '4@branch'], [PROJECT, '1@s', '1@system']] as const) {
+      const input = second.getByRole('combobox', { name });
+      input.focus();
+      fireEvent.change(input, { target: { value: text } });
+      await screen.findByRole('option', { name: row });
+      fireEvent.keyDown(input, { key: 'Enter', keyCode: 13 });
+    }
+    await waitFor(() => expect(saves()).toHaveLength(1));
+    expect(saves()[0]!.request.ties).toHaveLength(2);
+    expect(saves()[0]!.request.ties![1]!.stations!.map((station) => station.name)).toEqual(['4@branch', '1@system']);
+  });
+
+  it('writes ties in the order they are put in', async () => {
+    const two = { ...REQUEST, ties: [...REQUEST.ties!, ...withSimpleTie(null, { new: '4@branch', project: '1@system' }).ties!] };
+    show(checked(two));
+    fireEvent.click(await screen.findByRole('button', { name: 'Move tie 2 up' }));
+    await waitFor(() => expect(saves()).toHaveLength(1));
+    expect(saves()[0]!.request.ties!.map((tie) => tie.stations![0]!.name)).toEqual(['4@branch', '0@branch']);
+  });
+
+  it('takes a fixed point, says which number is not one, and never keeps the numbers in the browser', async () => {
+    show(checked(REQUEST));
+    await more();
+    const tie = within(screen.getByTestId('join-tie-0'));
+    fireEvent.click(tie.getByText('Fixed point'));
+    const typeInto = (axis: string, value: string) => fireEvent.change(screen.getByTestId(`join-tie-0-${axis}`), { target: { value } });
+    fireEvent.change(tie.getByRole('combobox', { name: 'Coordinate system' }), { target: { value: 'UTM34N' } });
+    typeInto('x', '500000,5');
+    typeInto('y', '5100000');
+    typeInto('z', '800');
+    expect(screen.getByText(/A number with a decimal point/)).toBeInTheDocument();
+    expect(Object.values({ ...sessionStorage }).join()).not.toMatch(/5100000/);
+    expect(saves()).toEqual([]);
+    typeInto('x', '500000.5');
+    await waitFor(() => expect(saves()).toHaveLength(1), { timeout: 3000 });
+    expect(saves()[0]!.request.ties).toEqual([
+      { kind: 'fix', station: { side: 'new', name: '0@branch' }, cs: 'UTM34N', x: '500000.5', y: '5100000', z: '800' },
+    ]);
+  });
+
+  it('offers the places with their reasons, and where SilexGIS put it', async () => {
+    show(checked(REQUEST));
+    await more();
+    const places = await screen.findByTestId('join-places');
+    expect(await within(places).findByRole('radio', { name: /system, in system\.th.*a survey above it/ })).toBeInTheDocument();
+    expect(within(places).getByRole('radio', { name: /SilexGIS chooses; now: north\.system/ })).toBeChecked();
+    fireEvent.click(within(places).getByRole('radio', { name: /a survey above it/ }));
+    await waitFor(() => expect(saves()[0]?.request.place).toEqual({ file: 'system.th', survey: 'system' }));
+  });
+
+  it('asks for a system of its own points only while they are kept', async () => {
+    show(checked(REQUEST, { reading: aReading({ newFixes: 2, newSystems: ['UTM34N'], caveProtected: true }) }));
+    await more();
+    expect(screen.getByText(/The survey has 2\./)).toHaveTextContent('kept hidden');
+    expect(screen.queryByTestId('join-own-system')).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: 'Keep them' }));
+    expect(screen.getByTestId('join-own-system')).toBeInTheDocument();
+    await waitFor(() => expect(saves()[0]?.request.ownFixes).toBe('keep'));
+    fireEvent.click(screen.getByRole('radio', { name: 'Take them out' }));
+    await waitFor(() => expect(saves()[1]?.request).toMatchObject({ ownFixes: 'remove', coordinateSystem: null }));
+  });
+
+  it('shows the declination the upload was sent with and uses it only when told', async () => {
+    show(checked(REQUEST, { reading: aReading({ uploadDeclination: 4.5 }) }));
+    await more();
+    expect(screen.getByTestId('join-declination')).toHaveValue('');
+    fireEvent.click(screen.getByTestId('join-declination-use'));
+    await waitFor(() => expect(saves()[0]?.request.declination).toBe('4.5'));
+  });
+
+  it('puts a finding at the field it is about', async () => {
+    show(checked({ ...REQUEST, folder: 'surveys' }, {}, [{ code: 'join.file_exists', level: 'stops', field: 'folder', file: 'surveys/branch.th', name: null }]));
+    const form = await screen.findByTestId('join-full-form');
+    expect(within(form).getByText(/already has surveys\/branch\.th/)).toBeInTheDocument();
+  });
+
+  it('puts a map of the survey into one of the project', async () => {
+    const map = (name: string, holdsScraps = false) => ({ name, file: 'maps.th', projection: 'plan', holdsScraps });
+    show(checked(REQUEST, { reading: aReading({ newMaps: [map('branch-plan')], projectMaps: [map('all-plan@system'), map('north-plan@system', true)] }) }));
+    await more();
+    fireEvent.click(screen.getByTestId('join-add-map'));
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'goes into' }));
+    // The name stands twice: in the list drawn and in the one read aloud.
+    fireEvent.click((await screen.findAllByText('all-plan@system')).at(-1)!);
+    await waitFor(() => expect(saves()[0]?.request.maps).toEqual([{ map: 'branch-plan', into: 'all-plan@system' }]));
+  });
+});

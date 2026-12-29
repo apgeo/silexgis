@@ -14,6 +14,7 @@ import {
 } from '../../api/hooks.ts';
 import Button from '../../components/Button.tsx';
 import PageHeader from '../../components/PageHeader.tsx';
+import FullForm from '../../components/pipelines/joins/FullForm.tsx';
 import JoinChanges from '../../components/pipelines/joins/JoinChanges.tsx';
 import JoinDownload from '../../components/pipelines/joins/JoinDownload.tsx';
 import JoinFindings from '../../components/pipelines/joins/JoinFindings.tsx';
@@ -21,7 +22,7 @@ import JoinTrial from '../../components/pipelines/joins/JoinTrial.tsx';
 import JoinModels from '../../components/pipelines/joins/JoinModels.tsx';
 import SimpleTieForm from '../../components/pipelines/joins/SimpleTieForm.tsx';
 import { isSendable } from '../../components/pipelines/joins/joinForm.ts';
-import { tiedStations, withStation } from '../../components/pipelines/joins/joinRequest.ts';
+import { fitsSimple, tieFor, tiedStations, withStation } from '../../components/pipelines/joins/joinRequest.ts';
 import { joinFailureText, joinRequestErrorText } from '../../components/pipelines/joins/joinTexts.ts';
 import { useJoinDraft } from '../../components/pipelines/joins/useJoinDraft.ts';
 import { MODELS_ID, useJoinModels, type JoinModel } from '../../components/pipelines/joins/useJoinModels.ts';
@@ -107,11 +108,22 @@ function JoinBody({ join }: { join: PipelineJoin }) {
     }
   };
 
+  const [askedFull, setAskedFull] = useState(false);
+  // Which tie of the full form a station pressed in the model goes into.
+  const [atHand, setAtHand] = useState(0);
+
   const showStation = (model: JoinModel, name?: string) => {
     models.show(model, name);
     document.getElementById(MODELS_ID)?.scrollIntoView({ block: 'nearest' });
   };
 
+  // Both forms edit the one request. What the short one cannot show opens in the full one.
+  const shortEnough = fitsSimple(draft.request);
+  if (!shortEnough && !askedFull) {
+    // Stays open once open: taking back what the short one cannot show must not close it under the person's hands.
+    setAskedFull(true);
+  }
+  const full = askedFull || !shortEnough;
   const stations = {
     join,
     proposals,
@@ -242,7 +254,17 @@ function JoinBody({ join }: { join: PipelineJoin }) {
               }
             >
               <Flex vertical gap={12}>
-                <SimpleTieForm {...stations} draft={draft} />
+                {full ? (
+                  <FullForm {...stations} draft={draft} atHand={atHand} onAtHand={setAtHand} />
+                ) : (
+                  <SimpleTieForm {...stations} draft={draft} />
+                )}
+                <Flex gap={8} align="center" wrap>
+                  <Button size="small" disabled={full && !shortEnough} onClick={() => setAskedFull(!full)} data-testid="join-more-options">
+                    {t(full ? 'pipelineJoin.fewerOptions' : 'pipelineJoin.moreOptions')}
+                  </Button>
+                  {full && !shortEnough && <Typography.Text type="secondary">{t('pipelineJoin.fewerOptionsOff')}</Typography.Text>}
+                </Flex>
                 {draft.error !== null && (
                   <Alert
                     type="error"
@@ -258,7 +280,7 @@ function JoinBody({ join }: { join: PipelineJoin }) {
               join={join}
               request={draft.request}
               view={models}
-              onUse={(side, name) => draft.edit(withStation(draft.request, 0, side, name))}
+              onUse={(side, name) => draft.edit(withStation(draft.request, tieFor(draft.request, full ? atHand : 0, side), side, name))}
               onSearch={(side, text) => setProposals({ [side]: { text } })}
             />
             <JoinFindings join={join} stale={stale && join.check !== null} />
