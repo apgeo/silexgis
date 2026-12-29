@@ -193,6 +193,17 @@ the machine is there at all.
 builds it holds. It also says how many build steps this server runs at once and, besides those, how many may
 wait for build workers or run on them at once: a step that waits for a machine keeps nothing on the server busy.
 
+### Charts of the builds
+
+The **Charts** tab of the same page draws how builds went over 7, 30 or 90 days or a year: how they ended, how long they
+waited and ran, and the processor time, memory and space they took. **Where it ran** narrows it to one place where steps
+run: this server, its compiler, the compile service, or one build worker. **Show as a table** gives the same figures as
+text. A build counts on the day it ended.
+
+The charts count only the builds that are still kept: when old builds are removed their figures go with them, and the
+page says how far back it can see. The same charts for one repository are on its row of the cave's **Repositories** card,
+under **Builds over time**, for whoever may see its builds.
+
 ## What a build says
 
 | The build says | What it means, and what to do |

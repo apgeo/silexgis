@@ -97,6 +97,11 @@ and "search this slope", and it is the one field nobody can reconstruct later.
 Add an entrance from the cave's page, from the map's *New entrance here* tool, or by
 right-clicking the map.
 
+**Who may edit an entrance.** Whoever may edit the cave may edit its entrances. A rule on one entrance (its page,
+**Permissions**) decides for that entrance instead, whichever way it says: you can let somebody edit just that one, or
+keep somebody away from it although they may edit the cave. Choosing the main entrance, moving it or deleting it always
+needs the right to edit the cave as well, because the cave is drawn there.
+
 ---
 
 ## What a cave's page grows

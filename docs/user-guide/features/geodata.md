@@ -51,6 +51,11 @@ into their lithology — see [Importing a geology map](geology.md#importing-a-ge
 Search by name, edit a geofile's details, delete it — which deletes its imported features
 with it, and the confirmation says so.
 
+**When a cave is closed to you.** If you tied a layer or a map to a cave you may no longer see, it disappears from your
+lists and from the map. The page then shows a notice, *A layer of yours is tied to a cave you may not see*, with one line
+for each: what kind it is and the day you uploaded it, and nothing more. You can delete it there. To have it untied from
+the cave instead, ask an administrator.
+
 ### Filtering the list
 
 Beside the search box, **Conditions…** opens the same condition editor as the gallery, on the
@@ -95,6 +100,9 @@ For an import that created **trips**, it adds that each of those can be restored
 how long — they are on [Deleted trips](trips.md#deleting-and-restoring-a-trip). The detail of an
 undone import marks each such object *Deleted* and links to where it is put back.
 
+An import is undone whole or not at all. When one of the entrances it made has a rule that keeps you from deleting it, the
+undo is refused and says so; an administrator can do it.
+
 If the source file has since been deleted, the row says so; if the import created nothing, it
 says that too.
 
@@ -116,7 +124,8 @@ applies, and the result of an undo says which fields it left.
   The upload counts as undone once every line has been.
 - **Undo anyway** puts back the fields that were changed since as well. The later changes are
   overwritten, but they stay in the cave's [history](history-and-audit.md), so they can be put back
-  from there. A position you may not see exactly is never put back, whatever you press.
+  from there. A position you may not see exactly is never put back, whatever you press, and an entrance whose own
+  rule keeps you from editing it is left as it is.
 
 Only the account that confirmed the upload, or an administrator, can undo it. Once a line has
 been undone — even with a field left — it cannot be undone again from here; the field that was

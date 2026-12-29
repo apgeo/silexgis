@@ -140,6 +140,9 @@ Vezi [Geodate → Importuri](geodata.md#importuri) și
 [Anularea unei încărcări de pe telefon](geodata.md#anularea-unei-încărcări-de-pe-telefon) pentru ce
 arată ecranul din fiecare linie și cum se ia înapoi un singur rând sau întreaga încărcare.
 
+Pentru un telefon sunt valabile aceleași drepturi ca în browser. Când o regulă pusă pe o intrare oprește contul lui să o
+editeze, schimbarea este refuzată pentru acea intrare, pe nume, iar restul încărcării intră.
+
 Aceeași încărcare se vede și din partea cealaltă: în [istoricul](history-and-audit.md) unei peșteri
 sau al unui obiect, fiecare modificare făcută de ea este etichetată *Încărcare de pe telefon* și
 trimite la încărcarea din care face parte.

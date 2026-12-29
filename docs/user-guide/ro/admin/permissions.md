@@ -127,7 +127,8 @@ straturile și planșele legate de ea și documentele care țin numai de ea: fi�
 sau intrărilor ei, fotografiile ei, sursele și desenele topografice, fișierele modelului 3D și ale
 norului de puncte și ce a publicat un pipeline în ea. Pentru acea persoană ele nu există și nu apar
 în nicio listă, căutare, numărătoare, hartă sau export. O regulă scrisă chiar pe unul dintre ele
-decide în continuare pentru el — dacă permiți o intrare sau un document, acela rămâne deschis. Un
+decide în continuare pentru el — dacă permiți o intrare sau un document, acela rămâne deschis; iar o
+regulă care ține pe cineva departe de o intrare o face chiar dacă persoana poate edita peștera. Un
 document legat și de ceva ce persoana poate vedea, de exemplu o tură, rămâne vizibil, fără să
 numească peștera. Turele și taberele care au fost în peșteră rămân și ele vizibile, fără peșteră —
 dar raportul păstrat pe o astfel de tură sau tabără, cel generat de aplicație sau cel pus de club în

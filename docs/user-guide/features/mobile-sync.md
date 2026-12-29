@@ -137,6 +137,9 @@ See [Geodata → Imports](geodata.md#imports), and
 [Undoing an upload from a phone](geodata.md#undoing-an-upload-from-a-phone) for what the screen
 shows of each line and how a single row, or the whole upload, is taken back.
 
+The same rights hold for a phone as in the browser. When a rule on one entrance keeps its account from editing that
+entrance, the change is refused for that entrance by name, and the rest of the upload goes in.
+
 The same upload is visible from the other end: in a cave's or feature's
 [history](history-and-audit.md), each change it made is tagged *Phone upload* and links to the
 upload it belongs to.

@@ -98,6 +98,11 @@ O peșteră are una sau mai multe intrări, fiecare o înregistrare proprie, cu 
 Adaugi o intrare din pagina peșterii, din unealta *Intrare nouă aici* a hărții, sau prin clic
 dreapta pe hartă.
 
+**Cine poate edita o intrare.** Cine poate edita peștera îi poate edita și intrările. O regulă pusă pe o singură intrare
+(pagina ei, **Permisiuni**) hotărăște pentru acea intrare, orice ar spune: poți lăsa pe cineva să editeze doar acea intrare
+sau poți ține pe cineva departe de ea, deși poate edita peștera. Pentru a alege, muta sau șterge intrarea principală îți
+trebuie mereu și dreptul de a edita peștera, pentru că peștera este desenată acolo.
+
 ---
 
 ## Ce crește pe pagina unei peșteri
