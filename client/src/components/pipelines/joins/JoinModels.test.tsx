@@ -20,10 +20,13 @@ vi.mock('../../../caveview/webglAvailable.ts', () => ({ webglAvailable: () => tr
 let viewer: SurveyViewerProps | null = null;
 let mounted = 0;
 vi.mock('../../caveview/SurveyViewer.tsx', async () => {
-  const { useEffect } = await vi.importActual<typeof import('react')>('react');
+  const { useLayoutEffect } = await vi.importActual<typeof import('react')>('react');
   function Viewer(props: SurveyViewerProps) {
-    viewer = props;
-    useEffect(() => {
+    // Both are noted when the viewer comes on screen, so that no look at them falls between the two.
+    useLayoutEffect(() => {
+      viewer = props;
+    });
+    useLayoutEffect(() => {
       mounted += 1;
       return () => {
         mounted -= 1;
