@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { create } from 'zustand';
+import type { CatchmentQuestion, TerrainFlowProduct } from '../api/hooks/terrainFlow.ts';
 import type { ClusterCell } from '../geo/cluster.ts';
 import type { FilterDocument } from '../filters/types.ts';
 import type { FilterLayerSpec } from '../map/filterLayerList.ts';
@@ -173,6 +174,15 @@ interface WorkspaceState {
    */
   visibleCavePotentialIds: string[];
   setCavePotentialVisible: (id: string, visible: boolean) => void;
+  /**
+   * The water-flow runs on the map, each with the one picture of it that is shown. Session state
+   * only, for the reason above.
+   */
+  terrainFlowPictures: Record<string, TerrainFlowProduct>;
+  setTerrainFlowPicture: (id: string, product: TerrainFlowProduct | null) => void;
+  /** The place whose catchment is being looked at on the map, asked for there or on a feature's page. */
+  catchmentQuestion: CatchmentQuestion | null;
+  askCatchment: (question: CatchmentQuestion | null) => void;
   /**
    * Per-overlay opacity (0..1) for the built-in vector overlays (keyed by their layer id:
    * 'entrances', 'surface-features', 'centerlines') and for each geofile (keyed by geofile
@@ -399,6 +409,15 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         ? [...new Set([...state.visibleCavePotentialIds, id])]
         : state.visibleCavePotentialIds.filter((x) => x !== id),
     })),
+  terrainFlowPictures: {},
+  setTerrainFlowPicture: (id, product) =>
+    set((state) => {
+      const rest = { ...state.terrainFlowPictures };
+      delete rest[id];
+      return { terrainFlowPictures: product === null ? rest : { ...rest, [id]: product } };
+    }),
+  catchmentQuestion: null,
+  askCatchment: (question) => set({ catchmentQuestion: question }),
   overlayOpacity: {},
   setOverlayOpacity: (key, opacity) =>
     set((state) => ({ overlayOpacity: { ...state.overlayOpacity, [key]: opacity } })),

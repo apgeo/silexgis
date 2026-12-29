@@ -44,6 +44,7 @@ import {
   MobileOutlined,
   MonitorOutlined,
   PictureOutlined,
+  NodeIndexOutlined,
   PieChartOutlined,
   ProfileOutlined,
   ReadOutlined,
@@ -314,6 +315,9 @@ export function buildNavItems(t: TFunction, gates: NavGates): NavEntry[] {
       // signed-in reader may write; running one and reading its maps need the terrain right, which
       // the page itself says to a reader who lacks it.
       { key: 'cave-potential', icon: <HeatMapOutlined />, label: t('nav.cavePotential') },
+      // Where surface water runs over an area. Everything on it needs the terrain right, which the
+      // page says to a reader who lacks it.
+      { key: 'terrain-flow', icon: <NodeIndexOutlined />, label: t('nav.terrainFlow') },
     ]),
     // The filing tree is readable by anyone who may read documents at all; what
     // is on a shelf is decided per document, not by hiding the shelf.

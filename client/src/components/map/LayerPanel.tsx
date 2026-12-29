@@ -132,6 +132,8 @@ interface LayerPanelProps {
   cavePotentialResults?: CavePotentialResultInfo[];
   visibleCavePotentialIds?: string[];
   onCavePotentialVisibleChange?: (id: string, visible: boolean) => void;
+  /** The list of water-flow runs, drawn under the cave-potential maps. */
+  terrainFlow?: ReactNode;
   /** Fired when a layer's checkbox in the composer tree is toggled. */
   onOverlayVisibilityChanged: (layer: OlLayerBase, visible: boolean) => void;
   /** The photo libraries this installation is pointed at, as this account may see them; empty when none. */
@@ -220,6 +222,7 @@ export default function LayerPanel({
   cavePotentialResults = [],
   visibleCavePotentialIds = [],
   onCavePotentialVisibleChange,
+  terrainFlow,
   onOverlayVisibilityChanged,
   photoLibraries,
   unconfiguredPhotoLibraries,
@@ -1174,6 +1177,7 @@ export default function LayerPanel({
           </div>
         </>
       )}
+      {terrainFlow}
       {rasters.length > 0 && (
         <>
           <Divider style={{ margin: '12px 0' }} />

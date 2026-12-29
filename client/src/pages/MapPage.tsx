@@ -21,10 +21,12 @@ import {
   usePhotoLibraries,
   useTerrainDerivatives,
   useCavePotentialResults,
+  useTerrainFlowResults,
   useSurveyModel,
 } from '../api/hooks.ts';
 import { useGeofileLayers, useRasterMapLayers } from '../api/hooks/mapLayers.ts';
 import MapLayerReadsNotice from '../components/map/MapLayerReadsNotice.tsx';
+import TerrainFlowLayerList from '../components/map/TerrainFlowLayerList.tsx';
 import { useIsMobile } from '../hooks/useIsMobile.ts';
 import { useEditScope } from '../components/map/useEditScope.ts';
 import { useOverviewMap } from '../components/map/useOverviewMap.ts';
@@ -274,6 +276,8 @@ export default function MapPage() {
   const setTerrainDerivativeVisible = useWorkspaceStore((s) => s.setTerrainDerivativeVisible);
   const visibleCavePotentialIds = useWorkspaceStore((s) => s.visibleCavePotentialIds);
   const setCavePotentialVisible = useWorkspaceStore((s) => s.setCavePotentialVisible);
+  const terrainFlowPictures = useWorkspaceStore((s) => s.terrainFlowPictures);
+  const setTerrainFlowPicture = useWorkspaceStore((s) => s.setTerrainFlowPicture);
   const rasterOpacity = useWorkspaceStore((s) => s.rasterOpacity);
   const setRasterOpacity = useWorkspaceStore((s) => s.setRasterOpacity);
   const overlayOpacity = useWorkspaceStore((s) => s.overlayOpacity);
@@ -300,6 +304,8 @@ export default function MapPage() {
   // the route requires of everybody: without it the request is a refusal every few minutes.
   const { data: cavePotential } = useCavePotentialResults(mayReadTerrain);
   const cavePotentialResults = useMemo(() => cavePotential ?? [], [cavePotential]);
+  const { data: terrainFlow } = useTerrainFlowResults(mayReadTerrain);
+  const terrainFlowResults = useMemo(() => terrainFlow ?? [], [terrainFlow]);
 
   // The toolbar mixes drawing new features with modifying existing ones, so either
   // domain-level right shows it — and so does the right to change the one feature selected, which
@@ -353,11 +359,13 @@ export default function MapPage() {
     readyRasters,
     derivativeLayers,
     cavePotentialResults,
+    terrainFlowResults,
     visibleGeofileIds,
     visibleTileOverlayIds,
     visibleRasterIds,
     visibleTerrainDerivativeIds,
     visibleCavePotentialIds,
+    terrainFlowPictures,
     overlayOpacity,
     tileOverlayOpacity,
     rasterOpacity,
@@ -680,6 +688,13 @@ export default function MapPage() {
       cavePotentialResults={cavePotentialResults}
       visibleCavePotentialIds={visibleCavePotentialIds}
       onCavePotentialVisibleChange={setCavePotentialVisible}
+      terrainFlow={
+        <TerrainFlowLayerList
+          results={terrainFlowResults}
+          shown={terrainFlowPictures}
+          onShow={setTerrainFlowPicture}
+        />
+      }
       onOverlayVisibilityChanged={onOverlayVisibilityChanged}
       photoLibraries={photoLibraries}
       suspendedPhotoLibraries={suspendedPhotoLibraries}

@@ -67,6 +67,7 @@
     "registryRegions": "Regions",
     "registryCategories": "Categories",
     "cavePotential": "Cave potential",
+    "terrainFlow": "Water flow",
     "publishedTrips": "Published trips",
     "testData": "Test data",
     "renderNodes": "Render nodes",
@@ -693,6 +694,7 @@
     "contextAdd": "Add feature",
     "contextNewCave": "New cave here",
     "contextNewEntrance": "New entrance here",
+    "contextCatchment": "Catchment above this point",
     "contextCopyCoords": "Copy coordinates",
     "coordsCopied": "Coordinates copied.",
     "heatmap": "Entrance heatmap",
@@ -14309,5 +14311,138 @@
     "loadFailed": "The page could not be loaded.",
     "caves": "Caves: {{caves}}",
     "ends": "Available until {{date}}"
+  },
+  "terrainFlow": {
+    "page": {
+      "title": "Water flow",
+      "intro": "Where rain that stays on the surface would run, gather and linger over an area, worked out from the shape of the ground alone. It knows nothing of soil, rock or what happens underground.",
+      "catchmentHint": "Once a run covers a place, its catchment can be drawn: right-click the map there, or use the button on the page of a sinkhole or of a sink.",
+      "runs": "Runs",
+      "newRun": "New run",
+      "noRuns": "No run yet. Ask for one over an area.",
+      "needsTerrain": "Water flow needs the right to read the terrain, which your account does not hold.",
+      "noElevation": "No elevation has been built on this installation yet, so there is no ground to follow water over.",
+      "noProgram": "The terrain-analysis program (WhiteboxTools) is not set up on this installation. An administrator can add it.",
+      "columns": {
+        "area": "Area",
+        "settings": "Settings",
+        "status": "State",
+        "computed": "Date",
+        "requestedBy": "Asked for by",
+        "actions": "Actions"
+      },
+      "unnamedArea": "Unnamed area",
+      "you": "You",
+      "someone": "A club member",
+      "groundReplaced": "Older ground",
+      "groundReplacedHint": "This run was made from an elevation that has since been replaced.",
+      "filesMissing": "The files of this run are no longer on the server. Delete it and run it again.",
+      "filesMissingTag": "Files missing",
+      "summary": "Places where water stops: {{sinks}}. Ground that also takes in water from beyond what was computed: {{edge}} %.",
+      "tooFine": "The elevation here is only as fine as {{source}} m. A larger cell gives a steadier result.",
+      "showOnMap": "Show on map",
+      "deleteConfirm": "Delete this run and its pictures?",
+      "deleteOf": "Delete the run over {{name}}"
+    },
+    "run": {
+      "title": "New water-flow run",
+      "area": "Area",
+      "areaPlaceholder": "Type the name of an area",
+      "noArea": "No area of that name",
+      "cell": "Cell size (m)",
+      "margin": "Ground around the area (m)",
+      "sizeHint": "The ground around the area lets water in from outside it: use more where the area does not reach the watershed. One run covers at most {{cells}} cells.",
+      "hollows": "Closed hollows",
+      "keep": "Keep them: water that runs in stays there (dolines)",
+      "fill": "Fill them: water runs on over them",
+      "shallow": "Fill hollows no deeper than (m)",
+      "shallowHint": "Small hollows are often flaws of the elevation. Leave 0 to keep every hollow.",
+      "start": "Run",
+      "queued": "Queued. The run appears in the list when it is ready.",
+      "failed": "The run could not be queued."
+    },
+    "hollows": {
+      "kept": "hollows kept",
+      "filled": "hollows filled",
+      "shallowFilled": "hollows up to {{depth}} m filled"
+    },
+    "ground": {
+      "m2": "{{value}} m²",
+      "ha": "{{value}} ha",
+      "km2": "{{value}} km²"
+    },
+    "layers": {
+      "title": "Water flow",
+      "hint": "Surface water over one area, from the shape of the ground. Choose a picture to show.",
+      "cell": "{{meters}} m cells",
+      "pictureOf": "Picture of the run over {{name}}",
+      "notShown": "Not shown"
+    },
+    "products": {
+      "accumulation": "Drained ground",
+      "wetness": "Wetness index",
+      "planCurvature": "Plan curvature",
+      "profileCurvature": "Profile curvature"
+    },
+    "legend": {
+      "perMetre": "{{value}} per m",
+      "accumulation": {
+        "low": "{{value}}",
+        "high": "{{value}}",
+        "hint": "How much ground drains through each cell. The scale is logarithmic: each step of colour is several times the one before."
+      },
+      "wetness": {
+        "low": "Drier ({{value}})",
+        "high": "Wetter ({{value}})",
+        "hint": "High where much ground drains through a gentle slope, so water lingers. Level ground has no value."
+      },
+      "planCurvature": {
+        "low": "Gathers ({{value}})",
+        "high": "Spreads ({{value}})",
+        "hint": "How the contour lines bend. Below nought they bow inwards and water gathers (valleys); above nought they bow outwards and water spreads (spurs)."
+      },
+      "profileCurvature": {
+        "low": "Eases ({{value}})",
+        "high": "Steepens ({{value}})",
+        "hint": "How the slope changes going down it. Below nought it eases (concave); above nought it steepens (convex)."
+      }
+    },
+    "statuses": {
+      "queued": "Queued",
+      "computing": "Computing",
+      "ready": "Ready",
+      "failed": "Failed"
+    },
+    "failures": {
+      "failed": "The run could not be computed.",
+      "access_changed": "The account that asked for it may no longer read the terrain or use the area.",
+      "area_unusable": "The area can no longer be covered at that cell size.",
+      "no_elevation": "The installation holds no elevation over that area.",
+      "analysis_unavailable": "The terrain-analysis program did not answer. Try again later.",
+      "analysis_timed_out": "It took longer than this installation allows. Use a larger cell."
+    },
+    "catchment": {
+      "title": "Catchment above this place",
+      "ofFeature": "Show catchment",
+      "size": "Surface catchment",
+      "atLeast": "Surface catchment, at least",
+      "reachesEdge": "It runs into the edge of the computed ground, so the true catchment may be larger. A run with more ground around the area would show it whole.",
+      "moved": "Taken from the {{cell}} cell where the most water passes, {{distance}} from the place.",
+      "fromOutline": "Taken from the lowest-lying cell inside the outline.",
+      "endsHere": "Water stops here, in a closed hollow.",
+      "runsOn": "Water runs on from here.",
+      "run": "Run of {{date}}, {{hollows}}.",
+      "caveat": "Surface water only. On karst, water underground often crosses these lines: the catchment of the cave can be quite different, and only tracing shows it.",
+      "protected": "This place has its location protected, and the outline leads to it. If you save it, keep it protected too.",
+      "save": "Save as a feature",
+      "name": "Surface catchment",
+      "description": "Surface catchment from the shape of the ground: {{size}}, {{cell}} cells, {{hollows}}. Water underground may take another way.",
+      "failed": "The catchment could not be worked out.",
+      "refusals": {
+        "not_covered": "No water-flow run covers this place yet. Ask for one over an area that holds it, on the Water flow page.",
+        "files_missing": "The files of the run that covers this place are gone. Delete it and run it again.",
+        "no_position": "A catchment can be drawn above a point or an outline, and this feature is neither."
+      }
+    }
   }
 }

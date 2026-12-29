@@ -35,6 +35,8 @@ import type {
   TerrainDerivativeLayerInfo,
   CavePotentialModelInfo,
   CavePotentialResultInfo,
+  TerrainFlowProduct,
+  TerrainFlowResultInfo,
 } from '../api/hooks.ts';
 import type { components } from '../api/schema';
 import { FEATURE_TYPE_GROUP_ORDER } from '../components/map/featureTypeGroups.ts';
@@ -511,6 +513,22 @@ const cavePotentialStatuses: Record<CavePotentialResultInfo['status'], true> = {
   failed: true,
 };
 
+/** Where a water-flow run has got to; the badge beside it is looked up from it. */
+const terrainFlowStatuses: Record<TerrainFlowResultInfo['status'], true> = {
+  queued: true,
+  computing: true,
+  ready: true,
+  failed: true,
+};
+
+/** The pictures of a water-flow run; each is named, and has a legend, by the value sent. */
+const terrainFlowProducts: Record<TerrainFlowProduct, true> = {
+  accumulation: true,
+  wetness: true,
+  planCurvature: true,
+  profileCurvature: true,
+};
+
 /** How a cave-potential model comes by its weights; the method's name is looked up from the value sent. */
 const cavePotentialMethods: Record<CavePotentialModelInfo['method'], true> = {
   directWeights: true,
@@ -831,6 +849,17 @@ describe('i18n locales', () => {
     const names = Object.keys(cavePotentialStatuses);
     expect(Object.keys(en.cavePotential.statuses).sort()).toEqual([...names].sort());
     expect(Object.keys(ro.cavePotential.statuses).sort()).toEqual([...names].sort());
+  });
+
+  it('every state and picture of a water-flow run is named and explained in both locales', () => {
+    for (const locale of [en, ro]) {
+      expect(Object.keys(locale.terrainFlow.statuses).sort()).toEqual(Object.keys(terrainFlowStatuses).sort());
+      const products = Object.keys(terrainFlowProducts).sort();
+      expect(Object.keys(locale.terrainFlow.products).sort()).toEqual(products);
+      for (const product of products as TerrainFlowProduct[]) {
+        expect(Object.keys(locale.terrainFlow.legend[product]).sort()).toEqual(['high', 'hint', 'low']);
+      }
+    }
   });
 
   it('every method of a cave-potential model is named in both locales', () => {

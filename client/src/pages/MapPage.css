@@ -54,6 +54,7 @@ html[data-theme='dark'] .map-workspace-panel {
 .map-chrome-hidden .map-search-overlay,
 .map-chrome-hidden .map-edit-overlay,
 .map-chrome-hidden .terrain-profile-tool,
+.map-chrome-hidden .catchment-card,
 .map-chrome-hidden .map-scale-overlay,
 .map-chrome-hidden .map-popout-overlay,
 .map-chrome-hidden .bg-layer-chooser {
@@ -1011,6 +1012,17 @@ html[data-theme='dark'] [data-workspace-pane].workspace-pane-maximised {
   align-items: flex-start;
   gap: 6px;
   max-width: calc(100% - 24px);
+}
+
+/* Clear of the zoom and search controls above and of the profile tool on the other side. */
+.catchment-card {
+  position: absolute;
+  right: 12px;
+  bottom: 96px;
+  z-index: 6;
+  width: min(340px, calc(100% - 24px));
+  max-height: calc(100% - 180px);
+  overflow: auto;
 }
 
 .terrain-profile-panel {
