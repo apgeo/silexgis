@@ -755,6 +755,8 @@ export const groups = {
   ],
   // Cave-potential models: kept recipes of evidence layers, their scoring and their weights.
   cavePotential: ['CavePotentialModelTests', 'CavePotentialEvidenceTests', 'CavePotentialResultTests'],
+  // Searches of the elevation for sinkholes and possible entrances, and the review of what they find.
+  terrainSearches: ['TerrainSearchTests', 'GroundFillingTests'],
 };
 
 // Path prefix (repo-relative, forward slashes) -> a group's name, several groups' names in a list, or
@@ -806,6 +808,7 @@ export const areas = {
   'server/src/SilexGis.Api/Features/Basemap/': 'basemap',
   'server/src/SilexGis.Api/Features/SavedFilters/': 'filters',
   'server/src/SilexGis.Api/Features/CavePotential/': 'cavePotential',
+  'server/src/SilexGis.Api/Features/TerrainSearches/': 'terrainSearches',
   'server/src/SilexGis.Api/Features/Me/': 'me',
   'server/src/SilexGis.Api/Features/Notifications/': 'notifications',
   'server/src/SilexGis.Api/Features/Watches/': 'notifications',
@@ -853,6 +856,7 @@ export const areas = {
   'server/src/SilexGis.Domain/Features/': 'geoFeatures',
   'server/src/SilexGis.Domain/Filters/': 'filters',
   'server/src/SilexGis.Domain/Potential/': 'cavePotential',
+  'server/src/SilexGis.Domain/GroundSearch/': 'terrainSearches',
   'server/src/SilexGis.Domain/Import/': 'imports',
   'server/src/SilexGis.Domain/Map/': 'map',
   'server/src/SilexGis.Domain/Messaging/': 'messaging',
@@ -897,13 +901,15 @@ export const areas = {
   'server/src/SilexGis.Infrastructure/Geodata/StatedCrsDefinitions.cs': 'crs',
   'server/src/SilexGis.Infrastructure/Geodata/WindowMembershipSql.cs': 'windowMembership',
   'server/src/SilexGis.Infrastructure/Geodata/FeatureAudienceSql.cs': 'windowMembership',
-  'server/src/SilexGis.Infrastructure/Geodata/CavePotentialEvidenceSql.cs': 'cavePotential',
+  'server/src/SilexGis.Infrastructure/Geodata/CavePotentialEvidenceSql.cs': ['cavePotential', 'terrainSearches'],
   'server/src/SilexGis.Infrastructure/Import/': 'imports',
   'server/src/SilexGis.Infrastructure/Import/ProximitySql.cs': 'proximity',
   'server/src/SilexGis.Infrastructure/Jobs/': 'jobs',
   // The account export carries the git account and its tokens' names.
   'server/src/SilexGis.Infrastructure/Jobs/AccountDataExportHandler.cs': [...groups.jobs, 'GitAccountEndpointsTests'],
   'server/src/SilexGis.Infrastructure/Jobs/CavePotentialRunHandler.cs': 'cavePotential',
+  'server/src/SilexGis.Infrastructure/Jobs/TerrainSearchHandler.cs': 'terrainSearches',
+  'server/src/SilexGis.Infrastructure/TerrainSearches/': 'terrainSearches',
   // The two jobs that belong to terrain: running a build, and sweeping the rasters no build names.
   'server/src/SilexGis.Infrastructure/Jobs/TerrainBuildHandler.cs': 'terrain',
   'server/src/SilexGis.Infrastructure/Jobs/TerrainUploadSweepHandler.cs': 'terrain',
@@ -963,7 +969,7 @@ export const areas = {
   // WhiteboxTools, and the analysis service that runs it in a container of its own.
   'server/src/SilexGis.Infrastructure/Activity/': 'audit',
   'server/src/SilexGis.Infrastructure/Analysis/': 'analysis',
-  'server/src/SilexGis.Infrastructure/Analysis/CavePotentialEvidenceBuilder.cs': 'cavePotential',
+  'server/src/SilexGis.Infrastructure/Analysis/CavePotentialEvidenceBuilder.cs': ['cavePotential', 'terrainSearches'],
   'server/src/SilexGis.Infrastructure/Analysis/CavePotentialRasterWriter.cs': 'cavePotential',
   'server/src/SilexGis.Infrastructure/Analysis/CavePotentialResultAccess.cs': 'cavePotential',
   'server/src/SilexGis.WhiteboxService/': 'analysis',
@@ -1094,7 +1100,7 @@ export const crossCutting = {
     'TagEndpointTests', 'TermRuleSetTests', 'TerrainAccuracyTests', 'TerrainActivationTests',
     'TerrainBuildApiTests', 'TerrainBuildCancelRetryTests', 'TerrainBuildPipelineTests',
     'TerrainDerivativeApiTests', 'TerrainLandformApiTests', 'TerrainProbeTests',
-    'TerrainProfileTests', 'TerrainSourceTests', 'TestDataGeneratorTests',
+    'TerrainProfileTests', 'TerrainSearchTests', 'TerrainSourceTests', 'TestDataGeneratorTests',
     'TextExtractionPipelineTests', 'TrackingCsvImportTests', 'TripAndTagTests',
     'TripAttendanceLimitTests', 'TripCalloutStandDownTests', 'TripChecklistTickTests',
     'TripImportCommitTests', 'TripImportSessionTests', 'TripInvitationTests',
@@ -1184,7 +1190,7 @@ export const crossCutting = {
     'SyncPageSizeTests', 'SyncProtocolTests', 'SyncRasterPictureTurnTests', 'SyncRasterTests',
     'SyncRecordingPhotoTests', 'SyncReviewCurrentTests', 'SyncReviewStreamTests',
     'SyncSurveyModelTests', 'SyncTripRecordingTests', 'SyncUndoTests', 'SyncUploadTests',
-    'TagEndpointTests', 'TerrainProbeTests', 'TestDataGeneratorTests',
+    'TagEndpointTests', 'TerrainProbeTests', 'TerrainSearchTests', 'TestDataGeneratorTests',
     'TrackingCsvImportReplacementTests', 'TrackingCsvImportTests', 'TripAndTagTests',
     'TripAreaWalkTests', 'TripCalloutSweepTests', 'TripCaveReachTests', 'TripFacetSearchTests',
     'TripHandoverTests', 'TripImportCommitTests', 'TripImportPreviewResolutionTests',

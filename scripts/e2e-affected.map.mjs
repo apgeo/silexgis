@@ -27,6 +27,8 @@ export const specs = {
   analysis: ['terrain-derivatives.spec.ts', 'terrain-landforms.spec.ts'],
   // Cave-potential models: written, run over an area and drawn on the map.
   cavePotential: ['cave-potential.spec.ts'],
+  // Searches of the elevation for sinkholes and possible entrances: asked for and gone through.
+  terrainSearches: ['terrain-search.spec.ts'],
   // A flyby handed over as a render bundle for Blender: asked for through the movie panel, read back.
   // And rendered on the server by a render node: the node issued, the render followed, the film downloaded.
   flybys: ['scene3d-flyby-bundle.spec.ts', 'scene3d-flyby-render.spec.ts'],
@@ -404,6 +406,7 @@ export const clientAreas = {
   'client/src/pages/calendar/': 'calendar',
   'client/src/pages/catalogue/': 'catalogue',
   'client/src/pages/cavePotential/': 'cavePotential',
+  'client/src/pages/terrainSearch/': 'terrainSearches',
   'client/src/pages/cavers/': 'cavers',
   'client/src/pages/caves/': 'caves',
   'client/src/pages/caves/CaveSurveysSection': 'surveyUploads',

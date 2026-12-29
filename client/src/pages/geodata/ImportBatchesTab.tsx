@@ -127,6 +127,9 @@ export default function ImportBatchesTab() {
       // rather than a geofile, so there is no file name on the batch to show.
       case 'speleolocArchive':
         return t('vectorImport.batchFromSpeleoloc');
+      // Made from the installation's own elevation: there never was a file.
+      case 'terrainSearch':
+        return t('vectorImport.batchFromTerrainSearch');
       case 'vectorFile':
         return fileName ?? t('vectorImport.fileGone');
       default: {

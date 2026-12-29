@@ -67,6 +67,7 @@
     "registryRegions": "Regiuni",
     "registryCategories": "Categorii",
     "cavePotential": "Potențial speologic",
+    "terrainSearches": "Căutare de doline",
     "publishedTrips": "Ture publicate",
     "testData": "Date de test",
     "renderNodes": "Noduri de randare",
@@ -1473,7 +1474,8 @@
       "deviceSync": "Telefon",
       "externalCatalogue": "Import de fișier (catalog)",
       "tripCsv": "Import de fișier (foaie de ture)",
-      "speleolocArchive": "Import de fișier (arhivă SpeleoLoc)"
+      "speleolocArchive": "Import de fișier (arhivă SpeleoLoc)",
+      "terrainSearch": "Căutare în relief"
     },
     "state": {
       "label": "Stare",
@@ -7653,6 +7655,7 @@
     "batchFromCatalogue": "Din catalogul peșterilor",
     "batchFromTrips": "Dintr-un tabel de ture",
     "batchFromSpeleoloc": "Dintr-o tură înregistrată pe telefon",
+    "batchFromTerrainSearch": "Dintr-o căutare de doline",
     "creating": "Se creează {{count}} obiecte. Procesul rulează pe server și continuă dacă părăsești această pagină.",
     "creatingHint": "Lotul apare la Loturi de import când s-a terminat și se anulează ca un întreg.",
     "progress": "{{done}} din {{total}} rânduri parcurse",
@@ -14309,5 +14312,171 @@
     "loadFailed": "Pagina nu a putut fi încărcată.",
     "caves": "Peșteri: {{caves}}",
     "ends": "Disponibil până la {{date}}"
+  },
+  "terrainSearch": {
+    "title": "Căutare de doline",
+    "intro": "Citește elevația unei zone în căutarea depresiunilor închise sau a locurilor cu formă de intrare de peșteră și listează ce a găsit, ca să parcurgi tu lista. Nimic nu se înregistrează până nu accepți. O căutare și lista ei sunt doar ale tale; administratorii cu drepturi depline le pot citi.",
+    "needsTerrain": "Căutarea în elevație cere dreptul de a citi relieful, pe care contul tău nu îl are.",
+    "searches": "Căutări",
+    "new": "Căutare nouă",
+    "none": "Nicio căutare încă. Pornește una pe o zonă ca să vezi ce arată terenul ei.",
+    "unnamedArea": "Zonă fără nume",
+    "cell": "celule de {{meters}} m",
+    "measured": "elevație la fiecare {{meters}} m",
+    "coarseTag": "Elevație grosieră",
+    "coarse": "Elevația de aici este măsurată la mai mult de 5 m distanță. În ea se pot găsi doar cele mai mari doline, iar o parte din ce se găsește poate să nu existe.",
+    "counts": "{{new}} de hotărât · {{accepted}} acceptate · {{unsure}} nesigure · {{rejected}} respinse",
+    "review": "Parcurge lista",
+    "delete": "Șterge căutarea",
+    "deleteConfirm": "Ștergi această căutare și lista ei? Obiectele deja create din ea rămân.",
+    "back": "Toate căutările",
+    "reviewTitle": "{{kind}} – {{area}}",
+    "notFound": "Căutarea nu există sau nu este a ta.",
+    "found_one": "{{count}} candidat.",
+    "found_few": "{{count}} candidați.",
+    "found_other": "{{count}} de candidați.",
+    "foundCut": "{{found}} locuri au trecut pragurile; sunt listate cele mai puternice {{shown}}. Ridică un prag sau caută într-o zonă mai mică pentru a le vedea pe toate.",
+    "entrancesCaveat": "Scorul spune doar cât de mult seamănă terenul cu o intrare: adâncimea, cât de abrupt este și cât teren se drenează spre el. Cifrele din spatele lui aparțin acestei aplicații și nu au fost verificate pe peșteri cunoscute. Carierele, fântânile, taluzurile de drum și clădirile pot avea scor mare.",
+    "recordedUnchecked": "În această zonă sunt înregistrate prea multe obiecte pentru a fi verificate, așa că niciun candidat nu este marcat ca înregistrat, fie că este sau nu.",
+    "recorded": "Înregistrat",
+    "recordedHint": "O dolină sau o intrare de peșteră pe care o poți localiza este înregistrată la cel mult {{meters}} m.",
+    "recordedHere": "Deja înregistrat aici:",
+    "unnamedSinkhole": "Dolină fără nume",
+    "unnamedEntrance": "Intrare fără nume",
+    "noCandidates": "Niciun candidat de arătat. Alege alt filtru sau caută din nou cu praguri mai mici.",
+    "filter": "Arată",
+    "order": "Ordonează după",
+    "picture": "Imaginea terenului",
+    "noPicture": "Doar harta de fundal",
+    "keys": "Taste: ↓ ↑ mută, A acceptă, R respinge, U nesigur, N din nou de hotărât",
+    "touchesEdge": "Ajunge la marginea elevației, deci poate fi mai adânc și mai mare decât s-a măsurat.",
+    "inside": "În interiorul candidatului {{number}}",
+    "openFeature": "Deschide obiectul creat din el",
+    "featureGone": "Obiectul creat din el a fost șters sau nu îl mai poți citi.",
+    "undoFirst": "Acesta a fost acceptat. Anulează întâi acceptarea (N) pentru a hotărî altfel.",
+    "undoAll": "Anulează toate acceptările",
+    "undoAllConfirm": "Ștergi toate obiectele create din această căutare care mai există? Candidații devin din nou de hotărât.",
+    "undone_one": "{{count}} candidat este din nou de hotărât.",
+    "undone_few": "{{count}} candidați sunt din nou de hotărât.",
+    "undone_other": "{{count}} de candidați sunt din nou de hotărât.",
+    "columns": {
+      "kind": "Ce caută",
+      "area": "Zonă",
+      "ground": "Teren",
+      "status": "Stare",
+      "asked": "Cerută",
+      "actions": "Acțiuni"
+    },
+    "kinds": {
+      "depressions": "Depresiuni închise",
+      "entrances": "Posibile intrări de peșteră"
+    },
+    "candidateKinds": {
+      "depression": "Adâncitură",
+      "pit": "Adâncitură cu pereți abrupți",
+      "drop": "Prag abrupt"
+    },
+    "statuses": {
+      "queued": "În așteptare",
+      "computing": "Se calculează",
+      "ready": "Gata",
+      "failed": "Eșuat"
+    },
+    "states": {
+      "new": "De hotărât",
+      "accepted": "Acceptat",
+      "rejected": "Respins",
+      "unsure": "Nesigur"
+    },
+    "filters": {
+      "all": "Toți candidații",
+      "new": "De hotărât",
+      "unsure": "Nesiguri",
+      "accepted": "Acceptați",
+      "rejected": "Respinși",
+      "unrecorded": "Nemarcați ca înregistrați"
+    },
+    "orders": {
+      "score": "Scor",
+      "depth": "Adâncime",
+      "area": "Suprafață",
+      "length": "Lungime"
+    },
+    "actions": {
+      "accept": "Acceptă (A)",
+      "reject": "Respinge (R)",
+      "unsure": "Nesigur (U)",
+      "reopen": "Din nou de hotărât (N)",
+      "undo": "Anulează acceptarea (N)"
+    },
+    "accept": {
+      "title": "Candidații acceptați devin doline cu",
+      "titleEntrances": "Candidații acceptați devin puncte de explorare cu",
+      "protected": "Protejează locația exactă",
+      "groupMissing": "Alege grupul care poate vedea ce accepți.",
+      "notAllowed": "Contul tău nu poate crea obiecte, deci nu poate accepta candidați."
+    },
+    "candidate": {
+      "title": "Candidatul {{number}}",
+      "number": "Nr.",
+      "kind": "Formă",
+      "score": "Scor",
+      "scoreParts": "adâncime {{depth}} %, înclinare {{steepness}} %, drenaj {{drainage}} %",
+      "depth": "Adâncime (m)",
+      "height": "Înălțime (m)",
+      "area": "Suprafață (m²)",
+      "axes": "Lungime × lățime (m)",
+      "roundness": "Rotunjime (1 = cerc)",
+      "volume": "Volum (m³)",
+      "steepness": "Cel mai abrupt teren",
+      "elevation": "Altitudinea minimă și a marginii (m)",
+      "drained": "Teren drenat spre el (m²)",
+      "state": "Stare"
+    },
+    "parameters": {
+      "minDepthM": "Adâncime minimă (m)",
+      "minAreaM2": "Suprafață minimă (m²)",
+      "maxAreaM2": "Suprafață maximă (m²)",
+      "minRoundness": "Rotunjime minimă (0–1)",
+      "minSideSteepnessDegrees": "Adâncituri: înclinare minimă (°)",
+      "minDropSteepnessDegrees": "Praguri: înclinare minimă (°)"
+    },
+    "form": {
+      "title": "Căutare nouă",
+      "area": "Zonă",
+      "areaPlaceholder": "Scrie numele unei zone",
+      "noArea": "Nicio zonă cu acest nume.",
+      "start": "Pornește",
+      "queued": "Căutarea a fost pusă în așteptare.",
+      "failed": "Căutarea nu a putut fi pornită.",
+      "optionsFailed": "În această zonă nu se poate căuta: nu îi poți citi conturul exact sau nu are unul.",
+      "resolution": "Elevația de aici este măsurată la fiecare {{meters}} m.",
+      "resolutionUnstated": "Elevația de aici pare măsurată cam la fiecare {{meters}} m, dar sursa ei nu o spune.",
+      "startingPoints": "Cifrele de mai jos sunt puncte de pornire, nu praguri publicate. Schimbă-le dacă lista iese prea lungă sau prea scurtă.",
+      "cell": "Mărimea celulei (m)"
+    },
+    "cannot": {
+      "no_elevation": "Nu există elevație pentru această zonă.",
+      "too_coarse": "Elevația de aici este prea grosieră: o intrare se vede doar într-o elevație măsurată la 2 m sau mai fin.",
+      "resolution_unknown": "Elevația nu spune cât de fin a fost măsurată, iar o intrare se vede doar la 2 m sau mai fin.",
+      "area_too_large": "Zona este prea mare pentru această căutare. Alege una mai mică."
+    },
+    "failures": {
+      "access_changed": "Contul care a cerut căutarea nu mai poate citi relieful sau vedea zona.",
+      "area_unusable": "Conturul zonei s-a schimbat și nu mai poate fi parcurs cu această mărime a celulei.",
+      "no_elevation": "Nu există elevație pentru această zonă.",
+      "too_coarse": "Elevația este prea grosieră ca o intrare să se vadă în ea sau nu spune cât de fină este.",
+      "analysis_unavailable": "Programul de analiză a terenului nu este disponibil pe această instalare. Întreabă un administrator.",
+      "analysis_timed_out": "Căutarea a durat mai mult decât permite această instalare. Încearcă o celulă mai mare sau o zonă mai mică.",
+      "failed": "Căutarea a eșuat. Încearcă din nou."
+    },
+    "refusals": {
+      "uploads_need_review": "Ce adaugă contul tău trebuie verificat întâi, deci nu poate accepta candidați.",
+      "changed": "Lista s-a schimbat între timp. Reîncarcă pagina și încearcă din nou.",
+      "nothing_to_undo": "Nu mai este nimic de anulat.",
+      "access_create_forbidden": "Contul tău nu poate crea aceste obiecte.",
+      "access_caving_group_binding_forbidden": "Nu poți încadra obiecte la acest grup.",
+      "other": "Hotărârea nu a fost salvată. Încearcă din nou."
+    }
   }
 }

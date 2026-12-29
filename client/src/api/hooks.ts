@@ -37,6 +37,7 @@ export * from './hooks/passageDepth.ts';
 export * from './hooks/statistics.ts';
 export * from './hooks/terrain.ts';
 export * from './hooks/cavePotential.ts';
+export * from './hooks/terrainSearch.ts';
 export * from './hooks/resLinks.ts';
 export * from './hooks/graph.ts';
 export * from './hooks/sync.ts';

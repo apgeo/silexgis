@@ -249,3 +249,14 @@ export function syncTerrainDerivativeLayers(
     overlays.insertAt(0, layer);
   }
 }
+
+/**
+ * One picture of the ground as map layers of the caller's own — for a small map beside a list,
+ * which keeps its own layers and disposes of them, and never touches those of the main map.
+ */
+export function terrainDerivativeMapLayers(derivative: TerrainDerivativeLayerInfo): WebGLTileLayer[] {
+  return derivative.rasters.map((raster) => {
+    const { source, style } = sourceFor(derivative, raster.url);
+    return new WebGLTileLayer({ source, ...(style ? { style } : {}) });
+  });
+}

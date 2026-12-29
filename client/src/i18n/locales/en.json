@@ -67,6 +67,7 @@
     "registryRegions": "Regions",
     "registryCategories": "Categories",
     "cavePotential": "Cave potential",
+    "terrainSearches": "Sinkhole search",
     "publishedTrips": "Published trips",
     "testData": "Test data",
     "renderNodes": "Render nodes",
@@ -1473,7 +1474,8 @@
       "deviceSync": "Phone",
       "externalCatalogue": "File import (catalogue)",
       "tripCsv": "File import (trip sheet)",
-      "speleolocArchive": "File import (SpeleoLoc archive)"
+      "speleolocArchive": "File import (SpeleoLoc archive)",
+      "terrainSearch": "Terrain search"
     },
     "state": {
       "label": "State",
@@ -7653,6 +7655,7 @@
     "batchFromCatalogue": "From the cave catalogue",
     "batchFromTrips": "From a trip spreadsheet",
     "batchFromSpeleoloc": "From a phone's trip recording",
+    "batchFromTerrainSearch": "From a sinkhole search",
     "creating": "Creating {{count}} objects. This runs on the server and keeps going if you leave this page.",
     "creatingHint": "The batch appears under Import batches when it is done, and reverts as one thing.",
     "progress": "{{done}} of {{total}} rows reached",
@@ -14309,5 +14312,169 @@
     "loadFailed": "The page could not be loaded.",
     "caves": "Caves: {{caves}}",
     "ends": "Available until {{date}}"
+  },
+  "terrainSearch": {
+    "title": "Sinkhole search",
+    "intro": "Reads the elevation over an area for closed hollows, or for places shaped like a cave entrance, and lists what it found for you to go through. Nothing is recorded until you accept it. A search and its list are yours alone; full administrators can read them.",
+    "needsTerrain": "Searching the elevation needs the right to read the terrain, which your account does not hold.",
+    "searches": "Searches",
+    "new": "New search",
+    "none": "No search yet. Start one over an area to see what its ground shows.",
+    "unnamedArea": "Unnamed area",
+    "cell": "{{meters}} m cells",
+    "measured": "elevation every {{meters}} m",
+    "coarseTag": "Coarse elevation",
+    "coarse": "The elevation here is measured more than 5 m apart. Only the largest sinkholes can be found in it, and some of what is found may not exist.",
+    "counts": "{{new}} to decide · {{accepted}} accepted · {{unsure}} unsure · {{rejected}} rejected",
+    "review": "Go through",
+    "delete": "Delete the search",
+    "deleteConfirm": "Delete this search and its list? The features already made from it are kept.",
+    "back": "All searches",
+    "reviewTitle": "{{kind}} – {{area}}",
+    "notFound": "There is no such search, or it is not yours to read.",
+    "found_one": "{{count}} candidate.",
+    "found_other": "{{count}} candidates.",
+    "foundCut": "{{found}} places met the thresholds; the strongest {{shown}} are listed. Raise a threshold, or search a smaller area, to see them all.",
+    "entrancesCaveat": "The score says only how much the ground looks like an entrance: its depth, how steep it is and how much ground drains to it. The figures behind it are this application's own and have not been checked against known caves. Quarries, wells, road cuttings and buildings can score high.",
+    "recordedUnchecked": "Too much is recorded in this area to look through, so no candidate is marked as recorded, whether it is or not.",
+    "recorded": "Recorded",
+    "recordedHint": "A sinkhole or cave entrance you may place is recorded within {{meters}} m.",
+    "recordedHere": "Already recorded here:",
+    "unnamedSinkhole": "Unnamed sinkhole",
+    "unnamedEntrance": "Unnamed entrance",
+    "noCandidates": "No candidate to show. Choose another filter, or search again with lower thresholds.",
+    "filter": "Show",
+    "order": "Order by",
+    "picture": "Picture of the ground",
+    "noPicture": "Background map only",
+    "keys": "Keys: ↓ ↑ move, A accept, R reject, U unsure, N undecided again",
+    "touchesEdge": "It runs to the edge of the elevation, so it may be deeper and larger than measured.",
+    "inside": "Inside candidate {{number}}",
+    "openFeature": "Open the feature made from it",
+    "featureGone": "The feature made from it has been deleted, or you can no longer read it.",
+    "undoFirst": "This one was accepted. Undo it first (N) to decide otherwise.",
+    "undoAll": "Undo all accepted",
+    "undoAllConfirm": "Delete every feature made from this search that still exists? The candidates become undecided again.",
+    "undone_one": "{{count}} candidate is undecided again.",
+    "undone_other": "{{count}} candidates are undecided again.",
+    "columns": {
+      "kind": "Looking for",
+      "area": "Area",
+      "ground": "Ground",
+      "status": "State",
+      "asked": "Asked for",
+      "actions": "Actions"
+    },
+    "kinds": {
+      "depressions": "Closed depressions",
+      "entrances": "Possible cave entrances"
+    },
+    "candidateKinds": {
+      "depression": "Hollow",
+      "pit": "Steep-sided hollow",
+      "drop": "Steep drop"
+    },
+    "statuses": {
+      "queued": "Queued",
+      "computing": "Computing",
+      "ready": "Ready",
+      "failed": "Failed"
+    },
+    "states": {
+      "new": "To decide",
+      "accepted": "Accepted",
+      "rejected": "Rejected",
+      "unsure": "Unsure"
+    },
+    "filters": {
+      "all": "All candidates",
+      "new": "To decide",
+      "unsure": "Unsure",
+      "accepted": "Accepted",
+      "rejected": "Rejected",
+      "unrecorded": "Not marked as recorded"
+    },
+    "orders": {
+      "score": "Score",
+      "depth": "Depth",
+      "area": "Area",
+      "length": "Length"
+    },
+    "actions": {
+      "accept": "Accept (A)",
+      "reject": "Reject (R)",
+      "unsure": "Unsure (U)",
+      "reopen": "Undecided again (N)",
+      "undo": "Undo (N)"
+    },
+    "accept": {
+      "title": "Accepted candidates become sinkholes with",
+      "titleEntrances": "Accepted candidates become exploration points with",
+      "protected": "Protect the exact location",
+      "groupMissing": "Choose the group that may see what you accept.",
+      "notAllowed": "Your account may not create features, so it cannot accept candidates."
+    },
+    "candidate": {
+      "title": "Candidate {{number}}",
+      "number": "No.",
+      "kind": "Shape",
+      "score": "Score",
+      "scoreParts": "depth {{depth}} %, steepness {{steepness}} %, drainage {{drainage}} %",
+      "depth": "Depth (m)",
+      "height": "Height (m)",
+      "area": "Area (m²)",
+      "axes": "Length × width (m)",
+      "roundness": "Roundness (1 = circle)",
+      "volume": "Volume (m³)",
+      "steepness": "Steepest ground",
+      "elevation": "Lowest and rim elevation (m)",
+      "drained": "Ground draining to it (m²)",
+      "state": "State"
+    },
+    "parameters": {
+      "minDepthM": "Least depth (m)",
+      "minAreaM2": "Least area (m²)",
+      "maxAreaM2": "Most area (m²)",
+      "minRoundness": "Least roundness (0 to 1)",
+      "minSideSteepnessDegrees": "Hollows: least steepness (°)",
+      "minDropSteepnessDegrees": "Drops: least steepness (°)"
+    },
+    "form": {
+      "title": "New search",
+      "area": "Area",
+      "areaPlaceholder": "Type an area's name",
+      "noArea": "No area with that name.",
+      "start": "Start",
+      "queued": "Search queued.",
+      "failed": "The search could not be started.",
+      "optionsFailed": "This area cannot be searched: you may not read its exact outline, or it has none.",
+      "resolution": "The elevation here is measured every {{meters}} m.",
+      "resolutionUnstated": "The elevation here seems to be measured about every {{meters}} m, but its source does not say so.",
+      "startingPoints": "The figures below are starting points, not published thresholds. Change them if the list comes back too long or too short.",
+      "cell": "Cell size (m)"
+    },
+    "cannot": {
+      "no_elevation": "There is no elevation over this area.",
+      "too_coarse": "The elevation here is too coarse: an entrance shows only in elevation measured every 2 m or finer.",
+      "resolution_unknown": "The elevation does not say how finely it was measured, and an entrance shows only at 2 m or finer.",
+      "area_too_large": "The area is too large for this search. Choose a smaller one."
+    },
+    "failures": {
+      "access_changed": "The account that asked may no longer read the terrain or see the area.",
+      "area_unusable": "The area's outline changed and can no longer be searched with this cell size.",
+      "no_elevation": "There is no elevation over the area.",
+      "too_coarse": "The elevation is too coarse for an entrance to show in it, or does not say how fine it is.",
+      "analysis_unavailable": "The terrain analysis program is not available on this installation. Ask an administrator.",
+      "analysis_timed_out": "The search took longer than this installation allows. Try a larger cell or a smaller area.",
+      "failed": "The search failed. Try again."
+    },
+    "refusals": {
+      "uploads_need_review": "What your account adds has to be reviewed first, so it cannot accept candidates.",
+      "changed": "The list changed in the meantime. Reload the page and try again.",
+      "nothing_to_undo": "There is nothing left to undo.",
+      "access_create_forbidden": "Your account may not create these features.",
+      "access_caving_group_binding_forbidden": "You may not file features under that group.",
+      "other": "The decision was not saved. Try again."
+    }
   }
 }

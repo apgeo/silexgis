@@ -9,6 +9,7 @@ import {
   BlockOutlined,
   BoxPlotOutlined,
   HeatMapOutlined,
+  RadarChartOutlined,
   BorderOuterOutlined,
   BuildOutlined,
   CalculatorOutlined,
@@ -314,6 +315,9 @@ export function buildNavItems(t: TFunction, gates: NavGates): NavEntry[] {
       // signed-in reader may write; running one and reading its maps need the terrain right, which
       // the page itself says to a reader who lacks it.
       { key: 'cave-potential', icon: <HeatMapOutlined />, label: t('nav.cavePotential') },
+      // Looking for sinkholes and entrances in the elevation. Needs the terrain right too, which
+      // the page says itself.
+      { key: 'terrain-searches', icon: <RadarChartOutlined />, label: t('nav.terrainSearches') },
     ]),
     // The filing tree is readable by anyone who may read documents at all; what
     // is on a shelf is decided per document, not by hiding the shelf.

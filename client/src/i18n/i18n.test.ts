@@ -36,6 +36,13 @@ import type {
   CavePotentialModelInfo,
   CavePotentialResultInfo,
 } from '../api/hooks.ts';
+import type {
+  TerrainCandidate,
+  TerrainCandidateState,
+  TerrainSearchInfo,
+  TerrainSearchKind,
+  TerrainSearchParameters,
+} from '../api/hooks/terrainSearch.ts';
 import type { components } from '../api/schema';
 import { FEATURE_TYPE_GROUP_ORDER } from '../components/map/featureTypeGroups.ts';
 import { MOVIE_PRESETS } from '../caveview/movie/moviePresets.ts';
@@ -519,6 +526,30 @@ const cavePotentialMethods: Record<CavePotentialModelInfo['method'], true> = {
   weightsOfEvidence: true,
 };
 
+/** The closed vocabularies of a search of the elevation, each looked up from the value sent. */
+const terrainSearchStatuses: Record<TerrainSearchInfo['status'], true> = {
+  queued: true,
+  computing: true,
+  ready: true,
+  failed: true,
+};
+const terrainSearchKinds: Record<TerrainSearchKind, true> = { depressions: true, entrances: true };
+const terrainCandidateKinds: Record<TerrainCandidate['kind'], true> = { depression: true, pit: true, drop: true };
+const terrainCandidateStates: Record<TerrainCandidateState, true> = {
+  new: true,
+  accepted: true,
+  rejected: true,
+  unsure: true,
+};
+const terrainSearchParameters: Record<keyof TerrainSearchParameters, true> = {
+  minDepthM: true,
+  minAreaM2: true,
+  maxAreaM2: true,
+  minRoundness: true,
+  minSideSteepnessDegrees: true,
+  minDropSteepnessDegrees: true,
+};
+
 /** Why a picture is out of date; the hint under the badge is looked up from the reason sent. */
 const terrainDerivativeStaleReasons: Record<TerrainDerivativeStaleReason, true> = {
   elevationReplaced: true,
@@ -837,6 +868,16 @@ describe('i18n locales', () => {
     const names = Object.keys(cavePotentialMethods);
     expect(Object.keys(en.cavePotential.methods).sort()).toEqual([...names].sort());
     expect(Object.keys(ro.cavePotential.methods).sort()).toEqual([...names].sort());
+  });
+
+  it('everything a search of the elevation can answer with is named in both locales', () => {
+    for (const { terrainSearch: words } of [en, ro]) {
+      expect(Object.keys(words.statuses).sort()).toEqual(Object.keys(terrainSearchStatuses).sort());
+      expect(Object.keys(words.kinds).sort()).toEqual(Object.keys(terrainSearchKinds).sort());
+      expect(Object.keys(words.candidateKinds).sort()).toEqual(Object.keys(terrainCandidateKinds).sort());
+      expect(Object.keys(words.states).sort()).toEqual(Object.keys(terrainCandidateStates).sort());
+      expect(Object.keys(words.parameters).sort()).toEqual(Object.keys(terrainSearchParameters).sort());
+    }
   });
 
   it('every kind of derived picture, its states and its choices are named in both locales', () => {
