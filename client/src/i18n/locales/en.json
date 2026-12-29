@@ -466,7 +466,7 @@
       "boxes": "Length by rock type",
       "discoveries": "Caves by year of discovery",
       "trips": "Trips per year",
-      "lengthDepthNote": "The line through {{caves}} caves that have both figures. The caves themselves are not drawn.",
+      "lengthDepthNote": "The line through {{caves}} caves that have both figures.",
       "withoutYear": "{{missing}} of the {{total}} caves have no known year of discovery."
     },
     "title": "Dashboard",

@@ -9,6 +9,7 @@ import {
   useCaveTypes,
   useRegistryCategories,
   useRegistryCorrelation,
+  useRegistryCorrelationPairs,
   useRegistryDistribution,
   useRegistryTimeline,
   useRockTypes,
@@ -31,7 +32,6 @@ import {
   registryCategoriesQuery,
   registryCorrelationQuery,
   registryDistributionQuery,
-  registryScopeQuery,
   writeRegistryCategoriesFilter,
   writeRegistryCorrelationFilter,
   writeRegistryDistributionFilter,
@@ -56,9 +56,6 @@ const BOXES = readRegistryCategoriesFilter(BARE);
 const TIME = readRegistryTimelineFilter(BARE);
 const LENGTHS_QUERY = registryDistributionQuery(LENGTHS);
 const PAIR_QUERY = registryCorrelationQuery(PAIR);
-// The registry publishes no pair, so the line is drawn across the range of the horizontal
-// measurement, as it is on the explorer; two intervals because none cannot be asked for.
-const PAIR_RANGE_QUERY = { ...registryScopeQuery(PAIR), measure: PAIR.x, bins: 2 };
 const BOXES_QUERY = registryCategoriesQuery(BOXES);
 const TIME_QUERY = registryTimelineQuery(TIME);
 
@@ -142,7 +139,8 @@ export default function RegistryTiles() {
 
   const lengths = useRegistryDistribution(LENGTHS_QUERY);
   const pair = useRegistryCorrelation(PAIR_QUERY);
-  const range = useRegistryDistribution(PAIR_RANGE_QUERY);
+  // The caves the line was fitted through: they are drawn, and the line ends where they do.
+  const behind = useRegistryCorrelationPairs(PAIR_QUERY);
   const boxes = useRegistryCategories(BOXES_QUERY);
   const time = useRegistryTimeline(TIME_QUERY);
   const { data: caveTypes } = useCaveTypes();
@@ -163,11 +161,11 @@ export default function RegistryTiles() {
     () =>
       correlationLine(
         pair.data,
-        range.data !== undefined
-          ? { state: 'answered', minimum: range.data.minimum, maximum: range.data.maximum }
-          : { state: range.isError ? 'unavailable' : 'pending' },
+        behind.data !== undefined
+          ? { state: 'answered', minimum: behind.data.xMinimum, maximum: behind.data.xMaximum }
+          : { state: behind.isError ? 'unavailable' : 'pending' },
       ),
-    [pair.data, range.data, range.isError],
+    [pair.data, behind.data, behind.isError],
   );
 
   const groups = boxes.data?.groups ?? [];
@@ -181,9 +179,9 @@ export default function RegistryTiles() {
 
   // The line needs both answers; the tile speaks for whichever of the two failed.
   const pairRead: TileRead = {
-    isError: pair.isError || range.isError,
-    error: pair.isError ? pair.error : range.error,
-    refetch: () => Promise.all([pair.refetch(), range.refetch()]),
+    isError: pair.isError || behind.isError,
+    error: pair.isError ? pair.error : behind.error,
+    refetch: () => Promise.all([pair.refetch(), behind.refetch()]),
   };
   const timeAddress = address('/statistics/timeline', writeRegistryTimelineFilter(TIME));
 
@@ -212,7 +210,7 @@ export default function RegistryTiles() {
           name="lengthDepth"
           to={address('/statistics/correlation', writeRegistryCorrelationFilter(PAIR))}
           read={pairRead}
-          loaded={pair.data !== undefined && range.data !== undefined}
+          loaded={pair.data !== undefined && behind.data !== undefined}
           empty={line === null}
           note={
             line === null || pair.data === undefined
@@ -222,6 +220,7 @@ export default function RegistryTiles() {
         >
           <RegistryCorrelationChart
             line={line}
+            caves={behind.data?.pairs}
             logarithmic={pair.data?.logarithmic ?? true}
             xLabel={measure(PAIR.x)}
             yLabel={measure(PAIR.y)}
