@@ -90,9 +90,9 @@ internal static class PipelineRunMapping
     {
         var plan = run.Plan is null ? null : RunPlan.Parse(run.Plan);
         var ended = PipelineStates.IsTerminal(run.Status);
-        var trial = run.TrialScale is not null;
+        var scaleTrial = run.TrialScale is not null;
         // A trial is never the latest build, and never stands in the way of the one that is.
-        var superseded = !trial && actions.LatestRunId is { } latest && latest != run.Id;
+        var superseded = !run.IsTrial && actions.LatestRunId is { } latest && latest != run.Id;
         var tooLarge = MapTooLargeOf(steps);
         return new PipelineRunDto(
             run.Id,
@@ -125,15 +125,17 @@ internal static class PipelineRunMapping
             Superseded: superseded,
             KeptAt: run.KeptAt,
             KeptNote: run.KeptNote,
-            CanKeep: actions.MayKeep && ended,
+            // The trial build of a join goes with the join, whatever else is kept.
+            CanKeep: actions.MayKeep && ended && !run.JoinTrial,
             TrialScale: run.TrialScale,
             MapTooLarge: tooLarge is null ? null : ToDto(tooLarge),
             // A smaller scale is tried on the commit this build built, from its stored snapshot: so
             // only while that is still the repository the link builds, as for running a build again.
-            CanTryScale: tooLarge is { NoScaleFits: false } && actions.MayRetry && ended && !actions.ProjectBusy
+            CanTryScale: !run.JoinTrial && tooLarge is { NoScaleFits: false } && actions.MayRetry && ended && !actions.ProjectBusy
                 && run.CommitSha is not null && run.PlanSchema == RunPlan.CurrentSchema
                 && SameSource(run, actions.CurrentRef, actions.SourceChangedAt),
-            CanUseScale: trial && run.Status == PipelineStatus.Succeeded && tooLarge is null && actions.MayEdit);
+            CanUseScale: scaleTrial && run.Status == PipelineStatus.Succeeded && tooLarge is null && actions.MayEdit,
+            JoinTrial: run.JoinTrial);
     }
 
     /// <summary>What the build's compile says of a map too large for its page; null when it drew every map, or has not compiled.</summary>
@@ -184,8 +186,8 @@ internal static class PipelineRunMapping
     /// <param name="currentRef">The ref of the branch the project builds now; null when the project is gone.</param>
     /// <param name="sourceChangedAt">When the project's address or branch last changed; null when never.</param>
     public static bool Retryable(PipelineRun run, IEnumerable<PipelineStepRun> steps, string? currentRef, DateTimeOffset? sourceChangedAt) =>
-        // A trial is tried again at a scale chosen again, never run again as it was.
-        run.TrialScale is null
+        // A trial is tried again — at a scale chosen again, with a join checked again — never run again as it was.
+        !run.IsTrial
         && SameSource(run, currentRef, sourceChangedAt)
         && (run.PlanSchema == RunPlan.CurrentSchema
             || (run.Plan is null && steps.Any(s => s.StepId == PipelineEngine.FetchStepId && s.Status is PipelineStatus.Failed or PipelineStatus.Cancelled)));

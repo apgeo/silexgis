@@ -48,7 +48,7 @@ public static class PipelineEventWriter
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(run);
         if (!deliveryOn
-            || run.TrialScale is not null
+            || run.IsTrial
             || !string.Equals(run.Ref, GitRemote.RefOf(project.Branch), StringComparison.Ordinal)
             || StatusWord(run.Status) is not { } status
             || !LinkEventWiring.Read(project.EventEndpoints).Tells(PipelineEventTypes.RunFinished))

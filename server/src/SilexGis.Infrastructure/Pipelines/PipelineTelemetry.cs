@@ -268,7 +268,7 @@ public sealed class PipelineTelemetry
         {
             using var span = Source.StartActivity(RunSpan, ActivityKind.Internal, parent, startTime: run.CreatedAt);
             span?.SetTag("pipeline.trigger", trigger);
-            span?.SetTag("pipeline.trial", run.TrialScale is not null);
+            span?.SetTag("pipeline.trial", run.IsTrial);
             span?.SetTag("pipeline.run.result", result);
             if (run.Status == PipelineStatus.Failed)
             {

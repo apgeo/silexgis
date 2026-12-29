@@ -36,7 +36,8 @@ public static class PipelineSchemas
                 "template": { "type": ["string", "null"], "maxLength": 140 },
                 "retryOf": { "type": ["string", "null"], "format": "uuid" },
                 "retryFrom": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/stepId" }] },
-                "trialScale": { "type": ["integer", "null"], "minimum": 50, "maximum": 100000 }
+                "trialScale": { "type": ["integer", "null"], "minimum": 50, "maximum": 100000 },
+                "joinTrial": { "type": ["boolean", "null"] }
               }
             },
             "warnings": {

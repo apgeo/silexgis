@@ -200,6 +200,7 @@ public static class PipelineSteps
         new TherionInputsStepType(),
         new TherionCompileStepType(),
         new ReleaseRecordStepType(),
+        new JoinApplyStepType(),
         new RetiredStepType("git.fetch", 1, "Fetch the commit", StepPlacements.Api),
         new RetiredStepType("therion.compile", 1, "Compile with Therion", StepPlacements.TherionWorker),
         new RetiredStepType("ingest.upload", 1, "Import as a survey version", StepPlacements.Api),
@@ -223,6 +224,8 @@ public static class PipelineSteps
     public const string TherionCompile = "therion.compile@4";
 
     public const string ReleaseRecord = "release.record@1";
+
+    public const string JoinApply = "join.apply@1";
 }
 
 /// <summary>
@@ -423,6 +426,43 @@ internal sealed class ReleaseRecordStepType : IStepType
     // It reads the compiles' rows and each log from the store; every target's compile writes a log
     // of the same name, so its inputs could not even be laid out side by side as files.
     public bool InputsByReference => true;
+
+    public StepSandbox? Sandbox => null;
+}
+
+/// <summary>
+/// <c>join.apply@1</c>: the commit with a join's changed files in it, as one more snapshot of the same
+/// kind, so that whatever reads or compiles a commit takes it unchanged.
+/// </summary>
+/// <remarks>
+/// Its parameters name the join and the hash of its files, never a file or a station. Not reusable:
+/// it copies files and is done in seconds, and what follows it is keyed on what it made.
+/// </remarks>
+internal sealed class JoinApplyStepType : IStepType
+{
+    public string Id => "join.apply";
+
+    public int Version => 1;
+
+    public string DisplayName => "Put the join into the commit";
+
+    public string Placement => StepPlacements.Api;
+
+    public IReadOnlyList<StepPort> Inputs { get; } = [new("source", ArtefactKinds.GitSnapshot)];
+
+    public IReadOnlyList<StepPort> Outputs { get; } = [new("source", ArtefactKinds.GitSnapshot)];
+
+    public string ParameterSchemaJson => StepParameterSchemas.JoinApply;
+
+    public string ResourceClass => StepResourceClasses.Small;
+
+    public TimeSpan DefaultTimeout => TimeSpan.FromMinutes(10);
+
+    public bool Cancellable => true;
+
+    public bool Reusable => false;
+
+    public bool ReuseIncludesToolVersion => false;
 
     public StepSandbox? Sandbox => null;
 }
@@ -692,6 +732,19 @@ internal static class StepParameterSchemas
                     },
                 },
             },
+        },
+    });
+
+    public static readonly string JoinApply = Write(new Dictionary<string, object>
+    {
+        ["$schema"] = Draft,
+        ["type"] = "object",
+        ["additionalProperties"] = false,
+        ["required"] = new[] { "join", "changeSet" },
+        ["properties"] = new Dictionary<string, object>
+        {
+            ["join"] = new Dictionary<string, object> { ["type"] = "string", ["format"] = "uuid" },
+            ["changeSet"] = new Dictionary<string, object> { ["type"] = "string", ["pattern"] = "^[0-9a-f]{64}" + PipelineNames.EndOfText },
         },
     });
 

@@ -3578,6 +3578,7 @@
       "external_login_unlinked": "Autentificare externă dezlegată",
       "webhook_endpoint_changed": "Adresă externă schimbată",
       "link_webhook_allowed": "Adresă externă permisă pentru un depozit",
+      "pipeline_join_downloaded": "Fișierele care racordează o topografie la un proiect, descărcate",
       "pipeline_share_changed": "Partajare publică schimbată",
       "pipeline_share_opened": "Partajare publică deschisă",
       "pipeline_shares_revoked": "Toate partajările publice retrase",
@@ -6578,6 +6579,7 @@
       "name_notify_job_failed": "Procesarea a eșuat",
       "name_notify_survey_upload_succeeded": "O topografie trimisă de tine a fost procesată",
       "name_notify_pipeline_run_failed": "Construirea unui depozit legat de o peșteră nu a reușit",
+      "name_notify_pipeline_join_trial_ended": "Proba racordării unei topografii la un depozit legat de o peșteră s-a încheiat",
       "name_notify_pipeline_project_handed_over": "Mi-a fost predat un depozit legat de o peșteră",
       "name_notify_pipeline_run_store_full": "Construirea unui depozit legat de o peșteră nu a pornit din lipsă de spațiu",
       "name_notify_pipeline_project_store": "Construirile unui depozit legat de o peșteră își umplu limita de spațiu",
@@ -6636,6 +6638,7 @@
         "render-node": "Noduri de randare",
         "pipeline": "Construiri de depozite",
         "publish": "Publicări",
+        "join": "Racordări de topografii",
         "git-server": "Server git",
         "karstnet": "Verificări karstnet"
       },
@@ -9383,6 +9386,8 @@
       "capability_missing": "Nimic de pe acest server nu poate rula acest fel de pas.",
       "step_type_unknown": "Construirea numește un fel de pas pe care această versiune nu îl are.",
       "plan_invalid": "Construirea nu a putut fi planificată din cauza unei erori în SilexGIS; jurnalul serverului are detaliile.",
+      "join_gone": "Racordarea a fost ștearsă sau schimbată în timp ce construirea pornea ori nu mai poate fi făcută, așa că nu a fost probată.",
+      "join_does_not_fit": "Fișierele schimbate au fost făcute pentru alte fișiere decât cele din commit; pregătește din nou racordarea.",
       "interrupted_by_upgrade": "Construirea era în curs când SilexGIS a fost actualizat; construiește din nou.",
       "run_cancelled": "Construirea a fost oprită înainte să se termine.",
       "step_busy": "Pasul a fost oprit pentru că o altă încercare a lui putea fi încă în desfășurare. Pornește construirea din nou.",
@@ -9464,6 +9469,7 @@
       "trialUnavailable": "Această construire a fost a altui depozit sau a altei ramuri decât cea pe care o construiește acum; construiește din nou depozitul.",
       "trialScaleNotSmaller": "Dă un număr de scară mai mare decât cel la care s-a desenat: un număr mai mare desenează mai mic.",
       "notATrial": "Această construire nu este o probă la altă scară.",
+      "joinTrial": "Această construire probează racordarea unei topografii la proiect. Se șterge odată cu racordarea, așa că nu poate fi păstrată și nici probată la altă scară.",
       "trialNotDrawn": "Această probă nu a desenat toate hărțile; încearcă întâi o scară mai mică.",
       "scaleInRepository": "Fișierele depozitului stabilesc scara; schimbă rândul arătat, în depozit.",
       "scaleNotInSettings": "Șablonul acestui depozit stabilește singur scara; dă scara la toate setările."
@@ -9760,6 +9766,9 @@
       "git": {
         "fetch": "Preluarea commitului"
       },
+      "join": {
+        "apply": "Racordarea topografiei la proiect"
+      },
       "therion": {
         "inputs": "Citirea a ce folosește construirea",
         "compile": "Compilarea cu Therion"
@@ -9774,6 +9783,8 @@
     },
     "trial": {
       "tag": "Probă {{scale}}",
+      "joinTag": "Proba unei racordări",
+      "joinTagHint": "O construire de probă cu o topografie racordată la proiect. Nu a făcut nicio versiune a topografiei și nu a schimbat nimic, și se șterge odată cu racordarea.",
       "tagHint": "O construire de probă la o scară pe care depozitul nu o dă. Nu a făcut nicio versiune a topografiei și nu a schimbat nimic.",
       "tooLarge": "Harta este prea mare pentru o pagină la {{scale}} (circa {{size}} m). Modelul 3D și celelalte desene au fost create.",
       "tooLargeNoSize": "Harta este prea mare pentru o pagină la {{scale}}. Modelul 3D și celelalte desene au fost create.",

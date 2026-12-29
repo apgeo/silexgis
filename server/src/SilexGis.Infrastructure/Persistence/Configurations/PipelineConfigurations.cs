@@ -132,6 +132,8 @@ public sealed class PipelineRunConfiguration : IEntityTypeConfiguration<Pipeline
         builder.Property(x => x.RetryFromStep).HasMaxLength(PipelineStepRunConfiguration.StepIdLength);
         builder.Property(x => x.KeptNote).HasMaxLength(KeptNoteLength);
         builder.Property(x => x.TraceParent).HasMaxLength(TraceParentLength);
+        builder.Property(x => x.JoinTrial).HasDefaultValue(false);
+        builder.Property(x => x.JoinChangeSet).HasMaxLength(PipelineStepRunConfiguration.HashLength);
 
         builder.HasOne<PipelineProject>().WithMany().HasForeignKey(x => x.PipelineProjectId).OnDelete(DeleteBehavior.Cascade);
 
@@ -139,6 +141,13 @@ public sealed class PipelineRunConfiguration : IEntityTypeConfiguration<Pipeline
         builder.HasOne<PipelineRun>().WithMany().HasForeignKey(x => x.RetryOfRunId).OnDelete(DeleteBehavior.SetNull);
         builder.HasIndex(x => x.RetryOfRunId, "ix_pipeline_runs_retry_of_run_id")
             .HasDatabaseName("ix_pipeline_runs_retry_of_run_id");
+
+        // A join's trial builds are removed with it by whoever removes the join. Where the row went
+        // with its survey instead, the build is left a trial of nothing for the sweep to find.
+        builder.HasOne<PipelineJoin>().WithMany().HasForeignKey(x => x.JoinId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasIndex(x => x.JoinId, "ix_pipeline_runs_join_id")
+            .HasDatabaseName("ix_pipeline_runs_join_id")
+            .HasFilter("join_id IS NOT NULL");
 
         // The upload a run became outlives the run's own record only if the run is removed; an
         // upload taken back leaves the run saying what it built, without the link.

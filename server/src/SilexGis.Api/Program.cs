@@ -69,6 +69,7 @@ using SilexGis.Api.Features.Sync;
 using SilexGis.Api.Features.Storage;
 using SilexGis.Api.Features.TestData;
 using SilexGis.Api.Features.PipelineWorkers;
+using SilexGis.Api.Features.PipelineJoins;
 using SilexGis.Api.Features.Pipelines;
 using SilexGis.Api.Features.SurveyUploads;
 using SilexGis.Api.Features.Tags;
@@ -260,6 +261,7 @@ try
     builder.Services.AddScoped<PhotoLibraryGate>();
     // What making a flyby's Blender bundle reads with: the download and the render on the server.
     builder.Services.AddScoped<FlybyBundleServices>();
+    builder.Services.AddScoped<SilexGis.Api.Features.PipelineJoins.PipelineJoinMapping>();
     builder.Services.AddHealthChecks()
         .AddDbContextCheck<SilexGisDbContext>("database");
     builder.Services.AddOptions<AboutOptions>()
@@ -835,6 +837,7 @@ builder.Services.AddScoped<GroupAnnouncementThrottle>();
     api.MapSurveyUploadEndpoints();
     api.MapPipelineEndpoints();
     api.MapPipelineAdminEndpoints();
+    api.MapPipelineJoinEndpoints();
     api.MapKarstnetAdminEndpoints();
     api.MapKarstAnalysisEndpoints();
     api.MapProcessingProfileEndpoints();

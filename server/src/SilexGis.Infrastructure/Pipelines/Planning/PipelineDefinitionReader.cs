@@ -103,6 +103,13 @@ public sealed class PipelineDefinitionReader(
             return new PlannerResult(null, checkedDefinition.Problems);
         }
 
+        // A join removed while its trial was fetched leaves nothing to put into the commit; built
+        // without it, the trial would show the project as it is and be taken for the joined one.
+        if (run.JoinTrial && (run.JoinId is null || run.JoinChangeSet is null))
+        {
+            return Refused(PipelineFailureSentences.JoinGone, PipelineFailureSentences.For(PipelineFailureSentences.JoinGone));
+        }
+
         var uploads = uploadOptions.Value;
         var builds = await settings.GetRepositoryBuildsAsync(ct);
         var compile = await router.CompileStateAsync(project.Id, ct);
@@ -124,7 +131,9 @@ public sealed class PipelineDefinitionReader(
             run.RetryOfRunId,
             run.RetryFromStep,
             EveryCommit: builds.CompileEveryCommit,
-            TrialScale: run.TrialScale));
+            TrialScale: run.TrialScale,
+            JoinId: run.JoinTrial ? run.JoinId : null,
+            JoinChangeSet: run.JoinTrial ? run.JoinChangeSet : null));
 
         // The addresses the definition names go beside the plan, not into it: whom a build is told
         // to is no parameter of anything built.

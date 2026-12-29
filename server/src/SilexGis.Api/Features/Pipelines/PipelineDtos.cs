@@ -24,9 +24,10 @@ namespace SilexGis.Api.Features.Pipelines;
 /// Whether a link may be set to publish every successful build automatically, with nobody looking.
 /// Off unless the operator turns it on; publishing after an approval and by hand are always offered.
 /// </param>
+/// <param name="JoinsOffered">Whether a survey may be joined to a linked repository's project here.</param>
 public sealed record PipelineStatusDto(
     bool Enabled, bool CompilerAvailable, int PollMinutes, bool LocalRepositories, string FileSchema, string TemplateSchema,
-    bool PublishEveryBuildOffered);
+    bool PublishEveryBuildOffered, bool JoinsOffered);
 
 /// <summary>A repository linked to a cave. The token is never answered; only whether there is one.</summary>
 /// <param name="EveryCommit">
@@ -230,6 +231,7 @@ public sealed record PipelineWarningDto(string Code, string Message);
 /// <param name="MapTooLarge">What its compile says of a map too large for a page at its scale, with the scales to try; null when every map was drawn.</param>
 /// <param name="CanTryScale">Whether the caller may try a smaller scale now: its map was too large, a scale may fit it, and they may build the repository.</param>
 /// <param name="CanUseScale">Whether the caller may take this trial's scale for good: a trial that drew every map, and they may change the link's settings.</param>
+/// <param name="JoinTrial">Whether it tries a survey joined to the repository's project: a trial build, which makes no version of the survey, is not run again and is removed with the join.</param>
 public sealed partial record PipelineRunDto(
     Guid Id,
     PipelineTrigger Trigger,
@@ -260,7 +262,8 @@ public sealed partial record PipelineRunDto(
     int? TrialScale,
     PipelineMapTooLargeDto? MapTooLarge,
     bool CanTryScale,
-    bool CanUseScale);
+    bool CanUseScale,
+    bool JoinTrial);
 
 /// <summary>A map that was too large for one page at the scale a build drew it at, and the scales to try instead.</summary>
 /// <param name="DrawnAt">The scale it was drawn at, as 1 to this.</param>

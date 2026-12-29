@@ -439,6 +439,7 @@ public sealed class PipelineProjectTests : IAsyncLifetime, IDisposable, IClassFi
         status.GetProperty("enabled").GetBoolean().ShouldBeFalse();
         status.GetProperty("compilerAvailable").GetBoolean().ShouldBeFalse();
         status.GetProperty("pollMinutes").GetInt32().ShouldBe(0);
+        status.GetProperty("joinsOffered").GetBoolean().ShouldBeFalse();
 
         foreach (var response in new[]
         {

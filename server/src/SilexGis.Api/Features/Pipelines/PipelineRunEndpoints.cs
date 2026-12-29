@@ -42,6 +42,9 @@ public static class PipelineRunEndpoints
     public const string SchemaNotFoundCode = "pipeline.schema_not_found";
     public const string KeepLimitCode = "pipeline_run.keep_limit";
 
+    /// <summary>The build tries a survey joined to the project: it goes with the join.</summary>
+    public const string JoinTrialCode = "pipeline_run.join_trial";
+
     /// <summary>
     /// The most builds of one repository that may be kept at once. A kept build is never removed and
     /// still counts against the repository's space limit, so without a bound a repository could keep
@@ -279,10 +282,10 @@ public static class PipelineRunEndpoints
             return ApiProblems.Conflict(NotFinishedCode, "This build has not ended yet.");
         }
 
-        // A trial is tried again at a scale chosen again, through its own route.
-        if (run.TrialScale is not null)
+        // A trial is tried again — a scale chosen again, a join checked again — through its own route.
+        if (run.IsTrial)
         {
-            return ApiProblems.Conflict(NotRetryableCode, "A trial build is not run again; try a scale again instead.");
+            return ApiProblems.Conflict(NotRetryableCode, "A trial build is not run again; try again instead.");
         }
 
         // Only the latest build: an older one would build an older commit after a newer one, and
@@ -387,6 +390,12 @@ public static class PipelineRunEndpoints
         if (!PipelineStates.IsTerminal(run.Status))
         {
             return ApiProblems.Conflict(NotFinishedCode, "Only a build that has ended can be kept.");
+        }
+
+        if (run.JoinTrial)
+        {
+            // It holds a copy of the survey joined, so it is never kept longer than the join.
+            return ApiProblems.Conflict(JoinTrialCode, "The trial build of a join is removed with the join and cannot be kept.");
         }
 
         var note = string.IsNullOrWhiteSpace(request?.Note) ? null : request.Note.Trim();

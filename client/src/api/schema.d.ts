@@ -2088,6 +2088,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/survey-uploads/{id}/join-targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The linked repositories the caller may join this upload's survey to. An empty list gives no reason: none qualifies, the survey's cave is not placed exactly for the caller, or joining is switched off. */
+        get: operations["listSurveyUploadJoinTargets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/karstnet": {
         parameters: {
             query?: never;
@@ -11622,6 +11639,195 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pipeline-joins/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The surveys of a linked repository's caves the caller may join to its project, the newest first. */
+        get: operations["listPipelineJoinUploads"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-joins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's own open joins, the newest first. */
+        get: operations["listPipelineJoins"];
+        put?: never;
+        /** Starts joining a survey to a linked repository's project, or answers the caller's join of the two that is open already. Nothing is written to the repository. */
+        post: operations["createPipelineJoin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-joins/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One of the caller's own joins: where it stands, what was asked for, what was found, and its builds. */
+        get: operations["getPipelineJoin"];
+        put?: never;
+        post?: never;
+        /** Removes a join with its files and its trial builds. */
+        delete: operations["deletePipelineJoin"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-joins/{id}/stations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The stations of one of the two surveys, new or project, by name, fifty at a time, the suggested ones first. No coordinates. */
+        get: operations["listPipelineJoinStations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-joins/{id}/places": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where the new survey can be read from, for the present request, the best first. */
+        get: operations["listPipelineJoinPlaces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-joins/{id}/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replaces what a join asks for and starts its check; refused when it was made from another revision than the present one. */
+        put: operations["changePipelineJoinRequest"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-joins/{id}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reads the branch's newest commit again and checks the same request on it; at most once a minute. */
+        post: operations["refreshPipelineJoin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-joins/{id}/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What a join changes, as a patch cut after 256 KiB. */
+        get: operations["getPipelineJoinDiff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-joins/{id}/trial": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Builds the project once with the join in it: a trial build, marked as one, that makes no version of the survey. */
+        post: operations["tryPipelineJoin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-joins/{id}/comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The project before the join, the new survey and the two joined, in figures. */
+        get: operations["getPipelineJoinComparison"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-joins/{id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The changed files, a patch and a note on how to apply them, as a zip. */
+        get: operations["downloadPipelineJoin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/caves/{caveId}/karst-analyses": {
         parameters: {
             query?: never;
@@ -13824,6 +14030,11 @@ export interface components {
             surveyModelId: null | string;
             isDefault: boolean;
         };
+        ChangePipelineJoinRequest: {
+            /** Format: int32 */
+            revision: number;
+            request: components["schemas"]["JoinRequest"];
+        };
         /** @enum {unknown} */
         ChangeSource: "web" | "fileImport" | "deviceSync" | "speleolocArchive" | "restore" | "undo" | "reviewDecision" | "job" | "tripConversion" | "generated" | "survey";
         ChecklistDto: {
@@ -13940,6 +14151,13 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+        };
+        CreatePipelineJoinRequest: {
+            /** Format: uuid */
+            uploadId: string;
+            /** Format: uuid */
+            projectId: string;
+            targetId?: null | string;
         };
         CreatePipelineTemplateRequest: {
             name: string;
@@ -16500,6 +16718,151 @@ export interface components {
         InterfaceSettingsDto: {
             panelDefaults: string;
         };
+        JoinBuildTarget: {
+            id: string;
+            thconfig: string;
+        };
+        JoinCheck: {
+            /** Format: int32 */
+            revision: number;
+            findings: components["schemas"]["JoinFinding"][];
+            choices: null | components["schemas"]["JoinChoices"];
+            files: components["schemas"]["JoinFileChange"][];
+            positionInFiles: boolean;
+        };
+        JoinChoices: {
+            place: null | components["schemas"]["JoinPlace"];
+            folder: null | string;
+            ownFixes: string;
+            tiePlaces: components["schemas"]["JoinPlace"][];
+        };
+        JoinComparison: {
+            project: null | components["schemas"]["JoinFigures"];
+            newSurvey: null | components["schemas"]["JoinFigures"];
+            joined: null | components["schemas"]["JoinFigures"];
+            loopsBefore: components["schemas"]["JoinLoop"][];
+            loopsAfter: components["schemas"]["JoinLoop"][];
+            /** Format: int32 */
+            newLoops: null | number;
+            remarks: components["schemas"]["JoinRemark"][];
+        };
+        JoinFigures: {
+            /** Format: double */
+            lengthM: null | number;
+            /** Format: double */
+            depthM: null | number;
+            /** Format: int32 */
+            loops: null | number;
+            /** Format: double */
+            averageLoopErrorPercent: null | number;
+            /** Format: int32 */
+            pieces: null | number;
+        };
+        JoinFileChange: {
+            path: string;
+            new: boolean;
+            /** Format: int64 */
+            sizeBytes: number;
+            /** Format: int32 */
+            addedLines: number;
+            /** Format: int32 */
+            removedLines: number;
+        };
+        JoinFinding: {
+            code: string;
+            level: components["schemas"]["JoinFindingLevel"];
+            field?: null | string;
+            file?: null | string;
+            name?: null | string;
+        };
+        /** @enum {unknown} */
+        JoinFindingLevel: "note" | "simpleStops" | "stops";
+        JoinLoop: {
+            /** Format: double */
+            errorPercent: number;
+            /** Format: double */
+            errorM: number;
+            /** Format: double */
+            lengthM: number;
+            stations: string;
+        };
+        JoinMap: {
+            map: string;
+            into: string;
+        };
+        JoinMapName: {
+            name: string;
+            file: string;
+            projection: null | string;
+            holdsScraps: boolean;
+        };
+        JoinPlace: {
+            file: string;
+            survey: string;
+        };
+        JoinReading: {
+            /** Format: int32 */
+            newStations: number;
+            /** Format: int32 */
+            projectStations: number;
+            targets: components["schemas"]["JoinBuildTarget"][];
+            target: null | string;
+            roots: string[];
+            /** Format: int32 */
+            rootCount: number;
+            newFile: string;
+            newSurvey: null | string;
+            newMaps: components["schemas"]["JoinMapName"][];
+            projectMaps: components["schemas"]["JoinMapName"][];
+            /** Format: int32 */
+            newFixes: number;
+            newSystems: string[];
+            projectSystems: string[];
+            caveProtected: boolean;
+            /** Format: double */
+            uploadDeclination: null | number;
+            /** Format: int32 */
+            sketches: number;
+        };
+        JoinRemark: {
+            code: string;
+            /** Format: double */
+            value?: null | number;
+            /** Format: double */
+            other?: null | number;
+        };
+        JoinRequest: {
+            /**
+             * Format: int32
+             * @default 1
+             */
+            version: number;
+            place?: null | components["schemas"]["JoinPlace"];
+            /** @default false */
+            nest: boolean;
+            folder?: null | string;
+            ties?: null | components["schemas"]["JoinTie"][];
+            ownFixes?: null | string;
+            coordinateSystem?: null | string;
+            declination?: null | string;
+            /** @default true */
+            sketches: boolean;
+            maps?: null | components["schemas"]["JoinMap"][];
+            comment?: null | string;
+        };
+        JoinStationRef: {
+            side: string;
+            name: string;
+        };
+        JoinTie: {
+            kind: string;
+            stations?: null | components["schemas"]["JoinStationRef"][];
+            station?: null | components["schemas"]["JoinStationRef"];
+            cs?: null | string;
+            x?: null | string;
+            y?: null | string;
+            z?: null | string;
+        };
         JsonElement: unknown;
         JsonNode: unknown;
         JsonObject: Record<string, never>;
@@ -18707,6 +19070,141 @@ export interface components {
             /** @default false */
             existing: boolean;
         };
+        PipelineJoinBuildDto: {
+            /** Format: uuid */
+            runId: string;
+            commit: null | string;
+            sameCommit: boolean;
+            /** Format: uuid */
+            modelArtefactId: null | string;
+            modelFileName: null | string;
+        };
+        PipelineJoinComparisonDto: {
+            /** Format: uuid */
+            trialRunId: null | string;
+            trialStatus: null | components["schemas"]["PipelineStatus"];
+            trialCurrent: boolean;
+            /** Format: uuid */
+            beforeRunId: null | string;
+            commit: null | string;
+            figures: null | components["schemas"]["JoinComparison"];
+        };
+        PipelineJoinDiffDto: {
+            text: string;
+            truncated: boolean;
+        };
+        PipelineJoinDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            projectId: string;
+            projectName: string;
+            branch: string;
+            /** Format: uuid */
+            uploadId: string;
+            uploadTitle: string;
+            /** Format: uuid */
+            caveId: string;
+            state: components["schemas"]["PipelineJoinState"];
+            errorCode: null | string;
+            commit: null | string;
+            moved: boolean;
+            /** Format: int32 */
+            revision: number;
+            request: null | components["schemas"]["JoinRequest"];
+            reading: null | components["schemas"]["JoinReading"];
+            check: null | components["schemas"]["JoinCheck"];
+            checkCurrent: boolean;
+            before: null | components["schemas"]["PipelineJoinBuildDto"];
+            trial: null | components["schemas"]["PipelineJoinTrialDto"];
+            canTry: boolean;
+            cannotTryCode: null | string;
+            canDownload: boolean;
+            /** Format: date-time */
+            refreshAfter: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        PipelineJoinListItemDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            projectId: string;
+            projectName: string;
+            /** Format: uuid */
+            uploadId: string;
+            uploadTitle: string;
+            state: components["schemas"]["PipelineJoinState"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        PipelineJoinPlaceDto: {
+            file: string;
+            survey: string;
+            reason: string;
+            chosen: boolean;
+        };
+        /** @enum {unknown} */
+        PipelineJoinState: "preparing" | "ready" | "checking" | "checked" | "failed";
+        PipelineJoinStationDto: {
+            name: string;
+            station: string;
+            survey: string;
+            path: string;
+            file: string;
+            hint: null | components["schemas"]["PipelineJoinStationHint"];
+        };
+        /** @enum {unknown} */
+        PipelineJoinStationHint: "sameName" | "endOfPassage";
+        PipelineJoinStationsDto: {
+            items: components["schemas"]["PipelineJoinStationDto"][];
+            /** Format: int64 */
+            next: null | number;
+            /** Format: int32 */
+            total: number;
+        };
+        PipelineJoinTargetDto: {
+            /** Format: uuid */
+            projectId: string;
+            projectName: string;
+            branch: string;
+            /** Format: uuid */
+            joinId: null | string;
+        };
+        PipelineJoinTrialDto: {
+            /** Format: uuid */
+            runId: string;
+            status: components["schemas"]["PipelineStatus"];
+            errorCode: null | string;
+            current: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            finishedAt: null | string;
+            /** Format: uuid */
+            modelArtefactId: null | string;
+            modelFileName: null | string;
+        };
+        PipelineJoinTrialStartedDto: {
+            /** Format: uuid */
+            runId: string;
+        };
+        PipelineJoinUploadDto: {
+            /** Format: uuid */
+            uploadId: string;
+            title: string;
+            /** Format: date-time */
+            versionAt: string;
+            /** Format: uuid */
+            caveId: string;
+            caveName: null | string;
+            /** Format: uuid */
+            joinId: null | string;
+        };
         PipelineLaneDto: {
             lane: string;
             /** Format: int32 */
@@ -19001,6 +19499,7 @@ export interface components {
             mapTooLarge: null | components["schemas"]["PipelineMapTooLargeDto"];
             canTryScale: boolean;
             canUseScale: boolean;
+            joinTrial: boolean;
             /** Format: int32 */
             releaseNumber?: null | number;
             releaseUnchanged?: boolean;
@@ -19231,6 +19730,7 @@ export interface components {
             fileSchema: string;
             templateSchema: string;
             publishEveryBuildOffered: boolean;
+            joinsOffered: boolean;
         };
         PipelineStepDto: {
             stepId: string;
@@ -20071,6 +20571,9 @@ export interface components {
             moved: number;
             /** Format: int32 */
             lost: number;
+        };
+        RefreshPipelineJoinRequest: {
+            targetId?: null | string;
         };
         RegisterRequest: {
             email: string;
@@ -30581,6 +31084,46 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listSurveyUploadJoinTargets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineJoinTargetDto"][];
                 };
             };
             /** @description Unauthorized */
@@ -60104,6 +60647,671 @@ export interface operations {
             };
             /** @description Too Many Requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listPipelineJoinUploads: {
+        parameters: {
+            query: {
+                projectId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineJoinUploadDto"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listPipelineJoins: {
+        parameters: {
+            query?: {
+                projectId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineJoinListItemDto"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    createPipelineJoin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePipelineJoinRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineJoinDto"];
+                };
+            };
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineJoinDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getPipelineJoin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineJoinDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    deletePipelineJoin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listPipelineJoinStations: {
+        parameters: {
+            query?: {
+                side?: string;
+                q?: string;
+                after?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineJoinStationsDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listPipelineJoinPlaces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineJoinPlaceDto"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    changePipelineJoinRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePipelineJoinRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineJoinDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    refreshPipelineJoin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefreshPipelineJoinRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineJoinDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getPipelineJoinDiff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineJoinDiffDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    tryPipelineJoin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineJoinTrialStartedDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getPipelineJoinComparison: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineJoinComparisonDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    downloadPipelineJoin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

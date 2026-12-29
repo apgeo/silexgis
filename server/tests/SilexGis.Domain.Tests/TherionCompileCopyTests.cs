@@ -186,6 +186,28 @@ public class TherionCompileCopyTests
             .ShouldHaveSingleItem().Command.ShouldBe("input");
     }
 
+    [Fact]
+    public void A_copy_for_somebodys_project_has_its_sketches_live_and_is_otherwise_the_same_text()
+    {
+        // Two kinds of line end and no end after the last line: each line keeps its own.
+        var text = TopoDroidDefault.Replace("\n", "\r\n", StringComparison.Ordinal).Replace("encoding utf-8\r\n", "encoding utf-8\n", StringComparison.Ordinal);
+
+        var copy = TherionCompileCopy.WithSketches(text, ["inventata-1p.th2"]);
+
+        copy.ShouldBe(text
+            .Replace("# input \"inventata-1p.th2\"", "input \"inventata-1p.th2\"", StringComparison.Ordinal)
+            .Replace("# map m1p -projection plan\r\n  #   inventata-1p\r\n  # endmap", "map m1p -projection plan\r\n    inventata-1p\r\n  endmap", StringComparison.Ordinal));
+        copy.ShouldContain("# fix 0 24.000000");
+        TherionCompileCopy.WithSketches(text, []).ShouldBe(text);
+    }
+
+    [Fact]
+    public void A_position_left_in_a_comment_is_found_by_its_line()
+    {
+        TherionCompileCopy.CommentedFixes(TopoDroidDefault).ShouldBe([4]);
+        TherionCompileCopy.CommentedFixes("survey a\n  centreline\n    fix 0 1 2 3\n  endcentreline\nendsurvey\n").ShouldBeEmpty();
+    }
+
     [Theory]
     [InlineData(0, false, 3, SurveyCompileVerdict.Succeeded)]
     [InlineData(0, false, 1, SurveyCompileVerdict.Succeeded)]

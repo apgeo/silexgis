@@ -3578,6 +3578,7 @@
       "external_login_unlinked": "Outside sign-in unlinked",
       "webhook_endpoint_changed": "Outside address changed",
       "link_webhook_allowed": "Outside address allowed for a repository",
+      "pipeline_join_downloaded": "Files that join a survey to a project downloaded",
       "pipeline_share_changed": "Public share changed",
       "pipeline_share_opened": "Public share opened",
       "pipeline_shares_revoked": "Every public share withdrawn",
@@ -6578,6 +6579,7 @@
       "name_notify_job_failed": "Processing failed",
       "name_notify_survey_upload_succeeded": "A survey you sent was processed",
       "name_notify_pipeline_run_failed": "A build of a repository linked to a cave failed",
+      "name_notify_pipeline_join_trial_ended": "The trial of a survey joined to a linked repository has finished",
       "name_notify_pipeline_project_handed_over": "A repository linked to a cave was handed to me",
       "name_notify_pipeline_run_store_full": "A build of a repository linked to a cave was not started for want of space",
       "name_notify_pipeline_project_store": "The builds of a repository linked to a cave are filling its space limit",
@@ -6636,6 +6638,7 @@
         "render-node": "Render nodes",
         "pipeline": "Repository builds",
         "publish": "Publications",
+        "join": "Surveys being joined",
         "git-server": "Git server",
         "karstnet": "karstnet checks"
       },
@@ -9383,6 +9386,8 @@
       "capability_missing": "Nothing on this server can run this kind of step.",
       "step_type_unknown": "The build names a kind of step this version does not have.",
       "plan_invalid": "The build could not be planned because of an error in SilexGIS; the server's log has the details.",
+      "join_gone": "The join was removed or changed while the build was starting, or may no longer be made, so it was not tried.",
+      "join_does_not_fit": "The changed files were made for other files than the commit holds; prepare the join again.",
       "interrupted_by_upgrade": "The build was under way when SilexGIS was updated; build again.",
       "run_cancelled": "The build was stopped before it finished.",
       "step_busy": "This step was stopped because another attempt of it may have been running. Run the build again.",
@@ -9464,6 +9469,7 @@
       "trialUnavailable": "This build was of another repository or branch than the link builds now; build the repository again instead.",
       "trialScaleNotSmaller": "Give a larger scale number than the build drew at: a larger number draws smaller.",
       "notATrial": "This build is not a trial of another scale.",
+      "joinTrial": "This build tries a survey joined to the project. It is removed with the join, so it cannot be kept or tried at another scale.",
       "trialNotDrawn": "This trial did not draw every map; try a smaller scale first.",
       "scaleInRepository": "The repository's own files give the scale; change the line shown in the repository.",
       "scaleNotInSettings": "This link's template sets the scale itself; give the scale under all settings instead."
@@ -9760,6 +9766,9 @@
       "git": {
         "fetch": "Fetch the commit"
       },
+      "join": {
+        "apply": "Join the survey to the project"
+      },
       "therion": {
         "inputs": "Read what the build reads",
         "compile": "Compile with Therion"
@@ -9774,6 +9783,8 @@
     },
     "trial": {
       "tag": "Trial {{scale}}",
+      "joinTag": "Trial of a join",
+      "joinTagHint": "A trial build with a survey joined to the project. It made no version of the survey and changed nothing, and it is removed with the join.",
       "tagHint": "A trial build at a scale the repository does not give. It made no version of the survey and changed nothing.",
       "tooLarge": "The map is too large for a page at {{scale}} (about {{size}} m). The 3D model and the other drawings were made.",
       "tooLargeNoSize": "The map is too large for a page at {{scale}}. The 3D model and the other drawings were made.",

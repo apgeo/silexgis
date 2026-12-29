@@ -58,6 +58,12 @@ public static class PipelineFailureSentences
     /// <summary>A trial build at another scale was asked of an installation that cannot compile a repository.</summary>
     public const string TrialNeedsCompiler = "pipeline.trial_needs_compiler";
 
+    /// <summary>The join a trial build was of is gone, or its changed files are not the ones the build was asked for.</summary>
+    public const string JoinGone = "pipeline.join_gone";
+
+    /// <summary>A join's changed files do not fit the commit the build fetched.</summary>
+    public const string JoinDoesNotFit = "pipeline.join_does_not_fit";
+
     public const string InterruptedByUpgrade = "pipeline.interrupted_by_upgrade";
 
     public const string RunCancelled = "pipeline.run_cancelled";
@@ -189,6 +195,8 @@ public static class PipelineFailureSentences
         [StepTypeUnknown] = "The build names a kind of step this version does not have.",
         [PlanInvalid] = "The build could not be planned because of an error in SilexGIS; the server's log has the details.",
         [TrialNeedsCompiler] = "A trial build needs a compiler, and this server has none that runs in a sandbox, so nothing was tried.",
+        [JoinGone] = "The join was removed or changed while the build was starting, or may no longer be made, so it was not tried.",
+        [JoinDoesNotFit] = "The changed files were made for other files than the commit holds; prepare the join again.",
         [InterruptedByUpgrade] = "The build was under way when SilexGIS was updated; build again.",
         [RunCancelled] = "The build was stopped before it finished.",
         [StepBusy] = "This step was stopped because another attempt of it may have been running. Run the build again.",

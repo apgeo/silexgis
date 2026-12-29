@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Linq.Expressions;
+
 namespace SilexGis.Domain.Entities;
 
 /// <summary>What started a run. Stored as smallint; append, never renumber.</summary>
@@ -130,6 +132,30 @@ public class PipelineRun : ITimestamped
     /// run again, and is kept and removed by the store's rules as any build is.
     /// </summary>
     public int? TrialScale { get; set; }
+
+    /// <summary>
+    /// Whether this is the trial build of a survey joined to the project: the commit with the join's
+    /// changed files put into it. It stays true when the join is gone, so that what was a trial can
+    /// never be taken for an ordinary build of the commit.
+    /// </summary>
+    public bool JoinTrial { get; set; }
+
+    /// <summary>The join a trial build tries; null for any other build, and once the join is gone.</summary>
+    public Guid? JoinId { get; set; }
+
+    /// <summary>The hash of the set of changed files a join's trial builds with, as it was when the trial was asked for.</summary>
+    public string? JoinChangeSet { get; set; }
+
+    /// <summary>
+    /// Whether the build is a trial of any kind. A trial makes no version of the survey: it records
+    /// no release, says nothing new of the branch, tells nobody outside, is never the repository's
+    /// latest build and is not run again. Everything that must hold of every trial asks this;
+    /// <see cref="TrialScale"/> is read only by what is about a trial of a scale.
+    /// </summary>
+    public bool IsTrial => TrialScale is not null || JoinTrial;
+
+    /// <summary>The opposite of <see cref="IsTrial"/>, for a query: the builds that stand for the repository.</summary>
+    public static Expression<Func<PipelineRun, bool>> IsOrdinary { get; } = r => r.TrialScale == null && !r.JoinTrial;
 
     /// <summary>
     /// The release the build recorded, or found standing because nothing it reads had changed;

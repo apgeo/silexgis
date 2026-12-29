@@ -271,6 +271,36 @@ public class PipelinePlannerTests
     }
 
     [Fact]
+    public void The_trial_of_a_join_reads_and_compiles_the_commit_with_the_join_in_it_and_records_nothing()
+    {
+        PipelineTarget[] targets = [new PipelineTarget("north", "north.thconfig", null, null), new PipelineTarget("south", "south.thconfig", 1000, null)];
+        var join = Guid.Parse("018f0000-0000-7000-8000-00000000000a");
+        var plan = PipelinePlanner.Plan(Several(targets: targets) with { JoinId = join, JoinChangeSet = new string('a', 64) }).Plan.ShouldNotBeNull();
+
+        plan.Steps.Select(s => s.Id).ShouldBe(["fetch", "join", "inputs.north", "compile.north", "inputs.south", "compile.south"]);
+        plan.Run.JoinTrial.ShouldBe(true);
+        plan.Run.TrialScale.ShouldBeNull();
+        var put = plan.Steps.Single(s => s.Id == "join");
+        put.Type.ShouldBe(PipelineSteps.JoinApply);
+        put.DependsOn.ShouldBe(["fetch"]);
+        put.Parameters.EnumerateObject().Select(p => (p.Name, p.Value.GetString())).ShouldBe(
+            [("changeSet", new string('a', 64)), ("join", join.ToString())], ignoreOrder: true);
+
+        // Nothing after it may be given the commit without the join.
+        plan.Steps.Skip(2).SelectMany(s => s.Inputs!).Where(i => i.Name == "source").Select(i => i.Step).Distinct().ShouldBe(["join"]);
+        plan.Steps.Skip(2).SelectMany(s => s.DependsOn).ShouldNotContain("fetch");
+        RunPlan.Problems(plan, PipelineSteps.Find).ShouldBeEmpty();
+
+        // What is compiled, and how, is what the ordinary build of the commit compiles.
+        var ordinary = PipelinePlanner.Plan(Several(targets: targets)).Plan.ShouldNotBeNull();
+        ordinary.Run.JoinTrial.ShouldBeNull();
+        foreach (var compile in plan.Steps.Where(s => s.Type == PipelineSteps.TherionCompile))
+        {
+            compile.Parameters.GetRawText().ShouldBe(ordinary.Steps.Single(s => s.Id == compile.Id).Parameters.GetRawText());
+        }
+    }
+
+    [Fact]
     public void No_plan_a_build_makes_imports_into_the_cave_and_every_build_but_a_trial_ends_with_its_release()
     {
         var one = PipelinePlanner.Plan(Several(targets: [new PipelineTarget("main", "main.thconfig", null, null)])).Plan.ShouldNotBeNull();

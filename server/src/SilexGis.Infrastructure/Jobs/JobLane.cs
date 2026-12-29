@@ -24,7 +24,7 @@ public sealed record JobLane(IReadOnlyList<string> Kinds, bool Excluded)
 {
     /// <summary>Everything except the kinds that have a worker of their own.</summary>
     public static JobLane General { get; } =
-        new([.. ProcessingJobKinds.TerrainLane, .. ProcessingJobKinds.ScanLane, .. ProcessingJobKinds.NodeLane, .. ProcessingJobKinds.PipelineLane, .. ProcessingJobKinds.PublishLane, .. ProcessingJobKinds.GitServerLane, .. ProcessingJobKinds.KarstnetLane], Excluded: true);
+        new([.. ProcessingJobKinds.TerrainLane, .. ProcessingJobKinds.ScanLane, .. ProcessingJobKinds.NodeLane, .. ProcessingJobKinds.PipelineLane, .. ProcessingJobKinds.PublishLane, .. ProcessingJobKinds.JoinLane, .. ProcessingJobKinds.GitServerLane, .. ProcessingJobKinds.KarstnetLane], Excluded: true);
 
     /// <summary>Terrain builds, and nothing else.</summary>
     public static JobLane Terrain { get; } = new(ProcessingJobKinds.TerrainLane, Excluded: false);
@@ -52,6 +52,12 @@ public sealed record JobLane(IReadOnlyList<string> Kinds, bool Excluded)
     public static JobLane Publish { get; } = new(ProcessingJobKinds.PublishLane, Excluded: false);
 
     /// <summary>
+    /// The preparing and the checking of joins, and nothing else: seconds of work somebody waits for,
+    /// over files anybody may have written, one at a time in the whole installation.
+    /// </summary>
+    public static JobLane Join { get; } = new(ProcessingJobKinds.JoinLane, Excluded: false);
+
+    /// <summary>
     /// The git server's reconciliation and token sweep, and nothing else: the reconciliation takes
     /// access away there, and must wait behind nothing but the sweep.
     /// </summary>
@@ -65,11 +71,11 @@ public sealed record JobLane(IReadOnlyList<string> Kinds, bool Excluded)
     /// lane when <c>GeoreferencedMaps:SheetJobsOnHeavyLane</c> is set.
     /// </summary>
     public static JobLane GeneralFor(IConfiguration configuration) =>
-        new([.. HeavyKinds(configuration), .. ProcessingJobKinds.ScanLane, .. ProcessingJobKinds.NodeLane, .. ProcessingJobKinds.PipelineLane, .. ProcessingJobKinds.PublishLane, .. ProcessingJobKinds.GitServerLane, .. ProcessingJobKinds.KarstnetLane], Excluded: true);
+        new([.. HeavyKinds(configuration), .. ProcessingJobKinds.ScanLane, .. ProcessingJobKinds.NodeLane, .. ProcessingJobKinds.PipelineLane, .. ProcessingJobKinds.PublishLane, .. ProcessingJobKinds.JoinLane, .. ProcessingJobKinds.GitServerLane, .. ProcessingJobKinds.KarstnetLane], Excluded: true);
 
     /// <summary>
     /// The heavy lane as this installation configures it; with <see cref="Scans"/>, <see cref="RenderNode"/>,
-    /// <see cref="Pipeline"/>, <see cref="Publish"/>, <see cref="GitServer"/> and
+    /// <see cref="Pipeline"/>, <see cref="Publish"/>, <see cref="Join"/>, <see cref="GitServer"/> and
     /// <see cref="Karstnet"/>, the complement of <see cref="GeneralFor"/>.
     /// </summary>
     public static JobLane TerrainFor(IConfiguration configuration) => new(HeavyKinds(configuration), Excluded: false);

@@ -81,7 +81,7 @@ describe("the wording for a build's problems", () => {
   it('has wording for every refusal of a request about a build, in both languages', () => {
     const declared = server('SilexGis.Api/Features/Pipelines/PipelineRunEndpoints.cs');
     const codes = [...declared.matchAll(/"((?:pipeline_run|pipeline_step)\.[a-z_]+)"/g)].map((match) => match[1]);
-    expect(codes.length).toBe(8);
+    expect(codes.length).toBe(9);
     expect(codes.filter((code) => !(code in PIPELINE_REQUEST_ERROR_KEYS))).toEqual([]);
     for (const key of Object.values(PIPELINE_REQUEST_ERROR_KEYS)) {
       expect(typeof lookup(en, key), `en ${key}`).toBe('string');

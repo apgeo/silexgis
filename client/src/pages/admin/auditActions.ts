@@ -35,6 +35,7 @@ export const AUDIT_ACTION_KEYS: Record<string, string> = {
   external_login_unlinked: 'audit.actions.external_login_unlinked',
   webhook_endpoint_changed: 'audit.actions.webhook_endpoint_changed',
   link_webhook_allowed: 'audit.actions.link_webhook_allowed',
+  pipeline_join_downloaded: 'audit.actions.pipeline_join_downloaded',
   pipeline_share_changed: 'audit.actions.pipeline_share_changed',
   pipeline_share_opened: 'audit.actions.pipeline_share_opened',
   pipeline_shares_revoked: 'audit.actions.pipeline_shares_revoked',

@@ -146,6 +146,7 @@ public static class PipelineEndpoints
     private static async Task<Results<Ok<PipelineStatusDto>, UnauthorizedHttpResult>> StatusAsync(
         IAccessContextAccessor accessAccessor,
         IOptions<PipelineOptions> options,
+        IOptions<Infrastructure.Pipelines.Joins.PipelineJoinOptions> joins,
         StepRouter router,
         CancellationToken ct)
     {
@@ -164,7 +165,8 @@ public static class PipelineEndpoints
             settings.Enabled && settings.AllowLocalRepositories,
             PipelineRunEndpoints.FileSchemaName,
             PipelineTemplateSchema.Name,
-            settings.Enabled && settings.PublishEveryBuildOffered));
+            settings.Enabled && settings.PublishEveryBuildOffered,
+            Infrastructure.Pipelines.Joins.PipelineJoinOptions.Offered(settings, joins.Value)));
     }
 
     private static async Task<Results<Ok<IReadOnlyList<PipelineProjectDto>>, UnauthorizedHttpResult, ProblemHttpResult>> ListAsync(

@@ -694,6 +694,13 @@ function RunList({ caveId, project }: { caveId: string; project: PipelineProject
                     </Tag>
                   </Tooltip>
                 )}
+                {run.joinTrial && (
+                  <Tooltip title={t('pipelines.trial.joinTagHint')}>
+                    <Tag color="cyan" data-testid={`pipeline-run-trial-${run.id}`}>
+                      {t('pipelines.trial.joinTag')}
+                    </Tag>
+                  </Tooltip>
+                )}
                 {run.keptAt && (
                   <Tooltip title={t('pipelines.keptHint', { date: new Date(run.keptAt).toLocaleDateString(i18n.language) })}>
                     <Tag color="gold" data-testid={`pipeline-run-kept-${run.id}`}>
