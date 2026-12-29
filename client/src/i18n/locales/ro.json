@@ -3651,7 +3651,8 @@
       "PipelineStage": "Ediția publicată",
       "SurveyUpload": "Încărcare de topografie",
       "FeatureExternalId": "Număr într-un sistem extern",
-      "ResLinkMember": "Element legat"
+      "ResLinkMember": "Element legat",
+      "PipelineStageMove": "Ediție mutată la o etapă"
     },
     "rosterTimes": {
       "written": "Orele de intrare și de ieșire de pe listă au fost luate din jurnalul de urmărire.",
@@ -3833,7 +3834,9 @@
       "addedBy": "Adăugat de",
       "tagId": "Etichetă",
       "isPrimary": "Principal",
-      "inDeviceDefaultSet": "Luat pe telefon"
+      "inDeviceDefaultSet": "Luat pe telefon",
+      "pipelineProjectId": "Depozit",
+      "movedBy": "Mutată de"
     },
     "changesOf": "Modificări făcute la {{when}}"
   },
@@ -9251,7 +9254,9 @@
       "inputs": "Citire",
       "compile": "Compilare",
       "ingest": "Stocare",
-      "release": "Ediție"
+      "release": "Ediție",
+      "checks": "Verificări",
+      "step": "Pas suplimentar"
     },
     "errors": {
       "git_auth": "Depozitul a refuzat numele de utilizator sau tokenul.",
@@ -9339,7 +9344,23 @@
       "compiler_unavailable": "Compilatorul Therion nu a putut fi contactat.",
       "template_retired": "Șablonul numit este retras.",
       "trial_needs_compiler": "O construire de probă are nevoie de un compilator care rulează izolat, iar acest server nu are niciunul, așa că nu s-a încercat nimic.",
-      "file_endpoint_twice": "Fișierul de pipeline numește o adresă externă de două ori după o construcție sau de două ori după o publicare."
+      "file_endpoint_twice": "Fișierul de pipeline numește o adresă externă de două ori după o construcție sau de două ori după o publicare.",
+      "file_target_unknown": "Fișierul de pipeline numește o țintă pe care nu o are.",
+      "file_check_unknown": "Fișierul de pipeline cere o verificare pe care acest server nu o are.",
+      "file_check_twice": "Fișierul de pipeline cere aceeași verificare a aceleiași ținte de două ori.",
+      "file_step_unknown": "Fișierul de pipeline cere un pas pe care acest server nu îl are.",
+      "file_steps_too_many": "Fișierul de pipeline cere mai mulți pași decât poate avea un fișier.",
+      "file_step_target_needed": "Fișierul de pipeline are mai multe ținte, așa că fiecare pas trebuie să spună de care ține.",
+      "file_step_output_unknown": "Un pas din fișierul de pipeline cere un rezultat pe care ținta lui nu îl produce.",
+      "file_needs_unknown": "Fișierul de pipeline spune că ceva are nevoie de un pas sau de o etapă pe care fișierul nu o are.",
+      "file_needs_cycle": "Pașii sau etapele din fișierul de pipeline au nevoie unele de altele în cerc, așa că niciuna nu poate fi prima.",
+      "file_stage_reserved": "Fișierul de pipeline dă unei etape un nume, sau îi cere ceva, ce SilexGIS păstrează pentru sine.",
+      "shell_image_unknown": "Fișierul pipeline rulează comenzi într-o imagine pe care acest server nu o oferă.",
+      "shell_not_allowed": "Fișierul pipeline rulează comenzi, iar un administrator nu a permis asta pentru acest depozit.",
+      "shell_starter": "Fișierul pipeline rulează comenzi, așa că cineva care poate porni construirile acestui depozit trebuie să pornească de mână construirea. Un commit nou nu ajunge.",
+      "shell_unavailable": "Serviciul care rulează comenzi nu a putut fi contactat. Încearcă mai târziu sau întreabă administratorul.",
+      "shell_failed": "Comenzile s-au terminat cu o eroare. Jurnalul pasului arată ce au afișat.",
+      "shell_output_refused": "Ce au lăsat comenzile nu a fost folosit. Trebuie să lase cel puțin un fișier obișnuit în $SILEXGIS_OUT: fără legături, cu nume simple și nu mai mult decât poate scrie un pas."
     },
     "reused": "Refolosită",
     "stopping": "Se oprește",
@@ -9377,7 +9398,10 @@
       "every_commit": "Această construire este setată să compileze fiecare commit, așa că a fost compilată orice s-ar fi schimbat.",
       "outputs_not_repeatable": "Compilarea acelorași fișiere a dat din nou alte rezultate. Construirea este păstrată; spuneți-i administratorului.",
       "therion_ini_lines_dropped": "Câteva rânduri din fișierul therion.ini al depozitului au fost lăsate deoparte la construire: SilexGIS păstrează doar setările pentru text, fonturi, unități și limbi, niciodată una care numește un program, iar fișierele de fonturi doar când sunt numite simplu, în interiorul depozitului. Jurnalul pasului spune câte.",
-      "file_endpoint_unavailable": "Fișierul numește o adresă externă pe care acest depozit nu o poate anunța pe acest server."
+      "file_endpoint_unavailable": "Fișierul numește o adresă externă pe care acest depozit nu o poate anunța pe acest server.",
+      "check_failed": "O verificare a acestei construiri a eșuat, așa că nu se publică singură. Verificările spun ce s-a găsit.",
+      "check_warned": "O verificare a acestei construiri a găsit ceva la care să te uiți.",
+      "check_not_made": "O verificare a acestei construiri nu a putut fi făcută. Dacă ea poate opri o construire, aceasta nu se publică singură."
     },
     "refusals": {
       "keepLimit": "{{max}} construiri ale acestui depozit sunt deja păstrate; renunță mai întâi la păstrarea uneia.",
@@ -9674,6 +9698,12 @@
       },
       "pipeline": {
         "file": "fișierul de construire"
+      },
+      "quality": {
+        "report": "rezultatele verificărilor"
+      },
+      "step": {
+        "file": "fișierul unui pas suplimentar"
       }
     },
     "cpuTime": "procesor {{value}}",
@@ -9704,6 +9734,18 @@
       },
       "release": {
         "record": "Înregistrează ediția"
+      },
+      "quality": {
+        "check": "Face verificările"
+      },
+      "files": {
+        "bundle": "Pune fișierele într-un singur ZIP"
+      },
+      "survey": {
+        "loops": "Scrie tabelul buclelor"
+      },
+      "run": {
+        "shell": "Comenzi"
       }
     },
     "trial": {
@@ -9987,6 +10029,13 @@
         "not_published": "Nimic din acest rezultat nu este publicat încă.",
         "output_unknown": "Nicio ediție nu a avut acest rezultat.",
         "target_required": "Mai multe ținte au acest rezultat: spune care."
+      },
+      "pipeline_stage": {
+        "unknown": "Această ediție nu are o astfel de etapă în fișierul ei de pipeline.",
+        "live_is_published": "O ediție se publică, nu se mută acolo.",
+        "stage_needed": "Fișierul de pipeline cere întâi altă etapă.",
+        "checks_needed": "Fișierul de pipeline cere ca toate verificările acestei ediții să treacă, iar una nu a trecut.",
+        "already_there": "Această ediție este deja acolo."
       }
     },
     "writtenByNoRelease": "Scris de depozitul {{name}}",
@@ -10178,6 +10227,73 @@
       "protectedCave": "Nu se trimite nimic: poziția unei peșteri este protejată",
       "paused": "În pauză",
       "notFound": "Această adresă externă nu este disponibilă pentru acest depozit."
+    },
+    "checks": {
+      "title": "Verificări",
+      "allPassed": "Toate verificările acestei construiri au trecut.",
+      "publishHeld": "Această construire nu a trecut verificările, așa că nu se publică singură. O poți publica totuși.",
+      "publishWarned": "Verificările acestei construiri au găsit ceva la care să te uiți.",
+      "releaseHeld": "Verificări eșuate",
+      "releaseWarned": "Verificări cu avertismente",
+      "name": {
+        "quality": {
+          "therion-log": "Jurnalul compilatorului",
+          "survey-model": "Vizele topografiei"
+        }
+      },
+      "outcome": {
+        "passed": "Trecută",
+        "warned": "Avertisment",
+        "failed": "Eșuată",
+        "not-made": "Nefăcută"
+      },
+      "reason": {
+        "not-compiled": "Construirea nu a fost compilată, așa că nu a fost nimic de verificat.",
+        "unreadable": "Ce urmărește această verificare nu a fost produs sau nu a putut fi citit.",
+        "too-large": "Ce urmărește această verificare este prea mare pentru a fi citit."
+      },
+      "finding": {
+        "errors": "Erori: {{found}} (cel mult {{limit}} permise)",
+        "warnings": "Avertismente: {{found}} (cel mult {{limit}} permise)",
+        "loop-closure": "Cea mai proastă buclă se închide cu o eroare de {{found}} % (cel mult {{limit}} % permis)",
+        "separate-parts": "Părți ale topografiei nelegate între ele: {{found}} (cel mult {{limit}} permise)",
+        "zero-length": "Vize fără lungime: {{found}} (cel mult {{limit}} permise)",
+        "longest-leg": "Cea mai lungă viză: {{found}} m (cel mult {{limit}} m permiși)",
+        "no-dimensions": "Vize fără dimensiunile galeriei: {{found}} (cel mult {{limit}} permise)"
+      }
+    },
+    "stages": {
+      "title": "Etape",
+      "here": "La {{stage}}",
+      "isHere": "Este acolo acum.",
+      "been": "A fost acolo înainte.",
+      "never": "Nu a fost acolo.",
+      "move": "Mută aici",
+      "moved": "Ediția {{number}} este acum la {{stage}}.",
+      "needs": "Întâi: {{stages}}",
+      "holds": "{{stage}}: ediția {{number}}",
+      "holdsBy": "{{stage}}: ediția {{number}}, mutată acolo de {{name}} pe {{date}}",
+      "empty": "{{stage}}: nicio ediție încă",
+      "gone": "nu mai este în fișierul de pipeline",
+      "explain": "Mutarea unei ediții la o etapă nu schimbă nimic la peșteră. Doar publicarea o face."
+    },
+    "commands": {
+      "button": "Comenzi…",
+      "tag": "Comenzi permise",
+      "tagHint": "Comenzile din fișierul pipeline al acestui depozit pot rula pe acest server, izolate.",
+      "title": "Comenzile din „{{name}}”",
+      "allow": "Permite comenzile",
+      "stop": "Nu mai permite comenzile",
+      "warning": "De acum înainte, oricine poate schimba fișierele acestui depozit hotărăște ce rulează pe acest server. Comenzile rulează izolat: nu au rețea și nicio parolă și văd doar fișierele făcute de construire.",
+      "starter": "Le rulează doar o construire pornită de mână, de cineva care poate porni construiri ale acestui depozit. O construire pornită singură de un commit nou eșuează și spune de ce. Dacă se schimbă adresa sau ramura depozitului, permisiunea se retrage.",
+      "images": "Imagini oferite de acest server: {{names}}",
+      "understood": "Am încredere în cei care pot schimba acest depozit",
+      "isAllowed": "Permise de {{name}}. După ce le oprești, construirile care rulează comenzi eșuează.",
+      "somebody": "un cont care nu mai există",
+      "allowedNow": "Acest depozit poate rula comenzi",
+      "stopped": "Acest depozit nu mai poate rula comenzi",
+      "notOffered": "Acest server nu oferă nicio imagine în care să ruleze comenzi. Operatorul poate adăuga una.",
+      "confirmationRequired": "Bifează întâi că ai încredere în cei care pot schimba acest depozit."
     },
     "editor": {
       "plain": "Casetă de text simplă",

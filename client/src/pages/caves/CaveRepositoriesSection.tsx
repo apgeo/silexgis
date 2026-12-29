@@ -49,9 +49,11 @@ import {
 import Button from '../../components/Button.tsx';
 import HiddenTitle from '../../components/a11y/HiddenTitle.tsx';
 import { FONT_SIZE } from '../../theme.ts';
+import BuildChecks from '../../components/pipelines/BuildChecks.tsx';
 import { pipelineErrorText, pipelineRequestErrorText, pipelineWarningText, stepNameKey } from '../../components/pipelines/pipelineProblems.ts';
 import PermissionsModal from '../../components/permissions/PermissionsModal.tsx';
 import CaveWatchButton from '../../components/caves/CaveWatchButton.tsx';
+import CommandsDialog from '../../components/pipelines/CommandsDialog.tsx';
 import PublishDialog from '../../components/pipelines/PublishDialog.tsx';
 import PipelineDataPanel from '../../components/pipelines/data/PipelineDataPanel.tsx';
 import PipelineSharesPanel from '../../components/pipelines/share/PipelineSharesPanel.tsx';
@@ -121,6 +123,7 @@ export default function CaveRepositoriesSection({ caveId, caveProtected = false 
   const [granting, setGranting] = useState<PipelineProject | null>(null);
   const [handingOver, setHandingOver] = useState<PipelineProject | null>(null);
   const [limiting, setLimiting] = useState<PipelineProject | null>(null);
+  const [commanding, setCommanding] = useState<PipelineProject | null>(null);
   const [publishing, setPublishing] = useState<{ project: PipelineProject; release: number; rollback: boolean } | null>(null);
   const [moding, setModing] = useState<PipelineProject | null>(null);
   const [releasing, setReleasing] = useState<PipelineProject | null>(null);
@@ -268,6 +271,13 @@ export default function CaveRepositoriesSection({ caveId, caveProtected = false 
                   <Typography.Text type="secondary">—</Typography.Text>
                 )}
                 {!project.watching && <Tag>{t('pipelines.notWatched')}</Tag>}
+                {project.commands?.allowed && (
+                  <Tooltip title={t('pipelines.commands.tagHint')}>
+                    <Tag color="red" data-testid={`pipeline-commands-${project.id}`}>
+                      {t('pipelines.commands.tag')}
+                    </Tag>
+                  </Tooltip>
+                )}
                 {project.pollErrorCode && (
                   <Tooltip
                     title={
@@ -340,6 +350,11 @@ export default function CaveRepositoriesSection({ caveId, caveProtected = false 
                       {t('pipelines.storeLimit')}
                     </Button>
                   )}
+                  {project.commands?.canSet && (status.shellImages.length > 0 || project.commands.allowed) && (
+                    <Button size="small" onClick={() => setCommanding(project)} data-testid={`pipeline-commands-set-${project.id}`}>
+                      {t('pipelines.commands.button')}
+                    </Button>
+                  )}
                   {project.can.unlink && (
                     // Kept builds go with the repository, so the question says how many: the
                     // server refuses to unlink one with kept builds unless it is told the person
@@ -399,6 +414,14 @@ export default function CaveRepositoriesSection({ caveId, caveProtected = false 
       )}
       {handingOver && <HandOverDialog caveId={caveId} project={handingOver} onClose={() => setHandingOver(null)} />}
       {limiting && <StoreLimitModal caveId={caveId} project={limiting} onClose={() => setLimiting(null)} />}
+      {commanding && (
+        <CommandsDialog
+          caveId={caveId}
+          project={projects.find((p) => p.id === commanding.id) ?? commanding}
+          images={status.shellImages}
+          onClose={() => setCommanding(null)}
+        />
+      )}
       {publishing && (
         <PublishDialog
           caveId={caveId}
@@ -1059,6 +1082,10 @@ function RunDetail({
           ))}
         </Flex>
       )}
+      <BuildChecks
+        checks={run.checks ?? []}
+        several={new Set((run.checks ?? []).map((check) => check.targetId)).size > 1}
+      />
       {!unfinished(run.status) && <RunFiles runId={run.id} />}
     </Flex>
   );

@@ -52,6 +52,7 @@ function run(over: Partial<PipelineRun> = {}): PipelineRun {
     retryFromStep: null,
     problems: [],
     warnings: [],
+    checks: [],
     canCancel: false,
     canRetry: true,
     superseded: false,

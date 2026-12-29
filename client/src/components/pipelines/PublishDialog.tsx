@@ -12,7 +12,9 @@ import {
   type PublishAction,
   type PublishPreview,
 } from '../../api/hooks.ts';
+import { checkNotes } from './BuildChecks.tsx';
 import { pipelineRequestErrorText, publishCodeText } from './pipelineProblems.ts';
+import PublishNotes from './PublishNotes.tsx';
 import {
   actionNotes,
   actionsByTarget,
@@ -172,8 +174,19 @@ export default function PublishDialog({ caveId, project, release, rollback = fal
         ) : (
           <>
             {preview.data.refusal && (
-              <Alert type="error" showIcon title={publishCodeText(preview.data.refusal, t)} data-testid="publish-refusal" />
+              <Alert
+                type="error"
+                showIcon
+                title={publishCodeText(preview.data.refusal, t)}
+                description={
+                  (preview.data.stagesNeeded ?? []).length > 0
+                    ? t('pipelines.stages.needs', { stages: preview.data.stagesNeeded.join(', ') })
+                    : undefined
+                }
+                data-testid="publish-refusal"
+              />
             )}
+            <PublishNotes notes={checkNotes(preview.data.checks ?? [], (allTargets?.length ?? 0) > 1, t)} />
             <ActionTables actions={preview.data.actions} caveId={caveId} several={(allTargets?.length ?? 0) > 1} />
             {replacesModel(preview.data.actions) && (
               <Typography.Text type="secondary" data-testid="publish-station-links-later">

@@ -37,6 +37,8 @@ vi.mock('../../api/hooks.ts', async () => {
     usePipelinePublications: () => ({ data: { items: publications, page: 1, pageSize: 50, totalItems: publications.length } }),
     usePipelinePublication: (_projectId: string, number: number) => ({ data: publications.find((p) => p.number === number) }),
     usePipelineReleaseComparison: () => ({ data: undefined, isError: false, isPending: true }),
+    usePipelineStages: () => ({ data: [] }),
+    useMovePipelineRelease: () => ({ mutateAsync: vi.fn(), isPending: false }),
   };
 });
 
@@ -56,6 +58,8 @@ function release(number: number, over: Partial<PipelineRelease> = {}): PipelineR
     isNewest: false,
     targets: [{ targetId: 'main', lengthM: 1200, depthM: 85, georeferenced: true }],
     missing: [],
+    checks: [],
+    stages: [],
     runId: null,
     ...over,
   };
@@ -119,6 +123,18 @@ describe('the releases drawer', () => {
     expect(screen.queryByTestId('release-publish-2')).toBeNull();
     expect(screen.queryByTestId('release-live-1')).toBeNull();
     expect(screen.getByTestId('release-publish-1').textContent).toBe('Roll back…');
+  });
+
+  it('marks a release its checks hold back, and shows nothing of one that passed', async () => {
+    const check = { check: 'quality.therion-log', targetId: 'main', reason: null, holdsBack: false };
+    releases = [
+      release(5, { checks: [{ ...check, outcome: 'failed', holdsBack: true, findings: [{ kind: 'errors', level: 'fail', found: 2, limit: 0 }] }] }),
+      release(4, { checks: [{ ...check, outcome: 'passed', findings: [] }] }),
+    ];
+    show();
+    expect(screen.queryByTestId('release-checks-4')).toBeNull();
+    fireEvent.click(screen.getByTestId('release-checks-5'));
+    expect((await screen.findByTestId('build-checks')).textContent).toContain('Errors: 2 (at most 0 allowed)');
   });
 
   it('offers no publishing to somebody who may not publish', () => {

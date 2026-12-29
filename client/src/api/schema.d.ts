@@ -2020,6 +2020,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pipeline-projects/{id}/commands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Allows the commands the repository's pipeline file gives to run in the images this server offers, or stops allowing them. Full administrators only; allowing has to be confirmed, and is answered 409 pipeline_commands.not_offered where the server offers no image. A change of the repository or its branch takes it back. */
+        put: operations["setPipelineCommands"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pipeline-projects/{id}/owner": {
         parameters: {
             query?: never;
@@ -10665,7 +10682,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What is published of one output of one target: the file its publication last wrote, with the release, commit and publication in headers. With stage=preview, the newest release's file instead. */
+        /** What is published of one output of one target: the file its publication last wrote, with the release, commit and publication in headers. With stage=preview, the newest release's file instead; with the name of one of the repository's stages, the file of the release on it. */
         get: operations["downloadPipelineLatest"];
         put?: never;
         post?: never;
@@ -10756,6 +10773,40 @@ export interface paths {
         post?: never;
         /** Unbinds one target, back to the repository's own cave — also a target the definition no longer names, whose binding still holds the repository to its cave. Needs what binding needs of the cave left. Builds, releases and publications made while it was bound stay hidden from people who cannot place that cave. */
         delete: operations["unbindPipelineTarget"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-projects/{projectId}/stages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The named stages of a linked repository and the release on each. Stages come from the pipeline file; what is published is not one of them. */
+        get: operations["listPipelineStages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-projects/{projectId}/stages/{stage}/moves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Puts a release on a stage of its own definition. Publishes nothing. Refused with 409 when the stage asks for something the release does not have: pipeline_stage.stage_needed with the stages, or pipeline_stage.checks_needed. */
+        post: operations["movePipelineRelease"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -18412,6 +18463,34 @@ export interface components {
             id: string;
             name: string;
         };
+        PipelineCheckFindingDto: {
+            kind: string;
+            level: string;
+            /** Format: double */
+            found: number;
+            /** Format: double */
+            limit: number;
+        };
+        PipelineCheckResultDto: {
+            check: string;
+            targetId: string;
+            outcome: string;
+            findings: components["schemas"]["PipelineCheckFindingDto"][];
+            reason: null | string;
+            holdsBack: boolean;
+        };
+        PipelineCommandsDto: {
+            allowed: boolean;
+            by: null | components["schemas"]["PipelineOwnerDto"];
+            /** Format: date-time */
+            at: null | string;
+            canSet: boolean;
+        };
+        PipelineCommandsRequest: {
+            allowed: boolean;
+            /** @default false */
+            confirmed: boolean;
+        };
         PipelineCompilerDto: {
             mode: string;
             available: boolean;
@@ -18561,6 +18640,7 @@ export interface components {
         PipelineProjectDto: {
             data?: null | components["schemas"]["PipelineDataSummaryDto"];
             caveName?: null | string;
+            commands?: null | components["schemas"]["PipelineCommandsDto"];
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -18752,6 +18832,8 @@ export interface components {
             missing: components["schemas"]["ReleaseMissingDto"][];
             /** Format: uuid */
             runId: null | string;
+            checks: components["schemas"]["PipelineCheckResultDto"][];
+            stages: components["schemas"]["ReleaseStageDto"][];
         };
         PipelineRetentionQueuedDto: {
             /** Format: int64 */
@@ -18796,6 +18878,7 @@ export interface components {
             mapTooLarge: null | components["schemas"]["PipelineMapTooLargeDto"];
             canTryScale: boolean;
             canUseScale: boolean;
+            checks: components["schemas"]["PipelineCheckResultDto"][];
             /** Format: int32 */
             releaseNumber?: null | number;
             releaseUnchanged?: boolean;
@@ -19015,6 +19098,20 @@ export interface components {
             publishedAt: null | string;
             kind: string;
         };
+        PipelineStageDto: {
+            id: string;
+            title: null | string;
+            inDefinition: boolean;
+            /** Format: int32 */
+            releaseNumber: null | number;
+            /** Format: date-time */
+            movedAt: null | string;
+            movedBy: null | components["schemas"]["PipelineOwnerDto"];
+        };
+        PipelineStageMoveRequest: {
+            /** Format: int32 */
+            release: number;
+        };
         /** @enum {unknown} */
         PipelineStatus: "queued" | "running" | "succeeded" | "failed" | "skipped" | "cancelled";
         PipelineStatusDto: {
@@ -19026,6 +19123,7 @@ export interface components {
             fileSchema: string;
             templateSchema: string;
             publishEveryBuildOffered: boolean;
+            shellImages: string[];
         };
         PipelineStepDto: {
             stepId: string;
@@ -19854,6 +19952,8 @@ export interface components {
             actions: components["schemas"]["PublishActionDto"][];
             caveRecord: components["schemas"]["CaveRecordChangeDto"][];
             powersAsked: components["schemas"]["PowerAskedDto"][];
+            checks: components["schemas"]["PipelineCheckResultDto"][];
+            stagesNeeded: string[];
         };
         /** @enum {unknown} */
         RasterMapType: "planView" | "projectedProfile" | "extendedProfile" | "other";
@@ -20080,6 +20180,15 @@ export interface components {
             publishTo: string;
             current: boolean;
             overlay: null | string;
+        };
+        ReleaseStageDto: {
+            id: string;
+            title: null | string;
+            here: boolean;
+            been: boolean;
+            mayMove: boolean;
+            refusal: null | string;
+            missing: string[];
         };
         ReleaseTargetFiguresDto: {
             targetId: string;
@@ -30131,6 +30240,77 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    setPipelineCommands: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PipelineCommandsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineProjectDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -56340,6 +56520,118 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PipelineTargetsAnswerDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listPipelineStages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineStageDto"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    movePipelineRelease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+                stage: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PipelineStageMoveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineStageDto"][];
                 };
             };
             /** @description Bad Request */

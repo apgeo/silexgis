@@ -158,6 +158,7 @@ function project(over: Partial<PipelineProject> = {}): PipelineProject {
     canSetStoreLimit: false,
     maxKeptRuns: 10,
     publishing: { mode: 'manual', by: null, since: null, powers: [], pausedCode: null, pausedSince: null },
+    commands: { allowed: false, by: null, at: null, canSet: false },
     ...over,
   };
 }

@@ -3651,7 +3651,8 @@
       "PipelineStage": "Published edition",
       "SurveyUpload": "Survey upload",
       "FeatureExternalId": "Number in an outside system",
-      "ResLinkMember": "Linked item"
+      "ResLinkMember": "Linked item",
+      "PipelineStageMove": "Release moved to a stage"
     },
     "rosterTimes": {
       "written": "Entry and exit times on the roster were taken from the tracking log.",
@@ -3833,7 +3834,9 @@
       "addedBy": "Added by",
       "tagId": "Tag",
       "isPrimary": "Main one",
-      "inDeviceDefaultSet": "Taken along to the phone"
+      "inDeviceDefaultSet": "Taken along to the phone",
+      "pipelineProjectId": "Repository",
+      "movedBy": "Moved by"
     },
     "changesOf": "Changes made {{when}}"
   },
@@ -9251,7 +9254,9 @@
       "inputs": "Read",
       "compile": "Compile",
       "ingest": "Store",
-      "release": "Release"
+      "release": "Release",
+      "checks": "Checks",
+      "step": "Extra step"
     },
     "errors": {
       "git_auth": "The repository refused the user name or token.",
@@ -9339,7 +9344,23 @@
       "compiler_unavailable": "The Therion compiler could not be reached.",
       "template_retired": "The template this names is retired.",
       "trial_needs_compiler": "A trial build needs a compiler that runs in a sandbox, and this server has none, so nothing was tried.",
-      "file_endpoint_twice": "The pipeline file names one outside address twice after a build, or twice after a publication."
+      "file_endpoint_twice": "The pipeline file names one outside address twice after a build, or twice after a publication.",
+      "file_target_unknown": "The pipeline file names a target it does not have.",
+      "file_check_unknown": "The pipeline file asks for a check this server does not have.",
+      "file_check_twice": "The pipeline file asks for the same check of the same target twice.",
+      "file_step_unknown": "The pipeline file asks for a step this server does not have.",
+      "file_steps_too_many": "The pipeline file asks for more steps than one file may have.",
+      "file_step_target_needed": "The pipeline file has several targets, so each step must say which one it belongs to.",
+      "file_step_output_unknown": "A step in the pipeline file asks for an output its target does not make.",
+      "file_needs_unknown": "The pipeline file says that something needs a step or a stage that the file does not have.",
+      "file_needs_cycle": "The steps or stages in the pipeline file need one another in a circle, so none of them can be first.",
+      "file_stage_reserved": "The pipeline file gives a stage a name, or asks something of it, that SilexGIS keeps for itself.",
+      "shell_image_unknown": "The pipeline file runs commands in an image this server does not offer.",
+      "shell_not_allowed": "The pipeline file runs commands, and an administrator has not allowed this repository to.",
+      "shell_starter": "The pipeline file runs commands, so somebody who may start this repository’s builds has to start the build by hand. A new commit alone does not.",
+      "shell_unavailable": "The service that runs commands could not be reached. Try again later, or ask the administrator.",
+      "shell_failed": "The commands ended with an error. The step’s log has what they printed.",
+      "shell_output_refused": "What the commands left was not used. They have to leave at least one ordinary file in $SILEXGIS_OUT: no links, plain file names, and no more than a step may write."
     },
     "reused": "Reused",
     "stopping": "Stopping",
@@ -9377,7 +9398,10 @@
       "every_commit": "This build is set to compile every commit, so it was compiled whatever changed.",
       "outputs_not_repeatable": "Compiling the same files again gave different outputs. The build is kept; tell the administrator.",
       "therion_ini_lines_dropped": "Some lines of the repository's therion.ini were left out of the build: SilexGIS keeps only its settings for text, fonts, units and languages, never one that names a program, and font files only when they are named plainly inside the repository. The step's log says how many.",
-      "file_endpoint_unavailable": "The file names an outside address that this repository cannot tell on this server."
+      "file_endpoint_unavailable": "The file names an outside address that this repository cannot tell on this server.",
+      "check_failed": "A check of this build failed, so it is not published by itself. The checks say what was found.",
+      "check_warned": "A check of this build found something to look at.",
+      "check_not_made": "A check of this build could not be made. If it may fail a build, this one is not published by itself."
     },
     "refusals": {
       "keepLimit": "{{max}} builds of this repository are kept already; stop keeping one first.",
@@ -9674,6 +9698,12 @@
       },
       "pipeline": {
         "file": "pipeline file"
+      },
+      "quality": {
+        "report": "results of the checks"
+      },
+      "step": {
+        "file": "file of an extra step"
       }
     },
     "cpuTime": "CPU {{value}}",
@@ -9704,6 +9734,18 @@
       },
       "release": {
         "record": "Record the release"
+      },
+      "quality": {
+        "check": "Make the checks"
+      },
+      "files": {
+        "bundle": "Put the files into one ZIP"
+      },
+      "survey": {
+        "loops": "Write the table of loops"
+      },
+      "run": {
+        "shell": "Commands"
       }
     },
     "trial": {
@@ -9987,6 +10029,13 @@
         "not_published": "Nothing of this output is published yet.",
         "output_unknown": "No release ever had this output.",
         "target_required": "Several targets have this output: say which."
+      },
+      "pipeline_stage": {
+        "unknown": "This release has no such stage in its pipeline file.",
+        "live_is_published": "A release is published, not moved there.",
+        "stage_needed": "The pipeline file asks for another stage first.",
+        "checks_needed": "The pipeline file asks that every check of this release passes, and one did not.",
+        "already_there": "This release is there already."
       }
     },
     "writtenByNoRelease": "Written by the repository {{name}}",
@@ -10178,6 +10227,73 @@
       "protectedCave": "Nothing is sent: a cave's location is protected",
       "paused": "Paused",
       "notFound": "That outside address is not available to this repository."
+    },
+    "checks": {
+      "title": "Checks",
+      "allPassed": "Every check of this build passed.",
+      "publishHeld": "This build did not pass its checks, so it is not published by itself. You can still publish it.",
+      "publishWarned": "The checks of this build found something to look at.",
+      "releaseHeld": "Checks failed",
+      "releaseWarned": "Checks warned",
+      "name": {
+        "quality": {
+          "therion-log": "Compiler's log",
+          "survey-model": "The survey's legs"
+        }
+      },
+      "outcome": {
+        "passed": "Passed",
+        "warned": "Warning",
+        "failed": "Failed",
+        "not-made": "Not made"
+      },
+      "reason": {
+        "not-compiled": "The build was not compiled, so there was nothing to check.",
+        "unreadable": "What this check looks at was not made, or could not be read.",
+        "too-large": "What this check looks at is too large to be read."
+      },
+      "finding": {
+        "errors": "Errors: {{found}} (at most {{limit}} allowed)",
+        "warnings": "Warnings: {{found}} (at most {{limit}} allowed)",
+        "loop-closure": "Worst loop closed with an error of {{found}} % (at most {{limit}} % allowed)",
+        "separate-parts": "Parts of the survey not joined to one another: {{found}} (at most {{limit}} allowed)",
+        "zero-length": "Legs of no length: {{found}} (at most {{limit}} allowed)",
+        "longest-leg": "Longest leg: {{found}} m (at most {{limit}} m allowed)",
+        "no-dimensions": "Legs without passage dimensions: {{found}} (at most {{limit}} allowed)"
+      }
+    },
+    "stages": {
+      "title": "Stages",
+      "here": "On {{stage}}",
+      "isHere": "It is there now.",
+      "been": "It was there before.",
+      "never": "It has not been there.",
+      "move": "Move here",
+      "moved": "Release {{number}} is now on {{stage}}.",
+      "needs": "First: {{stages}}",
+      "holds": "{{stage}}: release {{number}}",
+      "holdsBy": "{{stage}}: release {{number}}, moved there by {{name}} on {{date}}",
+      "empty": "{{stage}}: no release yet",
+      "gone": "no longer in the pipeline file",
+      "explain": "Moving a release to a stage changes nothing on the cave. Only publishing does."
+    },
+    "commands": {
+      "button": "Commands…",
+      "tag": "Commands allowed",
+      "tagHint": "The commands in this repository's pipeline file may run on this server, in a sandbox.",
+      "title": "Commands of “{{name}}”",
+      "allow": "Allow commands",
+      "stop": "Stop allowing commands",
+      "warning": "From then on, whoever can change this repository's files decides what runs on this server. The commands run in a sandbox: they have no network and no password, and see only the files the build made.",
+      "starter": "Only a build started by hand, by somebody who may start builds of this repository, runs them. A build a new commit starts by itself fails and says so. Changing the repository’s address or branch takes the permission back.",
+      "images": "Images this server offers: {{names}}",
+      "understood": "I trust the people who can change this repository with that",
+      "isAllowed": "Allowed by {{name}}. After you stop it, builds that run commands fail.",
+      "somebody": "an account that is gone",
+      "allowedNow": "This repository may run commands",
+      "stopped": "This repository may no longer run commands",
+      "notOffered": "This server offers no image for commands to run in. The operator can add one.",
+      "confirmationRequired": "Tick that you trust the people who can change this repository first."
     },
     "editor": {
       "plain": "Plain text box",

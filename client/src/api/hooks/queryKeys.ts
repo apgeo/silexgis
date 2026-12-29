@@ -412,6 +412,7 @@ export const queryKeys = {
   surveyUpload: (id: string) => ['survey-uploads', 'detail', id] as const,
   caveSurveys: (caveId: string) => ['survey-uploads', 'cave', caveId] as const,
   pipelineStatus: ['pipelines', 'status'] as const,
+  allPipelineProjects: () => ['pipelines', 'cave'] as const,
   pipelineProjects: (caveId: string) => ['pipelines', 'cave', caveId] as const,
   pipelineLinkOptions: (caveId: string) => ['pipelines', 'cave', caveId, 'link-options'] as const,
   pipelineRuns: (projectId: string) => ['pipelines', 'runs', projectId] as const,
@@ -427,6 +428,7 @@ export const queryKeys = {
   pipelineRelease: (projectId: string, number: number) => ['pipelines', 'releases', projectId, number] as const,
   pipelineReleaseCompare: (projectId: string, number: number, other: number) =>
     ['pipelines', 'releases', projectId, number, 'compare', other] as const,
+  pipelineStages: (projectId: string) => ['pipelines', 'stages', projectId] as const,
   pipelineSlots: (projectId: string) => ['pipelines', 'slots', projectId] as const,
   pipelinePublications: (projectId: string) => ['pipelines', 'publications', projectId] as const,
   pipelinePublication: (projectId: string, number: number) => ['pipelines', 'publications', projectId, number] as const,

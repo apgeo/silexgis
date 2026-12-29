@@ -538,6 +538,14 @@ export type PipelineSlotProvenance = components['schemas']['PipelineSlotProvenan
 export type PipelineTarget = components['schemas']['PipelineTargetDto'];
 export type PipelinePublication = components['schemas']['PipelinePublicationDto'];
 export type PublishPreview = components['schemas']['PublishPreviewDto'];
+
+/** One of a repository's named stages, and the release on it. */
+export type PipelineStageState = components['schemas']['PipelineStageDto'];
+/** One stage of a release's own pipeline file, and whether the release is or could be on it. */
+export type ReleaseStage = components['schemas']['ReleaseStageDto'];
+/** What one check of a repository's definition said of one target of a build. */
+export type PipelineCheckResult = components['schemas']['PipelineCheckResultDto'];
+export type PipelineCheckFinding = components['schemas']['PipelineCheckFindingDto'];
 export type PublishAction = components['schemas']['PublishActionDto'];
 export type PublishPowerAsked = components['schemas']['PowerAskedDto'];
 export type CaveRecordChange = components['schemas']['CaveRecordChangeDto'];
@@ -578,6 +586,38 @@ export function usePipelineRelease(projectId: string, number: number | null) {
       ),
     enabled: number != null,
     retry: retryUnlessRefused,
+  });
+}
+
+/** A repository's named stages and the release on each; asked only once a release has any. */
+export function usePipelineStages(projectId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.pipelineStages(projectId),
+    queryFn: () => unwrap(api.GET('/api/v1/pipeline-projects/{projectId}/stages', { params: { path: { projectId } } })),
+    enabled,
+  });
+}
+
+/**
+ * Puts a release on a stage. A release that waited there for automatic publishing is tried again by
+ * the server, so the repository's own lines are read again too.
+ */
+export function useMovePipelineRelease(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ stage, release }: { stage: string; release: number }) =>
+      unwrap(
+        api.POST('/api/v1/pipeline-projects/{projectId}/stages/{stage}/moves', {
+          params: { path: { projectId, stage } },
+          body: { release },
+        }),
+      ),
+    onSuccess: (stages) => queryClient.setQueryData(queryKeys.pipelineStages(projectId), stages),
+    // Refused or done, what the list says of each release's stages may have changed.
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.pipelineReleases(projectId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.allPipelineProjects() });
+    },
   });
 }
 
@@ -713,6 +753,22 @@ export function useSetPipelinePublishMode(caveId: string, projectId: string) {
         api.PUT('/api/v1/pipeline-projects/{id}/publish-mode', {
           params: { path: { id: projectId } },
           body: { mode, acknowledge: [...new Set(acknowledge)] },
+        }),
+      ),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.pipelineProjects(caveId) }),
+  });
+}
+
+/** Allows the commands in a repository's pipeline file to run, or stops allowing them: full administrators only. */
+export function useSetPipelineCommands(caveId: string, projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    // The dialog that asks has had its warning ticked, which is the confirmation the server wants.
+    mutationFn: (allowed: boolean) =>
+      unwrap(
+        api.PUT('/api/v1/pipeline-projects/{id}/commands', {
+          params: { path: { id: projectId } },
+          body: { allowed, confirmed: allowed },
         }),
       ),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.pipelineProjects(caveId) }),

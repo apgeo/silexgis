@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useState } from 'react';
-import { App, Drawer, Empty, Flex, Modal, Table, Tabs, Tag, Typography } from 'antd';
+import { App, Drawer, Empty, Flex, Modal, Popover, Table, Tabs, Tag, Typography } from 'antd';
 import { DownloadOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { downloadFile } from '../../api/download.ts';
@@ -16,9 +16,12 @@ import {
 } from '../../api/hooks.ts';
 import Button from '../Button.tsx';
 import { formatSize } from '../attachments/fileFormat.ts';
+import BuildChecks from './BuildChecks.tsx';
+import { checksSummary } from './checkWords.ts';
 import { publishCodeText } from './pipelineProblems.ts';
 import { actionNotes, recordValue, roleText } from './publishing.ts';
 import ReleaseCompareModal from './ReleaseCompareModal.tsx';
+import { StageLines, StagesButton, StageTags } from './ReleaseStages.tsx';
 
 interface ReleasesDrawerProps {
   project: PipelineProject;
@@ -47,6 +50,8 @@ export default function ReleasesDrawer({ project, onPublish, onClose }: Releases
   // line names it, which it does only while no target holds anything newer.
   const sourcesLive = (release: PipelineRelease) => release.archiveOnly && project.live?.releaseNumber === release.number;
 
+  const staged = releases.some((release) => (release.stages ?? []).length > 0);
+
   return (
     <Drawer open onClose={onClose} title={t('pipelines.releases.title')} size="large" destroyOnHidden data-testid="releases-drawer">
       <Tabs
@@ -57,102 +62,108 @@ export default function ReleasesDrawer({ project, onPublish, onClose }: Releases
             children: isError ? (
               <Typography.Text type="danger">{t('pipelines.releases.loadFailed')}</Typography.Text>
             ) : (
-              <Table<PipelineRelease>
-                size="small"
-                rowKey="number"
-                loading={!page}
-                pagination={false}
-                dataSource={releases}
-                scroll={{ x: 'max-content' }}
-                locale={{ emptyText: t('pipelines.releases.empty') }}
-                data-testid="releases-table"
-                columns={[
-                  {
-                    title: t('pipelines.releases.number'),
-                    render: (_, release) => (
-                      <Flex vertical gap={2} data-testid={`release-row-${release.number}`}>
-                        <Typography.Text strong>{release.number}</Typography.Text>
-                        <Flex gap={4} wrap>
-                          {release.liveFor.length > 0 && (
-                            <Tag color="green" data-testid={`release-live-${release.number}`}>
-                              {(project.targets ?? []).length > 1
-                                ? t('pipelines.releases.liveFor', { targets: release.liveFor.join(', ') })
-                                : t('pipelines.releases.live')}
-                            </Tag>
-                          )}
-                          {sourcesLive(release) && (
-                            <Tag color="green" data-testid={`release-live-${release.number}`}>
-                              {t('pipelines.releases.live')}
-                            </Tag>
-                          )}
-                          {release.isNewest && <Tag color="blue">{t('pipelines.releases.newest')}</Tag>}
-                          {!release.filesAvailable && <Tag color="warning">{t('pipelines.releases.filesGone')}</Tag>}
-                          {release.archiveOnly && <Tag>{t('pipelines.releases.archiveOnly')}</Tag>}
+              <>
+                <StageLines projectId={project.id} enabled={staged} />
+                <Table<PipelineRelease>
+                  size="small"
+                  rowKey="number"
+                  loading={!page}
+                  pagination={false}
+                  dataSource={releases}
+                  scroll={{ x: 'max-content' }}
+                  locale={{ emptyText: t('pipelines.releases.empty') }}
+                  data-testid="releases-table"
+                  columns={[
+                    {
+                      title: t('pipelines.releases.number'),
+                      render: (_, release) => (
+                        <Flex vertical gap={2} data-testid={`release-row-${release.number}`}>
+                          <Typography.Text strong>{release.number}</Typography.Text>
+                          <Flex gap={4} wrap>
+                            {release.liveFor.length > 0 && (
+                              <Tag color="green" data-testid={`release-live-${release.number}`}>
+                                {(project.targets ?? []).length > 1
+                                  ? t('pipelines.releases.liveFor', { targets: release.liveFor.join(', ') })
+                                  : t('pipelines.releases.live')}
+                              </Tag>
+                            )}
+                            {sourcesLive(release) && (
+                              <Tag color="green" data-testid={`release-live-${release.number}`}>
+                                {t('pipelines.releases.live')}
+                              </Tag>
+                            )}
+                            {release.isNewest && <Tag color="blue">{t('pipelines.releases.newest')}</Tag>}
+                            {!release.filesAvailable && <Tag color="warning">{t('pipelines.releases.filesGone')}</Tag>}
+                            {release.archiveOnly && <Tag>{t('pipelines.releases.archiveOnly')}</Tag>}
+                            <StageTags release={release} />
+                            <ReleaseChecksTag release={release} />
+                          </Flex>
                         </Flex>
-                      </Flex>
-                    ),
-                  },
-                  {
-                    title: t('pipelines.releases.commit'),
-                    render: (_, release) => <Typography.Text code>{release.commitSha.slice(0, 12)}</Typography.Text>,
-                  },
-                  {
-                    title: t('pipelines.releases.date'),
-                    render: (_, release) => new Date(release.createdAt).toLocaleString(i18n.language),
-                  },
-                  {
-                    title: t('pipelines.releases.figures'),
-                    render: (_, release) => (
-                      <Flex vertical gap={0}>
-                        {release.targets.map((figures) => (
-                          <Typography.Text key={figures.targetId} type="secondary">
-                            {t('pipelines.releases.figure', {
-                              target: figures.targetId,
-                              length: recordValue(figures.lengthM, t, i18n.language),
-                              depth: recordValue(figures.depthM, t, i18n.language),
-                            })}
-                          </Typography.Text>
-                        ))}
-                        {release.missing.length > 0 && (
-                          <Typography.Text type="warning">
-                            {t('pipelines.releases.missing', {
-                              outputs: release.missing.map((m) => `${m.targetId}/${m.outputId}`).join(', '),
-                            })}
-                          </Typography.Text>
-                        )}
-                      </Flex>
-                    ),
-                  },
-                  {
-                    title: '',
-                    render: (_, release) => {
-                      const older = newestLive != null && release.number < newestLive;
-                      return (
-                        <Flex gap={4} wrap>
-                          <Button size="small" disabled={!release.filesAvailable} onClick={() => setFilesOf(release.number)} data-testid={`release-files-${release.number}`}>
-                            {t('pipelines.releases.files')}
-                          </Button>
-                          {project.can.publish && onPublish && release.liveFor.length === 0 && !sourcesLive(release) && release.filesAvailable && (
-                            <Button
-                              size="small"
-                              danger={older}
-                              onClick={() => onPublish(release.number, older)}
-                              data-testid={`release-publish-${release.number}`}
-                            >
-                              {older ? t('pipelines.releases.rollback') : t('pipelines.publish.action')}
-                            </Button>
-                          )}
-                          {releases.length > 1 && (
-                            <Button size="small" onClick={() => setComparing(release)} data-testid={`release-compare-${release.number}`}>
-                              {t('pipelines.releases.compare')}
-                            </Button>
-                          )}
-                        </Flex>
-                      );
+                      ),
                     },
-                  },
-                ]}
-              />
+                    {
+                      title: t('pipelines.releases.commit'),
+                      render: (_, release) => <Typography.Text code>{release.commitSha.slice(0, 12)}</Typography.Text>,
+                    },
+                    {
+                      title: t('pipelines.releases.date'),
+                      render: (_, release) => new Date(release.createdAt).toLocaleString(i18n.language),
+                    },
+                    {
+                      title: t('pipelines.releases.figures'),
+                      render: (_, release) => (
+                        <Flex vertical gap={0}>
+                          {release.targets.map((figures) => (
+                            <Typography.Text key={figures.targetId} type="secondary">
+                              {t('pipelines.releases.figure', {
+                                target: figures.targetId,
+                                length: recordValue(figures.lengthM, t, i18n.language),
+                                depth: recordValue(figures.depthM, t, i18n.language),
+                              })}
+                            </Typography.Text>
+                          ))}
+                          {release.missing.length > 0 && (
+                            <Typography.Text type="warning">
+                              {t('pipelines.releases.missing', {
+                                outputs: release.missing.map((m) => `${m.targetId}/${m.outputId}`).join(', '),
+                              })}
+                            </Typography.Text>
+                          )}
+                        </Flex>
+                      ),
+                    },
+                    {
+                      title: '',
+                      render: (_, release) => {
+                        const older = newestLive != null && release.number < newestLive;
+                        return (
+                          <Flex gap={4} wrap>
+                            <Button size="small" disabled={!release.filesAvailable} onClick={() => setFilesOf(release.number)} data-testid={`release-files-${release.number}`}>
+                              {t('pipelines.releases.files')}
+                            </Button>
+                            {project.can.publish && onPublish && release.liveFor.length === 0 && !sourcesLive(release) && release.filesAvailable && (
+                              <Button
+                                size="small"
+                                danger={older}
+                                onClick={() => onPublish(release.number, older)}
+                                data-testid={`release-publish-${release.number}`}
+                              >
+                                {older ? t('pipelines.releases.rollback') : t('pipelines.publish.action')}
+                              </Button>
+                            )}
+                            <StagesButton projectId={project.id} release={release} />
+                            {releases.length > 1 && (
+                              <Button size="small" onClick={() => setComparing(release)} data-testid={`release-compare-${release.number}`}>
+                                {t('pipelines.releases.compare')}
+                              </Button>
+                            )}
+                          </Flex>
+                        );
+                      },
+                    },
+                  ]}
+                />
+              </>
             ),
           },
           {
@@ -167,6 +178,24 @@ export default function ReleasesDrawer({ project, onPublish, onClose }: Releases
         <ReleaseCompareModal projectId={project.id} release={comparing} releases={releases} onClose={() => setComparing(null)} />
       )}
     </Drawer>
+  );
+}
+
+/** The mark of a release whose checks found something, opening to what they found. */
+function ReleaseChecksTag({ release }: { release: PipelineRelease }) {
+  const { t } = useTranslation();
+  const checks = release.checks ?? [];
+  const summary = checksSummary(checks);
+  if (summary === 'none' || summary === 'passed') {
+    return null;
+  }
+  const label = t(summary === 'held' ? 'pipelines.checks.releaseHeld' : 'pipelines.checks.releaseWarned');
+  return (
+    <Popover trigger="click" content={<BuildChecks checks={checks} several={release.targets.length > 1} />}>
+      <Button size="small" danger={summary === 'held'} data-testid={`release-checks-${release.number}`}>
+        {label}
+      </Button>
+    </Popover>
   );
 }
 
