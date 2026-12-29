@@ -323,6 +323,51 @@ public sealed class PipelineStoreTests(PostgresFixture postgres) : IClassFixture
             PipelineStoreSql.DeleteRunsAsync(sp.GetRequiredService<SilexGisDbContext>(), [running], CancellationToken.None))).ShouldBe(0);
     }
 
+    [Fact]
+    public async Task Trials_push_out_older_trials_and_never_a_build_of_the_repository()
+    {
+        await using var pipeline = await PipelineAsync(Limits(projectCap: 4 * MiB, keepNewest: 2, keepRuns: 3));
+        await ClearRunsAsync(pipeline);
+        var builds = await SeedEndedRunsAsync(pipeline, pipeline.ProjectId, 3, MiB, "beside-trials");
+        var trials = new List<Guid>();
+        for (var i = 0; i < 5; i++)
+        {
+            trials.Add(await SeedRunAsync(pipeline, pipeline.ProjectId, 500 - i, PipelineStatus.Succeeded, (Sha($"trial-{i}"), MiB)));
+        }
+
+        await WithScopeAsync(pipeline, async sp =>
+        {
+            var runs = sp.GetRequiredService<SilexGisDbContext>().PipelineRuns;
+            await runs.Where(r => trials.Take(3).Contains(r.Id)).ExecuteUpdateAsync(u => u.SetProperty(r => r.JoinTrial, true));
+            return await runs.Where(r => trials.Skip(3).Contains(r.Id)).ExecuteUpdateAsync(u => u.SetProperty(r => r.TrialScale, 500));
+        });
+
+        // By count each kind keeps its three newest. For want of room the build beyond the two newest
+        // may go, and every trial but the newest one.
+        (await WithScopeAsync(pipeline, sp => PipelineRunsSql.DeleteRunsBeyondAsync(sp.GetRequiredService<SilexGisDbContext>(), 3, CancellationToken.None))).ShouldBe(2);
+        (await RunsOfAsync(pipeline, pipeline.ProjectId)).ShouldBe([.. builds, .. trials[2..]], ignoreOrder: true);
+        (await WithScopeAsync(pipeline, sp => PipelineStoreSql.DroppableAsync(sp.GetRequiredService<SilexGisDbContext>(), 2, CancellationToken.None)))
+            .ShouldBe(new DroppableBuilds(3, 3 * MiB));
+        (await WithScopeAsync(pipeline, sp => PipelineStoreSql.DroppableRunsAsync(sp.GetRequiredService<SilexGisDbContext>(), pipeline.ProjectId, 2, 100, CancellationToken.None)))
+            .ShouldBe([builds[0], trials[2], trials[3]]);
+        await MakeRoomAsync(pipeline, pipeline.ProjectId);
+        (await RunsOfAsync(pipeline, pipeline.ProjectId)).ShouldContain(builds[2]);
+        (await RunsOfAsync(pipeline, pipeline.ProjectId)).ShouldContain(builds[1]);
+
+        // However many builds are kept, no more than so many trials are.
+        for (var i = 0; i < 12; i++)
+        {
+            trials.Add(await SeedRunAsync(pipeline, pipeline.ProjectId, 100 - i, PipelineStatus.Failed));
+        }
+
+        await WithScopeAsync(pipeline, sp => sp.GetRequiredService<SilexGisDbContext>().PipelineRuns
+            .Where(r => trials.Contains(r.Id)).ExecuteUpdateAsync(u => u.SetProperty(r => r.JoinTrial, true)));
+        await WithScopeAsync(pipeline, sp => PipelineRunsSql.DeleteRunsBeyondAsync(sp.GetRequiredService<SilexGisDbContext>(), 1000, CancellationToken.None));
+        var left = await RunsOfAsync(pipeline, pipeline.ProjectId);
+        left.Intersect(trials).ShouldBe(trials[^10..], ignoreOrder: true);
+        left.ShouldContain(builds[2]);
+    }
+
     private static Task KeepAsync(QueuePipeline pipeline, params Guid[] runIds) =>
         WithScopeAsync(pipeline, sp => sp.GetRequiredService<SilexGisDbContext>().PipelineRuns
             .Where(r => runIds.Contains(r.Id))

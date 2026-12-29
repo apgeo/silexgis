@@ -285,6 +285,11 @@ export function pipelineArtefactUrl(runId: string, artefactId: string): string {
   return `/api/v1/pipeline-runs/${encodeURIComponent(runId)}/artefacts/${encodeURIComponent(artefactId)}`;
 }
 
+/** GET /api/v1/pipeline-joins/{id}/download — the changed files of a join, a patch and a note, as a zip. */
+export function pipelineJoinDownloadUrl(joinId: string): string {
+  return `/api/v1/pipeline-joins/${encodeURIComponent(joinId)}/download`;
+}
+
 /** GET /api/v1/geofiles/{id}/export — an imported geofile's rows re-exported. */
 export function geofileExportUrl(id: string, format: string): string {
   return buildUrl(`/api/v1/geofiles/${encodeURIComponent(id)}/export`, { format });

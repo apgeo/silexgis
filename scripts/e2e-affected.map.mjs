@@ -250,6 +250,8 @@ export const specs = {
     'cave-repository-trial.spec.ts', 'cave-repository-publish.spec.ts', 'cave-repository-releases.spec.ts',
     'cave-repository-slots.spec.ts', 'cave-watch.spec.ts', 'pipeline-data.spec.ts', 'pipeline-share.spec.ts',
     'pipeline-survey-acts.spec.ts',
+    // A survey joined to a repository's project: the lists, the models, the trial, the files.
+    'pipeline-join.spec.ts', 'pipeline-join-mobile.spec.ts',
   ],
   // The survey compiler, which a browser meets only as what the administrators' queue page says of
   // it: the installation the suite runs against has none.
@@ -415,6 +417,8 @@ export const clientAreas = {
   'client/src/api/hooks/pipelineWebhook': 'pipelines',
   'client/src/api/hooks/pipelineWorkers': 'pipelines',
   'client/src/api/hooks/pipelineShares': 'pipelines',
+  'client/src/api/hooks/pipelineJoins': 'pipelines',
+  'client/src/pages/pipelineJoins/': 'pipelines',
   'client/src/api/hooks/caveWatch': 'caves',
   'client/src/pages/caves/RepositoryLinkDialog': ['pipelines', 'gitServer'],
   'client/src/pages/caves/pipelineFile': 'pipelines',

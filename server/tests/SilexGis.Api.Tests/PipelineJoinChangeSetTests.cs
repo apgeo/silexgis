@@ -119,6 +119,20 @@ public sealed class PipelineJoinChangeSetTests : IDisposable
     }
 
     [Theory]
+    [InlineData(PipelineStatus.Succeeded, true, "which ended well.", "terminat cu bine.")]
+    [InlineData(PipelineStatus.Succeeded, null, "which ended well.", "terminat cu bine.")]
+    [InlineData(PipelineStatus.Succeeded, false, "does NOT hold the new survey", "NU cuprinde topografia nouă")]
+    [InlineData(PipelineStatus.Failed, null, "which FAILED", "A EȘUAT")]
+    [InlineData(null, null, "Not tried with a build.", "Neîncercate cu o construire.")]
+    public void The_note_says_how_the_trial_ended_and_whether_it_held_the_new_survey(PipelineStatus? trial, bool? selected, string english, string romanian)
+    {
+        string Note(bool ro) => PipelineJoinDownloads.Text(new JoinNote(ro, "Invented", "main", JoinSurveys.Commit, trial, selected, Position: false), []);
+
+        Note(false).ShouldContain(english);
+        Note(true).ShouldContain(romanian);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task The_zip_holds_the_files_the_patch_and_a_note_in_the_readers_language(bool romanian)
@@ -128,7 +142,7 @@ public sealed class PipelineJoinChangeSetTests : IDisposable
         await using (var stream = File.OpenRead(set))
         {
             await PipelineJoinDownloads.WriteZipAsync(
-                stream, zipped, new JoinNote(romanian, "Invented", "main", JoinSurveys.Commit, PipelineStatus.Failed, Position: true), CancellationToken.None);
+                stream, zipped, new JoinNote(romanian, "Invented", "main", JoinSurveys.Commit, PipelineStatus.Failed, Selected: null, Position: true), CancellationToken.None);
         }
 
         zipped.Position = 0;

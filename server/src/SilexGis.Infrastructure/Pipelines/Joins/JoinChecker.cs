@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Collections.Immutable;
 using SilexGis.Domain.Pipelines.Joins;
+using SilexGis.Domain.Surveys;
 using Therion.Semantics;
 using Therion.Semantics.Linking;
 using Therion.Syntax;
@@ -108,7 +109,7 @@ public sealed class JoinChecker
         try
         {
             var raw = input.Survey.Tree.Read(input.Survey.Entry)!;
-            var drawn = JoinCopy.Drawn(input.Survey, surveyRoot);
+            var drawn = JoinCopy.Drawn(input.Survey, surveyRoot, limits);
             var added = JoinSide.Read(drawn.Tree, drawn.Entry, surveyRoot, limits, ct);
             CheckStations(project, added);
 
@@ -179,6 +180,11 @@ public sealed class JoinChecker
             Find(JoinCodes.ReadTwice, field: request.Place is null ? null : "place", file: place.File);
         }
 
+        if (reader is null && TherionCompileCopy.SwallowedLines(text).Count > 0)
+        {
+            Find(JoinCodes.FileBroken, file: drawn.Entry);
+        }
+
         var context = Context(project, drawn, copy, raw);
         var folder = request.Folder ?? DefaultFolder(context, place);
         choices = new JoinChoices(place.Place, folder, ownFixes, []);
@@ -214,7 +220,7 @@ public sealed class JoinChecker
         if (!findings.Any(f => f.Level == JoinFindingLevel.Stops))
         {
             Verify(project, added, changed, known ?? InFolder(folder, drawn.Entry), reader is null, out var reveals);
-            position |= reveals || (reader is null && JoinCopy.HoldsHiddenPosition(survey, text));
+            position |= reveals || (reader is null && JoinCopy.HoldsHiddenPosition(survey, text, ownFixes));
         }
 
         return changed;
@@ -697,6 +703,13 @@ public sealed class JoinChecker
         foreach (var (full, text) in check.NewTexts)
         {
             var path = JoinScan.RelativeOf(projectRoot, full)!;
+
+            // Below a comment that ends in a backslash a line is written and never read.
+            if (TherionCompileCopy.SwallowedLines(text).Except(TherionCompileCopy.SwallowedLines(project.Scan.Sources[path].Text.Text), StringComparer.Ordinal).Any())
+            {
+                Find(JoinCodes.FileBroken, file: path);
+            }
+
             changed.Add(new JoinChangedFile(path, input.Project.Read(path), JoinCopy.Encode(project.Scan.Sources[path].Text, path, text)));
         }
 

@@ -19,6 +19,7 @@ import {
   surveyUploadUnsettled,
   surveyUploadViewerPath,
   useCaveSummary,
+  usePipelineStatus,
   useRefreshCaveWhenUploadSettles,
   useRerunSurveyUpload,
   useRevokeSurveyUploadPublicLink,
@@ -35,6 +36,7 @@ import StorageRoomSummary from '../../components/storage/StorageRoomSummary.tsx'
 import { originalBytesOf, runAddsBytes } from '../../components/storage/storageFigures.ts';
 import SurveyUploadProgressPanel from '../../components/surveyUploads/SurveyUploadProgress.tsx';
 import MakePublicLinkDialog from '../../components/surveyUploads/MakePublicLinkDialog.tsx';
+import { JoinUploadButton } from '../../components/pipelines/joins/StartJoin.tsx';
 import OlderVersionsWarning from '../../components/surveyUploads/OlderVersionsWarning.tsx';
 import { surveyUploadRequestErrorText } from '../../components/surveyUploads/surveyUploadProblems.ts';
 import { DOWNLOAD_BUTTON, FONT_SIZE } from '../../theme.ts';
@@ -101,6 +103,7 @@ function StatusBody({ upload, canWrite }: { upload: SurveyUpload; canWrite: bool
   const { message } = App.useApp();
   const rerun = useRerunSurveyUpload();
   const stop = useStopSurveyUpload();
+  const { data: pipelines } = usePipelineStatus();
   const when = (value: string | null) => (value ? new Date(value).toLocaleString(i18n.language) : '—');
   const unsettled = surveyUploadUnsettled(upload.status);
   const ended = upload.status === 'succeeded' || upload.status === 'failed';
@@ -117,6 +120,10 @@ function StatusBody({ upload, canWrite }: { upload: SurveyUpload; canWrite: bool
   // reached from the scan on the cave page, so the viewer button of a survey archive is not drawn.
   const pointCloud = surveyUploadIsPointCloud(upload);
   const recording = pointCloud && surveyUploadIsRecording(upload);
+  // Asked only for a survey that can be joined to a project at all, and only where joining is
+  // offered. An empty answer gives no reason, and neither does the page.
+  const joinable =
+    pipelines?.joinsOffered === true && canWrite && upload.files.some((file) => file.role === 'therionSource' && file.status === 'stored');
   const canStop = canWrite && pointCloud && (upload.status === 'queued' || upload.status === 'running');
   const stopping = upload.stopRequested === true;
 
@@ -185,6 +192,7 @@ function StatusBody({ upload, canWrite }: { upload: SurveyUpload; canWrite: bool
             </Button>
           </Link>
         )}
+        <JoinUploadButton uploadId={upload.id} enabled={joinable} />
         {canWrite && ended && upload.repositoryBuild && (
           <Link to={`${upload.cave.url}#repositories`} data-testid="survey-upload-rerun-repository">
             <Button icon={<ReloadOutlined />}>{t('surveyUploads.page.rerunInRepositories')}</Button>

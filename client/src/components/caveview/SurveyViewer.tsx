@@ -10,7 +10,7 @@ import { FEATURES_NEEDING_NAMES, type SurveyViewerFeature } from '../../caveview
 import type { SurveyViewerPlace } from '../../caveview/surveyViewerPlaces.ts';
 import type { SurveyViewerChoice } from '../../caveview/useSurveyViewerChoice.ts';
 import { viewerFileName } from '../../caveview/viewerFileName.ts';
-import CaveViewPanel, { type CaveViewFocusRequest } from './CaveViewPanel.tsx';
+import CaveViewPanel, { type CaveViewFocusRequest, type CaveViewStationMark } from './CaveViewPanel.tsx';
 import SecondViewerPanel, { type FullViewPlace } from './SecondViewerPanel.tsx';
 
 export type { FullViewOffer, FullViewPlace } from './SecondViewerPanel.tsx';
@@ -30,6 +30,11 @@ export interface SurveyViewerProps {
   /** The viewer's own controls over the model. */
   toolbar?: boolean;
   focusRequest?: CaveViewFocusRequest;
+  /**
+   * Stations marked over the model, each with its label: drawn by the embedded viewer only. The
+   * second viewer marks the one station it was last flown to.
+   */
+  stationMarks?: readonly CaveViewStationMark[];
   /**
    * Whether a click on a station shows the viewer's own card for it, which carries the file's
    * coordinates. The embedded viewer always shows its card; the second viewer only when asked.
@@ -75,6 +80,7 @@ export default function SurveyViewer({
   onEntrancePick,
   toolbar = false,
   focusRequest,
+  stationMarks,
   stationCard = true,
   reportStation = false,
   stationMedia,
@@ -152,6 +158,7 @@ export default function SurveyViewer({
             onEntrancePick={onEntrancePick}
             toolbar={toolbar}
             focusRequest={focusRequest}
+            stationMarks={stationMarks}
             stationMedia={stationMedia}
             compare={compare}
           />

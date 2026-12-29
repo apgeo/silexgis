@@ -52,6 +52,18 @@ public static class JoinRemarks
     /// <summary>One tie closes no loop, so no figure tells whether the station is the right one.</summary>
     public const string OneTie = "join.one_tie";
 
+    /// <summary>
+    /// Several ties, and the project has no more loops with the join than without: either they do not
+    /// close one, or one was lost. No figure tells whether the stations are the right ones.
+    /// </summary>
+    public const string NoNewLoops = "join.no_new_loops";
+
+    /// <summary>
+    /// Several ties, and how many loops they closed is not known, for want of a build of the project or
+    /// of a log that says: whether the stations are the right ones was not looked at.
+    /// </summary>
+    public const string LoopsUnknown = "join.loops_unknown";
+
     /// <summary>The join closed loops of its own; the value is how many.</summary>
     public const string NewLoops = "join.new_loops";
 
@@ -71,7 +83,7 @@ public static class JoinRemarks
     public const string NoFixedPoint = "join.no_fixed_point";
 
     public static IReadOnlyList<string> All { get; } =
-        [OneTie, NewLoops, LoopErrorHigh, MorePieces, PartMissing, NotSelected, NoFixedPoint];
+        [OneTie, NoNewLoops, LoopsUnknown, NewLoops, LoopErrorHigh, MorePieces, PartMissing, NotSelected, NoFixedPoint];
 }
 
 /// <summary>Puts the three compiles of a join side by side and draws the sentences from them.</summary>
@@ -136,9 +148,9 @@ public static class JoinComparisons
         }
 
         // A wrong station shows in no figure when nothing closes a loop over it.
-        if (links <= 1 && !(newLoops > 0))
+        if (!(newLoops > 0))
         {
-            yield return new JoinRemark(JoinRemarks.OneTie);
+            yield return new JoinRemark(links <= 1 ? JoinRemarks.OneTie : newLoops is null ? JoinRemarks.LoopsUnknown : JoinRemarks.NoNewLoops);
         }
 
         // Where the survey is not in the model at all, that is said and its length is missing for that reason.

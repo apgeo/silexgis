@@ -14,7 +14,8 @@ namespace SilexGis.Infrastructure.Pipelines.Joins;
 /// <remarks>
 /// A lane of its own because somebody sits in front of a join waiting for the list of its stations,
 /// and an import on the general lane can take an hour. And because it is one at a time: what a hostile
-/// survey can make the reading cost, however far under its limits, it costs once.
+/// survey can make the reading cost, however far under its limits, it costs once
+/// (<see cref="JoinWork"/> holds to it even for a reading that was given up).
 /// </remarks>
 public sealed class PipelineJoinWorker(
     IServiceScopeFactory scopeFactory,
@@ -24,10 +25,9 @@ public sealed class PipelineJoinWorker(
     ILogger<PipelineJoinWorker> logger)
     : ProcessingJobWorkerBase(JobLane.Join, scopeFactory, configuration, logger)
 {
-    // With builds off nothing is joined. With joining alone switched off the worker still runs: the
-    // joins made before end when their time is over, and take their trial builds with them.
-    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
-        pipelines.Value.Enabled ? base.ExecuteAsync(stoppingToken) : Task.CompletedTask;
+    // With builds off nothing is read or checked. Whatever is switched off, the joins made before end
+    // when their time is over, and take the copies of their survey and their trial builds with them.
+    protected override bool MayTakeWork => pipelines.Value.Enabled;
 
     protected override async Task AfterSweepAsync(IServiceScopeFactory scopes, CancellationToken ct)
     {

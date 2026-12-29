@@ -13,6 +13,7 @@ public static class PipelineJoinRegistration
     {
         services.AddSingleton(sp => new PipelineJoinFolders(
             sp.GetRequiredService<IOptions<PipelineOptions>>().Value.StoreRoot(sp.GetRequiredService<IOptions<FilesOptions>>().Value.Root)));
+        services.AddSingleton<JoinWork>();
         services.AddScoped<PipelineJoinRights>();
         services.AddScoped<PipelineJoinBuilds>();
         services.AddScoped<PipelineJoins>();

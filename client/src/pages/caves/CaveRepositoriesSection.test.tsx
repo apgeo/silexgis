@@ -9,6 +9,7 @@ import i18n from '../../i18n';
 import { ApiError } from '../../api/client.ts';
 import type {
   PipelineArtefact,
+  PipelineJoinUpload,
   PipelineProject,
   PipelinePublication,
   PipelineRun,
@@ -44,6 +45,8 @@ let artefacts: PipelineArtefact[] | undefined;
 const artefactsAsked = vi.fn();
 const downloadFile = vi.fn();
 let slots: PipelineSlot[] = [];
+let joinUploads: PipelineJoinUpload[] = [];
+const beginJoin = vi.fn();
 let livePublication: PipelinePublication | undefined;
 let watch: { watching: boolean } | undefined = { watching: false };
 
@@ -100,6 +103,8 @@ vi.mock('../../api/hooks.ts', async () => {
     useSetCaveWatch: () => ({ mutateAsync: vi.fn(), isPending: false }),
     usePipelinePublication: (_projectId: string, number: number | null | undefined) => ({ data: number != null ? livePublication : undefined }),
     usePipelineSlots: () => ({ data: slots }),
+    useJoinUploads: () => ({ data: joinUploads, isError: false }),
+    useCreatePipelineJoin: () => ({ mutateAsync: beginJoin, isPending: false }),
     usePipelineReleases: () => ({ data: [], isError: false, isPending: false }),
     usePipelinePublications: () => ({ data: [], isError: false, isPending: false }),
     usePublishPreview: () => ({ data: undefined, isError: false, isPending: true }),
@@ -1273,5 +1278,43 @@ describe('a repository on the installation’s own git server, on the card', () 
         expect(text, `${language} ${key}`).not.toBe(key);
       }
     }
+  });
+});
+
+describe('joining a survey to a linked project', () => {
+  beforeEach(() => {
+    status = { ...status!, joinsOffered: true };
+  });
+
+  it('is offered to whoever may change the link and build it, and begins with the survey chosen', async () => {
+    beginJoin.mockReset().mockResolvedValue({ id: 'j1' });
+    joinUploads = [{ uploadId: 'u7', title: 'Invented branch', versionAt: '2026-12-01T10:00:00Z', caveId: 'c1', caveName: 'Invented Cave', joinId: null }];
+    show();
+    fireEvent.click(screen.getByTestId('pipeline-join-p1'));
+    fireEvent.click(await screen.findByRole('radio', { name: /Invented branch/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Begin' }));
+    await waitFor(() => expect(beginJoin).toHaveBeenCalledWith({ uploadId: 'u7', projectId: 'p1', targetId: null }));
+  });
+
+  it('is not offered to somebody who may only build', () => {
+    projects = [project({ can: { ...allRights(false), build: true } })];
+    show();
+    expect(screen.getByTestId('pipeline-build-p1')).toBeInTheDocument();
+    expect(screen.queryByTestId('pipeline-join-p1')).toBeNull();
+  });
+
+  it('is not offered where the installation does not join surveys', () => {
+    status = { ...status!, joinsOffered: false };
+    show();
+    expect(screen.getByTestId('pipeline-build-p1')).toBeInTheDocument();
+    expect(screen.queryByTestId('pipeline-join-p1')).toBeNull();
+  });
+
+  it('says what is missing when no survey of the caves can be joined', async () => {
+    joinUploads = [];
+    show();
+    fireEvent.click(screen.getByTestId('pipeline-join-p1'));
+    expect(await screen.findByText(/No survey of these caves/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Begin' })).toBeDisabled();
   });
 });

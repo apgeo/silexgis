@@ -89,6 +89,9 @@ const PHONE_ONLY_SPECS = [
   // The switch between the two survey viewers and the second viewer's strip of controls at a
   // phone's width: the strip folds and grows its buttons under a finger, which only a phone shows.
   /(^|\/)survey-viewer-switch-mobile\.spec\.ts$/,
+  // A station of a join pointed at with a finger: the model covers the window, and the bar that
+  // names what was tapped offers the stations beside it, only on a phone.
+  /(^|\/)pipeline-join-mobile\.spec\.ts$/,
 ];
 
 export default defineConfig({

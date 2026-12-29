@@ -26,7 +26,6 @@ public sealed class PipelineJoinConfiguration : IEntityTypeConfiguration<Pipelin
         builder.HasOne<PipelineProject>().WithMany().HasForeignKey(x => x.PipelineProjectId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<SurveyUpload>().WithMany().HasForeignKey(x => x.SurveyUploadId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<SilexGisUser>().WithMany().HasForeignKey(x => x.RequestedBy).OnDelete(DeleteBehavior.Cascade);
-        builder.HasOne<PipelineRun>().WithMany().HasForeignKey(x => x.BaseRunId).OnDelete(DeleteBehavior.SetNull);
 
         builder.HasIndex(x => new { x.PipelineProjectId, x.RequestedBy }, "ix_pipeline_joins_project_requester")
             .HasDatabaseName("ix_pipeline_joins_project_requester");
@@ -36,8 +35,6 @@ public sealed class PipelineJoinConfiguration : IEntityTypeConfiguration<Pipelin
             .HasDatabaseName("ix_pipeline_joins_survey_upload_id");
         builder.HasIndex(x => x.RequestedBy, "ix_pipeline_joins_requested_by")
             .HasDatabaseName("ix_pipeline_joins_requested_by");
-        builder.HasIndex(x => x.BaseRunId, "ix_pipeline_joins_base_run_id")
-            .HasDatabaseName("ix_pipeline_joins_base_run_id");
     }
 }
 

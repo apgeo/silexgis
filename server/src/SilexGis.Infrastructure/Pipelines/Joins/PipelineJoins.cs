@@ -14,7 +14,8 @@ namespace SilexGis.Infrastructure.Pipelines.Joins;
 /// <summary>What a join's job is given.</summary>
 /// <param name="JoinId">The join.</param>
 /// <param name="Revision">The revision the work is for; a job of another revision does nothing.</param>
-public sealed record PipelineJoinJob(Guid JoinId, int Revision);
+/// <param name="TargetId">The build target to read the project of; null for the one read before, or the first.</param>
+public sealed record PipelineJoinJob(Guid JoinId, int Revision, string? TargetId = null);
 
 /// <summary>What came of starting a join: the join, new or open already, or that too many are open.</summary>
 public sealed record StartedJoin(PipelineJoin? Join, bool Existed = false, bool TooManyOfPerson = false, bool TooManyOfProject = false);
@@ -46,6 +47,7 @@ public enum JoinChange
 public sealed class PipelineJoins(
     SilexGisDbContext db,
     PipelineJoinFolders folders,
+    PipelineJoinRights rights,
     PipelineEngine engine,
     IOptions<PipelineJoinOptions> options,
     TimeProvider clock,
@@ -91,13 +93,13 @@ public sealed class PipelineJoins(
             SurveyUploadId = upload.Id,
             RequestedBy = userId,
             BaseRef = GitRemote.RefOf(project.Branch),
-            TargetId = targetId,
             Revision = 1,
             PreparedAt = now,
+            AskedAt = now,
             ExpiresAt = now + limits.Keep,
         };
         db.PipelineJoins.Add(join);
-        Queue(ProcessingJobKinds.PipelineJoinPrepare, join);
+        Queue(ProcessingJobKinds.PipelineJoinPrepare, join, targetId);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return new StartedJoin(join);
@@ -135,8 +137,44 @@ public sealed class PipelineJoins(
         return JoinChange.Made;
     }
 
-    /// <summary>Reads the repository's newest commit again for the join, keeping what it asks for, and checks it when that is done.</summary>
-    public async Task<JoinChange> RefreshAsync(Guid joinId, string branch, string? targetId, CancellationToken ct)
+    /// <summary>
+    /// The join as it may be tried and handed over. Files made while the place of its cave was open to
+    /// all may hold that place in a comment; when it was protected since, they are given up and the same
+    /// request is checked again, which leaves the place out unless its maker asked for it to stay.
+    /// </summary>
+    public async Task<OwnJoin> CurrentAsync(OwnJoin own, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(own);
+        if (!PipelineJoinBuilds.HasChanges(own.Join)
+            || JoinSummary.Parse(own.Join.Summary).CheckedProtected
+            || !await rights.IsProtectedAsync(own.Upload.CaveFeatureId, ct))
+        {
+            return own;
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (await LockedAsync(own.Join.Id, ct) is { } join && join.Revision == own.Join.Revision && PipelineJoinBuilds.HasChanges(join)
+            && !JoinSummary.Parse(join.Summary).CheckedProtected)
+        {
+            join.State = PipelineJoinState.Checking;
+            join.ChangeSetSha256 = null;
+            join.ChangeSetRevision = null;
+            Queue(ProcessingJobKinds.PipelineJoinCheck, join);
+            await db.SaveChangesAsync(ct);
+        }
+
+        // Whatever somebody else made of it meanwhile, it is not to be used as it was read.
+        await transaction.CommitAsync(ct);
+        own.Join.State = PipelineJoinState.Checking;
+        return own;
+    }
+
+    /// <summary>
+    /// Reads the repository's newest commit again for the join, keeping what it asks for, and checks it
+    /// when that is done. Until then, and when it fails, the join says of itself what is still true:
+    /// which commit of which branch it holds, and since when.
+    /// </summary>
+    public async Task<JoinChange> RefreshAsync(Guid joinId, string? targetId, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         if (await LockedAsync(joinId, ct) is not { } join)
@@ -150,19 +188,17 @@ public sealed class PipelineJoins(
             return JoinChange.NotReady;
         }
 
-        if (now < join.PreparedAt + RefreshInterval)
+        if (now < join.AskedAt + RefreshInterval)
         {
             return JoinChange.TooSoon;
         }
 
-        join.BaseRef = GitRemote.RefOf(branch);
-        join.TargetId = targetId ?? join.TargetId;
         join.Revision++;
         join.State = PipelineJoinState.Preparing;
         join.ErrorCode = null;
-        join.PreparedAt = now;
+        join.AskedAt = now;
         join.ExpiresAt = now + options.Value.Keep;
-        Queue(ProcessingJobKinds.PipelineJoinPrepare, join);
+        Queue(ProcessingJobKinds.PipelineJoinPrepare, join, targetId);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return JoinChange.Made;
@@ -252,10 +288,10 @@ public sealed class PipelineJoins(
     }
 
     /// <summary>Queues a job for the join's present revision, for the caller to save.</summary>
-    public static ProcessingJob JobOf(string kind, PipelineJoin join) =>
-        new() { Kind = kind, Payload = JsonSerializer.Serialize(new PipelineJoinJob(join.Id, join.Revision), Json) };
+    public static ProcessingJob JobOf(string kind, PipelineJoin join, string? targetId = null) =>
+        new() { Kind = kind, Payload = JsonSerializer.Serialize(new PipelineJoinJob(join.Id, join.Revision, targetId), Json) };
 
-    private void Queue(string kind, PipelineJoin join) => db.ProcessingJobs.Add(JobOf(kind, join));
+    private void Queue(string kind, PipelineJoin join, string? targetId = null) => db.ProcessingJobs.Add(JobOf(kind, join, targetId));
 
     /// <summary>The join, read again behind its row's lock; null when it is gone.</summary>
     private async Task<PipelineJoin?> LockedAsync(Guid joinId, CancellationToken ct)

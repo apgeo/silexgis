@@ -111,6 +111,9 @@ public static class PipelineStoreSql
         return found;
     }
 
+    /// <summary>How many of its newest a ranked run's kind keeps: the newest builds asked for, and one trial.</summary>
+    private const string Spared = "(CASE WHEN trial THEN least(@keep, 1) ELSE @keep END)";
+
     /// <summary>
     /// Ended runs that may be dropped, oldest first: not among the newest <paramref name="keepNewest"/>
     /// ended runs of their project, not kept, and not of a held release. One project's, or every
@@ -119,7 +122,9 @@ public static class PipelineStoreSql
     /// <remarks>
     /// A kept build is one of the newest like any other, so keeping an older build does not put a
     /// newer one within reach of the limits; it is only never itself a build that may go. A build of a
-    /// held release is the same (<see cref="PipelineReleasesSql.Held"/>).
+    /// held release is the same (<see cref="PipelineReleasesSql.Held"/>). Trials are counted among
+    /// themselves and only the newest is out of reach: what they take is given back before anything
+    /// newer of the repository's own.
     /// </remarks>
     public static async Task<IReadOnlyList<Guid>> DroppableRunsAsync(
         SilexGisDbContext db, Guid? projectId, int keepNewest, int take, CancellationToken ct, int maxShareDays = 0)
@@ -127,11 +132,11 @@ public static class PipelineStoreSql
         await using var command = await PipelineRunsSql.CommandAsync(db, ct);
         command.CommandText = $"""
             SELECT id FROM (
-                SELECT id, created_at, kept_at, release_id, row_number() OVER (
-                    PARTITION BY pipeline_project_id ORDER BY created_at DESC, id DESC) AS n
+                SELECT id, created_at, kept_at, release_id, {PipelineRunsSql.Trial} AS trial, row_number() OVER (
+                    PARTITION BY pipeline_project_id, {PipelineRunsSql.Trial} ORDER BY created_at DESC, id DESC) AS n
                 FROM pipeline_runs
                 WHERE status IN {Ended} AND (@project::uuid IS NULL OR pipeline_project_id = @project)) ranked
-            WHERE n > @keep AND kept_at IS NULL AND NOT {PipelineReleasesSql.Held("ranked.release_id", maxShareDays)}
+            WHERE n > {Spared} AND kept_at IS NULL AND NOT {PipelineReleasesSql.Held("ranked.release_id", maxShareDays)}
             ORDER BY created_at, id
             LIMIT @take
             """;
@@ -159,11 +164,11 @@ public static class PipelineStoreSql
         command.CommandText = $"""
             WITH droppable AS (
                 SELECT id FROM (
-                    SELECT id, kept_at, release_id, row_number() OVER (
-                        PARTITION BY pipeline_project_id ORDER BY created_at DESC, id DESC) AS n
+                    SELECT id, kept_at, release_id, {PipelineRunsSql.Trial} AS trial, row_number() OVER (
+                        PARTITION BY pipeline_project_id, {PipelineRunsSql.Trial} ORDER BY created_at DESC, id DESC) AS n
                     FROM pipeline_runs
                     WHERE status IN {Ended}) ranked
-                WHERE n > @keep AND kept_at IS NULL AND NOT {PipelineReleasesSql.Held("ranked.release_id", maxShareDays)})
+                WHERE n > {Spared} AND kept_at IS NULL AND NOT {PipelineReleasesSql.Held("ranked.release_id", maxShareDays)})
             SELECT (SELECT count(*) FROM droppable)::int,
                    coalesce((SELECT sum(d.size_bytes) FROM (
                        SELECT DISTINCT a.sha256, a.size_bytes FROM pipeline_artefacts a

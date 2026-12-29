@@ -40,12 +40,14 @@ public sealed record OutlinedDrawing(ImmutableArray<string> Scope, string File, 
 /// </summary>
 /// <remarks>
 /// A survey that says <c>-namespace off</c> hands the stations, maps and drawings written in it to the
-/// survey around it, which they are named by; a survey inside it keeps the whole path. How deep and how often the files are gone through was
-/// held to its limits when they were scanned.
+/// survey around it, which they are named by; a survey inside it keeps the whole path. How deep and
+/// how often the files are gone through was held to its limits when they were scanned, and is counted
+/// again here.
 /// </remarks>
 public sealed class JoinOutline
 {
     private readonly JoinScan scan;
+    private readonly JoinOpenings openings;
     private readonly List<OutlinedSurvey> surveys = [];
     private readonly List<OutlinedMap> maps = [];
     private readonly List<OutlinedEquate> equates = [];
@@ -57,7 +59,11 @@ public sealed class JoinOutline
     /// <summary>The surveys, by their full names, that hand what is written in them to the one around them.</summary>
     private readonly HashSet<string> silent = new(StringComparer.Ordinal);
 
-    private JoinOutline(JoinScan scan) => this.scan = scan;
+    private JoinOutline(JoinScan scan, JoinOpenings openings)
+    {
+        this.scan = scan;
+        this.openings = openings;
+    }
 
     public IReadOnlyList<OutlinedSurvey> Surveys => surveys;
 
@@ -72,10 +78,12 @@ public sealed class JoinOutline
     /// <summary>The files read, each with the surveys its top level stands in, one for each time it is read.</summary>
     public IReadOnlyDictionary<string, List<ImmutableArray<string>>> Scopes => scopes;
 
-    public static JoinOutline Of(JoinScan scan)
+    /// <exception cref="JoinRefusal">More is opened than the scan counted, or files open each other too deep.</exception>
+    internal static JoinOutline Of(JoinScan scan, JoinOpenings openings)
     {
         ArgumentNullException.ThrowIfNull(scan);
-        var outline = new JoinOutline(scan);
+        var outline = new JoinOutline(scan, openings);
+        openings.Open(scan.Entry);
         outline.Visit(scan.Entry, []);
         return outline;
     }
@@ -133,6 +141,7 @@ public sealed class JoinOutline
 
     private void Walk(ImmutableArray<TherionNode> nodes, JoinSource source, ImmutableArray<string> scope, ImmutableArray<string> local)
     {
+        JoinOpenings.EnterLevel(source.Path);
         foreach (var node in nodes)
         {
             switch (node)
@@ -160,7 +169,7 @@ public sealed class JoinOutline
                     equates.Add(new OutlinedEquate(scope, source.Path, equate));
                     break;
                 case InputCommand input when !string.IsNullOrWhiteSpace(input.Path):
-                    if (Follow(TherionStrings.Unquote(input.Path), source, scope) is { } target)
+                    if (Follow(JoinReads.NameOf(input, source.Path), source, scope) is { } target)
                     {
                         inputs.Add(new OutlinedInput(scope, source.Path, local, target, input));
                     }
@@ -171,11 +180,16 @@ public sealed class JoinOutline
     }
 
     /// <summary>Goes on in the file a line names; answers which survey file that is, or null when it is none of this side.</summary>
-    private string? Follow(string token, JoinSource source, ImmutableArray<string> scope)
+    private string? Follow(string name, JoinSource source, ImmutableArray<string> scope)
     {
-        var folder = Path.GetDirectoryName(source.FullPath)!;
-        if (SourceGraph.ResolveDependencyToken(token, folder, f => JoinScan.RelativeOf(scan.Root, f) is { } r && scan.Tree.Has(r)) is { } target
-            && JoinScan.RelativeOf(scan.Root, target) is { } relative)
+        if (JoinReads.Resolve(name, source.FullPath, scan.Tree, scan.Root) is not { } target)
+        {
+            return null;
+        }
+
+        var relative = JoinScan.RelativeOf(scan.Root, target);
+        openings.Open(relative);
+        if (relative is not null)
         {
             if (JoinScan.IsDrawing(relative))
             {

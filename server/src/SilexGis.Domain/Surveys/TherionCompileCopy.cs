@@ -62,19 +62,27 @@ public static class TherionCompileCopy
     /// </summary>
     public const string CodeCommand = "code";
 
+    // A line is as long as its writer made it, and one of a few megabytes took a search that goes
+    // back and tries again a time that grows with the square of its length or worse. These expressions
+    // are matched without ever going back, in one pass over the line.
+    private const RegexOptions OnePass = RegexOptions.CultureInvariant | RegexOptions.NonBacktracking;
+
     private static readonly Regex CommentedInput = new(
-        @"^(?<indent>\s*)#\s*(?<command>input\s+(?:""(?<quoted>[^""]+)""|(?<bare>\S+)))\s*$",
-        RegexOptions.CultureInvariant);
+        @"^(?<indent>\s*)#\s*(?<command>input\s+(?:""(?<quoted>[^""]+)""|(?<bare>\S+)))\s*$", OnePass);
 
     private static readonly Regex CommentedMapStart = new(
-        @"^(?<indent>\s*)#\s*(?<command>map\s+\S+.*-projection\s+\S+.*)$", RegexOptions.CultureInvariant);
+        @"^(?<indent>\s*)#\s*(?<command>map\s+\S+.*-projection\s+\S+.*)$", OnePass);
 
-    private static readonly Regex CommentedMapEnd = new(@"^(?<indent>\s*)#\s*(?<command>endmap)\s*$", RegexOptions.CultureInvariant);
+    private static readonly Regex CommentedMapEnd = new(@"^(?<indent>\s*)#\s*(?<command>endmap)\s*$", OnePass);
 
-    private static readonly Regex CommentedMember = new(@"^(?<indent>\s*)#\s*(?<member>\S+)\s*$", RegexOptions.CultureInvariant);
+    private static readonly Regex CommentedMember = new(@"^(?<indent>\s*)#\s*(?<member>\S+)\s*$", OnePass);
+
+    // A station and whatever begins like a number, or a line that goes on before it came to one.
+    private static readonly Regex AnyCommentedFix = new(
+        @"^\s*#[#\s]*fix(\s*\\|\s+\S+\s*\\|\s+\S+\s+[-+.""0-9])", OnePass | RegexOptions.IgnoreCase);
 
     private static readonly Regex CommentedFix = new(
-        @"^(?<indent>\s*)#\s*(?<command>fix\s+\S+\s+[-+]?[0-9][0-9.]*\s+[-+]?[0-9][0-9.]*.*)$", RegexOptions.CultureInvariant);
+        @"^(?<indent>\s*)#\s*(?<command>fix\s+\S+\s+[-+]?[0-9][0-9.]*\s+[-+]?[0-9][0-9.]*.*)$", OnePass);
 
     /// <summary>
     /// The copy of the uploaded survey <paramref name="surveyText"/> to compile, given the bare
@@ -89,10 +97,11 @@ public static class TherionCompileCopy
         var live = Live(lines).Select(l => Tokens(l.Line)).ToList();
         if (live.Any(t => t is ["cs", ..]) && !live.Any(t => t is ["fix", ..]))
         {
-            for (var i = 0; i < lines.Count; i++)
+            var system = lines.FindIndex(l => Tokens(WithoutComment(l)) is ["cs", ..]);
+            for (var i = system + 1; i < lines.Count; i++)
             {
                 var match = CommentedFix.Match(lines[i]);
-                if (match.Success && CsLiveBefore(lines, i))
+                if (match.Success)
                 {
                     lines[i] = match.Groups["indent"].Value + match.Groups["command"].Value.TrimEnd();
                     fixUncommented = true;
@@ -131,12 +140,52 @@ public static class TherionCompileCopy
 
     /// <summary>
     /// The comments of the survey that hold a fixed point, by their place among its lines: the compiler
-    /// passes over them, and anyone who reads the file reads the position.
+    /// passes over them, and anyone who reads the file reads the position. However the numbers are
+    /// written, and with the comments below that go on with them — this looks for what a person can
+    /// read, where a line to be made live has to be one the compiler reads.
     /// </summary>
     public static IReadOnlyList<int> CommentedFixes(string surveyText)
     {
         var lines = SplitLines(surveyText);
-        return [.. Enumerable.Range(0, lines.Count).Where(i => CommentedFix.IsMatch(lines[i]))];
+        var found = new List<int>();
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (!AnyCommentedFix.IsMatch(lines[i]))
+            {
+                continue;
+            }
+
+            found.Add(i);
+            while (lines[i].AsSpan().TrimEnd().EndsWith("\\") && i + 1 < lines.Count && lines[i + 1].AsSpan().TrimStart().StartsWith("#"))
+            {
+                found.Add(++i);
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// The live lines of <paramref name="text"/> that a comment takes with it: one that ends in a
+    /// backslash goes on with the next line as a command does, so the compiler never reads that line,
+    /// while whoever ends a comment with its line does.
+    /// </summary>
+    public static IReadOnlyList<string> SwallowedLines(string text)
+    {
+        var swallowed = new List<string>();
+        var taken = false;
+        foreach (var line in SplitLines(text))
+        {
+            var code = WithoutComment(line);
+            if (taken && !string.IsNullOrWhiteSpace(code))
+            {
+                swallowed.Add(line.Trim());
+            }
+
+            taken = (taken || code.Length < line.Length) && line.AsSpan().TrimEnd().EndsWith("\\");
+        }
+
+        return swallowed;
     }
 
     /// <summary>Makes live the inputs of the uploaded sketches and the maps drawn from them; answers the sketches then read, in their order.</summary>
@@ -292,21 +341,38 @@ public static class TherionCompileCopy
         for (var i = 0; i < lines.Length; i++)
         {
             var number = i + 1;
-            var joined = WithoutComment(lines[i]).Trim();
-            var spaced = joined;
-            while (joined.EndsWith('\\') && i + 1 < lines.Length)
+            var line = WithoutComment(lines[i]).Trim();
+            if (!line.EndsWith('\\'))
             {
-                var next = WithoutComment(lines[++i]).Trim();
-                joined = joined[..^1] + next;
-                spaced = spaced[..^1] + " " + next;
+                if (line.Length > 0)
+                {
+                    yield return (line, number);
+                }
+
+                continue;
+            }
+
+            // Added to in place: a statement may go on over as many lines as the file has. Whether it
+            // goes on is asked of the last line alone, as the compiler does: with two backslashes at
+            // the end of one and nothing on the next, what is joined ends in a backslash and is whole.
+            var joined = new StringBuilder(line);
+            var spaced = new StringBuilder(line);
+            var next = line;
+            while (next.EndsWith('\\') && i + 1 < lines.Length)
+            {
+                next = WithoutComment(lines[++i]).Trim();
+                joined.Length--;
+                joined.Append(next);
+                spaced.Length--;
+                spaced.Append(' ').Append(next);
             }
 
             if (joined.Length > 0)
             {
-                yield return (joined, number);
-                if (spaced != joined)
+                yield return (joined.ToString(), number);
+                if (spaced.Length != joined.Length)
                 {
-                    yield return (spaced, number);
+                    yield return (spaced.ToString(), number);
                 }
             }
         }
@@ -328,9 +394,6 @@ public static class TherionCompileCopy
         var p = path.Trim();
         return p.EndsWith(".th2", StringComparison.Ordinal) ? p : p + ".th2";
     }
-
-    private static bool CsLiveBefore(List<string> lines, int index) =>
-        Live(lines.Take(index).ToList()).Any(l => Tokens(l.Line) is ["cs", ..]);
 
     private static List<string> SplitLines(string text) =>
         text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n').ToList();

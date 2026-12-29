@@ -10,7 +10,7 @@ import { asPerson } from './arrange.ts';
  * two copies of a binary file drift into two different surveys. It names no real cave, person or
  * place.
  */
-const archivePath = path.join(
+export const archivePath = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
   '..',
   '..',

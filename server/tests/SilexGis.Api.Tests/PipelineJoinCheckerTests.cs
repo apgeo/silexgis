@@ -3,6 +3,7 @@ using System.Text;
 using Shouldly;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain.Pipelines.Joins;
+using SilexGis.Domain.Surveys;
 using SilexGis.Infrastructure.Pipelines.Joins;
 using Therion.Syntax;
 
@@ -101,6 +102,10 @@ public sealed class PipelineJoinCheckerTests : IDisposable
     [InlineData("\n", "    FIX 0 \\\n    24.0 46.0 500\n")]
     [InlineData("\r\n", "    Fix \\\n0 24.0 46.0 500\n")]
     [InlineData("\n", "    cs long-lat\n    fix 0 24.0 46.0 500 # the entrance\n    fix 1 \\\n24.1 46.1 501\n")]
+    [InlineData("\n", "    cs lat-long\n    fix 0 46:24.5 24:46.5 500\n")]
+    [InlineData("\r\n", "    cs lat-long\n    fix 0 46:46.5 \\\n24:24.5 500\n")]
+    [InlineData("\n", "    # fix 0 46:24.5 24:46.5 500\n    fix 1 24.1 46.1 501\n")]
+    [InlineData("\n", "    # Fix 0 24.1 \\\n    # 46.1 \\\n    # 501\n")]
     public void No_part_of_a_position_written_over_several_lines_is_left_live(string lineEnd, string fix)
     {
         var text = JoinSurveys.New.Replace("    fix 0 24.713596 46.291847 500\n", fix, StringComparison.Ordinal).Replace("\n", lineEnd, StringComparison.Ordinal);
@@ -120,7 +125,49 @@ public sealed class PipelineJoinCheckerTests : IDisposable
             }
 
             copy.Contains("24.", StringComparison.Ordinal).ShouldBe(ownFixes == JoinRequest.OwnFixesComment);
+            copy.Contains("46.", StringComparison.Ordinal).ShouldBe(ownFixes == JoinRequest.OwnFixesComment);
+            result.Check.PositionInFiles.ShouldBe(ownFixes == JoinRequest.OwnFixesComment);
+            Codes(result).ShouldBe(ownFixes == JoinRequest.OwnFixesComment ? [JoinCodes.PositionInFiles] : []);
         }
+    }
+
+    [Fact]
+    public void A_station_whose_name_grows_too_long_by_the_join_is_a_finding_of_the_check()
+    {
+        var name = new string('b', JoinRequestRules.MaxNameLength - 5);
+        var survey = JoinSurveys.Survey(JoinSurveys.New.Replace("survey branch", "survey " + name, StringComparison.Ordinal));
+        var result = Check(new JoinRequest(Ties: [JoinSurveys.Equate(JoinSurveys.Ours("0@" + name), JoinSurveys.Theirs("4@north.system"))]), survey: survey);
+
+        Codes(result).ShouldContain(JoinCodes.NameTooLong);
+        result.Files.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Nothing_is_written_where_a_comment_would_take_it_with_it()
+    {
+        // The survey's own lines, one of which the compiler would not read.
+        var own = Check(JoinSurveys.Request(), survey: JoinSurveys.Survey(JoinSurveys.New.Replace("    0 1 5.20", "    # the first \\\n    0 1 5.20", StringComparison.Ordinal)));
+        Codes(own).ShouldContain(JoinCodes.FileBroken);
+        own.Files.ShouldBeEmpty();
+
+        // The project's: a comment of that kind after each of its lines in turn. Where the join's own
+        // lines come below it, it is refused; elsewhere what was so before stays so.
+        var lines = JoinSurveys.System.Split('\n');
+        var refused = 0;
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var files = JoinSurveys.Project();
+            files["caves/system.th"] = string.Join('\n', lines.Select((l, at) => at == i ? l + " # so \\" : l));
+            var result = Check(JoinSurveys.Request(), project: files);
+            refused += Codes(result).Contains(JoinCodes.FileBroken) ? 1 : 0;
+            foreach (var file in result.Files.Where(f => f.Before is not null))
+            {
+                TherionCompileCopy.SwallowedLines(Encoding.UTF8.GetString(file.After))
+                    .ShouldNotContain(l => l.Contains("branch", StringComparison.Ordinal), $"line {i}");
+            }
+        }
+
+        refused.ShouldBeInRange(1, lines.Length - 1);
     }
 
     [Fact]

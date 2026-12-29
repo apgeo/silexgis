@@ -56,6 +56,7 @@ describe('surveyViewerOffer', () => {
       missing: [],
       without: [],
     });
+    expect(surveyViewerOffer('joinPick', SECOND_VIEWER_FEATURES)).toEqual({ offered: true, missing: [], without: [] });
   });
 
   it('keeps the embedded viewer where a build lacks what the place cannot do without', () => {
@@ -68,6 +69,7 @@ describe('surveyViewerOffer', () => {
       offered: false,
       missing: ['focus', 'entrancePick'],
     });
+    expect(surveyViewerOffer('joinPick', FIRST_RELEASE)).toMatchObject({ offered: false, missing: ['focus'] });
   });
 
   it('offers a build that only shows a file where showing is all the place needs', () => {

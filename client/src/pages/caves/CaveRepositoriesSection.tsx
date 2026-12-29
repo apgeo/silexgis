@@ -55,6 +55,7 @@ import { pipelineErrorText, pipelineRequestErrorText, pipelineWarningText, stepN
 import PermissionsModal from '../../components/permissions/PermissionsModal.tsx';
 import CaveWatchButton from '../../components/caves/CaveWatchButton.tsx';
 import CommandsDialog from '../../components/pipelines/CommandsDialog.tsx';
+import { JoinSurveyDialog } from '../../components/pipelines/joins/StartJoin.tsx';
 import PublishDialog from '../../components/pipelines/PublishDialog.tsx';
 import RepositoryCharts from '../../components/pipelines/charts/RepositoryCharts.tsx';
 import PipelineDataPanel from '../../components/pipelines/data/PipelineDataPanel.tsx';
@@ -128,6 +129,7 @@ export default function CaveRepositoriesSection({ caveId, caveProtected = false 
   const [commanding, setCommanding] = useState<PipelineProject | null>(null);
   const [publishing, setPublishing] = useState<{ project: PipelineProject; release: number; rollback: boolean } | null>(null);
   const [moding, setModing] = useState<PipelineProject | null>(null);
+  const [joining, setJoining] = useState<PipelineProject | null>(null);
   const [releasing, setReleasing] = useState<PipelineProject | null>(null);
   // Which repositories are open: only an open one asks for its builds, so a card with many
   // repositories does not ask for, and poll, the builds of every one of them.
@@ -344,6 +346,11 @@ export default function CaveRepositoriesSection({ caveId, caveProtected = false 
                       {t('common.edit')}
                     </Button>
                   )}
+                  {status.joinsOffered && project.can.edit && project.can.build && (
+                    <Button size="small" onClick={() => setJoining(project)} data-testid={`pipeline-join-${project.id}`}>
+                      {t('pipelineJoin.actionOnCard')}
+                    </Button>
+                  )}
                   {project.can.manage && (
                     <Button size="small" onClick={() => setGranting(project)} data-testid={`pipeline-access-${project.id}`}>
                       {t('pipelines.rights.access')}
@@ -448,6 +455,7 @@ export default function CaveRepositoriesSection({ caveId, caveProtected = false 
           onClose={() => setModing(null)}
         />
       )}
+      {joining && <JoinSurveyDialog project={joining} onClose={() => setJoining(null)} />}
       {releasing && (
         <ReleasesDrawer
           project={projects.find((p) => p.id === releasing.id) ?? releasing}

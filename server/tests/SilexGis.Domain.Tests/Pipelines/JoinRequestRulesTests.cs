@@ -38,6 +38,15 @@ public class JoinRequestRulesTests
     public void A_comment_with_a_line_break_is_refused(string comment) =>
         FieldsOf(With(Equate) with { Comment = comment }).ShouldBe(["comment"]);
 
+    [Theory]
+    [InlineData("ends in one \\")]
+    [InlineData("ends in one \\  ")]
+    public void A_comment_that_would_take_the_next_line_with_it_is_refused(string comment)
+    {
+        FieldsOf(With(Equate) with { Comment = comment }).ShouldBe(["comment"]);
+        FieldsOf(With(Equate) with { Comment = comment + "." }).ShouldBeEmpty();
+    }
+
     [Fact]
     public void A_comment_of_two_hundred_letters_is_the_longest() =>
         (FieldsOf(With(Equate) with { Comment = new string('a', 200) }).Length, FieldsOf(With(Equate) with { Comment = new string('a', 201) }).Length)

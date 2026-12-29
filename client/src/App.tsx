@@ -135,6 +135,7 @@ const SyncSettingsPage = lazyRetrying(() => import('./pages/settings/SyncSetting
 const PublicSurveyResultPage = lazyRetrying(() => import('./pages/public/PublicSurveyResultPage.tsx'));
 const PublicBuildSharePage = lazyRetrying(() => import('./pages/public/PublicBuildSharePage.tsx'));
 const SurveyUploadStatusPage = lazyRetrying(() => import('./pages/surveyUploads/SurveyUploadStatusPage.tsx'));
+const PipelineJoinPage = lazyRetrying(() => import('./pages/pipelineJoins/PipelineJoinPage.tsx'));
 const SurveyUploadViewerPage = lazyRetrying(() => import('./pages/surveyUploads/SurveyUploadViewerPage.tsx'));
 const PublicSurveyViewerPage = lazyRetrying(() => import('./pages/public/PublicSurveyViewerPage.tsx'));
 const AccessKeysSettingsPage = lazyRetrying(() => import('./pages/settings/AccessKeysSettingsPage.tsx'));
@@ -251,6 +252,7 @@ export const routes: RouteObject[] = guarded([
           { path: '/caves/:id/edit', element: <Loadable><CaveFormPage /></Loadable> },
           { path: '/caves/:caveId/surveys/:surveyId/uploads/:uploadId', element: <Loadable><SurveyUploadStatusPage /></Loadable> },
           { path: '/caves/:caveId/surveys/:surveyId/uploads/:uploadId/view', element: <Loadable><SurveyUploadViewerPage /></Loadable> },
+          { path: '/pipelines/joins/:joinId', element: <Loadable><PipelineJoinPage /></Loadable> },
           { path: '/features', element: <Loadable><FeatureListPage /></Loadable> },
           { path: '/features/deleted', element: <Loadable><DeletedFeaturesPage /></Loadable> },
           { path: '/features/:id', element: <Loadable><FeatureDetailPage /></Loadable> },

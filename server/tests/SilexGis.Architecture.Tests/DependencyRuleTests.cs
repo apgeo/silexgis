@@ -989,6 +989,14 @@ public class DependencyRuleTests
         "Therion.Workspace.History.SurveySnapshot",
         "Therion.Workspace.History.SurveySnapshotReader",
 
+        // The same reading of a project with every file asked for of a function of the caller's when it
+        // is opened, which is what counts the openings and can end them. The one member of the source
+        // that reads a disk is used only when no function is given; one always is.
+        "Therion.Workspace.Flatten.FlattenFileSource",
+        "Therion.Workspace.Flatten.FlattenOptions",
+        "Therion.Workspace.Flatten.FlattenResult",
+        "Therion.Workspace.Flatten.SurveyFlattener",
+
         // A survey file as text with its encoding, back to the bytes it came from: called with bytes in
         // memory both ways, and refusing a letter the encoding cannot hold. Beside it the edits to
         // such texts — a place, what stood there, what will — applied to a string, and the check that

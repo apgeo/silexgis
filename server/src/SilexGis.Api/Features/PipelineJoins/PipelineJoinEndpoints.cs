@@ -315,7 +315,7 @@ public static class PipelineJoinEndpoints
     }
 
     private static async Task<Results<Ok<PipelineJoinDto>, UnauthorizedHttpResult, ProblemHttpResult>> GetAsync(
-        Guid id, PipelineJoinRights rights, PipelineJoinMapping mapping, IAccessContextAccessor accessAccessor, CancellationToken ct)
+        Guid id, PipelineJoinRights rights, Joins joins, PipelineJoinMapping mapping, IAccessContextAccessor accessAccessor, CancellationToken ct)
     {
         if (await accessAccessor.GetAsync(ct) is not { } ctx)
         {
@@ -323,7 +323,7 @@ public static class PipelineJoinEndpoints
         }
 
         return await rights.OwnAsync(ctx, id, ct) is { } own
-            ? TypedResults.Ok(await mapping.ToDtoAsync(ctx, own, ct))
+            ? TypedResults.Ok(await mapping.ToDtoAsync(ctx, await joins.CurrentAsync(own, ct), ct))
             : ApiProblems.NotFound(NotFoundCode);
     }
 
@@ -428,13 +428,13 @@ public static class PipelineJoinEndpoints
             return TypedResults.Unauthorized();
         }
 
-        return await rights.OwnAsync(ctx, id, ct) is { } own
-            ? await AnswerAsync(ctx, id, await joins.RefreshAsync(id, own.Project.Branch, request.TargetId, ct), rights, mapping, ct)
+        return await rights.OwnAsync(ctx, id, ct) is not null
+            ? await AnswerAsync(ctx, id, await joins.RefreshAsync(id, request.TargetId, ct), rights, mapping, ct)
             : ApiProblems.NotFound(NotFoundCode);
     }
 
     private static async Task<Results<Ok<PipelineJoinDiffDto>, UnauthorizedHttpResult, ProblemHttpResult>> DiffAsync(
-        Guid id, PipelineJoinRights rights, PipelineJoinDownloads downloads, IAccessContextAccessor accessAccessor, HttpContext http, CancellationToken ct)
+        Guid id, PipelineJoinRights rights, Joins joins, PipelineJoinDownloads downloads, IAccessContextAccessor accessAccessor, HttpContext http, CancellationToken ct)
     {
         if (await accessAccessor.GetAsync(ct) is not { } ctx)
         {
@@ -446,7 +446,8 @@ public static class PipelineJoinEndpoints
             return ApiProblems.NotFound(NotFoundCode);
         }
 
-        if (NoChanges(own.Join) is { } problem)
+        own = await joins.CurrentAsync(own, ct);
+        if (NoChanges(own) is { } problem)
         {
             return problem;
         }
@@ -466,6 +467,7 @@ public static class PipelineJoinEndpoints
         Guid id,
         SilexGisDbContext db,
         PipelineJoinRights rights,
+        Joins joins,
         PipelineJoinMapping mapping,
         IAccessContextAccessor accessAccessor,
         TimeProvider clock,
@@ -481,6 +483,7 @@ public static class PipelineJoinEndpoints
             return ApiProblems.NotFound(NotFoundCode);
         }
 
+        own = await joins.CurrentAsync(own, ct);
         if (await mapping.CannotTryAsync(own, ct) is { } code)
         {
             return CannotTry(code);
@@ -534,8 +537,10 @@ public static class PipelineJoinEndpoints
         Guid id,
         SilexGisDbContext db,
         PipelineJoinRights rights,
+        Joins joins,
         PipelineJoinDownloads downloads,
         PipelineJoinBuilds builds,
+        PipelineJoinMeasures measures,
         IAccessContextAccessor accessAccessor,
         HttpContext http,
         CancellationToken ct)
@@ -550,7 +555,8 @@ public static class PipelineJoinEndpoints
             return ApiProblems.NotFound(NotFoundCode);
         }
 
-        if (NoChanges(own.Join) is { } problem)
+        own = await joins.CurrentAsync(own, ct);
+        if (NoChanges(own) is { } problem)
         {
             return problem;
         }
@@ -561,14 +567,15 @@ public static class PipelineJoinEndpoints
         }
 
         http.Response.RegisterForDisposeAsync(set);
-        var trial = await builds.TrialAsync(ctx, own.Project, own.Join, ct);
+        var trial = await builds.TrialAsync(ctx, own.Project, own.Join, ct) is { } latest && PipelineJoinBuilds.IsCurrent(own.Join, latest) ? latest : null;
         var language = await ReadingLanguage.ForAccountAsync(db, ctx.UserId, http.Request.Headers.AcceptLanguage, ct);
         var note = new JoinNote(
             language == "ro",
             own.Project.Name,
             own.Join.BaseRef.Replace("refs/heads/", string.Empty, StringComparison.Ordinal),
             own.Join.BaseSha!,
-            trial is not null && PipelineJoinBuilds.IsCurrent(own.Join, trial) ? trial.Status : null,
+            trial?.Status,
+            trial is { Status: PipelineStatus.Succeeded } ? await measures.SelectedAsync(own.Join, trial, ct) : null,
             JoinSummary.Parse(own.Join.Summary).Check?.PositionInFiles == true);
 
         // Who took a copy of the files, and nothing of what is in them.
@@ -635,9 +642,11 @@ public static class PipelineJoinEndpoints
             _ => ApiProblems.NotFound(NotFoundCode),
         };
 
-    /// <summary>Why the join has no changed files of its present request to hand over; null when it has.</summary>
-    private static ProblemHttpResult? NoChanges(PipelineJoin join) =>
-        PipelineJoinBuilds.HasChanges(join) ? null : CannotTry(PipelineJoinMapping.NoChangesCode(join));
+    /// <summary>Why the join has no changed files of its present request for the repository as it is linked now; null when it has.</summary>
+    private static ProblemHttpResult? NoChanges(OwnJoin own) =>
+        !PipelineJoinBuilds.HasChanges(own.Join) ? CannotTry(PipelineJoinMapping.NoChangesCode(own.Join))
+        : PipelineJoinMapping.RepositoryChanged(own.Join, own.Project) ? CannotTry(RepositoryChangedCode)
+        : null;
 
     private static ProblemHttpResult CannotTry(string code) => ApiProblems.Conflict(code, code switch
     {
