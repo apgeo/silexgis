@@ -78,6 +78,51 @@ public sealed class ForgejoGitServerRepositoryTests(GitServerContainerFixture gi
         }
     }
 
+    /// <summary>
+    /// A tag under a name with slashes, on the commit asked for, read back by that name; a name already
+    /// there is a conflict on whatever commit, and a push of the branch and a clone's fetch bring it along.
+    /// </summary>
+    [Fact]
+    public async Task A_tag_is_put_on_the_commit_asked_for_once_and_whoever_clones_gets_it()
+    {
+        var server = git.Server();
+        var suffix = Guid.NewGuid().ToString("N")[..6];
+        await server.EnsureOrganizationAsync(None);
+        var writer = await server.CreateUserAsync($"tagger-{suffix}", $"tagger-{suffix}@users.git.invalid", "Invented-" + Guid.NewGuid().ToString("N"), None);
+        var name = $"tagged-{suffix}";
+        await server.CreateRepositoryAsync(name, "main", None);
+        await server.SetCollaboratorAsync(name, writer.Id, GitCollaboration.Write, None);
+        var token = await server.CreateTokenAsync(writer.Id, $"push-{suffix}", GitTokenAccess.Write, None);
+        var root = Path.Combine(TestScratch.Root, $"silexgis-test-tags-{suffix}");
+        var local = TestGitRepository.Create(root);
+        var address = new UriBuilder(git.BaseAddress) { UserName = writer.Username, Password = token.Secret, Path = $"{GitServerContainerFixture.Organization}/{name}.git" }.Uri.AbsoluteUri;
+        const string tag = "silexgis/live/0123abcd/00001";
+        try
+        {
+            var first = local.Commit(("a.th", "encoding utf-8\n"));
+            var second = local.Commit(("b.th", "encoding utf-8\n"));
+            local.Git("push", "--quiet", address, "HEAD:main");
+            (await server.TagCommitAsync(name, tag, None)).ShouldBeNull();
+
+            await server.CreateTagAsync(name, tag, first, "Published by SilexGIS\n\nrelease: 1\n", None);
+
+            (await server.TagCommitAsync(name, tag, None)).ShouldBe(first);
+            (await Should.ThrowAsync<GitServerException>(() => server.CreateTagAsync(name, tag, second, "again", None)))
+                .Failure.ShouldBe(GitServerFailure.Conflict);
+            (await server.TagCommitAsync(name, tag, None)).ShouldBe(first);
+            await Should.ThrowAsync<GitServerException>(
+                () => server.CreateTagAsync(name, tag + "9", "00000000000000000000000000000000deadbeef", "nowhere", None));
+
+            local.Git("fetch", "--quiet", "--tags", address);
+            local.Git("cat-file", "-e", $"refs/tags/{tag}");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+            await server.DeleteRepositoryAsync(name, None);
+        }
+    }
+
     // The server writes its feed after the push returns: asked until it has the entries, for a while.
     private static async Task<IReadOnlyList<GitRemotePush>> WaitForPushesAsync(IGitServer server, string name, long after, int count)
     {

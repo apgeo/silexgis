@@ -15,13 +15,15 @@ namespace SilexGis.Api.Tests;
 [Collection(GitServerContainerFixture.Collection)]
 public sealed class GitServerContractTests(GitServerContainerFixture git)
 {
+    private const string MissingCommit = "00000000000000000000000000000000deadbeef";
+
     private static readonly CancellationToken None = CancellationToken.None;
 
     [Fact]
     public async Task The_stand_in_answers_the_repository_script_as_the_real_server_does()
     {
         var real = await ScriptAsync(git.Server(), Guid.NewGuid().ToString("N")[..6]);
-        var fake = await ScriptAsync(new FakeGitServer(), Guid.NewGuid().ToString("N")[..6]);
+        var fake = await ScriptAsync(new FakeGitServer { MissingCommits = { MissingCommit } }, Guid.NewGuid().ToString("N")[..6]);
 
         fake.Count.ShouldBe(real.Count);
         for (var i = 0; i < real.Count; i++)
@@ -120,6 +122,12 @@ public sealed class GitServerContractTests(GitServerContainerFixture git)
         });
         await StepAsync("number of none", async () => (await server.RepositoryAsync(name + "-none", None)).Name);
         await StepAsync("no pushes yet", async () => (await server.ListPushesAsync(name, 0, None)).Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        await StepAsync("no tag", async () => await server.TagCommitAsync(name, "silexgis/live/0123abcd/00001", None) ?? "none");
+        await StepAsync("a tag on a commit that is not there", async () =>
+        {
+            await server.CreateTagAsync(name, "silexgis/live/0123abcd/00001", MissingCommit, "Invented tag\n", None);
+            return "made";
+        });
         await StepAsync("archived", async () =>
         {
             await server.SetArchivedAsync(name, true, None);

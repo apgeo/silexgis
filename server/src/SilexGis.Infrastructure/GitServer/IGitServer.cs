@@ -95,6 +95,15 @@ public interface IGitServer
 
     /// <summary>Who updated which ref of a repository, as the server recorded it, oldest first, after the entry given.</summary>
     Task<IReadOnlyList<GitRemotePush>> ListPushesAsync(string name, long afterId, CancellationToken ct);
+
+    /// <summary>
+    /// An annotated tag on a commit of one of SilexGIS's repositories, by the service account. A name
+    /// already there is a conflict, whatever commit it is on; a commit that is not there is not found.
+    /// </summary>
+    Task CreateTagAsync(string name, string tag, string commit, string message, CancellationToken ct);
+
+    /// <summary>The commit a tag is on, or null when the repository has no tag of that name.</summary>
+    Task<string?> TagCommitAsync(string name, string tag, CancellationToken ct);
 }
 
 /// <summary>Whether the server answered, and the version it gave.</summary>

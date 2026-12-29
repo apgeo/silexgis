@@ -209,6 +209,27 @@ public sealed partial class ForgejoGitServer
         throw new GitServerException(GitServerFailure.Refused);
     }
 
+    public async Task CreateTagAsync(string name, string tag, string commit, string message, CancellationToken ct)
+    {
+        // With a message the server makes an annotated tag, by the account the token is of.
+        using var _ = await SendAsync(
+            HttpMethod.Post, $"{Own(name)}/tags", new { tag_name = tag, target = commit, message }, Credential.ServiceToken, ct);
+    }
+
+    public async Task<string?> TagCommitAsync(string name, string tag, CancellationToken ct)
+    {
+        try
+        {
+            var found = await GetAsync<TagAnswer>(
+                $"{Own(name)}/tags/{string.Join('/', tag.Split('/').Select(Segment))}", Credential.ServiceToken, ct);
+            return found.Commit?.Sha?.ToLowerInvariant();
+        }
+        catch (GitServerException e) when (e.Failure == GitServerFailure.NotFound)
+        {
+            return null;
+        }
+    }
+
     private string Own(string name) => $"repos/{Segment(Options.Organization)}/{Segment(name)}";
 
     // The rule is named after its branch, and a branch's name may hold a slash, which travels encoded.
@@ -250,6 +271,10 @@ public sealed partial class ForgejoGitServer
     private sealed record RepositorySearchAnswer(List<RepositoryAnswer>? Data);
 
     private sealed record OwnerAnswer(string Login);
+
+    private sealed record TagAnswer(TagCommitAnswer? Commit);
+
+    private sealed record TagCommitAnswer(string? Sha);
 
     private sealed record PermissionAnswer(string? Permission);
 

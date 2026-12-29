@@ -191,7 +191,7 @@ internal static class PipelineHostedSource
 
         var state = await db.GitServerStates.AsNoTracking().FirstOrDefaultAsync(s => s.Id == GitServerState.SingleId, ct);
         var pushers = GitServerFindings.Read(state?.Findings).PushListCount(name, project.Branch);
-        return new PipelineHostedDto(name, project.RepositoryUrl, project.ProtectBranch, project.ProtectBranch ? 0 : pushers);
+        return new PipelineHostedDto(name, project.RepositoryUrl, project.ProtectBranch, project.ProtectBranch ? 0 : pushers, project.TagPublications);
     }
 
     /// <summary>What the linking dialog is offered of the git server; null on an installation without one.</summary>
@@ -235,7 +235,8 @@ internal static class PipelineHostedSource
     }
 
     /// <summary>
-    /// <c>PUT /pipeline-projects/{id}/draft-settings</c>: who may push a hosted link's branch. Needs
+    /// <c>PUT /pipeline-projects/{id}/draft-settings</c>: who may push a hosted link's branch, and
+    /// whether its publications leave tags in the repository. Needs
     /// the right to change where the link fetches from. Until drafts exist, "SilexGIS alone" is
     /// refused: pushing the branch is then the only way to change the repository.
     /// </summary>
@@ -279,6 +280,12 @@ internal static class PipelineHostedSource
             return ApiProblems.Conflict(
                 GitAccessCodes.ProtectionNeedsDrafts,
                 "Letting only SilexGIS push needs drafts, which this installation does not have: pushing the branch is the only way to change the repository.");
+        }
+
+        if (request.TagPublications is { } tags && project.TagPublications != tags)
+        {
+            project.TagPublications = tags;
+            await db.SaveChangesAsync(ct);
         }
 
         if (project.ProtectBranch != request.ProtectBranch)
