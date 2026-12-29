@@ -7,7 +7,7 @@ import type { PipelineCharts } from '../../api/hooks.ts';
 import { formatSize } from '../attachments/fileFormat.ts';
 import { paletteFor } from './chartTheme.ts';
 import { useECharts } from './useECharts.ts';
-import { CHART_PERIODS, chartOption, endedIn, formatSpan, type ChartPeriod, type ChartRow, type ChartSeries } from './buildChartOption.ts';
+import { CHART_PERIODS, chartOption, endedIn, formatSpan, sizeStep, spanStep, type ChartPeriod, type ChartRow, type ChartSeries } from './buildChartOption.ts';
 import './BuildCharts.css';
 
 export function PeriodChoice({ value, onChange }: { value: ChartPeriod; onChange: (days: ChartPeriod) => void }) {
@@ -65,52 +65,51 @@ export default function BuildCharts({ charts }: { charts: PipelineCharts }) {
     const span = (value: number) => formatSpan(value, language);
     const size = (value: number) => formatSize(value, language);
     const count = (value: number) => new Intl.NumberFormat(language).format(value);
-    const draw = (series: ChartSeries[], format: (value: number) => string, stacked = false) =>
-      chartOption(rows, series, { token, label, format, stacked });
-    const usual = (pick: ChartSeries['pick']): ChartSeries => ({ name: t('pipelines.charts.median'), color: palette.series[0]!, pick });
+    const results = (series: ChartSeries[]) => chartOption(rows, series, { token, label, format: count, stacked: true });
+    const spans = (series: ChartSeries[]) => chartOption(rows, series, { token, label, format: span, step: spanStep });
+    const sizes = (series: ChartSeries[]) => chartOption(rows, series, { token, label, format: size, step: sizeStep });
+    // Not the brand's own colour: as a fill on the dark page it is too dark to be read as a mark.
+    const figure = token.colorInfo;
+    const usual = (pick: ChartSeries['pick']): ChartSeries => ({ name: t('pipelines.charts.median'), color: figure, pick });
     const longest = (pick: ChartSeries['pick']): ChartSeries => ({
       name: t('pipelines.charts.longest'),
       color: palette.fit,
       pick,
       dot: true,
     });
-    const alone = (name: string, pick: ChartSeries['pick']): ChartSeries => ({ name, color: palette.series[0]!, pick });
+    const alone = (name: string, pick: ChartSeries['pick']): ChartSeries => ({ name, color: figure, pick });
     return [
       {
         key: 'results',
         title: t(steps ? 'pipelines.charts.stepsByResult' : 'pipelines.charts.buildsByResult'),
         // The quiet grey of the cancelled lies between the other two, so the two that mean the most
         // never touch.
-        option: draw(
-          [
-            { name: t('pipelines.charts.succeeded'), color: token.colorSuccess, pick: (row) => row.succeeded },
-            { name: t('pipelines.charts.cancelled'), color: palette.unclassified, pick: (row) => row.cancelled },
-            { name: t('pipelines.charts.failed'), color: token.colorError, pick: (row) => row.failed },
-          ],
-          count,
-          true,
-        ),
+        option: results([
+          { name: t('pipelines.charts.succeeded'), color: token.colorSuccess, pick: (row) => row.succeeded },
+          { name: t('pipelines.charts.cancelled'), color: token.colorTextTertiary, pick: (row) => row.cancelled },
+          { name: t('pipelines.charts.failed'), color: token.colorError, pick: (row) => row.failed },
+        ]),
       },
       {
         key: 'waiting',
         title: t('pipelines.charts.waiting'),
-        option: draw([usual((row) => row.waitMedianSeconds), longest((row) => row.waitLongestSeconds)], span),
+        option: spans([usual((row) => row.waitMedianSeconds), longest((row) => row.waitLongestSeconds)]),
       },
       {
         key: 'duration',
         title: t('pipelines.charts.duration'),
-        option: draw([usual((row) => row.durationMedianSeconds), longest((row) => row.durationLongestSeconds)], span),
+        option: spans([usual((row) => row.durationMedianSeconds), longest((row) => row.durationLongestSeconds)]),
       },
-      { key: 'cpu', title: t('pipelines.charts.cpu'), option: draw([alone(t('pipelines.charts.cpu'), (row) => row.cpuSeconds)], span) },
+      { key: 'cpu', title: t('pipelines.charts.cpu'), option: spans([alone(t('pipelines.charts.cpu'), (row) => row.cpuSeconds)]) },
       {
         key: 'memory',
         title: t('pipelines.charts.memory'),
-        option: draw([alone(t('pipelines.charts.memory'), (row) => row.peakMemoryBytes)], size),
+        option: sizes([alone(t('pipelines.charts.memory'), (row) => row.peakMemoryBytes)]),
       },
       {
         key: 'stored',
         title: t('pipelines.charts.stored'),
-        option: draw([alone(t('pipelines.charts.stored'), (row) => row.storedBytes)], size),
+        option: sizes([alone(t('pipelines.charts.stored'), (row) => row.storedBytes)]),
       },
     ];
   }, [rows, steps, token, language, t]);

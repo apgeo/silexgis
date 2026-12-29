@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../../i18n';
 import i18n from '../../../i18n';
 import type { PipelineCharts } from '../../../api/hooks.ts';
-import { chartOption, formatSpan, type ChartRow } from '../../statistics/buildChartOption.ts';
+import { chartOption, formatSpan, sizeStep, spanStep, type ChartRow } from '../../statistics/buildChartOption.ts';
 
 // The charts of builds over time: what is drawn from which figure, the table that says the same in
 // words, and the period and the machine asked for.
@@ -100,7 +100,7 @@ describe('BuildCharts', () => {
     const rows = within(table).getAllByRole('row');
     expect(rows).toHaveLength(2);
     expect(within(rows[1]!).getAllByRole('cell').map((c) => c.textContent)).toEqual([
-      '3', '1', '0', '12 s', '3 min', '60 s', '2 h', '50 s', '2 MB', '1 KB',
+      '3', '1', '0', '12 s', '3.3 min', '1 min', '2 h', '50 s', '2 MB', '1 KB',
     ]);
   });
 
@@ -155,9 +155,20 @@ describe('chartOption', () => {
     expect(chartOption([], [{ name: 'none', color: '#111111', pick: () => 1 }], drawing)).toBeNull();
   });
 
+  it('puts the lines of an axis on whole seconds, minutes, hours and megabytes, five of them at most', () => {
+    expect([0.4, 5, 50, 550, 1600, 7200, 86400, 1_000_000].map(spanStep)).toEqual([1, 1, 10, 120, 600, 1800, 5 * 3600, 3 * 86400]);
+    expect([3, 900 * 2 ** 20, 5 * 2 ** 30].map(sizeStep)).toEqual([1, 256 * 2 ** 20, 2 ** 30]);
+    const option = chartOption(
+      charts().rows,
+      [{ name: 'longest', color: '#222222', pick: (r) => r.waitLongestSeconds }],
+      { ...drawing, step: spanStep },
+    )!;
+    expect(option.yAxis).toMatchObject({ min: 0, interval: 60, max: 240 });
+  });
+
   it('writes a time in the unit a person would use', () => {
-    expect([0.25, 9.96, 45, 89, 90, 3600, 5400, 86400].map((s) => formatSpan(s, 'en'))).toEqual([
-      '0.3 s', '10 s', '45 s', '89 s', '2 min', '60 min', '1.5 h', '24 h',
+    expect([0.25, 9.96, 45, 60, 80, 1500, 3600, 5400, 86400].map((s) => formatSpan(s, 'en'))).toEqual([
+      '0.3 s', '10 s', '45 s', '1 min', '1.3 min', '25 min', '1 h', '1.5 h', '24 h',
     ]);
     expect(formatSpan(9000, 'ro')).toBe('2,5 h');
   });
