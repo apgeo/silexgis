@@ -921,7 +921,9 @@ public sealed class PipelineSeveralCavesTests(PostgresFixture postgres) : IAsync
             new("GET", P + "/data/people", p + "/data/people"),
             new("GET", P + "/data/sessions", p + "/data/sessions"),
             new("GET", P + "/data/sessions/{sessionId:guid}/trips", $"{p}/data/sessions/{evidence.Session.Id}/trips"),
+            new("GET", P + "/data/sessions/{sessionId:guid}/new-trip", $"{p}/data/sessions/{evidence.Session.Id}/new-trip"),
             new("GET", P + "/data/stations", p + "/data/stations?kind=entrance"),
+            new("GET", P + "/data/stations/{bindingId:guid}/move", $"{p}/data/stations/{stationId}/move"),
             new("POST", C, $"/api/v1/caves/{caveB}/pipeline-projects", PipelineRightsWorld.LinkBody("file:///nowhere")),
             new("PUT", P, p, PipelineRightsWorld.LinkBody("file:///nowhere", name: "Renamed", definition: TwoTargets())),
             new("POST", P + "/builds", p + "/builds"),
@@ -949,6 +951,7 @@ public sealed class PipelineSeveralCavesTests(PostgresFixture postgres) : IAsync
             new("PUT", P + "/data/people/{personId:guid}", $"{p}/data/people/{evidence.Person.Id}", new { action = "ignore" }),
             new("PUT", P + "/data/sessions/{sessionId:guid}", $"{p}/data/sessions/{evidence.Session.Id}", new { action = "ignore" }),
             new("PUT", P + "/data/stations/{bindingId:guid}", $"{p}/data/stations/{stationId}", new { action = "ignore" }),
+            new("PUT", P + "/data/stations/{bindingId:guid}/move", $"{p}/data/stations/{stationId}/move", new { seen = "x", confirmFar = true }),
             new("POST", P + "/data/stations/source", p + "/data/stations/source", new { target = Second, output = "lox", preview = true }),
             new("DELETE", P, p),
         ];

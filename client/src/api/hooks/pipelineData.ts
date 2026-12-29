@@ -9,7 +9,9 @@ export type TargetData = components['schemas']['TargetDataDto'];
 export type SurveyPerson = components['schemas']['SurveyPersonDto'];
 export type SurveySession = components['schemas']['SurveySessionDto'];
 export type TripSuggestion = components['schemas']['TripSuggestionDto'];
+export type NewTripDraft = components['schemas']['NewTripDraftDto'];
 export type SurveyStation = components['schemas']['StationEvidenceDto'];
+export type EntranceMove = components['schemas']['EntranceMoveDto'];
 
 /** The states an evidence list is filtered by; all of them when none is chosen. */
 export type EvidenceFilter = 'open' | 'bound' | 'ignored' | 'gone';
@@ -135,6 +137,26 @@ export function usePipelineDataSessionTrips(projectId: string, sessionId: string
   });
 }
 
+/**
+ * What the form for a new trip is filled in with from an open session: its day, cave and people, and
+ * the other open sessions of that day. Asked afresh each time the form is opened, and once: a form
+ * somebody is filling in is not to change under them.
+ */
+export function usePipelineDataSessionNewTrip(projectId: string, sessionId: string) {
+  return useQuery({
+    queryKey: [...dataKey(projectId), 'new-trip', sessionId],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/pipeline-projects/{id}/data/sessions/{sessionId}/new-trip', {
+          params: { path: { id: projectId, sessionId } },
+        }),
+      ),
+    staleTime: Infinity,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+}
+
 /** Binds, unbinds, ignores or reopens one session of the survey. */
 export function useActOnPipelineDataSession(projectId: string) {
   const invalidate = useInvalidateData(projectId);
@@ -175,6 +197,54 @@ export function useActOnPipelineDataStation(projectId: string) {
         }),
       ),
     onSuccess: invalidate,
+  });
+}
+
+const moveKey = (projectId: string, bindingId: string) => [...dataKey(projectId), 'move', bindingId];
+
+/**
+ * Where the entrance a station is bound to is, and where the survey has it. Asked for each time the
+ * dialog opens and kept no longer: it is the one answer here with a position.
+ */
+export function usePipelineDataEntranceMove(projectId: string, bindingId: string) {
+  return useQuery({
+    queryKey: moveKey(projectId, bindingId),
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/pipeline-projects/{id}/data/stations/{bindingId}/move', {
+          params: { path: { id: projectId, bindingId } },
+        }),
+      ),
+    staleTime: Infinity,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/**
+ * Moves the entrance to the survey's place. `seen` names the two places the person was shown; when
+ * either changed since, the move is refused and the places are asked for again.
+ */
+export function useMovePipelineDataEntrance(projectId: string, bindingId: string) {
+  const queryClient = useQueryClient();
+  const invalidate = useInvalidateData(projectId);
+  return useMutation({
+    mutationFn: (body: { seen: string; confirmFar: boolean }) =>
+      unwrap(
+        api.PUT('/api/v1/pipeline-projects/{id}/data/stations/{bindingId}/move', {
+          params: { path: { id: projectId, bindingId } },
+          body,
+        }),
+      ),
+    onSuccess: () => {
+      // An edit of the entrance, and of the cave's own point when it is the main one.
+      for (const key of ['entrances', 'features', 'caves', 'history']) {
+        void queryClient.invalidateQueries({ queryKey: [key] });
+      }
+
+      return invalidate();
+    },
+    onError: () => queryClient.invalidateQueries({ queryKey: moveKey(projectId, bindingId) }),
   });
 }
 

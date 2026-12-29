@@ -13,7 +13,8 @@ namespace SilexGis.Infrastructure.Pipelines.Data;
 
 /// <summary>
 /// Reads a published SQL export of a linked repository into the link's evidence of what its survey
-/// says: its people and its sessions. Run on the general lane, never in front of a publication.
+/// says: its people and its sessions, and the continuations drawn on its maps when the release has
+/// their list too. Run on the general lane, never in front of a publication.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -72,11 +73,14 @@ public sealed class PipelineDataReadHandler(
         var filterId = model is { Read: true } ? model.ModelId : (Guid?)null;
         var filterAt = model is { Read: true } ? model.ReadAt : (DateTimeOffset?)null;
 
-        // Already read: the same file, filtered by the same model as read the same time. A person
+        var list = await PipelineDataReads.ContinuationListAsync(db, publication.PipelineReleaseId, payload.TargetId, ct);
+
+        // Already read: the same files, filtered by the same model as read the same time. A person
         // asking to read again is never answered with this.
         if (!payload.Again && state.ReadAt is not null
             && string.Equals(state.Sha256, output.File.Sha256, StringComparison.Ordinal)
-            && state.FilterModelId == filterId && state.FilterModelReadAt == filterAt)
+            && state.FilterModelId == filterId && state.FilterModelReadAt == filterAt
+            && DrawnLeadEvidence.IsRead(state, list))
         {
             state.Status = PipelineDataStatus.Ready;
             state.ErrorCode = null;
@@ -92,7 +96,7 @@ public sealed class PipelineDataReadHandler(
         budget.CancelAfter(PipelineDataLimits.Budget);
         try
         {
-            var code = await ReadAsync(state, publication.Id, output, only, filterId, filterAt, budget.Token);
+            var code = await ReadAsync(state, publication.Id, output, list, only, filterId, filterAt, budget.Token);
             ct.ThrowIfCancellationRequested();
             if (code is not null)
             {
@@ -167,7 +171,14 @@ public sealed class PipelineDataReadHandler(
 
     /// <summary>Reads the file and writes the evidence in one transaction; answers the reader's refusal, or null.</summary>
     private async Task<string?> ReadAsync(
-        PipelineDataState state, Guid publicationId, PipelineDataOutput output, bool only, Guid? filterId, DateTimeOffset? filterAt, CancellationToken budget)
+        PipelineDataState state,
+        Guid publicationId,
+        PipelineDataOutput output,
+        PipelineReleaseOutput? list,
+        bool only,
+        Guid? filterId,
+        DateTimeOffset? filterAt,
+        CancellationToken budget)
     {
         if (!store.Holds(output.File.Sha256, output.File.SizeBytes))
         {
@@ -192,8 +203,17 @@ public sealed class PipelineDataReadHandler(
             surveys = ModelSurveys.In(result.Export!, await SurveyNamesAsync(modelId, budget));
         }
 
+        // A list that cannot be read is said beside the reading and never fails it.
+        var asksLeads = output.Bind.Leads == PipelineDataBind.Review;
+        var drawn = asksLeads && list is not null ? DrawnLeadEvidence.Read(store, list, budget) : null;
+
         await using var tx = await db.Database.BeginTransactionAsync(budget);
+        await PipelineStationBindingsSql.LockStateAsync(db, state.PipelineProjectId, state.TargetId, budget);
+
+        // As it is now: the end of the model's reading may have named the stations' model meanwhile.
+        await db.Entry(state).ReloadAsync(budget);
         var counts = await SurveyEvidence.ReplaceAsync(db, state, new SurveyEvidenceReading(result.Export!, output.Bind, surveys, only), budget);
+        await DrawnLeadEvidence.ReplaceAsync(db, state, result.Export!, drawn is null ? null : list, drawn, budget);
         state.Status = PipelineDataStatus.Ready;
         state.ErrorCode = null;
         state.PipelinePublicationId = publicationId;
@@ -201,7 +221,7 @@ public sealed class PipelineDataReadHandler(
         state.FilterModelId = filterId;
         state.FilterModelReadAt = filterAt;
         state.ReadAt = clock.GetUtcNow();
-        state.Counts = SurveyEvidence.CountsJson(counts);
+        state.Counts = SurveyEvidence.CountsJson(counts, drawn?.Unreadable ?? 0);
         await db.SaveChangesAsync(budget);
         await tx.CommitAsync(budget);
         return null;

@@ -8,13 +8,17 @@ namespace SilexGis.Api.Features.Pipelines;
 public sealed record FeatureRefDto(Guid Id, string? Name);
 
 /// <summary>
-/// A station of the survey flagged as an entrance or a lead, with what the register holds near it.
+/// A station of the survey flagged as an entrance or a lead, or a lead drawn on one of its maps, with
+/// what the register holds near it.
 /// Names and whole metres only: no coordinate of the station, of the cave or of anything near it.
 /// </summary>
 /// <param name="Id">The row.</param>
 /// <param name="TargetId">The target whose model the station is of.</param>
 /// <param name="Kind"><c>entrance</c> or <c>lead</c>.</param>
-/// <param name="StationName">The station's name as the model has it.</param>
+/// <param name="Source"><c>station</c>, or <c>drawing</c> for a continuation drawn on a map: its place is its nearest station's, so approximate.</param>
+/// <param name="StationName">The station's name as the model has it; for a drawn lead the station near it, empty when that is not known.</param>
+/// <param name="Text">What the surveyor wrote beside it, as plain text.</param>
+/// <param name="ExploredM">How far a drawn lead was explored without being surveyed, in metres.</param>
 /// <param name="SurveyPath">The survey the station belongs to, as the model spells it.</param>
 /// <param name="Present">The station still carries its flag in the model the evidence is taken from, and that model is published.</param>
 /// <param name="State"><c>open</c>, <c>bound</c> or <c>ignored</c>.</param>
@@ -24,12 +28,19 @@ public sealed record FeatureRefDto(Guid Id, string? Name);
 /// <param name="CaveDistanceM">The distance to the cave's own point, in whole metres.</param>
 /// <param name="Bound">The entrance or point it is bound to, when the caller may read it.</param>
 /// <param name="BoundGone">It was bound to something that was deleted since.</param>
+/// <param name="Move">
+/// For a station bound to an entrance: <c>available</c> when the caller can move the entrance to it, or why
+/// not — <c>no_right</c>, <c>not_georeferenced</c> or <c>station_gone</c>.
+/// </param>
 /// <param name="UpdatedAt">When the row last changed.</param>
 public sealed record StationEvidenceDto(
     Guid Id,
     string TargetId,
     string Kind,
+    string Source,
     string StationName,
+    string? Text,
+    decimal? ExploredM,
     string? SurveyPath,
     bool Present,
     string State,
@@ -39,7 +50,38 @@ public sealed record StationEvidenceDto(
     int? CaveDistanceM,
     FeatureRefDto? Bound,
     bool BoundGone,
+    string? Move,
     DateTimeOffset UpdatedAt);
+
+/// <summary>A place in degrees, with its altitude in metres when known.</summary>
+public sealed record EntrancePlaceDto(double Longitude, double Latitude, decimal? AltitudeM);
+
+/// <summary>
+/// What moving an entrance to the survey's place would change. The one answer about a repository's
+/// survey data that carries a position, given only to somebody who may edit and exactly place the
+/// entrance — and the cave, for its main one.
+/// </summary>
+/// <param name="Entrance">The entrance.</param>
+/// <param name="IsMain">It is the cave's main one: the cave's own point moves with it.</param>
+/// <param name="From">Where the register has it.</param>
+/// <param name="To">Where the survey has it.</param>
+/// <param name="DistanceM">Between the two, in metres on the ground.</param>
+/// <param name="Epsg">The survey's coordinate system; null when the compile gave no number for it.</param>
+/// <param name="Far">Further than a survey is ordinarily off: the move has to be confirmed a second time.</param>
+/// <param name="Seen">Carried back by the move, which is refused when either place changed since.</param>
+public sealed record EntranceMoveDto(
+    FeatureRefDto Entrance, bool IsMain, EntrancePlaceDto From, EntrancePlaceDto To, double DistanceM, int? Epsg, bool Far, string Seen);
+
+/// <summary>Moves the entrance a station is bound to to the station's place.</summary>
+/// <param name="Seen">What the preview answered.</param>
+/// <param name="ConfirmFar">The person was told the two places are far apart, and moves it anyway.</param>
+public sealed record PipelineDataStationMoveRequest(string Seen, bool? ConfirmFar);
+
+public sealed class PipelineDataStationMoveRequestValidator : AbstractValidator<PipelineDataStationMoveRequest>
+{
+    public PipelineDataStationMoveRequestValidator() =>
+        RuleFor(x => x.Seen).NotEmpty().MaximumLength(64).WithMessage("Say which move was shown.");
+}
 
 /// <summary>A page of the stations of one kind, filtered by target and state.</summary>
 public sealed record PipelineDataStationsQuery(

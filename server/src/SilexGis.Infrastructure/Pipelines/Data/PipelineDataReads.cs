@@ -154,6 +154,22 @@ public static class PipelineDataReads
         return data;
     }
 
+    /// <summary>The export catalogue's name for the list of continuations.</summary>
+    public const string ContinuationListExport = "continuation-list-html";
+
+    /// <summary>
+    /// The list of continuations a release has of the target, wherever it is published: it is read
+    /// beside the target's survey data, under the same permission. Null when the target makes none.
+    /// </summary>
+    public static Task<PipelineReleaseOutput?> ContinuationListAsync(SilexGisDbContext db, Guid releaseId, string targetId, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        return db.PipelineReleaseOutputs.AsNoTracking()
+            .Where(o => o.PipelineReleaseId == releaseId && o.TargetId == targetId && o.Part == 0 && o.Export == ContinuationListExport)
+            .OrderBy(o => o.OutputId)
+            .FirstOrDefaultAsync(ct);
+    }
+
     /// <summary>The target's state, tracked: the one the context holds, the stored one, or a new one added.</summary>
     public static async Task<PipelineDataState> StateAsync(SilexGisDbContext db, Guid projectId, string targetId, CancellationToken ct)
     {

@@ -51,9 +51,11 @@ public sealed class StationEvidenceObserver(SilexGisDbContext db, TimeProvider c
 
             var state = await db.PipelineDataStates.AsNoTracking()
                 .FirstOrDefaultAsync(s => s.PipelineProjectId == target.PipelineProjectId && s.TargetId == target.TargetId, ct);
-            // Read against this reading already; or not read yet, in which case a reading may be
-            // under way that saw the model unread, and one more queued costs a skip at most.
-            if (state?.AllowedAt is null || (state.FilterModelId == modelId && state.FilterModelReadAt >= model.ReadAt))
+            // Read against this reading already, the drawn leads too; or not read yet, in which case a
+            // reading may be under way that saw the model unread, and one more queued costs a skip at most.
+            if (state?.AllowedAt is null
+                || (state.FilterModelId == modelId && state.FilterModelReadAt >= model.ReadAt
+                    && await StationBindings.DrawnLeadsReadAsync(db, state, ct)))
             {
                 continue;
             }

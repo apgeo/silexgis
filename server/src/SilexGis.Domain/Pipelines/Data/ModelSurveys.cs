@@ -14,7 +14,11 @@ namespace SilexGis.Domain.Pipelines.Data;
 public static class ModelSurveys
 {
     /// <summary>The paths of <paramref name="export"/> that <paramref name="names"/> stand for; the empty name is the project as a whole.</summary>
-    public static IReadOnlySet<string> In(SqlExport export, IEnumerable<string> names)
+    public static IReadOnlySet<string> In(SqlExport export, IEnumerable<string> names) =>
+        PathsOf(export, names).Values.ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>Each of <paramref name="names"/> that stands for a path of <paramref name="export"/>, with that path; the others are left out.</summary>
+    public static IReadOnlyDictionary<string, string> PathsOf(SqlExport export, IEnumerable<string> names)
     {
         ArgumentNullException.ThrowIfNull(export);
         ArgumentNullException.ThrowIfNull(names);
@@ -31,19 +35,19 @@ public static class ModelSurveys
             }
         }
 
-        var covered = new HashSet<string>(StringComparer.Ordinal);
+        var found = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var name in names)
         {
             if (paths.Contains(name))
             {
-                covered.Add(name);
+                found[name] = name;
             }
             else if (byEnding.GetValueOrDefault(name) is { } path)
             {
-                covered.Add(path);
+                found[name] = path;
             }
         }
 
-        return covered;
+        return found;
     }
 }

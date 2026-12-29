@@ -190,6 +190,7 @@ const SOURCE_COLOR: Record<string, string> = {
   undo: 'orange',
   reviewDecision: 'gold',
   generated: 'magenta',
+  survey: 'green',
 };
 
 /** Where a change came from, and — when it belongs to an import — a way to the import it is part of. */

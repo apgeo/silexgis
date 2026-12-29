@@ -78,6 +78,16 @@ public enum PipelineStationKind : short
     Lead = 1,
 }
 
+/// <summary>What of the survey says that there is an entrance or a lead.</summary>
+public enum PipelineStationSource : short
+{
+    /// <summary>A station of the model that carries the flag.</summary>
+    Station = 0,
+
+    /// <summary>A continuation drawn on a map, with a text; its station is the nearest one, so its place is approximate.</summary>
+    Drawing = 1,
+}
+
 /// <summary>
 /// One target of a linked repository and the reading of its survey data: whether it was allowed,
 /// how the export's last reading went, and which model its station evidence was taken from.
@@ -125,6 +135,18 @@ public class PipelineDataState
 
     /// <summary>That model's read stamp when the evidence was taken.</summary>
     public DateTimeOffset? StationsReadAt { get; set; }
+
+    /// <summary>The list of continuations the drawn leads were read from, by its SHA-256; null when none was read.</summary>
+    public string? DrawnSha256 { get; set; }
+
+    /// <summary>The model whose stations that list was read against: <see cref="StationsModelId"/> then.</summary>
+    public Guid? DrawnModelId { get; set; }
+
+    /// <summary>That model's read stamp then.</summary>
+    public DateTimeOffset? DrawnModelReadAt { get; set; }
+
+    /// <summary>Why that list could not be read, as a stable code; the leads of the one before it are kept.</summary>
+    public string? DrawnError { get; set; }
 }
 
 /// <summary>
@@ -241,7 +263,8 @@ public class PipelineSurveySessionPerson
 
 /// <summary>
 /// A station of a target's published model that carries the entrance or the continuation flag, by
-/// its name, and the entrance or continuation point a person bound it to.
+/// its name, or a continuation drawn on a map, by its text and the station near it; and the entrance
+/// or continuation point a person bound it to.
 /// </summary>
 /// <remarks>
 /// A name, never a position: a position reaches an entrance or a point only from the model's
@@ -258,8 +281,22 @@ public class PipelineStationBinding : ITimestamped
 
     public PipelineStationKind Kind { get; set; }
 
-    /// <summary>The station's name as the model has it.</summary>
+    public PipelineStationSource Source { get; set; }
+
+    /// <summary>
+    /// The station's name as the model has it; for a drawn continuation the station near it, empty
+    /// when the model has not exactly one such station.
+    /// </summary>
     public required string StationName { get; set; }
+
+    /// <summary>What the surveyor wrote beside the station or the drawn continuation, as plain text.</summary>
+    public string? LeadText { get; set; }
+
+    /// <summary>How far a drawn continuation was explored without being surveyed, in metres.</summary>
+    public decimal? ExploredM { get; set; }
+
+    /// <summary>The survey of a drawn continuation, as the list it was read from labels it.</summary>
+    public string? SurveyLabel { get; set; }
 
     /// <summary>The entrance or continuation point bound.</summary>
     public Guid? FeatureId { get; set; }
@@ -270,7 +307,7 @@ public class PipelineStationBinding : ITimestamped
 
     public DateTimeOffset? DecidedAt { get; set; }
 
-    /// <summary>The station carries the flag in the model as last read.</summary>
+    /// <summary>The station carries the flag in the model as last read, or the continuation is in the list as last read.</summary>
     public bool Present { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }

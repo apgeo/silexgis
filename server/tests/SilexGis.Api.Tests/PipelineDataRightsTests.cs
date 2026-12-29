@@ -67,9 +67,14 @@ public sealed class PipelineDataRightsTests(PostgresFixture postgres) : IAsyncLi
             .StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         (await world.World.Anonymous.PutAsJsonAsync($"{Data}/sessions/{evidence.Session.Id}", new { action = "ignore" }))
             .StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await world.World.Anonymous.GetAsync($"{Data}/sessions/{evidence.Session.Id}/new-trip"))
+            .StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         (await world.World.Anonymous.PutAsJsonAsync($"{Data}/stations/{stationId}", new { action = "ignore" }))
             .StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         (await world.World.Anonymous.PostAsJsonAsync($"{Data}/stations/source", new { target = "main", output = "lox" }))
+            .StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await world.World.Anonymous.GetAsync($"{Data}/stations/{stationId}/move")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await world.World.Anonymous.PutAsJsonAsync($"{Data}/stations/{stationId}/move", new { seen = "x" }))
             .StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
@@ -90,9 +95,13 @@ public sealed class PipelineDataRightsTests(PostgresFixture postgres) : IAsyncLi
 
         (await stranger.Client.PutAsJsonAsync($"{Data}/people/{evidence.Person.Id}", new { action = "ignore" }))
             .StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await stranger.Client.GetAsync($"{Data}/sessions/{evidence.Session.Id}/new-trip")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await stranger.Client.PutAsJsonAsync($"{Data}/stations/{stationId}", new { action = "ignore" }))
             .StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await stranger.Client.PostAsJsonAsync($"{Data}/stations/source", new { target = "main", output = "lox", preview = true }))
+            .StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await stranger.Client.GetAsync($"{Data}/stations/{stationId}/move")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await stranger.Client.PutAsJsonAsync($"{Data}/stations/{stationId}/move", new { seen = "x" }))
             .StatusCode.ShouldBe(HttpStatusCode.NotFound);
         await StillOpenAsync();
     }
@@ -111,6 +120,9 @@ public sealed class PipelineDataRightsTests(PostgresFixture postgres) : IAsyncLi
         {
             (await reader.GetAsync(path)).StatusCode.ShouldBe(HttpStatusCode.NotFound, path);
         }
+
+        (await reader.GetAsync($"{Data}/sessions/{evidence.Session.Id}/new-trip")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await reader.GetAsync($"{Data}/stations/{stationId}/move")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
     [Fact]
@@ -129,6 +141,8 @@ public sealed class PipelineDataRightsTests(PostgresFixture postgres) : IAsyncLi
         (await viewer.Client.PutAsJsonAsync($"{Data}/sessions/{evidence.Session.Id}", new { action = "ignore" }))
             .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await viewer.Client.GetAsync($"{Data}/sessions/{evidence.Session.Id}/trips")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await viewer.Client.GetAsync($"{Data}/sessions/{evidence.Session.Id}/new-trip")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await viewer.Client.GetAsync($"{Data}/stations/{stationId}/move")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await viewer.Client.PutAsJsonAsync($"{Data}/stations/{stationId}", new { action = "ignore" }))
             .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await viewer.Client.PostAsJsonAsync($"{Data}/stations/source", new { target = "main", output = "lox", preview = true }))

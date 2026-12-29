@@ -960,3 +960,48 @@ describe('TripFormModal on a narrow phone', () => {
     }
   });
 });
+
+describe('TripFormModal filled in from something that already says the trip', () => {
+  const draft = {
+    title: 'Surveying the invented cave',
+    date: '2024-08-03',
+    people: [{ id: 'caver-1', label: 'Invented Caver' }],
+    caveId: 'cave-1',
+    note: <p>From the survey</p>,
+  };
+  const showDraft = (date: string | null) =>
+    render(
+      <App>
+        <TripFormModal open trip={null} draft={{ ...draft, date }} onClose={() => {}} />
+      </App>,
+    );
+  beforeEach(() => {
+    createTrip.mockReset().mockResolvedValue({ id: 'new-trip' });
+  });
+  afterEach(cleanup);
+
+  it('saves the day, the people, the title and the cave it was given', async () => {
+    showDraft('2024-08-03');
+    expect(screen.getByText('From the survey')).toBeInTheDocument();
+
+    const body = await savedBody(createTrip);
+    expect(body).toMatchObject({ title: draft.title, tripDate: '2024-08-03', tripDateEnd: null, caveIds: ['cave-1'], visibility: 'private' });
+    expect(body.participants).toHaveLength(1);
+    expect(body.participants![0]).toMatchObject({ caverId: 'caver-1' });
+  });
+
+  it('asks for the dates when no day is known, and does not say today', async () => {
+    showDraft(null);
+    fireEvent.click(confirmButton());
+
+    await vi.waitFor(() => expect(document.querySelector('.ant-form-item-has-error')?.textContent).toContain('Dates'));
+    expect(createTrip).not.toHaveBeenCalled();
+  });
+
+  it('says nothing about caves for a trip opened any other way', async () => {
+    show(null);
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Quick look' } });
+
+    expect((await savedBody(createTrip)).caveIds).toBeNull();
+  });
+});

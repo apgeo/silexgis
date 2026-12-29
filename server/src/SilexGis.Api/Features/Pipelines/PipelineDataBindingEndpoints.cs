@@ -60,6 +60,11 @@ internal static class PipelineDataBindingEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithSummary("The trips a session may be bound to — at most ten that already list the cave, on the session's day — by people in common.");
+        data.MapGet("/sessions/{sessionId:guid}/new-trip", NewTripAsync)
+            .WithName("getPipelineDataSessionNewTrip")
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .WithSummary("What the form for a new trip is filled in with from an open session: its day, cave and people, and the other open sessions of that day. Makes nothing.");
         data.MapPut("/sessions/{sessionId:guid}", SessionActAsync)
             .WithName("actOnPipelineDataSession")
             .WithValidation<PipelineDataSessionActRequest>()
@@ -192,6 +197,53 @@ internal static class PipelineDataBindingEndpoints
         }
 
         return TypedResults.Ok(trips.Select(t => new TripSuggestionDto(t.Trip.Id, t.Trip.Title, t.Trip.TripDate, t.Trip.TripDateEnd, t.PeopleInCommon)).ToList());
+    }
+
+    private static async Task<Results<Ok<NewTripDraftDto>, UnauthorizedHttpResult, ProblemHttpResult>> NewTripAsync(
+        Guid id,
+        Guid sessionId,
+        SilexGisDbContext db,
+        IAccessService access,
+        FeatureProtection protection,
+        IAccessContextAccessor accessAccessor,
+        IUserContextAccessor userAccessor,
+        CancellationToken ct)
+    {
+        var ctx = await accessAccessor.GetAsync(ct);
+        var user = await userAccessor.GetAsync(ct);
+        if (ctx is null || user is null)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        var found = await PipelineAccess.ProjectAsync(db, access, protection, ctx, id, PipelineRight.Edit, ct);
+        if (found.Problem is { } problem)
+        {
+            return problem;
+        }
+
+        var (draft, refused) = await SurveyBindings.NewTripAsync(db, ctx, found.Value!, sessionId, CaverDirectory.MayReadPeople(ctx), ct);
+        if (draft is null)
+        {
+            return await RefusalAsync(db, user, refused!, ct);
+        }
+
+        var labels = await CaverDirectory.ResolveLabelsAsync(db, user, draft.Sessions.SelectMany(s => s.People).Distinct(), ct);
+        return TypedResults.Ok(new NewTripDraftDto(
+            draft.Sessions[0].Session.TopoDate,
+            new FeatureRefDto(draft.CaveId, draft.CaveName),
+            !draft.CaveProtected,
+            draft.TripsThatDay,
+            [
+                .. draft.Sessions.Select(s => new NewTripSessionDto(
+                    s.Session.Id,
+                    s.Session.SurveyFullName,
+                    s.Session.SurveyTitle,
+                    s.Session.Title,
+                    s.Session.LengthM,
+                    [.. s.People.Select(p => new CaverRefDto(p, labels.GetValueOrDefault(p) ?? string.Empty))],
+                    s.NotFilledIn)),
+            ]));
     }
 
     private static async Task<Results<Ok<SurveySessionDto>, UnauthorizedHttpResult, ProblemHttpResult>> SessionActAsync(

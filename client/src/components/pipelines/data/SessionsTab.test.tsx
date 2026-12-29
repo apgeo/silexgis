@@ -18,6 +18,10 @@ vi.mock('../../../api/client.ts', async (original) => ({
   api: { GET: (...args: unknown[]) => get(...args), PUT: (...args: unknown[]) => put(...args) },
 }));
 
+// Whether the reader may record a trip anywhere, as the capabilities answer says it.
+const door = vi.fn();
+vi.mock('../../../api/hooks.ts', () => ({ useCreateDoor: () => door() }));
+
 const { default: SessionsTab } = await import('./SessionsTab.tsx');
 
 function session(id: string, extra: Record<string, unknown> = {}) {
@@ -60,6 +64,7 @@ function show() {
 beforeEach(async () => {
   get.mockReset();
   put.mockReset();
+  door.mockReset().mockReturnValue({ canCreate: true });
   await i18n.changeLanguage('en');
 });
 afterEach(cleanup);
@@ -127,5 +132,17 @@ describe("the survey's sessions on a repository's card", () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Bind' }));
 
     await waitFor(() => expect(document.body.textContent).toContain(i18n.t('pipelineData.codes.trip_not_of_cave')));
+  });
+
+  it('offers a new trip for an open session only, and not to somebody who may record none', async () => {
+    get.mockResolvedValue(ok({ items: [session('s1'), session('s2', { state: 'bound', tripHidden: true })], page: 1, pageSize: 50, totalItems: 2 }));
+    show();
+    expect(await screen.findAllByRole('button', { name: 'Create a trip…' })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Create a trip…' })).toBeEnabled();
+
+    cleanup();
+    door.mockReturnValue({ canCreate: false });
+    show();
+    expect(await screen.findByRole('button', { name: 'Create a trip…' })).toBeDisabled();
   });
 });

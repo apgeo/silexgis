@@ -33,6 +33,9 @@ function station(id: string, name: string, extra: Row = {}): Row {
     id,
     targetId: 'main',
     kind: 'entrance',
+    source: 'station',
+    text: null,
+    exploredM: null,
     stationName: name,
     surveyPath: 'invented.main',
     present: true,
@@ -43,6 +46,7 @@ function station(id: string, name: string, extra: Row = {}): Row {
     caveDistanceM: 120,
     bound: null,
     boundGone: false,
+    move: null,
     updatedAt: '2026-01-01T00:00:00Z',
     ...extra,
   };
@@ -71,6 +75,9 @@ function target(extra: Row = {}): Row {
     georeferenced: true,
     mayIncludeOtherSurveys: false,
     leftOut: 0,
+    drawnLeads: 'read',
+    drawnLeadsError: null,
+    drawnLeadsUnreadable: 0,
     ...extra,
   };
 }
@@ -194,6 +201,96 @@ describe("the survey's stations on a repository's card", () => {
     show(false, 'lead');
     await screen.findByText('lead.1');
     expect(screen.queryByRole('button', { name: 'Ignore' })).toBeNull();
+  });
+
+  it('lists a way on drawn on a map by its text, and adds it at its nearest station after saying the place is approximate', async () => {
+    answer([station('d1', 'main.7', { kind: 'lead', source: 'drawing', text: 'Invented low crawl', exploredM: 12, verdict: 'new' })]);
+    put.mockResolvedValue(ok(station('d1', 'main.7', { kind: 'lead', source: 'drawing', state: 'bound' })));
+    show(true, 'lead');
+
+    const row = (await screen.findByText('Invented low crawl')).closest('tr')!;
+    expect(row.textContent).toContain('Drawn on a map, near station main.7: the place is approximate');
+    expect(row.textContent).toContain('Explored for 12 m, not surveyed');
+    fireEvent.click(within(row).getByRole('button', { name: 'Add as a lead…' }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.textContent).toContain('It will be placed at station main.7, the nearest one');
+    expect((within(dialog).getByLabelText('Name') as HTMLInputElement).value).toBe('Invented low crawl');
+    expect(put).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add and bind' }));
+
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+    expect((put.mock.calls[0] as [string, { body: unknown }])[1].body).toEqual({
+      action: 'create',
+      name: 'Invented low crawl',
+      confirmFar: false,
+      featureId: null,
+    });
+  });
+
+  it('offers no adding for a drawn way on with no station near it', async () => {
+    answer([station('d2', '', { kind: 'lead', source: 'drawing', text: 'Invented pit', verdict: null, caveDistanceM: null })]);
+    show(true, 'lead');
+
+    const row = (await screen.findByText('Invented pit')).closest('tr')!;
+    expect(row.textContent).toContain('no station of the survey is known near it');
+    expect(within(row).queryByRole('button', { name: 'Add as a lead…' })).toBeNull();
+    expect(within(row).getByRole('button', { name: 'Ignore' })).toBeTruthy();
+  });
+
+  it.each([
+    [{ drawnLeads: 'none' }, /add the output “List of continuations \(HTML\)” to the pipeline file/],
+    [{ drawnLeads: 'waiting' }, /are read once the survey's model has been read/],
+    [{ drawnLeads: 'failed', drawnLeadsError: 'pipeline_data.drawn_too_large' }, /could not be read, so the ones from before are shown. The list is too large to read./],
+    [{ drawnLeadsUnreadable: 1 }, /1 line of the list of ways on could not be read/],
+  ])('says above the leads where the drawn ones stand: %j', async (state, said) => {
+    answer([], target(state));
+    show(true, 'lead');
+    expect(await screen.findByText(said)).toBeTruthy();
+    cleanup();
+
+    // The entrances' list has nothing to say about them.
+    show(true, 'entrance');
+    await screen.findByRole('table');
+    expect(screen.queryByText(said)).toBeNull();
+  });
+
+  it("offers a bound entrance the survey's position, saying how far apart they are, and opens the dialog that shows both", async () => {
+    answer([station('s1', 'ent.1', { state: 'bound', bound: { id: 'e1', name: 'Invented entrance' }, distanceM: 111, move: 'available' })]);
+    show();
+
+    const row = (await screen.findByText('ent.1')).closest('tr')!;
+    expect(row.textContent).toContain("111 m from the survey's position");
+    fireEvent.click(within(row).getByRole('button', { name: "Move to the survey's position…" }));
+
+    expect(await screen.findByText("Move “Invented entrance” to the survey's position")).toBeTruthy();
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['no_right', 'You may not move this entrance.'],
+    ['not_georeferenced', 'It cannot be moved from here: the survey has no coordinate system.'],
+    ['station_gone', 'It cannot be moved from here: the station is not in the published survey.'],
+  ])('says why a bound entrance is not offered the move: %s', async (move, said) => {
+    answer([station('s1', 'ent.1', { state: 'bound', bound: { id: 'e1', name: 'Invented entrance' }, move })]);
+    show();
+
+    expect(await screen.findByText(said)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: "Move to the survey's position…" })).toBeNull();
+    cleanup();
+
+    // Somebody who may change nothing here is told no reason either.
+    show(false);
+    await screen.findByText('ent.1');
+    expect(screen.queryByText(said)).toBeNull();
+  });
+
+  it("offers no move to an entrance already at the survey's position", async () => {
+    answer([station('s1', 'ent.1', { state: 'bound', bound: { id: 'e1', name: 'Invented entrance' }, distanceM: 0, move: 'available' })]);
+    show();
+
+    await screen.findByText('ent.1');
+    expect(screen.queryByRole('button', { name: "Move to the survey's position…" })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Unbind' })).toBeTruthy();
   });
 
   it('speaks Romanian, to the person as tu', async () => {

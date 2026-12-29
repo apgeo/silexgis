@@ -114,7 +114,7 @@ import {
   RECORD_FIGURES,
   SLOT_ROLES,
 } from '../components/pipelines/publishing.ts';
-import { EVIDENCE_FILTERS, WEAK_RUNGS } from '../components/pipelines/data/pipelineDataValues.ts';
+import { EVIDENCE_FILTERS, MOVE_REFUSALS, WEAK_RUNGS } from '../components/pipelines/data/pipelineDataValues.ts';
 import { SETTINGS_SECTIONS } from '../pages/settings/sections.ts';
 import { RECORD_GROUPINGS } from '../pages/calendar/recordGrouping.ts';
 import type { TerrainDepthBand } from '../pages/admin/terrain/terrainDepth.ts';
@@ -1085,10 +1085,11 @@ describe('i18n locales', () => {
     }
   });
 
-  it("every filter of a survey data tab and every weak rung of a name's match is named in both locales, and nothing else", () => {
+  it("every filter of a survey data tab, every weak rung of a name's match and every reason an entrance is not moved is named in both locales, and nothing else", () => {
     for (const locale of [en, ro]) {
       expect(Object.keys(locale.pipelineData.filter).sort()).toEqual([...EVIDENCE_FILTERS].sort());
       expect(Object.keys(locale.pipelineData.people.rung).sort()).toEqual([...WEAK_RUNGS].sort());
+      expect(Object.keys(locale.pipelineData.move.why).sort()).toEqual([...MOVE_REFUSALS].sort());
     }
   });
 
