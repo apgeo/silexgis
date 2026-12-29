@@ -39,8 +39,9 @@ async function uploadLayer(page: Page, fileName: string): Promise<string> {
  * another format is refused in words and changes nothing, a newer file of the same format is read
  * into the same layer, which keeps its name and its place in the list.
  */
-test('a layer takes a newer file and stays the same layer', async ({ page }) => {
+test('a layer takes a newer file and stays the same layer', async ({ page, consoleErrors }) => {
   test.setTimeout(180_000);
+  consoleErrors.allow(/status of 400/, 'a file of another format is sent on purpose, to read the words it is refused with');
   const name = `e2e-replace-${Date.now()}`;
   await login(page);
   const id = await uploadLayer(page, `${name}.geojson`);
