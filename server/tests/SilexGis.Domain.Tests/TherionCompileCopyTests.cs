@@ -55,6 +55,64 @@ public class TherionCompileCopyTests
         lines.ShouldContain("# team Test A.; Test B.");
     }
 
+    /// <summary>
+    /// Lines a few megabytes long and files that are one line repeated, as nobody writes them and
+    /// anybody may send them: each cost hours once.
+    /// </summary>
+    private static readonly Dictionary<string, Func<string>> Endless = new()
+    {
+        ["a map without a projection"] = () => "# map " + new string('a', Length),
+        ["a map of nothing but blanks"] = () => "# map a" + new string(' ', Length),
+        ["a map that nearly has a projection, over and over"] = () => "# map a " + Many("-projection ") + "\u0001",
+        ["an input that never ends"] = () => "# input " + new string(' ', Length) + "a b",
+        ["a quoted input with no last quote"] = () => "# input \"" + new string('a', Length),
+        ["blanks before a comment"] = () => new string(' ', Length) + "a",
+        ["blanks after a comment's sign"] = () => "#" + new string(' ', Length) + "a b",
+        ["a fixed point of one long number"] = () => "cs long-lat\n# fix 1 " + new string('1', Length),
+        ["a fixed point of points"] = () => "cs long-lat\n# fix 1 1" + new string('.', Length) + " a",
+        ["fixed points before the system they are in"] = () => Many("# fix 1 2 3\n") + "cs long-lat\n",
+        ["a line that goes on for ever"] = () => Many("a\\\n"),
+        ["a line that goes on over empty lines"] = () => Many("\\\n"),
+        ["maps without an end"] = () => Many("# map a -projection plan\n# a\n"),
+    };
+
+    private const int Length = 4 * 1024 * 1024;
+
+    public static TheoryData<string> EndlessNames() => [.. Endless.Keys];
+
+    private static string Many(string line) => string.Concat(Enumerable.Repeat(line, Length / line.Length));
+
+    [Theory]
+    [MemberData(nameof(EndlessNames))]
+    public async Task No_line_and_no_repetition_of_lines_takes_longer_than_its_length_explains(string what)
+    {
+        var text = Endless[what]();
+
+        // Beside the test, which would otherwise wait for as long as it takes.
+        await Task.Run(() =>
+        {
+            TherionCompileCopy.ForCompile(text, ["a-1p.th2"]);
+            TherionCompileCopy.UnsafeReferences("a.th", text, ["a.th", "a-1p.th2"]);
+        }).WaitAsync(TimeSpan.FromSeconds(20)).ShouldNotThrowAsync(what);
+    }
+
+    [Fact]
+    public void A_fixed_point_is_made_live_only_under_a_system_named_before_it()
+    {
+        TherionCompileCopy.ForCompile("# fix 1 24.1 46.2 500\n# cs long-lat\ncs long-lat\n# fix 2 24.3 46.4 600\n# fix 3 24.5 46.6 700\n", [])
+            .Text.ShouldBe("# fix 1 24.1 46.2 500\n# cs long-lat\ncs long-lat\nfix 2 24.3 46.4 600\n# fix 3 24.5 46.6 700\n");
+        TherionCompileCopy.ForCompile("# fix 1 24.1 46.2 500\ncs long-lat\n", []).FixUncommented.ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("inp\\\nut /etc/hostname", 1)]
+    [InlineData("input\\\n/etc/hostname", 1)]
+    [InlineData("1 2 3\ninput \\\n  \\\n  /etc/hostname\n4 5 6", 2)]
+    [InlineData("a \\\\\n\ninput /etc/hostname", 3)]
+    [InlineData("a \\\\\ninput \\\n  /etc/hostname\ninput /etc/passwd", 4)]
+    public void A_command_written_over_several_lines_is_read_with_and_without_a_blank_between_them(string text, int line) =>
+        TherionCompileCopy.UnsafeReferences("a.th", text, ["a.th"]).ShouldBe([new TherionUnsafeReference("a.th", line, "input")]);
+
     [Fact]
     public void A_sketch_that_did_not_come_keeps_its_input_and_its_map_commented()
     {

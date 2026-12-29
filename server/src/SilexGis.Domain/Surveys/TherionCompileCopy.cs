@@ -62,19 +62,23 @@ public static class TherionCompileCopy
     /// </summary>
     public const string CodeCommand = "code";
 
+    // A line is as long as its writer made it, and one of a few megabytes took a search that goes
+    // back and tries again a time that grows with the square of its length or worse. These expressions
+    // are matched without ever going back, in one pass over the line.
+    private const RegexOptions OnePass = RegexOptions.CultureInvariant | RegexOptions.NonBacktracking;
+
     private static readonly Regex CommentedInput = new(
-        @"^(?<indent>\s*)#\s*(?<command>input\s+(?:""(?<quoted>[^""]+)""|(?<bare>\S+)))\s*$",
-        RegexOptions.CultureInvariant);
+        @"^(?<indent>\s*)#\s*(?<command>input\s+(?:""(?<quoted>[^""]+)""|(?<bare>\S+)))\s*$", OnePass);
 
     private static readonly Regex CommentedMapStart = new(
-        @"^(?<indent>\s*)#\s*(?<command>map\s+\S+.*-projection\s+\S+.*)$", RegexOptions.CultureInvariant);
+        @"^(?<indent>\s*)#\s*(?<command>map\s+\S+.*-projection\s+\S+.*)$", OnePass);
 
-    private static readonly Regex CommentedMapEnd = new(@"^(?<indent>\s*)#\s*(?<command>endmap)\s*$", RegexOptions.CultureInvariant);
+    private static readonly Regex CommentedMapEnd = new(@"^(?<indent>\s*)#\s*(?<command>endmap)\s*$", OnePass);
 
-    private static readonly Regex CommentedMember = new(@"^(?<indent>\s*)#\s*(?<member>\S+)\s*$", RegexOptions.CultureInvariant);
+    private static readonly Regex CommentedMember = new(@"^(?<indent>\s*)#\s*(?<member>\S+)\s*$", OnePass);
 
     private static readonly Regex CommentedFix = new(
-        @"^(?<indent>\s*)#\s*(?<command>fix\s+\S+\s+[-+]?[0-9][0-9.]*\s+[-+]?[0-9][0-9.]*.*)$", RegexOptions.CultureInvariant);
+        @"^(?<indent>\s*)#\s*(?<command>fix\s+\S+\s+[-+]?[0-9][0-9.]*\s+[-+]?[0-9][0-9.]*.*)$", OnePass);
 
     /// <summary>
     /// The copy of the uploaded survey <paramref name="surveyText"/> to compile, given the bare
@@ -89,10 +93,11 @@ public static class TherionCompileCopy
         var live = Live(lines).Select(l => Tokens(l.Line)).ToList();
         if (live.Any(t => t is ["cs", ..]) && !live.Any(t => t is ["fix", ..]))
         {
-            for (var i = 0; i < lines.Count; i++)
+            var system = lines.FindIndex(l => Tokens(WithoutComment(l)) is ["cs", ..]);
+            for (var i = system + 1; i < lines.Count; i++)
             {
                 var match = CommentedFix.Match(lines[i]);
-                if (match.Success && CsLiveBefore(lines, i))
+                if (match.Success)
                 {
                     lines[i] = match.Groups["indent"].Value + match.Groups["command"].Value.TrimEnd();
                     fixUncommented = true;
@@ -292,21 +297,38 @@ public static class TherionCompileCopy
         for (var i = 0; i < lines.Length; i++)
         {
             var number = i + 1;
-            var joined = WithoutComment(lines[i]).Trim();
-            var spaced = joined;
-            while (joined.EndsWith('\\') && i + 1 < lines.Length)
+            var line = WithoutComment(lines[i]).Trim();
+            if (!line.EndsWith('\\'))
             {
-                var next = WithoutComment(lines[++i]).Trim();
-                joined = joined[..^1] + next;
-                spaced = spaced[..^1] + " " + next;
+                if (line.Length > 0)
+                {
+                    yield return (line, number);
+                }
+
+                continue;
+            }
+
+            // Added to in place: a statement may go on over as many lines as the file has. Whether it
+            // goes on is asked of the last line alone, as the compiler does: with two backslashes at
+            // the end of one and nothing on the next, what is joined ends in a backslash and is whole.
+            var joined = new StringBuilder(line);
+            var spaced = new StringBuilder(line);
+            var next = line;
+            while (next.EndsWith('\\') && i + 1 < lines.Length)
+            {
+                next = WithoutComment(lines[++i]).Trim();
+                joined.Length--;
+                joined.Append(next);
+                spaced.Length--;
+                spaced.Append(' ').Append(next);
             }
 
             if (joined.Length > 0)
             {
-                yield return (joined, number);
-                if (spaced != joined)
+                yield return (joined.ToString(), number);
+                if (spaced.Length != joined.Length)
                 {
-                    yield return (spaced, number);
+                    yield return (spaced.ToString(), number);
                 }
             }
         }
@@ -328,9 +350,6 @@ public static class TherionCompileCopy
         var p = path.Trim();
         return p.EndsWith(".th2", StringComparison.Ordinal) ? p : p + ".th2";
     }
-
-    private static bool CsLiveBefore(List<string> lines, int index) =>
-        Live(lines.Take(index).ToList()).Any(l => Tokens(l.Line) is ["cs", ..]);
 
     private static List<string> SplitLines(string text) =>
         text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n').ToList();
