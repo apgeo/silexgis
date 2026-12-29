@@ -52,8 +52,8 @@ internal sealed class PipelineJoinMapping(SilexGisDbContext db, PipelineJoinBuil
                     trial.Id, trial.Status, trial.ErrorCode, PipelineJoinBuilds.IsCurrent(join, trial), trial.CreatedAt, trial.FinishedAt, trialModel?.Id, NameOf(trialModel)),
             cannotTry is null,
             cannotTry,
-            PipelineJoinBuilds.HasChanges(join),
-            join.PreparedAt + Joins.RefreshInterval,
+            PipelineJoinBuilds.HasChanges(join) && !RepositoryChanged(join, project),
+            join.AskedAt + Joins.RefreshInterval,
             join.CreatedAt,
             join.ExpiresAt);
     }
@@ -81,8 +81,7 @@ internal sealed class PipelineJoinMapping(SilexGisDbContext db, PipelineJoinBuil
             return NoChangesCode(join);
         }
 
-        // The fetch of a trial reads the join's own commit under the branch the link names now.
-        if (join.BaseRef != GitRemote.RefOf(project.Branch) || project.SourceChangedAt > join.PreparedAt)
+        if (RepositoryChanged(join, project))
         {
             return PipelineJoinEndpoints.RepositoryChangedCode;
         }
@@ -94,6 +93,17 @@ internal sealed class PipelineJoinMapping(SilexGisDbContext db, PipelineJoinBuil
 
         var (available, confined, _) = await router.CompileStateAsync(project.Id, ct);
         return available && confined ? null : PipelineJoinEndpoints.TrialNeedsCompilerCode;
+    }
+
+    /// <summary>
+    /// Whether the link names another repository or another branch than the one the join was read from:
+    /// a trial would fetch the join's commit from there, and its files would be put into the wrong place.
+    /// </summary>
+    public static bool RepositoryChanged(PipelineJoin join, PipelineProject project)
+    {
+        ArgumentNullException.ThrowIfNull(join);
+        ArgumentNullException.ThrowIfNull(project);
+        return join.BaseRef != GitRemote.RefOf(project.Branch) || project.SourceChangedAt > join.PreparedAt;
     }
 
     /// <summary>Why the join has no changed files of its present request.</summary>
@@ -111,8 +121,7 @@ internal sealed class PipelineJoinMapping(SilexGisDbContext db, PipelineJoinBuil
     /// </summary>
     private static bool Moved(PipelineJoin join, PipelineProject project, PipelineRun? before) =>
         join.BaseSha is { } commit
-        && (join.BaseRef != GitRemote.RefOf(project.Branch)
-            || project.SourceChangedAt > join.PreparedAt
+        && (RepositoryChanged(join, project)
             || (project.LastSeenCommit is { } seen && seen != commit && project.LastPolledAt > join.PreparedAt)
             || (before is not null && before.CommitSha is { } built && built != commit && before.CreatedAt > join.PreparedAt));
 

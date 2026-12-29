@@ -428,8 +428,8 @@ public static class PipelineJoinEndpoints
             return TypedResults.Unauthorized();
         }
 
-        return await rights.OwnAsync(ctx, id, ct) is { } own
-            ? await AnswerAsync(ctx, id, await joins.RefreshAsync(id, own.Project.Branch, request.TargetId, ct), rights, mapping, ct)
+        return await rights.OwnAsync(ctx, id, ct) is not null
+            ? await AnswerAsync(ctx, id, await joins.RefreshAsync(id, request.TargetId, ct), rights, mapping, ct)
             : ApiProblems.NotFound(NotFoundCode);
     }
 
@@ -446,7 +446,7 @@ public static class PipelineJoinEndpoints
             return ApiProblems.NotFound(NotFoundCode);
         }
 
-        if (NoChanges(own.Join) is { } problem)
+        if (NoChanges(own) is { } problem)
         {
             return problem;
         }
@@ -550,7 +550,7 @@ public static class PipelineJoinEndpoints
             return ApiProblems.NotFound(NotFoundCode);
         }
 
-        if (NoChanges(own.Join) is { } problem)
+        if (NoChanges(own) is { } problem)
         {
             return problem;
         }
@@ -635,9 +635,11 @@ public static class PipelineJoinEndpoints
             _ => ApiProblems.NotFound(NotFoundCode),
         };
 
-    /// <summary>Why the join has no changed files of its present request to hand over; null when it has.</summary>
-    private static ProblemHttpResult? NoChanges(PipelineJoin join) =>
-        PipelineJoinBuilds.HasChanges(join) ? null : CannotTry(PipelineJoinMapping.NoChangesCode(join));
+    /// <summary>Why the join has no changed files of its present request for the repository as it is linked now; null when it has.</summary>
+    private static ProblemHttpResult? NoChanges(OwnJoin own) =>
+        !PipelineJoinBuilds.HasChanges(own.Join) ? CannotTry(PipelineJoinMapping.NoChangesCode(own.Join))
+        : PipelineJoinMapping.RepositoryChanged(own.Join, own.Project) ? CannotTry(RepositoryChangedCode)
+        : null;
 
     private static ProblemHttpResult CannotTry(string code) => ApiProblems.Conflict(code, code switch
     {

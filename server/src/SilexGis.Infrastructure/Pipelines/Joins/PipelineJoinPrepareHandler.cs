@@ -41,6 +41,9 @@ public sealed class PipelineJoinPrepareHandler(
     public async Task ExecuteAsync(ProcessingJob job, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(job);
+
+        // Before the link is looked at: what is changed on it from here on is newer than what is read.
+        var began = clock.GetUtcNow();
         if (await PipelineJoinJobs.FindAsync(db, job, PipelineJoinState.Preparing, ct) is not { } own)
         {
             return;
@@ -48,7 +51,7 @@ public sealed class PipelineJoinPrepareHandler(
 
         try
         {
-            await PrepareAsync(own, ct);
+            await PrepareAsync(own, PipelineJoinJobs.PayloadOf(job)?.TargetId ?? own.Join.TargetId, began, ct);
         }
         catch (Exception e) when (!ct.IsCancellationRequested)
         {
@@ -58,7 +61,7 @@ public sealed class PipelineJoinPrepareHandler(
 
     public Task AbandonedAsync(ProcessingJob job, CancellationToken ct) => PipelineJoinJobs.AbandonAsync(db, job, PipelineJoinState.Preparing, ct);
 
-    private async Task PrepareAsync(OwnJoin own, CancellationToken ct)
+    private async Task PrepareAsync(OwnJoin own, string? targetId, DateTimeOffset began, CancellationToken ct)
     {
         var (join, project, upload) = own;
         if (await rights.CheckAsync(join.RequestedBy, project, upload, ct) != PipelineJoinVerdict.Allowed)
@@ -75,7 +78,7 @@ public sealed class PipelineJoinPrepareHandler(
             var commit = await files.FetchAsync(project, work, tar, ct);
             var tree = await files.UnpackAsync(tar, Path.Combine(work, "tree"), ct);
             var targets = await files.TargetsAsync(project, tree, ct);
-            var target = targets.FirstOrDefault(t => t.Id == join.TargetId) ?? targets[0];
+            var target = targets.FirstOrDefault(t => t.Id == targetId) ?? targets[0];
 
             var isProtected = !(await protection.UnprotectedByAncestryIdsAsync([upload.CaveFeatureId], ct)).Contains(upload.CaveFeatureId);
             var empty = Directory.CreateDirectory(Path.Combine(work, "root")).FullName;
@@ -84,7 +87,7 @@ public sealed class PipelineJoinPrepareHandler(
                 stop => Read(join.Id, survey, tree, targets, target, empty, limits, isProtected, upload.Declination, stop),
                 options.Value.PrepareTimeout,
                 ct);
-            await KeepAsync(join, commit, target.Id, reading, stations, tar, ct);
+            await KeepAsync(join, GitRemote.RefOf(project.Branch), began, commit, target.Id, reading, stations, tar, ct);
         }
         finally
         {
@@ -150,7 +153,7 @@ public sealed class PipelineJoinPrepareHandler(
 
     /// <summary>Keeps what was read, unless the join was changed or removed meanwhile; a request made before is checked next.</summary>
     private async Task KeepAsync(
-        PipelineJoin read, string commit, string target, JoinReading reading, List<PipelineJoinStation> stations, string tar, CancellationToken ct)
+        PipelineJoin read, string branch, DateTimeOffset began, string commit, string target, JoinReading reading, List<PipelineJoinStation> stations, string tar, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         if (await PipelineJoinJobs.LockedAsync(db, read, ct) is not { } join)
@@ -159,6 +162,8 @@ public sealed class PipelineJoinPrepareHandler(
         }
 
         await PipelineJoinSql.ReplaceStationsAsync(db, join.Id, stations, ct);
+        join.BaseRef = branch;
+        join.PreparedAt = began;
         join.BaseSha = commit;
         join.TargetId = target;
         join.Summary = new JoinSummary(reading).ToJson();

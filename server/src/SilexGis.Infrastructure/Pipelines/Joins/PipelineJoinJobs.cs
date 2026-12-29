@@ -13,10 +13,13 @@ namespace SilexGis.Infrastructure.Pipelines.Joins;
 /// <summary>What the two jobs of a join share: finding the join they are for, and ending it when they fail.</summary>
 internal static class PipelineJoinJobs
 {
+    /// <summary>What the job was given; null when it does not read.</summary>
+    public static PipelineJoinJob? PayloadOf(ProcessingJob job) => JsonSerializer.Deserialize<PipelineJoinJob>(job.Payload, JsonSerializerOptions.Web);
+
     /// <summary>The join a job is for with its two sides; null when it is gone, was changed since, or is not in the state the job works on.</summary>
     public static async Task<OwnJoin?> FindAsync(SilexGisDbContext db, ProcessingJob job, PipelineJoinState state, CancellationToken ct)
     {
-        if (JsonSerializer.Deserialize<PipelineJoinJob>(job.Payload, JsonSerializerOptions.Web) is not { } named)
+        if (PayloadOf(job) is not { } named)
         {
             return null;
         }
@@ -106,7 +109,7 @@ internal static class PipelineJoinJobs
     public static async Task AbandonAsync(SilexGisDbContext db, ProcessingJob job, PipelineJoinState state, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(job);
-        if (JsonSerializer.Deserialize<PipelineJoinJob>(job.Payload, JsonSerializerOptions.Web) is not { } named)
+        if (PayloadOf(job) is not { } named)
         {
             return;
         }

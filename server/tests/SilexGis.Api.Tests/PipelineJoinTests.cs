@@ -193,6 +193,46 @@ public sealed class PipelineJoinTests(PostgresFixture postgres) : IAsyncLifetime
         read.GetProperty("canDownload").GetBoolean().ShouldBeFalse();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task What_was_read_of_another_branch_or_address_is_neither_tried_nor_handed_over(bool branch)
+    {
+        var id = await joins.PreparedAsync();
+        await joins.CheckedAsync(id);
+        await joins.Rights.DbAsync(db => branch
+            ? db.PipelineProjects.Where(p => p.Id == joins.LinkId).ExecuteUpdateAsync(s => s.SetProperty(p => p.Branch, "gone"))
+            : db.PipelineProjects.Where(p => p.Id == joins.LinkId).ExecuteUpdateAsync(s => s
+                .SetProperty(p => p.RepositoryUrl, p => p.RepositoryUrl + "-gone")
+                .SetProperty(p => p.SourceChangedAt, DateTimeOffset.UtcNow)));
+        await ShouldBeRefusedAsync();
+
+        // The new one cannot be read. The join still holds the old commit and says so, also once the
+        // same request is checked on it again.
+        await joins.AMinuteLaterAsync(id);
+        (await joins.Owner.PostAsJsonAsync($"{JoinWorld.Route}/{id}/refresh", new { })).StatusCode.ShouldBe(HttpStatusCode.OK);
+        await joins.RunJobsAsync();
+        (await joins.GetAsync(id)).GetProperty("state").GetString().ShouldBe("failed");
+        var soon = await joins.Owner.PostAsJsonAsync($"{JoinWorld.Route}/{id}/refresh", new { });
+        (await PipelineRightsWorld.CodeAsync(soon)).ShouldBe("pipeline_join.too_soon");
+        (await joins.CheckedAsync(id)).GetProperty("state").GetString().ShouldBe("checked");
+        await ShouldBeRefusedAsync();
+
+        async Task ShouldBeRefusedAsync()
+        {
+            var read = await joins.GetAsync(id);
+            read.GetProperty("commit").GetString().ShouldBe(joins.Commit);
+            read.GetProperty("canTry").GetBoolean().ShouldBeFalse();
+            read.GetProperty("canDownload").GetBoolean().ShouldBeFalse();
+            read.GetProperty("cannotTryCode").GetString().ShouldBe("pipeline_join.repository_changed");
+            foreach (var answer in new[] { await joins.Owner.PostAsync($"{JoinWorld.Route}/{id}/trial", null), await joins.Owner.GetAsync($"{JoinWorld.Route}/{id}/download"), await joins.Owner.GetAsync($"{JoinWorld.Route}/{id}/diff") })
+            {
+                answer.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+                (await PipelineRightsWorld.CodeAsync(answer)).ShouldBe("pipeline_join.repository_changed");
+            }
+        }
+    }
+
     [Fact]
     public async Task A_survey_that_would_end_the_process_or_reads_outside_itself_fails_with_its_code()
     {

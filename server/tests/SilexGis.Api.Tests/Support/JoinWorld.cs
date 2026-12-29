@@ -157,7 +157,7 @@ internal sealed class JoinWorld : IAsyncDisposable
 
     /// <summary>As if the repository was asked for this join long enough ago to be asked again.</summary>
     public Task AMinuteLaterAsync(Guid joinId) => Rights.DbAsync(db =>
-        db.PipelineJoins.Where(j => j.Id == joinId).ExecuteUpdateAsync(s => s.SetProperty(j => j.PreparedAt, j => j.PreparedAt.AddMinutes(-2))));
+        db.PipelineJoins.Where(j => j.Id == joinId).ExecuteUpdateAsync(s => s.SetProperty(j => j.AskedAt, j => j.AskedAt.AddMinutes(-2))));
 
     /// <summary>Starts the trial and carries it to its end; answers its build.</summary>
     public async Task<Guid> TriedAsync(Guid joinId)
