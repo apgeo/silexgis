@@ -16,6 +16,12 @@ public static class DataOutCodes
         public const string NotFound = "pipeline_share.not_found";
         public const string SwitchedOff = "pipeline_share.switched_off";
         public const string CaveProtected = "pipeline_share.cave_protected";
+
+        /// <summary>A cave the repository covers is in the bin or no longer exists.</summary>
+        public const string CaveGone = "pipeline_share.cave_gone";
+
+        /// <summary>The protected caves the request names are not the ones there are now.</summary>
+        public const string ProtectedCavesChanged = "pipeline_share.protected_caves_changed";
         public const string CaveShareRequired = "pipeline_share.cave_share_required";
         public const string AutomaticPublishing = "pipeline_share.automatic_publishing";
         public const string CavesChanged = "pipeline_share.caves_changed";
@@ -24,6 +30,12 @@ public static class DataOutCodes
         public const string ExpiryInvalid = "pipeline_share.expiry_invalid";
         public const string AcknowledgementRequired = "pipeline_share.acknowledgement_required";
         public const string Closed = "pipeline_share.closed";
+
+        /// <summary>The version a share was made for is not changed afterwards.</summary>
+        public const string VersionFixed = "pipeline_share.version_fixed";
+
+        /// <summary>The publication asked for is not one a share can be fixed to.</summary>
+        public const string VersionNotAvailable = "pipeline_share.version_not_available";
         public const string NotOpenable = "pipeline_share.not_openable";
 
         /// <summary>An opening that named a share or files other than the ones there now.</summary>

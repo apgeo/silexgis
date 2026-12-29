@@ -153,13 +153,13 @@ public static class PipelineRunsSql
     /// checked again when its lock is taken, against the outer condition alone. So a build kept
     /// while the statement waits for its row is spared by the statement, whatever lock its caller holds.
     /// </remarks>
-    public static async Task<int> DeleteRunsBeyondAsync(SilexGisDbContext db, int keep, CancellationToken ct)
+    public static async Task<int> DeleteRunsBeyondAsync(SilexGisDbContext db, int keep, CancellationToken ct, int maxShareDays = 0)
     {
         await using var command = await CommandAsync(db, ct);
         command.CommandText = $"""
             DELETE FROM pipeline_runs
             WHERE status IN (2, 3, 5) AND kept_at IS NULL
-              AND NOT {Releases.PipelineReleasesSql.Held("pipeline_runs.release_id")}
+              AND NOT {Releases.PipelineReleasesSql.Held("pipeline_runs.release_id", maxShareDays)}
               AND id IN (
                 SELECT id FROM (
                     SELECT id, kept_at, row_number() OVER (

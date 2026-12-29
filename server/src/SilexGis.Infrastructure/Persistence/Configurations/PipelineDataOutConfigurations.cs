@@ -152,6 +152,7 @@ public sealed class PipelineShareConfiguration : IEntityTypeConfiguration<Pipeli
         builder.Property(x => x.Title).HasMaxLength(TitleLength);
         builder.Property(x => x.Text).HasMaxLength(TextLength);
         builder.Property(x => x.Audience).HasConversion<short>().HasDefaultValue(PipelineShareAudience.Public);
+        builder.Property(x => x.ProtectedCaves).HasColumnType("uuid[]").HasDefaultValueSql("'{}'::uuid[]");
 
         builder.HasOne<PipelineProject>().WithMany().HasForeignKey(x => x.PipelineProjectId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<SilexGisUser>().WithMany().HasForeignKey(x => x.OpenedBy).OnDelete(DeleteBehavior.SetNull);

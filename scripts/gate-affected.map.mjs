@@ -625,6 +625,8 @@ export const groups = {
     'PipelineShareGateTests', 'PipelinePublicShareRouteTests', 'PipelineShareTests', 'PipelineShareAdminTests',
     // What a full administrator looked at: a later publication or a change of words marks an open share.
     'PipelineShareLookTests',
+    // A share of a protected cave's files, a share that keeps one version, and everything of a share in one zip.
+    'PipelineShareProtectedCaveTests', 'PipelineShareFixedVersionTests', 'PipelineShareArchiveTests',
     // A repository's survey data: the update that holds the outbox, the addresses, the shares and it, its export read once allowed, the
     // names and sessions it gives bound to the roster and to trips, and its model's entrance and
     // continuation stations bound to the cave's entrances and leads, with no position leaving.
@@ -1073,7 +1075,8 @@ export const crossCutting = {
     'PipelineLatestRouteTests', 'PipelineLinkWiringTests', 'PipelineOwnerTests',
     'PipelinePeopleBindingTests', 'PipelineProjectTests', 'PipelineRightsTests',
     'PipelineRunTests', 'PipelineSessionBindingTests', 'PipelineSettingsTests',
-    'PipelineSeveralCavesTests', 'PipelineShareAdminTests', 'PipelineShareTests',
+    'PipelineSeveralCavesTests', 'PipelineShareAdminTests', 'PipelineShareProtectedCaveTests',
+    'PipelineShareTests',
     'PipelineSlotLayerTests', 'PipelineSlotSheetTests', 'PipelineTemplateTests',
     'PipelineTherionBuildTests', 'PipelineValidateTests', 'PipelineWebhookAdminTests',
     'PipelineWebhookProtectionTests', 'PipelineWorkerAdminTests', 'PipelineWorkerTrustTests',
@@ -1153,7 +1156,8 @@ export const crossCutting = {
     'PipelinePublishTests', 'PipelinePublishedVersionTests', 'PipelineReleaseCompareTests',
     'PipelineReleaseTests', 'PipelineRetentionReleaseTests', 'PipelineRightsTests',
     'PipelineRunTests', 'PipelineSeveralCavesTests', 'PipelineSeveralTargetsTests',
-    'PipelineShareAdminTests', 'PipelineShareGateTests', 'PipelineShareTests',
+    'PipelineShareAdminTests', 'PipelineShareGateTests', 'PipelineShareProtectedCaveTests',
+    'PipelineShareTests',
     'PipelineSlotDocumentTests', 'PipelineSlotLayerTests', 'PipelineSlotModelTests',
     'PipelineSlotProvenanceTests', 'PipelineSlotSheetTests', 'PipelineTemplateTests',
     'PipelineTherionBuildTests', 'PipelineTrialBuildTests', 'PipelineWebhookProtectionTests',

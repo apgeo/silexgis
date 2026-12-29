@@ -64,6 +64,7 @@ public class CredentialUrlScrubberTests
     [InlineData("/p/builds/{0}")]
     [InlineData("/api/v1/public/builds/{0}")]
     [InlineData("/api/v1/public/builds/{0}/files/main-plan")]
+    [InlineData("/api/v1/public/builds/{0}/archive")]
     public void A_public_share_of_build_files_loses_its_token_from_the_page_the_envelope_and_a_file(string shape)
     {
         var scrubbed = CredentialUrlScrubber.Scrub("https://caves.example.test" + string.Format(CultureInfo.InvariantCulture, shape, Token))!;

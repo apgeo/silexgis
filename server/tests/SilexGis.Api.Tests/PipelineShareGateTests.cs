@@ -7,6 +7,7 @@ using Shouldly;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines;
+using SilexGis.Domain.Pipelines.Publishing;
 
 namespace SilexGis.Api.Tests;
 
@@ -308,7 +309,7 @@ public sealed class PipelineShareGateTests(PostgresFixture postgres) : IAsyncLif
     }
 
     [Fact]
-    public async Task An_acknowledgement_written_on_the_row_does_not_open_a_share_of_a_protected_cave()
+    public async Task A_confirmation_on_the_row_that_names_no_cave_does_not_open_a_share_of_a_protected_cave()
     {
         var made = await world.ShareAsync(locationProtected: true);
         await world.ShareRowAsync(made.Share.Id, s =>
@@ -321,22 +322,57 @@ public sealed class PipelineShareGateTests(PostgresFixture postgres) : IAsyncLif
     }
 
     [Fact]
-    public async Task An_item_tied_to_one_publication_is_dropped()
+    public async Task An_item_fixed_to_a_publication_serves_what_that_one_published_and_nothing_when_it_published_nothing_of_it()
     {
-        var made = await world.ShareAsync(outputs: [ShareWorld.Plan(), new MadeUpOutput("main", "model", "none", "invented model"u8.ToArray(), "cave.3d")]);
-        await world.Kit.DbAsync(db => db.PipelineShareItems
-            .Where(i => i.PipelineShareId == made.Share.Id && i.OutputId == "plan")
-            .ExecuteUpdateAsync(s => s.SetProperty(i => i.PipelinePublicationId, made.Publication.Id)));
+        var made = await world.ShareAsync(outputs: [ShareWorld.Plan("the first plan"), Model()]);
+        await FixAsync(made.Share.Id, made.Publication.Id);
+        await world.PublishAsync(await world.ReleaseAsync(made.ProjectId, [made.CaveId], ShareWorld.Plan("the second plan"), Model()));
+        (await anonymous.GetStringAsync(made.File("main-plan"))).ShouldBe("the first plan");
 
-        var page = await anonymous.GetFromJsonAsync<JsonElement>(made.Page);
-        page.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("slug").GetString()).ShouldBe(["main-model"]);
-        (await anonymous.GetAsync(made.File("main-plan"))).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        // A file that publication withheld from the cave is in its release and was never published.
+        await world.Kit.DbAsync(db => db.PipelinePublicationOutputs
+            .Where(o => o.PipelinePublicationId == made.Publication.Id && o.OutputId == "model")
+            .ExecuteUpdateAsync(s => s.SetProperty(o => o.Outcome, PipelinePublishOutcome.Withheld)));
+        (await anonymous.GetAsync(made.File("main-model"))).StatusCode.ShouldBe(HttpStatusCode.NotFound);
 
-        // Tied alone, nothing is left: not found.
-        var alone = await world.ShareAsync();
-        await world.Kit.DbAsync(db => db.PipelineShareItems
-            .Where(i => i.PipelineShareId == alone.Share.Id)
-            .ExecuteUpdateAsync(s => s.SetProperty(i => i.PipelinePublicationId, alone.Publication.Id)));
-        (await anonymous.GetAsync(alone.Page)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        // One that did not end well published nothing, nor did one of another link publish this file.
+        await world.Kit.DbAsync(db => db.PipelinePublications.Where(p => p.Id == made.Publication.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, PipelinePublicationStatus.Failed)));
+        (await anonymous.GetAsync(made.Page)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        var elsewhere = await world.ShareAsync();
+        await FixAsync(made.Share.Id, elsewhere.Publication.Id);
+        (await anonymous.GetAsync(made.Page)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
+
+    [Fact]
+    public async Task An_item_fixed_to_a_publication_goes_when_the_caves_document_is_replaced_by_hand_also_after_its_slot_was_retired()
+    {
+        var caveId = await world.Kit.CaveAsync(locationProtected: false);
+        var projectId = await world.Kit.LinkAsync(caveId);
+        static MadeUpOutput Plan(string words) => new("main", "plan", "document", System.Text.Encoding.UTF8.GetBytes(words), "plan.pdf");
+        var first = await world.ReleaseAsync(projectId, [caveId], Plan("the first plan"));
+        var pass = await world.Kit.Harness.RunAsync(first, await world.Kit.OutputAsync(first, "plan"), caveId, world.Kit.OwnerId, null, PublishActionKind.Create);
+        var slot = pass.Slot.ShouldNotBeNull();
+        var (share, token) = await world.Kit.DbAsync(db => DataOutTestData.ShareAsync(
+            db, pass.Publication, world.Kit.OwnerId, [("main", "plan")], openedBy: world.Kit.OwnerId, coveredCaves: [caveId], pinned: true));
+        var made = new MadeShare(caveId, projectId, first, pass.Publication, share, token);
+
+        // A later publication writes into the same document: the version's own file is still served.
+        var second = await world.ReleaseAsync(projectId, [caveId], Plan("the second plan"));
+        await world.Kit.Harness.RunAsync(second, await world.Kit.OutputAsync(second, "plan"), caveId, world.Kit.OwnerId, slot, PublishActionKind.Update);
+        (await anonymous.GetStringAsync(made.File("main-plan"))).ShouldBe("the first plan");
+        await world.Kit.DbAsync(db => db.PipelineSlots.Where(s => s.Id == slot.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.RetiredAt, DateTimeOffset.UtcNow)));
+        (await anonymous.GetStringAsync(made.File("main-plan"))).ShouldBe("the first plan", "the output left the file since, and the document is as it was written");
+
+        await world.Kit.HandRevisionAsync(slot.DocumentId.ShouldNotBeNull(), "plan.pdf", "a correction made by hand"u8.ToArray());
+
+        (await anonymous.GetAsync(made.File("main-plan"))).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    private static MadeUpOutput Model() => new("main", "model", "none", "invented model"u8.ToArray(), "cave.3d");
+
+    private Task FixAsync(Guid shareId, Guid publicationId) => world.Kit.DbAsync(db => db.PipelineShareItems
+        .Where(i => i.PipelineShareId == shareId)
+        .ExecuteUpdateAsync(s => s.SetProperty(i => i.PipelinePublicationId, publicationId)));
 }

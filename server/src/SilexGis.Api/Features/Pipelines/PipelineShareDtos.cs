@@ -28,7 +28,8 @@ public sealed partial record PipelineProjectRightsDto
 /// <summary>Counts of a link's live shares.</summary>
 /// <param name="Live">Not withdrawn and not ended.</param>
 /// <param name="Waiting">Of those, the ones no full administrator has opened yet.</param>
-public sealed record PipelineShareCountsDto(int Live, int Waiting);
+/// <param name="Fixed">Of the live ones, those fixed to one version, which publishing does not change.</param>
+public sealed record PipelineShareCountsDto(int Live, int Waiting, int Fixed);
 
 /// <summary>
 /// The link's shares: every one of them for somebody who may manage them; for anybody else who sees
@@ -40,9 +41,20 @@ public sealed record PipelineSharesDto(int Count, IReadOnlyList<PipelineShareDto
 /// <param name="Outputs">Each target's published files that may be shared publicly now.</param>
 /// <param name="CoveredCaves">The caves the link covers now, its own first — the dialog's second box names them and sends their ids back.</param>
 /// <param name="MaxLifetimeDays">The longest a share may stay open on this server, in days; null when it sets no limit.</param>
-public sealed record PipelineShareOptionsDto(IReadOnlyList<PipelineShareOptionDto> Outputs, IReadOnlyList<PipelineShareCaveDto> CoveredCaves, int? MaxLifetimeDays);
+/// <param name="ProtectedCaves">The caves whose location is protected that the files belong to; not empty, the dialog's warning names them and sends their ids back.</param>
+/// <param name="Versions">The published versions a share can be fixed to instead of following the newest, newest first.</param>
+public sealed record PipelineShareOptionsDto(
+    IReadOnlyList<PipelineShareOptionDto> Outputs,
+    IReadOnlyList<PipelineShareCaveDto> CoveredCaves,
+    int? MaxLifetimeDays,
+    IReadOnlyList<PipelineShareCaveDto> ProtectedCaves,
+    IReadOnlyList<PipelineShareVersionOptionDto> Versions);
 
-/// <param name="LatestReleaseNumber">The release the file published now comes from.</param>
+/// <summary>One published version a share can be fixed to.</summary>
+/// <param name="Publication">The publication's number, sent back as the request's version.</param>
+public sealed record PipelineShareVersionOptionDto(int Publication, int ReleaseNumber, DateTimeOffset PublishedAt);
+
+/// <param name="LatestReleaseNumber">The release the file comes from: the one published now, or the version's asked for.</param>
 public sealed record PipelineShareOptionDto(string TargetId, string OutputId, string FileName, int LatestReleaseNumber);
 
 /// <summary>A cave a link covers, by id and name.</summary>
@@ -55,6 +67,8 @@ public sealed record PipelineShareCaveDto(Guid Id, string Name);
 /// <param name="OpenedAt">When a full administrator opened it, or last looked at it again.</param>
 /// <param name="UpdatedAt">When it was last changed: an opening sends it back, and is refused when it changed since.</param>
 /// <param name="PublishedSinceOpenedAt">For a share that was opened, when the newest file it serves that no full administrator looked at was published; null when there is none. Public already: it marks the share, it does not close it.</param>
+/// <param name="Version">The published version it is fixed to; null for a share that follows the newest.</param>
+/// <param name="Protection">Who confirmed sharing the files of its protected caves, when, and for which; null when nobody did.</param>
 /// <param name="ChangedSinceOpenedAt">When its title, text, end date or a file's name on the page changed after it was opened; null when nothing did, or somebody looked again since.</param>
 public sealed record PipelineShareDto(
     Guid Id,
@@ -71,7 +85,20 @@ public sealed record PipelineShareDto(
     string State,
     string? Address,
     IReadOnlyList<string> ConfirmedCaves,
-    IReadOnlyList<PipelineShareItemDto> Items);
+    IReadOnlyList<PipelineShareItemDto> Items,
+    PipelineShareVersionDto? Version,
+    PipelineShareProtectionDto? Protection);
+
+/// <summary>The published version a share is fixed to, whose files are kept while it is neither withdrawn nor ended.</summary>
+/// <param name="NewerExists">Whether what is published now, for a target it lists, is of a later release.</param>
+public sealed record PipelineShareVersionDto(int Publication, int ReleaseNumber, DateTimeOffset PublishedAt, bool NewerExists);
+
+/// <summary>The confirmation that files of protected caves are shared.</summary>
+/// <param name="Caves">The caves it named, of those the caller may see.</param>
+/// <param name="ConfirmedBy">Who gave it; null once that account is gone, which closes the share.</param>
+/// <param name="LapsedAt">When that person was found without the exact location of one of the caves or the right to share it; null while they hold both. The share is closed until somebody confirms it again.</param>
+public sealed record PipelineShareProtectionDto(
+    IReadOnlyList<string> Caves, PipelineOwnerDto? ConfirmedBy, DateTimeOffset ConfirmedAt, DateTimeOffset? LapsedAt);
 
 /// <summary>One file a share lists.</summary>
 /// <param name="State">resolves, notPublished, notShareable or changedByHand.</param>
@@ -128,6 +155,12 @@ public sealed record PipelineShareItemRequest(string Target, string Output, stri
 /// <param name="Understood">The maker ticked that they read what sharing means.</param>
 /// <param name="Checked">The maker ticked that the files show only the caves named, and no other cave whose location is protected.</param>
 /// <param name="CoveredCaves">The caves the dialog named in that sentence; they must be the repository's caves now.</param>
+/// <param name="Publication">The publication whose files the share keeps serving; left out or null, it follows the newest. Chosen when it is made: a change sends the same.</param>
+/// <param name="ProtectedCaves">
+/// The caves whose location is protected that the maker confirmed, each one, after reading that
+/// anybody with the address learns where they are and that a download cannot be taken back. Exactly
+/// the protected caves the files belong to; left out, a share of a protected cave is refused.
+/// </param>
 public sealed record PipelineShareRequest(
     string Title,
     string? Text,
@@ -135,7 +168,9 @@ public sealed record PipelineShareRequest(
     IReadOnlyList<PipelineShareItemRequest> Items,
     bool Understood,
     bool Checked,
-    IReadOnlyList<Guid> CoveredCaves);
+    IReadOnlyList<Guid> CoveredCaves,
+    int? Publication = null,
+    IReadOnlyList<Guid>? ProtectedCaves = null);
 
 public sealed class PipelineShareRequestValidator : AbstractValidator<PipelineShareRequest>
 {
@@ -155,6 +190,7 @@ public sealed class PipelineShareRequestValidator : AbstractValidator<PipelineSh
         RuleFor(x => x.Items).Must(DistinctFiles).When(x => x.Items is not null).WithMessage("Each file once.");
         RuleFor(x => x.Items).Must(DistinctSlugs).When(x => x.Items is not null).WithMessage("Each slug once.");
         RuleFor(x => x.CoveredCaves).NotEmpty();
+        RuleFor(x => x.Publication).GreaterThan(0);
     }
 
     private static bool DistinctFiles(IReadOnlyList<PipelineShareItemRequest> items) =>
@@ -170,15 +206,27 @@ public sealed class PipelineShareRequestValidator : AbstractValidator<PipelineSh
 /// branch or repository address, no person and nothing about a file that dropped out.
 /// </summary>
 /// <param name="Caves">The names of the caves the repository is bound to.</param>
+/// <param name="Fixed">The version it keeps showing; null for one that shows the newest.</param>
+/// <param name="Archive">Every file as one zip; null for a single file, or when they are together over the server's limit.</param>
 public sealed record PublicBuildShareDto(
     string Title,
     string? Text,
     IReadOnlyList<string> Caves,
     IReadOnlyList<PublicBuildShareItemDto> Items,
-    DateTimeOffset? ExpiresAt);
+    DateTimeOffset? ExpiresAt,
+    PublicBuildShareVersionDto? Fixed,
+    PublicBuildShareArchiveDto? Archive);
+
+/// <summary>The version a public share keeps showing.</summary>
+/// <param name="NewerExists">Whether a later version was published since; it is not reachable from the share.</param>
+public sealed record PublicBuildShareVersionDto(int ReleaseNumber, DateTimeOffset PublishedAt, bool NewerExists);
+
+/// <param name="Url">The zip's address. It contains the share's token.</param>
+/// <param name="SizeBytes">The files' size together.</param>
+public sealed record PublicBuildShareArchiveDto(string Url, long SizeBytes);
 
 /// <summary>One file of a public share.</summary>
-/// <param name="Url">The file's stable address: it answers the newest published file, tagged by its hash. It contains the share's token.</param>
+/// <param name="Url">The file's stable address: it answers the file the share serves then, tagged by its hash. It contains the share's token.</param>
 public sealed record PublicBuildShareItemDto(
     string Slug,
     string Label,

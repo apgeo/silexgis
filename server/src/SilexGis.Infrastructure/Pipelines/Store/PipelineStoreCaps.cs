@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using SilexGis.Domain.Settings;
 using SilexGis.Infrastructure.Persistence;
 
@@ -22,7 +23,8 @@ public enum StoreRoom
 /// <remarks>
 /// <para>
 /// Never dropped: a build that has not ended, the newest ended builds of each repository (the
-/// administrators' "newest builds always kept"), and a build somebody marked to be kept. So a
+/// administrators' "newest builds always kept"), a build somebody marked to be kept, and a build of a
+/// held release (<see cref="Releases.PipelineReleasesSql.Held"/>). So a
 /// repository whose newest and kept builds alone are over its limit stops building, and says why —
 /// naming kept builds, because unkeeping one is what its own people can do about it.
 /// </para>
@@ -35,7 +37,8 @@ public enum StoreRoom
 /// version it made, whose files the import copied into the file store and which is the cave's.
 /// </para>
 /// </remarks>
-public sealed class PipelineStoreCaps(IAppSettingsService settings, ILogger<PipelineStoreCaps> logger)
+public sealed class PipelineStoreCaps(
+    IAppSettingsService settings, IOptions<PipelineOptions> options, ILogger<PipelineStoreCaps> logger)
 {
     /// <summary>How many builds one pass drops before it counts again.</summary>
     public const int DropBatch = 5;
@@ -121,6 +124,7 @@ public sealed class PipelineStoreCaps(IAppSettingsService settings, ILogger<Pipe
         SilexGisDbContext db, Guid? projectId, long cap, RepositoryBuildLimitSettings limits, CancellationToken ct)
     {
         var dropped = 0;
+        var shareDays = options.Value.EffectivePublicSharingMaxLifetimeDays;
         HashSet<Guid>? refused = null;
         while (true)
         {
@@ -132,7 +136,7 @@ public sealed class PipelineStoreCaps(IAppSettingsService settings, ILogger<Pipe
                 return (true, dropped);
             }
 
-            var runs = await PipelineStoreSql.DroppableRunsAsync(db, projectId, limits.EffectiveKeepNewestRuns, DropBatch, ct);
+            var runs = await PipelineStoreSql.DroppableRunsAsync(db, projectId, limits.EffectiveKeepNewestRuns, DropBatch, ct, shareDays);
             if (runs.Count == 0)
             {
                 logger.LogInformation(
@@ -141,7 +145,7 @@ public sealed class PipelineStoreCaps(IAppSettingsService settings, ILogger<Pipe
                 return (false, dropped);
             }
 
-            var deleted = await PipelineStoreSql.DeleteRunsAsync(db, runs, ct);
+            var deleted = await PipelineStoreSql.DeleteRunsAsync(db, runs, ct, shareDays);
             if (deleted == 0)
             {
                 // Every run listed came back to life, or went another way, between the list and the

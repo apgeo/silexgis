@@ -109,6 +109,48 @@ public sealed class PipelineRetentionReleaseTests : IAsyncLifetime, IDisposable,
     }
 
     [Fact]
+    public async Task A_release_a_share_is_fixed_to_is_held_by_every_statement_until_the_share_is_withdrawn_or_ended()
+    {
+        var (projectId, caveId) = await LinkAsync();
+        var release = await ReleaseAsync(projectId, caveId, "fixed");
+        var build = await WithDbAsync(db => ReleaseBuildTestData.BuildOfAsync(db, release, createdAt: DateTimeOffset.UtcNow.AddHours(-5)));
+        var publication = await WithDbAsync(db => PublishingTestData.PublicationAsync(db, release, ownerId));
+        var newer = await ReleaseAsync(projectId, caveId, "newer");
+        await WithDbAsync(db => ReleaseBuildTestData.BuildOfAsync(db, newer, createdAt: DateTimeOffset.UtcNow.AddHours(-1)));
+        await WithDbAsync(db => PublishingTestData.PublicationAsync(db, newer, ownerId));
+        async Task<bool> OfferedAsync(int days = 0) =>
+            (await WithDbAsync(db => PipelineStoreSql.DroppableRunsAsync(db, projectId, 0, 100, CancellationToken.None, days))).Contains(build.Id);
+        (await OfferedAsync()).ShouldBeTrue("superseded, and nothing holds it");
+
+        // One that follows the newest holds nothing; the same share fixed to the version does.
+        var (following, _) = await WithDbAsync(db => DataOutTestData.ShareAsync(db, publication, ownerId, [("main", "plan")]));
+        (await OfferedAsync()).ShouldBeTrue();
+        var (share, _) = await WithDbAsync(db => DataOutTestData.ShareAsync(db, publication, ownerId, [("main", "plan")], pinned: true));
+        (await OfferedAsync()).ShouldBeFalse("not opened yet, and it may be");
+        (await WithDbAsync(db => PipelineStoreSql.DroppableAsync(db, 0, CancellationToken.None))).Runs.ShouldBe(0);
+        (await WithDbAsync(db => PipelineStoreSql.DeleteRunsAsync(db, [build.Id], CancellationToken.None))).ShouldBe(0);
+        await RetentionAsync();
+        (await RunsOfAsync(projectId)).ShouldContain(build.Id, "the daily clean-up, by count and for space");
+
+        // Withdrawn, past its end date, or older than the longest life a server allows: let go.
+        async Task SetAsync(DateTimeOffset? revoked, DateTimeOffset? ends, DateTimeOffset made) => await WithDbAsync(db => db.PipelineShares
+            .Where(s => s.Id == share.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, revoked).SetProperty(x => x.ExpiresAt, ends).SetProperty(x => x.CreatedAt, made)));
+        var now = DateTimeOffset.UtcNow;
+        await SetAsync(now, null, now);
+        (await OfferedAsync()).ShouldBeTrue("withdrawn");
+        await SetAsync(null, now.AddMinutes(-1), now);
+        (await OfferedAsync()).ShouldBeTrue("ended");
+        await SetAsync(null, now.AddDays(1), now.AddDays(-10));
+        (await OfferedAsync(days: 11)).ShouldBeFalse();
+        (await OfferedAsync(days: 9)).ShouldBeTrue("older than any share may be here");
+        await SetAsync(now, null, now);
+        await RetentionAsync();
+        (await RunsOfAsync(projectId)).ShouldNotContain(build.Id);
+        following.Id.ShouldNotBe(share.Id);
+    }
+
+    [Fact]
     public async Task A_release_a_later_build_reused_still_has_its_files_once_the_build_that_recorded_it_is_dropped()
     {
         var (projectId, caveId) = await LinkAsync();

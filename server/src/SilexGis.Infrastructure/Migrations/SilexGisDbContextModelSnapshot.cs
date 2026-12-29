@@ -7117,6 +7117,17 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("protected_acknowledged_by");
 
+                    b.PrimitiveCollection<Guid[]>("ProtectedCaves")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("protected_caves")
+                        .HasDefaultValueSql("'{}'::uuid[]");
+
+                    b.Property<DateTimeOffset?>("ProtectedLapsedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("protected_lapsed_at");
+
                     b.Property<DateTimeOffset?>("RevokedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("revoked_at");

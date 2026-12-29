@@ -354,7 +354,7 @@ internal static class PipelineReleaseEndpoints
     }
 
     /// <summary>The stored file a manifest row names, whole, or null when it is not there as the row says.</summary>
-    private static Stream? Open(PipelineArtefactStore store, PipelineReleaseOutput file)
+    internal static Stream? Open(PipelineArtefactStore store, PipelineReleaseOutput file)
     {
         if (!PipelineArtefactStore.IsBlobName(file.Sha256))
         {

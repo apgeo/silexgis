@@ -26,6 +26,7 @@ public sealed record PipelineShareAdminListDto(bool SwitchedOn, int Live, int Wa
 /// <param name="ProjectId">The repository's link — only to a caller who may see it.</param>
 /// <param name="ProjectName">Its name — only to a caller who may see it.</param>
 /// <param name="CaveId">The link's own cave, for the files' signed-in downloads — only to a caller who may see the link.</param>
+/// <param name="ProtectedCave">Whether somebody confirmed that files of a cave whose location is protected are shared by it — said of a share whose repository the caller may not see as well.</param>
 /// <param name="Share">The share as its managers see it, without its address — only to a caller who may see the link.</param>
 public sealed record PipelineShareAdminItemDto(
     Guid ShareId,
@@ -35,6 +36,7 @@ public sealed record PipelineShareAdminItemDto(
     Guid? ProjectId,
     string? ProjectName,
     Guid? CaveId,
+    bool ProtectedCave,
     PipelineShareDto? Share);
 
 /// <param name="Revoked">How many shares were withdrawn.</param>
@@ -125,9 +127,9 @@ internal static class PipelineShareAdminEndpoints
 
             items.Add(link.Problem is null
                 ? new PipelineShareAdminItemDto(
-                    row.Id, state, row.CreatedAt, row.ExpiresAt, link.Value!.Id, link.Value.Name, link.Cave!.Id,
+                    row.Id, state, row.CreatedAt, row.ExpiresAt, link.Value!.Id, link.Value.Name, link.Cave!.Id, row.ProtectedCaves.Length > 0,
                     await PipelineShareEndpoints.ToDtoAsync(db, access, protection, ctx, user, shares, gate, row, showAddress: false, ct))
-                : new PipelineShareAdminItemDto(row.Id, state, row.CreatedAt, row.ExpiresAt, null, null, null, null));
+                : new PipelineShareAdminItemDto(row.Id, state, row.CreatedAt, row.ExpiresAt, null, null, null, row.ProtectedCaves.Length > 0, null));
         }
 
         var ordered = items.OrderBy(i => i.State != PipelineShareStates.WaitingForAdministrator).ThenByDescending(i => i.CreatedAt).ToList();
@@ -186,7 +188,7 @@ internal static class PipelineShareAdminEndpoints
 
         var state = (await gate.JudgeAsync(share, ct)).State;
         return TypedResults.Ok(new PipelineShareAdminItemDto(
-            share.Id, state, share.CreatedAt, share.ExpiresAt, link.Value!.Id, link.Value.Name, link.Cave!.Id,
+            share.Id, state, share.CreatedAt, share.ExpiresAt, link.Value!.Id, link.Value.Name, link.Cave!.Id, share.ProtectedCaves.Length > 0,
             await PipelineShareEndpoints.ToDtoAsync(db, access, protection, ctx, await userAccessor.GetAsync(ct), shares, gate, share, showAddress: false, ct)));
     }
 

@@ -42,7 +42,7 @@ internal static class PipelineShareEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
-            .WithSummary("What a share of a linked repository may list: each target's published files that may be shared publicly, the caves the repository covers now by id and name — the ones the share dialog asks the person to confirm — and the longest life this server allows a share. Needs Publish on the repository by a rule.");
+            .WithSummary("What a share of a linked repository may list: each target's published files that may be shared publicly, the caves the repository covers now by id and name — the ones the share dialog asks the person to confirm — those of the files' caves whose location is protected, the published versions a share can be fixed to, and the longest life this server allows a share. With a publication, the files that publication published (409 pipeline_share.version_not_available when a share cannot be fixed to it). Needs Publish on the repository by a rule.");
         shares.MapPost("", MakeAsync)
             .WithName("makePipelineShare")
             .WithValidation<PipelineShareRequest>()
@@ -50,7 +50,7 @@ internal static class PipelineShareEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
-            .WithSummary("Makes a public share of published files of a linked repository. It stays closed to the public until a full administrator opens it. Both acknowledgements must be ticked and the caves named must be the repository's caves now (else 409 pipeline_share.caves_changed). The answer carries the share's address.");
+            .WithSummary("Makes a public share of published files of a linked repository. It stays closed to the public until a full administrator opens it. Both acknowledgements must be ticked and the caves named must be the repository's caves now (else 409 pipeline_share.caves_changed). Files of a cave whose location is protected are refused (409 pipeline_share.cave_protected) unless the request names exactly the protected caves (else 409 pipeline_share.protected_caves_changed) and the caller may see exactly where each is and may share each; the share stays open only while they still may. With a publication the share keeps serving that version. The answer carries the share's address.");
         shares.MapPut("/{shareId:guid}", ChangeAsync)
             .WithName("changePipelineShare")
             .WithValidation<PipelineShareRequest>()
@@ -58,7 +58,7 @@ internal static class PipelineShareEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
-            .WithSummary("Changes a share and confirms it again over the repository's caves now. When those caves differ from the ones it was confirmed for, or a file is added, it is closed until a full administrator opens it again. Its address does not change. A withdrawn or ended share is refused with pipeline_share.closed.");
+            .WithSummary("Changes a share and confirms it again over the repository's caves now. When those caves differ from the ones it was confirmed for, a file is added, or a protected cave is confirmed that was not before, it is closed until a full administrator opens it again. Its address does not change, nor whether it follows the newest version or keeps one (409 pipeline_share.version_fixed). A withdrawn or ended share is refused with pipeline_share.closed.");
         shares.MapDelete("/{shareId:guid}", WithdrawAsync)
             .WithName("withdrawPipelineShare")
             .ProducesProblem(StatusCodes.Status403Forbidden)
@@ -120,7 +120,8 @@ internal static class PipelineShareEndpoints
         IAccessContextAccessor accessAccessor,
         PipelineShares shares,
         IOptionsMonitor<PipelineOptions> options,
-        CancellationToken ct)
+        CancellationToken ct,
+        int? publication = null)
     {
         var ctx = await accessAccessor.GetAsync(ct);
         if (ctx is null)
@@ -145,12 +146,18 @@ internal static class PipelineShareEndpoints
             return ApiProblems.Forbidden(PublishCodes.PublishRightRequired);
         }
 
-        var offered = await shares.OptionsAsync(project, ct);
+        if (await shares.OfferAsync(ctx, project, publication, ct) is not { } offer)
+        {
+            return ApiProblems.Conflict(DataOutCodes.Share.VersionNotAvailable);
+        }
+
         var caves = await shares.CavesNowAsync(project, ct);
         return TypedResults.Ok(new PipelineShareOptionsDto(
-            [.. offered.Select(o => new PipelineShareOptionDto(o.TargetId, o.OutputId, PipelineRunEndpoints.FileNameOf(o.Path), o.ReleaseNumber))],
+            [.. offer.Outputs.Select(o => new PipelineShareOptionDto(o.TargetId, o.OutputId, PipelineRunEndpoints.FileNameOf(o.Path), o.ReleaseNumber))],
             [.. caves.Select(c => new PipelineShareCaveDto(c.Id, c.Name))],
-            options.CurrentValue.EffectivePublicSharingMaxLifetimeDays));
+            options.CurrentValue.EffectivePublicSharingMaxLifetimeDays,
+            [.. offer.ProtectedCaves.Select(c => new PipelineShareCaveDto(c.Id, c.Name))],
+            [.. offer.Versions.Select(v => new PipelineShareVersionOptionDto(v.PublicationNumber, v.ReleaseNumber, v.PublishedAt))]));
     }
 
     private static async Task<Results<Created<PipelineShareDto>, UnauthorizedHttpResult, ProblemHttpResult>> MakeAsync(
@@ -274,10 +281,10 @@ internal static class PipelineShareEndpoints
     internal static async Task<PipelineProjectDto> WithSharesAsync(
         PipelineProjectDto dto, IAccessService access, AccessContext ctx, PipelineProject project, PipelineShares shares, CancellationToken ct)
     {
-        var counts = shares.SwitchedOn ? await shares.CountsAsync(project.Id, ct) : ((int Live, int Waiting)?)null;
+        var counts = shares.SwitchedOn ? await shares.CountsAsync(project.Id, ct) : ((int Live, int Waiting, int Fixed)?)null;
         return dto with
         {
-            Shares = counts is { } c ? new PipelineShareCountsDto(c.Live, c.Waiting) : null,
+            Shares = counts is { } c ? new PipelineShareCountsDto(c.Live, c.Waiting, c.Fixed) : null,
             Can = dto.Can with
             {
                 Share = await shares.MayShareAsync(ctx, project, ct) is null,
@@ -309,23 +316,34 @@ internal static class PipelineShareEndpoints
 
         // A cave the share was confirmed for is named only to a caller who may see it: a cave the
         // repository was unbound from may be one they may not place.
-        var names = new List<string>();
-        foreach (var caveId in share.CoveredCaves)
+        async Task<List<string>> NamesAsync(IEnumerable<Guid> caves)
         {
-            if ((await PipelineAccess.SeeCaveAsync(db, access, protection, ctx, caveId, ct)).Value is { } cave)
+            var names = new List<string>();
+            foreach (var caveId in caves)
             {
-                names.Add(cave.Name ?? string.Empty);
+                if ((await PipelineAccess.SeeCaveAsync(db, access, protection, ctx, caveId, ct)).Value is { } cave)
+                {
+                    names.Add(cave.Name ?? string.Empty);
+                }
             }
+
+            return names;
         }
 
-        var makers = share.CreatedBy is { } by ? await ProfileDirectory.ResolveLabelsAsync(db, user, [by], ct) : [];
+        var people = new[] { share.CreatedBy, share.ProtectedAcknowledgedBy }.OfType<Guid>().Distinct().ToArray();
+        var labels = people.Length > 0 ? await ProfileDirectory.ResolveLabelsAsync(db, user, people, ct) : [];
+        PipelineOwnerDto? Person(Guid? id) => id is { } known && labels.TryGetValue(known, out var label) ? new PipelineOwnerDto(known, label) : null;
+
+        // Read again: the judgement just made may be the one that found the confirmation lapsed.
+        var lapsedAt = share.ProtectedLapsedAt ?? await db.PipelineShares.AsNoTracking()
+            .Where(s => s.Id == share.Id).Select(s => s.ProtectedLapsedAt).FirstOrDefaultAsync(ct);
         return new PipelineShareDto(
             share.Id,
             share.Title,
             share.Text,
             share.ExpiresAt,
             share.CreatedAt,
-            share.CreatedBy is { } maker && makers.TryGetValue(maker, out var name) ? new PipelineOwnerDto(maker, name) : null,
+            Person(share.CreatedBy),
             share.RevokedAt,
             share.OpenedAt,
             share.UpdatedAt,
@@ -333,7 +351,7 @@ internal static class PipelineShareEndpoints
             share.ChangedSinceOpenedAt,
             judgement.State,
             showAddress ? shares.AddressOf(share) : null,
-            names,
+            await NamesAsync(share.CoveredCaves),
             [.. judgement.Items.Select(i => new PipelineShareItemDto(
                 i.Item.Slug,
                 i.Item.Label,
@@ -343,7 +361,13 @@ internal static class PipelineShareEndpoints
                 i.Resolved is { } r ? PipelineRunEndpoints.FileNameOf(r.File.Path) : null,
                 i.Resolved?.File.SizeBytes,
                 i.Resolved?.ReleaseNumber,
-                i.Resolved?.File.Sha256))]);
+                i.Resolved?.File.Sha256))],
+            judgement.Fixed is { } version
+                ? new PipelineShareVersionDto(version.PublicationNumber, version.ReleaseNumber, version.PublishedAt, version.NewerExists)
+                : null,
+            share.ProtectedAcknowledgedAt is { } confirmedAt
+                ? new PipelineShareProtectionDto(await NamesAsync(share.ProtectedCaves), Person(share.ProtectedAcknowledgedBy), confirmedAt, lapsedAt)
+                : null);
     }
 
     /// <summary>The caller's name as a notice says it.</summary>
@@ -357,7 +381,9 @@ internal static class PipelineShareEndpoints
         [.. request.Items.Select(i => new ShareItemDraft(i.Target, i.Output, i.Label, i.Slug))],
         request.Understood,
         request.Checked,
-        request.CoveredCaves);
+        request.CoveredCaves,
+        request.Publication,
+        request.ProtectedCaves);
 
     private static ProblemHttpResult Refused(ShareRefusal refusal) => refusal.Status switch
     {
