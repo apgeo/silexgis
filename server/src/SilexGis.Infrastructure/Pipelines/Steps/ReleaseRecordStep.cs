@@ -6,7 +6,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines;
+using SilexGis.Domain.Pipelines.Checks;
 using SilexGis.Domain.Pipelines.Publishing;
+using SilexGis.Domain.Pipelines.Steps;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines.Engine;
 using SilexGis.Infrastructure.Pipelines.Publishing;
@@ -70,7 +72,11 @@ public sealed class ReleaseRecordStep(
             ?? throw new ApiStepRefusal(PipelineFailureSentences.StepRefusedInput, "The release's step is not in its build's plan.");
         var compiled = parameters.Mode == PipelinePlanner.CompiledMode
             ? await GatherAsync(run.Id, planStep, parameters, ct)
-            : Gathered.Archive;
+            : Gathered.Archive with
+            {
+                Checks = PipelineChecks.Judge(
+                    parameters.Checks, [.. parameters.Targets.Select(t => t.Id)], (_, _) => CheckMeasure.Not(CheckMeasure.NotCompiled)),
+            };
 
         var made = await RecordAsync(run, context.ProjectId, parameters, compiled, ct);
         logger.LogInformation("Build {RunId} recorded release {Number} of link {ProjectId}", run.Id, made.Number, context.ProjectId);
@@ -141,7 +147,7 @@ public sealed class ReleaseRecordStep(
         var figures = new JsonObject();
         foreach (var target in parameters.Targets)
         {
-            var step = steps.FirstOrDefault(s => s.TargetId == target.Id)
+            var step = steps.FirstOrDefault(s => s.StepId == PipelinePlanner.CompileStepPrefix + target.Id)
                 ?? throw new ApiStepRefusal(PipelineFailureSentences.StepRefusedInput, "A target of the release has no compile in its build.");
             var own = rows.Where(a => a.PipelineStepRunId == step.Id).ToList();
             if (own.Count == 0)
@@ -157,6 +163,14 @@ public sealed class ReleaseRecordStep(
                 }
 
                 outputs.Add(output);
+            }
+
+            // The file of each step added to the target, which has the step's name for its output's.
+            foreach (var added in target.Outputs.Where(o => o.Step is not null))
+            {
+                var maker = steps.FirstOrDefault(s => s.StepId == PipelinePlanner.ExtraStepPrefix + added.Step);
+                outputs.Add(rows.FirstOrDefault(a => a.PipelineStepRunId == maker?.Id && a.Port == "file" && a.OutputId == added.Id && ExtraSteps.IsStepFile(a.Path))
+                    ?? throw new ApiStepRefusal(PipelineFailureSentences.StepRefusedInput, "A step of the build left nothing to record."));
             }
 
             var tool = new JsonObject { ["toolVersion"] = step.ToolVersion };
@@ -178,7 +192,42 @@ public sealed class ReleaseRecordStep(
             figures[target.Id] = measured;
         }
 
-        return new Gathered(outputs, tools, figures);
+        return new Gathered(outputs, tools, figures) { Checks = await ChecksAsync(planStep, steps.ToDictionary(s => s.StepId, s => s.Id), rows, ct) };
+    }
+
+    /// <summary>
+    /// What the build's checks found, from the document their step wrote; none for a build without
+    /// checks. A document that cannot be read refuses the step: a release that said nothing of its
+    /// checks would be published as one that passed them.
+    /// </summary>
+    private async Task<IReadOnlyList<CheckResult>> ChecksAsync(
+        RunPlanStep planStep, Dictionary<string, Guid> steps, IReadOnlyList<PipelineArtefact> rows, CancellationToken ct)
+    {
+        if ((planStep.Inputs ?? []).FirstOrDefault(i => i.Name == "checks") is not { } asked)
+        {
+            return [];
+        }
+
+        var row = steps.TryGetValue(asked.Step, out var step) ? rows.FirstOrDefault(a => a.PipelineStepRunId == step && a.Port == asked.Output) : null;
+        if (row is not null && row.SizeBytes <= CheckReport.MaxBytes && PipelineArtefactStore.IsBlobName(row.Sha256))
+        {
+            try
+            {
+                await using var stream = store.OpenRead(row.Sha256);
+                using var bytes = new MemoryStream((int)row.SizeBytes);
+                await stream.CopyToAsync(bytes, ct);
+                if (CheckReport.FromBytes(bytes.ToArray()) is { } results)
+                {
+                    return results;
+                }
+            }
+            catch (IOException e)
+            {
+                logger.LogWarning("The results of a build's checks could not be read from the store: {ExceptionType}", e.GetType().Name);
+            }
+        }
+
+        throw new ApiStepRefusal(PipelineFailureSentences.InputMissing, "What the build's checks found could not be read.");
     }
 
     /// <summary>
@@ -287,6 +336,8 @@ public sealed class ReleaseRecordStep(
             Tools = compiled.Tools.ToJsonString(),
             Figures = compiled.Figures.ToJsonString(),
             Missing = JsonSerializer.Serialize(Missing(parameters, compiled), Json),
+            Checks = CheckReport.Write(compiled.Checks),
+            Stages = parameters.Stages,
             Origin = PipelineReleaseOrigin.Outside,
             ArchiveOnly = parameters.Mode == PipelinePlanner.ArchiveMode,
         };
@@ -356,12 +407,20 @@ public sealed class ReleaseRecordStep(
     private sealed record Gathered(IReadOnlyList<PipelineArtefact> Outputs, JsonObject Tools, JsonObject Figures)
     {
         public static Gathered Archive => new([], [], []);
+
+        public IReadOnlyList<CheckResult> Checks { get; init; } = [];
     }
 }
 
 /// <summary>The record step's parameters as the planner wrote them.</summary>
 internal sealed record ReleaseParameters(string Mode, IReadOnlyList<ReleaseTargetParameters> Targets)
 {
+    /// <summary>For a build that was not compiled: the checks it was to be held to.</summary>
+    public IReadOnlyList<PipelineCheck> Checks { get; init; } = [];
+
+    /// <summary>The stages of the definition, as the release keeps them (JSON); an empty list for none.</summary>
+    public string Stages { get; init; } = "[]";
+
     /// <summary>The parameters, or null when they are not what the planner writes.</summary>
     public static ReleaseParameters? Read(JsonElement parameters)
     {
@@ -395,7 +454,8 @@ internal sealed record ReleaseParameters(string Mode, IReadOnlyList<ReleaseTarge
                 named.Add(new ReleaseOutputParameters(
                     oid,
                     output.TryGetProperty("export", out var export) ? export.GetString() : null,
-                    publish.GetRawText()));
+                    publish.GetRawText(),
+                    output.TryGetProperty("step", out var step) ? step.GetString() : null));
             }
 
             var record = target.TryGetProperty("caveRecord", out var asked) && asked.ValueKind == JsonValueKind.Object ? asked : default;
@@ -406,7 +466,13 @@ internal sealed record ReleaseParameters(string Mode, IReadOnlyList<ReleaseTarge
                 Member(record, "depth") ?? PipelineCaveRecord.Keep));
         }
 
-        return read.Count == 0 ? null : new ReleaseParameters(mode.GetString()!, read);
+        return read.Count == 0
+            ? null
+            : new ReleaseParameters(mode.GetString()!, read)
+            {
+                Checks = CheckParameters.ReadChecks(parameters) ?? [],
+                Stages = parameters.TryGetProperty("stages", out var stages) ? stages.GetRawText() : "[]",
+            };
     }
 
     private static string? Member(JsonElement element, string name) =>
@@ -418,5 +484,8 @@ internal sealed record ReleaseParameters(string Mode, IReadOnlyList<ReleaseTarge
 /// <summary>One target of the record step: its outputs, and what a publication may write into the cave's record.</summary>
 internal sealed record ReleaseTargetParameters(string Id, IReadOnlyList<ReleaseOutputParameters> Outputs, string CaveRecordLength, string CaveRecordDepth);
 
-/// <summary>One output: its id, its catalogue name when it has one, and what publishing it does, as the planner resolved it (JSON).</summary>
-internal sealed record ReleaseOutputParameters(string Id, string? Export, string Publish);
+/// <summary>
+/// One output: its id, its catalogue name when it has one, what publishing it does, as the planner
+/// resolved it (JSON), and the added step that made it, when no compile did.
+/// </summary>
+internal sealed record ReleaseOutputParameters(string Id, string? Export, string Publish, string? Step = null);

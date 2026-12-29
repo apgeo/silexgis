@@ -6,7 +6,9 @@ using SilexGis.Api.Common;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Permissions;
+using SilexGis.Domain.Pipelines.Checks;
 using SilexGis.Domain.Pipelines.Publishing;
+using SilexGis.Domain.Pipelines.Stages;
 using SilexGis.Domain.Settings;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
@@ -85,7 +87,8 @@ internal static class PipelinePublishEndpoints
         PublishPlan Plan,
         IReadOnlyDictionary<string, TargetLive> Live,
         bool OlderThanLive,
-        IReadOnlySet<string> ProtectedTargets);
+        IReadOnlySet<string> ProtectedTargets,
+        StageRefusal? StageRefusal);
 
     private static async Task<Results<Ok<PublishPreviewDto>, UnauthorizedHttpResult, ProblemHttpResult>> PreviewAsync(
         Guid id,
@@ -120,14 +123,16 @@ internal static class PipelinePublishEndpoints
             decision.Release.Number,
             LiveOf(decision.Read.Manifest.Targets, decision.Live),
             query.Rollback == true,
-            plan.Refusal,
+            plan.Refusal ?? decision.StageRefusal?.Code,
             actions,
             record,
             [.. plan.PowersAsked.Select(p => new PowerAskedDto(
                 p.Name,
                 PublicationResult.HolderName(p.From.Kind),
                 p.From.RepositoryName,
-                p.TargetId is { } target && decision.ProtectedTargets.Contains(target)))]));
+                p.TargetId is { } target && decision.ProtectedTargets.Contains(target)))],
+            PipelineCheckResultDto.Of(CheckReport.Read(decision.Release.Checks)),
+            plan.Refusal is null ? decision.StageRefusal?.Stages ?? [] : []));
     }
 
     private static async Task<Results<Accepted<PipelinePublicationDto>, UnauthorizedHttpResult, ProblemHttpResult>> PublishAsync(
@@ -163,6 +168,11 @@ internal static class PipelinePublishEndpoints
         if (plan.Refusal is { } refusal)
         {
             return RefusalOf(refusal);
+        }
+
+        if (decision.StageRefusal is { } waits)
+        {
+            return ApiProblems.Conflict(waits.Code, waits.Detail, "stages", waits.Stages);
         }
 
         if (PublishPlanner.NotAcknowledged(plan, acknowledged) is { Count: > 0 } powers)
@@ -449,7 +459,8 @@ internal static class PipelinePublishEndpoints
 
         var older = wanted.Any(t => live.TryGetValue(t, out var held) && held.ReleaseNumber > release.Number);
         var protectedTargets = facts.Targets.Where(t => t.Protected).Select(t => t.TargetId).ToHashSet(StringComparer.Ordinal);
-        return (new Decision(project, release, read, wanted, plan, live, older, protectedTargets), null);
+        var stageRefusal = await ReleaseStages.LiveRefusalAsync(db, release, ct);
+        return (new Decision(project, release, read, wanted, plan, live, older, protectedTargets, stageRefusal), null);
     }
 
     /// <summary>The status a planner's refusal is answered with.</summary>

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Text.Json;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Pipelines.Checks;
 using SilexGis.Domain.Surveys;
 
 namespace SilexGis.Domain.Pipelines;
@@ -29,13 +30,22 @@ public static class PipelineRunNotes
     /// </summary>
     public const string IniLinesDroppedMember = "therionIniLinesDropped";
 
+    /// <summary>A check of the build failed, so its release is not published by itself.</summary>
+    public const string CheckFailed = "pipeline.check_failed";
+
+    /// <summary>A check of the build found more than it was told to pass over, and does not hold it back.</summary>
+    public const string CheckWarned = "pipeline.check_warned";
+
+    /// <summary>A check of the build could not be made.</summary>
+    public const string CheckNotMade = "pipeline.check_not_made";
+
     /// <summary>The member of a step's result data that the engine writes and a step may not.</summary>
     public const string EngineMember = "engine";
 
     /// <summary>
     /// The notes of a build's steps, each once, in a fixed order: outputs missing, outputs
     /// skipped, lines of the repository's <c>therion.ini</c> left out (with the first count a
-    /// compile gave), nothing changed, every commit or the whole commit as the key, outputs not repeatable.
+    /// compile gave), what the build's checks said, nothing changed, every commit or the whole commit as the key, outputs not repeatable.
     /// </summary>
     public static IReadOnlyList<PipelineProblem> For(IReadOnlyCollection<PipelineStepRun> steps)
     {
@@ -55,6 +65,22 @@ public static class PipelineRunNotes
         if (succeeded.Select(IniLinesDropped).FirstOrDefault(n => n > 0) is var dropped and > 0)
         {
             notes.Add(new PipelineProblem(PipelinePlanner.TherionIniLinesDroppedWarning, SurveyPipelineNotes.TherionIniLinesDropped(dropped)));
+        }
+
+        var checks = succeeded.Where(s => IdOf(s) == "quality.check").SelectMany(s => CheckReport.OfResultData(s.ResultData)).ToList();
+        if (checks.Any(c => c.Outcome == CheckResult.Failed))
+        {
+            notes.Add(new PipelineProblem(CheckFailed, "A check of this build failed, so the build is not published by itself. The build's checks say what was found."));
+        }
+
+        if (checks.Any(c => c.Outcome == CheckResult.NotMade))
+        {
+            notes.Add(new PipelineProblem(CheckNotMade, "A check of this build could not be made. If it may fail a build, this one is not published by itself."));
+        }
+
+        if (checks.Any(c => c.Outcome == CheckResult.Warned))
+        {
+            notes.Add(new PipelineProblem(CheckWarned, "A check of this build found something to look at. The build's checks say what."));
         }
 
         // A reused release step alone is not "nothing changed": with a compile that ran, the same

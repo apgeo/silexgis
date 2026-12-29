@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -15,6 +16,7 @@ using SilexGis.Infrastructure.Files;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines;
 using SilexGis.Infrastructure.Pipelines.Engine;
+using SilexGis.Infrastructure.Pipelines.Steps;
 using SilexGis.Infrastructure.Pipelines.Store;
 using SilexGis.Infrastructure.Surveys;
 
@@ -205,7 +207,7 @@ public sealed class PipelineFileBuildTests : IAsyncLifetime, IDisposable, IClass
         { "an alias", "version: 1\nkind: therion-project\ninputs: *settings\n", PipelineFile.Alias, 3, 9 },
         { "a duplicate key", "version: 1\nkind: therion-project\nversion: 1\n", PipelineFile.DuplicateKey, 3, 1 },
         { "an unknown key", "version: 1\nkind: therion-project\ninputs: { thconfig: thconfig }\nbuild: fast\n", PipelineFile.Schema, 4, 1 },
-        { "a key of a later version", "version: 1\nkind: therion-project\ninputs: { thconfig: thconfig }\nstages: []\n", PipelineFile.FeatureUnsupported, 4, 1 },
+        { "a key of a later version", "version: 1\nkind: therion-project\ninputs: { thconfig: thconfig }\nscans: []\n", PipelineFile.FeatureUnsupported, 4, 1 },
         { "a directive", "%YAML 1.2\n---\nversion: 1\n", PipelineFile.Directive, 1, 1 },
         { "a later version", "version: 2\nkind: therion-project\n", PipelineFile.VersionUnsupported, 1, 10 },
         { "a path that leaves the repository", "version: 1\nkind: therion-project\ninputs: { thconfig: ../thconfig }\n", PipelineFile.PathRefused, 3, 21 },
@@ -359,6 +361,130 @@ public sealed class PipelineFileBuildTests : IAsyncLifetime, IDisposable, IClass
         planned.Problems.Count.ShouldBe(PipelineFile.MaxProblems);
         planned.Problems[0].Code.ShouldBe(PipelineDefinition.InvalidCode);
         planned.Problems.Skip(1).ShouldAllBe(p => p.Code == PipelineFile.Schema);
+    }
+
+    private const string Checked = """
+        version: 1
+        kind: therion-project
+        targets:
+          - id: survey
+            thconfig: therion/main.thconfig
+            outputs: [lox, 3d]
+        checks:
+          - uses: quality.therion-log
+            with: { fail-on: { errors: 0, loop-closure: LIMIT } }
+          - uses: quality.survey-model
+            with: { warn-on: { zero-length: 0 } }
+
+        """;
+
+    // The stand-in compiler's log names one loop closed 4 percent badly, and its models are words
+    // no reader takes for one: one check passes or fails by its limit, the other is not made.
+    [Theory]
+    [InlineData("5", "passed")]
+    [InlineData("3", "failed")]
+    public async Task Checks_are_made_on_what_was_compiled_and_told_on_the_build_and_its_release(string limit, string outcome)
+    {
+        compiler.StatisticsBlock = "##### loop errors #####\nREL-ERR ABS-ERR TOTAL-L STS X-ERROR Y-ERROR Z-ERROR STATIONS\n"
+            + "  4.00%     0.5m    33.3m   5     0.3m     0.3m     0.2m [1@a - 2@a - 1@a]\n##### end of loop errors #####\n";
+        var repository = TestGitRepository.Create(filesRoot);
+        repository.Commit(
+            ("therion/main.thconfig", InventedConfig), ("therion/cave.th", InventedSurvey),
+            (PipelineDefinition.FileName, Checked.Replace("LIMIT", limit, StringComparison.Ordinal)));
+        var projectId = await LinkAsync(await CreateCaveAsync(), repository.Url, "thconfig");
+
+        var runId = await BuildAndRunAsync(projectId);
+
+        // A failed check is a finding: the build succeeds and its release stands.
+        var run = await RunAsync(runId);
+        run.Status.ShouldBe(PipelineStatus.Succeeded, run.ErrorCode);
+        run.ReleaseId.ShouldNotBeNull();
+        var answer = await owner.GetFromJsonAsync<JsonElement>($"/api/v1/pipeline-runs/{runId}");
+        var checks = answer.GetProperty("checks").EnumerateArray().ToList();
+        checks.Select(c => (c.GetProperty("check").GetString(), c.GetProperty("targetId").GetString(), c.GetProperty("outcome").GetString(), c.GetProperty("holdsBack").GetBoolean()))
+            .ShouldBe([("quality.therion-log", "survey", outcome, outcome == "failed"), ("quality.survey-model", "survey", "not-made", false)]);
+        checks[1].GetProperty("reason").GetString().ShouldBe("unreadable");
+        var warnings = answer.GetProperty("warnings").EnumerateArray().Select(w => w.GetProperty("code").GetString()).ToList();
+        warnings.ShouldContain(PipelineRunNotes.CheckNotMade);
+        warnings.Contains(PipelineRunNotes.CheckFailed).ShouldBe(outcome == "failed");
+
+        var release = await owner.GetFromJsonAsync<JsonElement>($"/api/v1/pipeline-projects/{projectId}/releases/1");
+        release.GetProperty("summary").GetProperty("checks").GetRawText().ShouldBe(answer.GetProperty("checks").GetRawText());
+
+        // The same commit again: the same findings, and no second release.
+        var again = await RunAsync(await BuildAndRunAsync(projectId));
+        again.Status.ShouldBe(PipelineStatus.Succeeded, again.ErrorCode);
+        again.ReleaseId.ShouldBe(run.ReleaseId);
+    }
+
+    private const string WithSteps = """
+        version: 1
+        kind: therion-project
+        targets:
+          - id: survey
+            thconfig: therion/main.thconfig
+            outputs: [lox, 3d]
+        steps:
+          - { id: everything, uses: files.bundle, with: { outputs: [lox], steps: [loops] } }
+          - { id: loops, uses: survey.loops }
+        stages:
+          - { id: reviewed, title: Reviewed }
+
+        """;
+
+    [Fact]
+    public async Task Added_steps_make_their_files_after_the_compile_and_the_release_offers_them_as_downloads_only()
+    {
+        compiler.StatisticsBlock = "##### loop errors #####\nREL-ERR ABS-ERR TOTAL-L STS X-ERROR Y-ERROR Z-ERROR STATIONS\n"
+            + "  4.00%     0.5m    33.3m   5     0.3m     0.3m     0.2m [1@a - 2@a - 1@a]\n##### end of loop errors #####\n";
+        var repository = TestGitRepository.Create(filesRoot);
+        repository.Commit(
+            ("therion/main.thconfig", InventedConfig), ("therion/cave.th", InventedSurvey), (PipelineDefinition.FileName, WithSteps));
+        var projectId = await LinkAsync(await CreateCaveAsync(), repository.Url, "thconfig");
+
+        var run = await RunAsync(await BuildAndRunAsync(projectId));
+
+        run.Status.ShouldBe(PipelineStatus.Succeeded, run.ErrorCode);
+        (await StepsAsync(run.Id)).Keys.Order(StringComparer.Ordinal)
+            .ShouldBe(["compile.survey", "fetch", "inputs.survey", "release", "step.everything", "step.loops"]);
+
+        var release = await owner.GetFromJsonAsync<JsonElement>($"/api/v1/pipeline-projects/{projectId}/releases/1");
+        var outputs = release.GetProperty("outputs").EnumerateArray().ToDictionary(o => o.GetProperty("outputId").GetString()!);
+        outputs.Keys.Order(StringComparer.Ordinal).ShouldBe(["3d", "everything", "loops", "lox"]);
+        (outputs["loops"].GetProperty("fileName").GetString(), outputs["loops"].GetProperty("publishTo").GetString()).ShouldBe(("loops.csv", "none"));
+        release.GetProperty("summary").GetProperty("stages")[0].GetProperty("title").GetString().ShouldBe("Reviewed");
+
+        var table = await owner.GetStringAsync($"/api/v1/pipeline-projects/{projectId}/releases/1/outputs/loops");
+        table.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).ShouldBe([SurveyLoopsStep.Header, "\"survey\",4,0.5,33.3,5,0.3,0.3,0.2,\"1@a - 2@a - 1@a\""]);
+
+        await using var bundle = new MemoryStream(await owner.GetByteArrayAsync($"/api/v1/pipeline-projects/{projectId}/releases/1/outputs/everything"));
+        await using var zip = new ZipArchive(bundle);
+        zip.Entries.Select(e => e.FullName.EndsWith(".lox", StringComparison.Ordinal) ? "*.lox" : e.FullName).Order(StringComparer.Ordinal)
+            .ShouldBe(["*.lox", "steps/loops.csv"]);
+
+        // The same commit again gives the same files, and no second release.
+        var again = await RunAsync(await BuildAndRunAsync(projectId));
+        again.Status.ShouldBe(PipelineStatus.Succeeded, again.ErrorCode);
+        again.ReleaseId.ShouldBe(run.ReleaseId);
+    }
+
+    [Fact]
+    public async Task A_step_that_cannot_make_its_file_fails_the_build_and_leaves_no_release()
+    {
+        // The stand-in compiler leaves the output the bundle is asked for out.
+        var repository = TestGitRepository.Create(filesRoot);
+        repository.Commit(
+            ("therion/main.thconfig", InventedConfig), ("therion/cave.th", InventedSurvey),
+            (PipelineDefinition.FileName, WithSteps.Replace("outputs: [lox, 3d]", "outputs: [lox, plan-pdf]", StringComparison.Ordinal)
+                .Replace("with: { outputs: [lox], steps: [loops] }", "with: { outputs: [plan-pdf] }", StringComparison.Ordinal)));
+        compiler.LeavesOut = path => path.EndsWith(".pdf", StringComparison.Ordinal);
+        var projectId = await LinkAsync(await CreateCaveAsync(), repository.Url, "thconfig");
+
+        var run = await RunAsync(await BuildAndRunAsync(projectId));
+
+        run.Status.ShouldBe(PipelineStatus.Failed);
+        run.ErrorCode.ShouldBe(PipelineFailureSentences.InputMissing);
+        run.ReleaseId.ShouldBeNull();
     }
 
     private async Task<PipelineRun> RunAsync(Guid runId)

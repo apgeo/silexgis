@@ -25,9 +25,10 @@ namespace SilexGis.Api.Features.Pipelines;
 /// Off unless the operator turns it on; publishing after an approval and by hand are always offered.
 /// </param>
 /// <param name="JoinsOffered">Whether a survey may be joined to a linked repository's project here.</param>
+/// <param name="ShellImages">The names of the images a repository's commands may run in; empty, the default, when this server runs none.</param>
 public sealed record PipelineStatusDto(
     bool Enabled, bool CompilerAvailable, int PollMinutes, bool LocalRepositories, string FileSchema, string TemplateSchema,
-    bool PublishEveryBuildOffered, bool JoinsOffered);
+    bool PublishEveryBuildOffered, bool JoinsOffered, IReadOnlyList<string> ShellImages);
 
 /// <summary>A repository linked to a cave. The token is never answered; only whether there is one.</summary>
 /// <param name="EveryCommit">
@@ -232,6 +233,7 @@ public sealed record PipelineWarningDto(string Code, string Message);
 /// <param name="CanTryScale">Whether the caller may try a smaller scale now: its map was too large, a scale may fit it, and they may build the repository.</param>
 /// <param name="CanUseScale">Whether the caller may take this trial's scale for good: a trial that drew every map, and they may change the link's settings.</param>
 /// <param name="JoinTrial">Whether it tries a survey joined to the repository's project: a trial build, which makes no version of the survey, is not run again and is removed with the join.</param>
+/// <param name="Checks">What the definition's checks said of it; empty when it asked for none, or they are not made yet.</param>
 public sealed partial record PipelineRunDto(
     Guid Id,
     PipelineTrigger Trigger,
@@ -263,7 +265,8 @@ public sealed partial record PipelineRunDto(
     PipelineMapTooLargeDto? MapTooLarge,
     bool CanTryScale,
     bool CanUseScale,
-    bool JoinTrial);
+    bool JoinTrial,
+    IReadOnlyList<PipelineCheckResultDto> Checks);
 
 /// <summary>A map that was too large for one page at the scale a build drew it at, and the scales to try instead.</summary>
 /// <param name="DrawnAt">The scale it was drawn at, as 1 to this.</param>

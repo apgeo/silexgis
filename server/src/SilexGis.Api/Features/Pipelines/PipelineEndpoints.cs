@@ -129,6 +129,7 @@ public static class PipelineEndpoints
 
         api.MapPipelineRunEndpoints();
         api.MapPipelinePublishEndpoints();
+        api.MapPipelineCommandEndpoints();
         api.MapPipelineTrialEndpoints();
         api.MapPipelineOwnerEndpoints();
         api.MapPipelineTemplateEndpoints();
@@ -166,7 +167,8 @@ public static class PipelineEndpoints
             PipelineRunEndpoints.FileSchemaName,
             PipelineTemplateSchema.Name,
             settings.Enabled && settings.PublishEveryBuildOffered,
-            Infrastructure.Pipelines.Joins.PipelineJoinOptions.Offered(settings, joins.Value)));
+            Infrastructure.Pipelines.Joins.PipelineJoinOptions.Offered(settings, joins.Value),
+            settings.Enabled ? [.. settings.ShellImages.Where(i => i.Usable).Select(i => i.Name)] : []));
     }
 
     private static async Task<Results<Ok<IReadOnlyList<PipelineProjectDto>>, UnauthorizedHttpResult, ProblemHttpResult>> ListAsync(
@@ -203,7 +205,7 @@ public static class PipelineEndpoints
             .ToListAsync(ct);
         var user = await userAccessor.GetAsync(ct);
         var owners = await ProfileDirectory.ResolveLabelsAsync(
-            db, user, projects.Select(p => p.OwnerUserId).Concat(projects.Select(p => p.AutoPublishBy).OfType<Guid>()).Distinct(), ct);
+            db, user, projects.SelectMany(NamedOn).Distinct(), ct);
         var states = await PipelineTemplateStore.StatesAsync(db, projects.Select(p => p.Template).OfType<string>(), ct);
         var limits = await settings.GetRepositoryBuildLimitsAsync(ct);
         var answer = new List<PipelineProjectDto>(projects.Count);
@@ -557,6 +559,9 @@ public static class PipelineEndpoints
             project.LastSeenCommit = null;
             project.PollErrorCode = null;
             project.SourceChangedAt = clock.GetUtcNow();
+
+            // An administrator allowed the commands of the repository and branch they looked at.
+            PipelineCommandEndpoints.Set(db, project, allowed: false, ctx.UserId, clock.GetUtcNow());
         }
 
         // What is built changes with the source and with the settings. The settings are compared as
@@ -869,7 +874,7 @@ public static class PipelineEndpoints
     {
         var rights = await PipelineAccess.RightsAsync(db, access, ctx, project, cave, ct);
         var owners = await ProfileDirectory.ResolveLabelsAsync(
-            db, user, project.AutoPublishBy is { } by && by != project.OwnerUserId ? [project.OwnerUserId, by] : [project.OwnerUserId], ct);
+            db, user, NamedOn(project), ct);
         var states = await PipelineTemplateStore.StatesAsync(db, project.Template is { } template ? [template] : [], ct);
         var store = await StoreOfAsync(db, project, await settings.GetRepositoryBuildLimitsAsync(ct), ctx, ct);
         var floor = await PipelineRowFloor.OfAsync(db, access, protection, ctx, project, ct);
@@ -884,6 +889,10 @@ public static class PipelineEndpoints
             cave, floor, ct);
         return await PipelineShareEndpoints.WithSharesAsync(answer, access, ctx, project, shares, ct);
     }
+
+    /// <summary>The accounts a link's answer names: whose it is, whom it publishes as, and who allowed its commands.</summary>
+    private static List<Guid> NamedOn(PipelineProject project) =>
+        [.. new[] { project.OwnerUserId, project.AutoPublishBy, project.CommandsAllowedBy }.OfType<Guid>().Distinct()];
 
     /// <summary>What a repository's builds take, how many are kept, and its space limit, as its link shows them.</summary>
     private static async Task<ProjectStore> StoreOfAsync(
@@ -941,7 +950,14 @@ public static class PipelineEndpoints
                 p.AutoPublishSince,
                 [.. p.AutoPublishPowers],
                 p.PublishPausedCode,
-                p.PublishPausedSince));
+                p.PublishPausedSince))
+        {
+            Commands = new PipelineCommandsDto(
+                p.CommandsAllowed,
+                p.CommandsAllowedBy is { } allowedBy ? new PipelineOwnerDto(allowedBy, owners.GetValueOrDefault(allowedBy) ?? string.Empty) : null,
+                p.CommandsAllowedAt,
+                store.MaySetLimit),
+        };
     }
 
     /// <summary>

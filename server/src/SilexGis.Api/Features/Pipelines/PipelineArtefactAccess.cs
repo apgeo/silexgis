@@ -37,7 +37,7 @@ internal static class PipelineArtefactAccess
     /// The kinds a caller who sees the build may be given; every other kind needs the right to read
     /// the link's logs. The outputs alone: the configuration quotes the repository as the log does.
     /// </summary>
-    public static bool ForReaders(string kind) => kind is ArtefactKinds.TherionOutput;
+    public static bool ForReaders(string kind) => kind is ArtefactKinds.TherionOutput or ArtefactKinds.StepFile;
 
     /// <summary>
     /// The artefact of a build the caller may see — and, for a kind that is not for readers, whose

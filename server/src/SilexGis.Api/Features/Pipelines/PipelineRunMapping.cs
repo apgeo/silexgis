@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines;
+using SilexGis.Domain.Pipelines.Checks;
 using SilexGis.Domain.Pipelines.Workers;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
@@ -135,7 +136,10 @@ internal static class PipelineRunMapping
                 && run.CommitSha is not null && run.PlanSchema == RunPlan.CurrentSchema
                 && SameSource(run, actions.CurrentRef, actions.SourceChangedAt),
             CanUseScale: scaleTrial && run.Status == PipelineStatus.Succeeded && tooLarge is null && actions.MayEdit,
-            JoinTrial: run.JoinTrial);
+            JoinTrial: run.JoinTrial,
+            Checks: PipelineCheckResultDto.Of(steps
+                .Where(s => s.StepId == PipelinePlanner.ChecksStepId && s.Status == PipelineStatus.Succeeded)
+                .SelectMany(s => CheckReport.OfResultData(s.ResultData))));
     }
 
     /// <summary>What the build's compile says of a map too large for its page; null when it drew every map, or has not compiled.</summary>

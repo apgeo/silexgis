@@ -24,6 +24,8 @@ export const ARTEFACT_KINDS = [
   'therion.inputs',
   'git.snapshot',
   'pipeline.file',
+  'quality.report',
+  'step.file',
 ] as const;
 
 /** The places on the server itself where a step runs, by the names its attempts keep; any other is a build machine's own name. */
@@ -50,7 +52,7 @@ export const CONFINEMENTS = ['landlock', 'bwrap', 'none'] as const;
 export const CONFINEMENT_SCOPES = ['signal', 'abstract-unix-socket', 'tcp'] as const;
 
 /** The step types a build is made of, by id without their version. */
-export const STEP_TYPES = ['git.fetch', 'join.apply', 'therion.inputs', 'therion.compile', 'release.record', 'ingest.upload', 'ingest.archive'] as const;
+export const STEP_TYPES = ['git.fetch', 'join.apply', 'therion.inputs', 'therion.compile', 'release.record', 'quality.check', 'files.bundle', 'survey.loops', 'run.shell', 'ingest.upload', 'ingest.archive'] as const;
 
 /** Processor time, from milliseconds: under a minute in seconds with one decimal, else minutes and seconds. */
 export function formatCpuTime(ms: number, language: string = i18n.language || 'en'): string {

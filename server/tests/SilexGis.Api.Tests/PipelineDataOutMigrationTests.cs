@@ -66,6 +66,7 @@ public sealed class PipelineDataOutMigrationTests(PostgresFixture postgres) : IA
         var failed = Guid.CreateVersion7();
         var modelFile = Guid.CreateVersion7();
         var model = Guid.CreateVersion7();
+        var releaseId = Guid.CreateVersion7();
 
         await MigrationFixtureSql.ExecuteAsync(connectionString, $"""
             {MigrationFixtureSql.User(owner, "migration-dataout-owner")}
@@ -80,21 +81,30 @@ public sealed class PipelineDataOutMigrationTests(PostgresFixture postgres) : IA
                    ('{failed}', '{project}', 0, 'refs/heads/main', 3, '{new string('c', 40)}', now(), now(), now());
             {MigrationFixtureSql.DocumentWithFile(owner, Guid.CreateVersion7(), Guid.CreateVersion7(), modelFile, "Invented model", (short)FileKind.Survey, "model.lox")}
             {MigrationFixtureSql.SurveyModel(model, cave, modelFile, "Invented model")}
+            INSERT INTO pipeline_releases (id, pipeline_project_id, number, run_id, covered_caves, source_ref, commit_sha,
+                definition_hash, definition_source, tools, figures, missing, origin, archive_only, created_at, updated_at)
+            VALUES ('{releaseId}', '{project}', 1, '{built}', ARRAY['{cave}', '{other}']::uuid[], 'main', '{new string('a', 40)}',
+                '{new string('d', 64)}', 0, '{"{}"}', '{"{}"}', '[]', 0, false, now(), now());
+            INSERT INTO pipeline_release_outputs (id, pipeline_release_id, target_id, output_id, path, sha256, size_bytes, part, publish)
+            VALUES ('{Guid.CreateVersion7()}', '{releaseId}', 'main', 'model', 'model.bin', '{new string('1', 64)}', 3, 0, '{"{\"to\":\"model\"}"}'),
+                   ('{Guid.CreateVersion7()}', '{releaseId}', 'main', 'log', 'log.bin', '{new string('2', 64)}', 3, 0, '{"{\"to\":\"none\"}"}');
             """);
 
-        // The tables no update since has touched are written through the model; the link and its
-        // builds, the survey model, and the document with its file, whose tables gain columns, above, by
-        // hand, as they were before it.
-        var store = new PipelineArtefactStore(storeRoot);
+        // The tables no update since has touched are written through the model; the link, its builds
+        // and its release, the survey model, and the document with its file, whose tables gain
+        // columns, above, by hand, as they were before it.
         await using (var db = Context(connectionString))
         {
-            var release = await PublishingTestData.ReleaseAsync(
-                db,
-                store,
-                project,
-                [new MadeUpOutput("main", "model", "model", [1, 2, 3]), new MadeUpOutput("main", "log", "none", [4, 5, 6])],
-                coveredCaves: [cave, other],
-                runId: built);
+            var release = new PipelineRelease
+            {
+                Id = releaseId,
+                PipelineProjectId = project,
+                Number = 1,
+                CoveredCaves = [cave, other],
+                SourceRef = "main",
+                CommitSha = new string('a', 40),
+                DefinitionHash = new string('d', 64),
+            };
             var publication = await PublishingTestData.PublicationAsync(db, release, owner);
             await PublishingTestData.StageAsync(db, publication, cave);
             await PublishingTestData.SlotAsync(db, project, cave, "main", "model", PipelineSlotRole.Model, model, release, publication);
@@ -130,6 +140,9 @@ public sealed class PipelineDataOutMigrationTests(PostgresFixture postgres) : IA
         {
             var link = await db.PipelineProjects.AsNoTracking().SingleAsync(p => p.Id == project);
             link.EventEndpoints.ShouldBeNull("an existing link tells nobody until a build writes what its definition names");
+            link.CommandsAllowed.ShouldBeFalse("nobody has allowed an existing link's commands");
+            var kept = await db.PipelineReleases.AsNoTracking().SingleAsync(r => r.Id == releaseId);
+            (kept.Checks, kept.Stages).ShouldBe(("[]", "[]"), "a release made before it was held to nothing");
             (await db.PipelineRuns.AsNoTracking().CountAsync(r => r.PipelineProjectId == project)).ShouldBe(2);
         }
 

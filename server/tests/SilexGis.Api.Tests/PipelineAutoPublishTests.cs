@@ -10,6 +10,7 @@ using SilexGis.Domain;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Messaging;
+using SilexGis.Domain.Pipelines.Checks;
 using SilexGis.Domain.Pipelines.Publishing;
 using SilexGis.Infrastructure.Pipelines;
 using SilexGis.Infrastructure.Pipelines.Publishing;
@@ -230,6 +231,40 @@ public sealed class PipelineAutoPublishTests(PostgresFixture postgres) : IAsyncL
         ended.ErrorCode.ShouldBe(PublishCodes.DefinitionChanged);
         (await world.LiveAsync()).ShouldBeEmpty();
         world.Fakes.Things.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(CheckResult.Failed, true, ReleaseFollowUpOutcome.Waits)]
+    [InlineData(CheckResult.NotMade, true, ReleaseFollowUpOutcome.Waits)]
+    [InlineData(CheckResult.NotMade, false, ReleaseFollowUpOutcome.Published)]
+    [InlineData(CheckResult.Warned, true, ReleaseFollowUpOutcome.Published)]
+    public async Task A_build_its_checks_hold_back_waits_for_a_person_without_a_pause(string outcome, bool required, ReleaseFollowUpOutcome expected)
+    {
+        await world.SetModeOkAsync("everyBuild");
+        var release = await world.ReleaseAsync(Atlas("a1"));
+        await world.World.DbAsync(db => db.PipelineReleases.Where(r => r.Id == release.Id).ExecuteUpdateAsync(s => s.SetProperty(
+            r => r.Checks, CheckReport.Write([new CheckResult(PipelineChecks.TherionLog, "main", outcome, [], null, required)]))));
+
+        (await world.FollowUpAsync(release)).ShouldBe(expected);
+
+        (await world.LinkRowAsync()).PublishPausedCode.ShouldBeNull();
+        if (expected == ReleaseFollowUpOutcome.Published)
+        {
+            return;
+        }
+
+        (await world.AutomaticPublicationsAsync()).ShouldBeEmpty();
+        (await world.ToldAsync(MessageTemplateCatalog.NotifyPipelineReleaseWaiting)).ShouldContain(world.PublisherId);
+
+        // The dialog names the check, and a person may still publish.
+        var preview = await world.Publisher.GetFromJsonAsync<JsonElement>(
+            $"/api/v1/pipeline-projects/{world.LinkId}/releases/{release.Number}/publish-preview");
+        preview.GetProperty("checks")[0].GetProperty("holdsBack").GetBoolean().ShouldBeTrue();
+        preview.GetProperty("refusal").ValueKind.ShouldBe(JsonValueKind.Null);
+        await world.PublishAsync(release.Number);
+
+        // The next build passes its checks and is published by itself.
+        (await world.FollowUpAsync(await world.ReleaseAsync(Atlas("a2")))).ShouldBe(ReleaseFollowUpOutcome.Published);
     }
 
     [Fact]

@@ -190,6 +190,21 @@ public sealed record PipelineFileDefinition(int Version, string Kind, string? Te
     public IReadOnlyList<string> AfterPublish { get; init; } = [];
 
     /// <summary>
+    /// What each build is checked for before its release may be published by itself, in the file's
+    /// order; null for a definition with none, which keeps the hash it had.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<Checks.PipelineCheck>? Checks { get; init; }
+
+    /// <summary>The steps added after the compiles, in an order they can run in; null for none, which keeps the hash there was.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<Steps.PipelineExtraStep>? Steps { get; init; }
+
+    /// <summary>The stages between a build and what the cave shows, in the file's order; null for none, which keeps the hash there was.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<Stages.PipelineStageRule>? Stages { get; init; }
+
+    /// <summary>
     /// The run's definition hash: the canonical JSON hash of the resolved definition, before the
     /// installation's defaults are put in. The layout, comments and key order of a file do not
     /// change it; any value, and a template's body, do.
@@ -327,8 +342,39 @@ public static class PipelineFile
 
     /// <summary>One outside address named twice in the steps that follow a build, or in those that follow a publication.</summary>
     public const string EndpointTwice = "pipeline.file_endpoint_twice";
+
     /// <summary>Two outputs of a target ask to be read as its survey's data.</summary>
     public const string DataTwice = "pipeline.file_data_twice";
+
+    /// <summary>Something names a target the definition does not have.</summary>
+    public const string TargetUnknown = "pipeline.file_target_unknown";
+
+    /// <summary>A check this server does not make.</summary>
+    public const string CheckUnknown = "pipeline.file_check_unknown";
+
+    /// <summary>One check asked for twice of the same target.</summary>
+    public const string CheckTwice = "pipeline.file_check_twice";
+
+    /// <summary>A step this server does not have.</summary>
+    public const string StepUnknown = "pipeline.file_step_unknown";
+
+    /// <summary>More steps than a definition may add.</summary>
+    public const string StepsTooMany = "pipeline.file_steps_too_many";
+
+    /// <summary>A step does not say which of several targets it belongs to.</summary>
+    public const string StepTargetNeeded = "pipeline.file_step_target_needed";
+
+    /// <summary>A step is to be given an output its target does not have.</summary>
+    public const string StepOutputUnknown = "pipeline.file_step_output_unknown";
+
+    /// <summary>A step or a stage needs one the definition does not have.</summary>
+    public const string NeedsUnknown = "pipeline.file_needs_unknown";
+
+    /// <summary>Steps or stages that need one another in a circle.</summary>
+    public const string NeedsCycle = "pipeline.file_needs_cycle";
+
+    /// <summary>A stage has a name that means something else already.</summary>
+    public const string StageReserved = "pipeline.file_stage_reserved";
 
     /// <summary>
     /// The endings of a file a build takes from the configuration's own exports: a drawing, a model,

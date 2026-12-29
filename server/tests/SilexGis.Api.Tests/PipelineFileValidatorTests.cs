@@ -353,17 +353,259 @@ public sealed class PipelineFileValidatorTests
             (PipelineFile.FeatureUnsupported, 6, 5),
             (PipelineFile.FeatureUnsupported, 9, 46),
             (PipelineFile.FeatureUnsupported, 10, 38),
-            (PipelineFile.FeatureUnsupported, 11, 1),
+            // A check names one of the catalogue and its limits; a bare word is not one.
+            (PipelineFile.Schema, 12, 5),
 
             // A step after a publication is in this version; a bare word is not one.
             (PipelineFile.Schema, 14, 5),
         ]);
     }
 
+    private static string WithChecks(string checks) => Example + "checks:\n" + checks;
+
+    [Fact]
+    public void Checks_name_what_they_look_at_and_the_most_there_may_be()
+    {
+        var result = Validate(WithChecks("""
+              - uses: quality.therion-log
+                with: { fail-on: { errors: 0, loop-closure: 2.5 }, warn-on: { warnings: 0 } }
+              - uses: quality.survey-model
+                target: main
+                with: { warn-on: { longest-leg: 60 } }
+
+            """));
+
+        result.Problems.ShouldBeEmpty();
+        var checks = result.Definition!.Checks.ShouldNotBeNull();
+        checks.Select(c => (c.Uses, c.Target)).ShouldBe([("quality.therion-log", null), ("quality.survey-model", "main")]);
+        checks[0].FailOn!.OrderBy(l => l.Key, StringComparer.Ordinal).ShouldBe([new("errors", 0), new("loop-closure", 2.5)]);
+        checks[0].WarnOn!.ShouldHaveSingleItem().ShouldBe(new KeyValuePair<string, double>("warnings", 0));
+        checks[1].FailOn.ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_file_without_checks_hashes_as_it_did_before_there_were_any()
+    {
+        var without = Validate(Example).Definition!;
+        without.Checks.ShouldBeNull();
+        System.Text.Json.JsonSerializer.Serialize(without, System.Text.Json.JsonSerializerOptions.Web).ShouldNotContain("checks");
+        Validate(WithChecks("  - uses: quality.therion-log\n    with: { fail-on: { errors: 0 } }\n")).Definition!.Hash().ShouldNotBe(without.Hash());
+    }
+
+    public static TheoryData<string, string, string, string> WrongChecks() => new()
+    {
+        { "a check of no catalogue", "  - uses: quality.nothing\n    with: { fail-on: { errors: 0 } }\n", PipelineFile.CheckUnknown, "/checks/0/uses" },
+        { "a name every object has", "  - uses: constructor\n    with: { fail-on: { errors: 0 } }\n", PipelineFile.CheckUnknown, "/checks/0/uses" },
+        { "another name every object has", "  - uses: __proto__\n    with: { fail-on: { errors: 0 } }\n", PipelineFile.CheckUnknown, "/checks/0/uses" },
+        { "a check of a later version", "  - uses: quality.survey-report\n    with: { fail-on: { errors: 0 } }\n", PipelineFile.FeatureUnsupported, "/checks/0/uses" },
+        { "a target the file does not have", "  - uses: quality.therion-log\n    target: other\n    with: { fail-on: { errors: 0 } }\n", PipelineFile.TargetUnknown, "/checks/0/target" },
+        { "a path for a target", "  - uses: quality.therion-log\n    target: ../../etc\n    with: { fail-on: { errors: 0 } }\n", PipelineFile.Schema, "/checks/0/target" },
+        { "the same check twice", "  - uses: quality.therion-log\n    with: { fail-on: { errors: 0 } }\n  - uses: quality.therion-log\n    with: { warn-on: { warnings: 0 } }\n", PipelineFile.CheckTwice, "/checks/1" },
+        { "a kind the check does not count", "  - uses: quality.therion-log\n    with: { fail-on: { longest-leg: 5 } }\n", PipelineFile.Schema, "/checks/0/with/fail-on/longest-leg" },
+        { "a kind named like an object's own", "  - uses: quality.therion-log\n    with: { fail-on: { hasOwnProperty: 5 } }\n", PipelineFile.Schema, "/checks/0/with/fail-on/hasOwnProperty" },
+        { "a limit below nothing", "  - uses: quality.therion-log\n    with: { fail-on: { errors: -1 } }\n", PipelineFile.Schema, "/checks/0/with/fail-on/errors" },
+        { "a limit that is no number", "  - uses: quality.therion-log\n    with: { fail-on: { errors: many } }\n", PipelineFile.Schema, "/checks/0/with/fail-on/errors" },
+    };
+
     [Theory]
-    [InlineData("stages: []\n")]
-    [InlineData("steps: []\n")]
-    public void The_designs_other_top_level_keys_are_not_in_this_version(string extra) =>
+    [MemberData(nameof(WrongChecks))]
+    public void A_wrong_check_is_refused_once_with_its_code_at_its_place(string what, string checks, string code, string pointer)
+    {
+        var result = Validate(WithChecks(checks));
+
+        result.Definition.ShouldBeNull(what);
+        result.Problems.Select(p => (p.Code, p.Pointer)).ShouldBe([(code, pointer)], what);
+        PipelineFailureSentences.Codes.ShouldContain(code);
+    }
+
+    [Theory]
+    [InlineData("  - uses: quality.therion-log\n")]
+    [InlineData("  - uses: quality.therion-log\n    with: {}\n")]
+    [InlineData("  - uses: quality.therion-log\n    with: { fail-on: {} }\n")]
+    [InlineData("  - uses: quality.therion-log\n    fail-on: { errors: 0 }\n")]
+    [InlineData("  - with: { fail-on: { errors: 0 } }\n")]
+    [InlineData("  - {}\n")]
+    [InlineData("  - [[[[[[]]]]]]\n")]
+    public void A_check_that_says_nothing_is_refused_by_the_schema(string checks)
+    {
+        var result = Validate(WithChecks(checks));
+
+        result.Definition.ShouldBeNull();
+        result.Problems.ShouldNotBeEmpty();
+        result.Problems.ShouldAllBe(p => p.Code == PipelineFile.Schema && p.Pointer!.StartsWith("/checks/0"));
+    }
+
+    [Fact]
+    public void A_long_list_of_checks_is_refused_and_answered_in_a_bounded_list()
+    {
+        var many = string.Concat(Enumerable.Range(0, 60).Select(i => $"  - uses: x{i}\n    with: {{ fail-on: {{ errors: 0 }} }}\n"));
+
+        var problems = Validate(WithChecks(many)).Problems;
+
+        problems.Count.ShouldBeInRange(1, 50);
+    }
+
+    private const string TwoTargets = """
+        version: 1
+        kind: therion-project
+        targets:
+          - { id: main, thconfig: a.thconfig, outputs: [lox, 3d] }
+          - { id: side, thconfig: b.thconfig }
+
+        """;
+
+    [Fact]
+    public void Steps_are_put_in_an_order_they_can_run_in_and_taking_a_steps_file_is_needing_it()
+    {
+        var result = Validate(TwoTargets + """
+            steps:
+              - { id: all, uses: files.bundle, target: main, with: { outputs: [3d], steps: [loops] } }
+              - { id: loops, uses: survey.loops, target: main }
+              - { id: other, uses: files.bundle, target: side, needs: [all], with: { outputs: [lox] } }
+            """);
+
+        result.Problems.ShouldBeEmpty();
+        var steps = result.Definition!.Steps.ShouldNotBeNull();
+        steps.Select(s => s.Id).ShouldBe(["loops", "all", "other"]);
+        steps[1].Needs.ShouldBe(["loops"]);
+        steps[1].Outputs.ShouldBe(["3d"]);
+        steps[2].Target.ShouldBe("side");
+    }
+
+    [Fact]
+    public void A_step_of_a_file_with_one_target_need_not_name_it()
+    {
+        Validate(Example + "steps: [ { id: loops, uses: survey.loops } ]\n").Definition!.Steps!.ShouldHaveSingleItem().Target.ShouldBe("main");
+    }
+
+    public static TheoryData<string, string, string, string> WrongSteps() => new()
+    {
+        { "a step of no catalogue", "[ { id: a, uses: files.nothing, target: main } ]", PipelineFile.StepUnknown, "/steps/0/uses" },
+        { "a name every object has", "[ { id: a, uses: constructor, target: main } ]", PipelineFile.StepUnknown, "/steps/0/uses" },
+        { "another name every object has", "[ { id: a, uses: __proto__, target: main } ]", PipelineFile.StepUnknown, "/steps/0/uses" },
+        { "a path for a step", "[ { id: a, uses: ../../bin/sh, target: main } ]", PipelineFile.StepUnknown, "/steps/0/uses" },
+        { "commands in no image", "[ { id: a, uses: run.shell, target: main, with: { script: 'true' } } ]", PipelineFile.Schema, "/steps/0/with" },
+        { "commands in an image's address", "[ { id: a, uses: run.shell, target: main, with: { image: 'evil.example/x:latest', script: 'true' } } ]", PipelineFile.Schema, "/steps/0/with/image" },
+        { "commands that ask for the network", "[ { id: a, uses: run.shell, target: main, with: { image: tools, script: 'true', network: egress } } ]", PipelineFile.Schema, "/steps/0/with/network" },
+        { "commands that ask for a secret", "[ { id: a, uses: run.shell, target: main, with: { image: tools, script: 'true', secrets: [token] } } ]", PipelineFile.Schema, "/steps/0/with/secrets" },
+        { "commands without end", "[ { id: a, uses: run.shell, target: main, with: { image: tools, script: 'true', seconds: 999999 } } ]", PipelineFile.Schema, "/steps/0/with/seconds" },
+        { "a step that takes commands' settings", "[ { id: a, uses: files.bundle, target: main, with: { script: 'true' } } ]", PipelineFile.Schema, "/steps/0/with/script" },
+        { "an id that climbs out", "[ { id: ../../a, uses: survey.loops, target: main } ]", PipelineFile.Schema, "/steps/0/id" },
+        { "no target among several", "[ { id: a, uses: survey.loops } ]", PipelineFile.StepTargetNeeded, "/steps/0" },
+        { "a target the file does not have", "[ { id: a, uses: survey.loops, target: other } ]", PipelineFile.TargetUnknown, "/steps/0/target" },
+        { "one id twice", "[ { id: a, uses: survey.loops, target: main }, { id: a, uses: survey.loops, target: side } ]", PipelineFile.IdDuplicate, "/steps/1/id" },
+        { "an outputs name", "[ { id: lox, uses: survey.loops, target: main } ]", PipelineFile.IdDuplicate, "/steps/0/id" },
+        { "an output its target does not make", "[ { id: a, uses: files.bundle, target: main, with: { outputs: [plan-pdf] } } ]", PipelineFile.StepOutputUnknown, "/steps/0/with/outputs/0" },
+        { "an output that climbs out", "[ { id: a, uses: files.bundle, target: main, with: { outputs: [../../etc/passwd] } } ]", PipelineFile.Schema, "/steps/0/with/outputs/0" },
+        { "a step that is not there", "[ { id: a, uses: survey.loops, target: main, needs: [b] } ]", PipelineFile.NeedsUnknown, "/steps/0" },
+        { "a step that needs itself", "[ { id: a, uses: survey.loops, target: main, needs: [a] } ]", PipelineFile.NeedsCycle, "/steps/0" },
+        { "a circle through the files taken", "[ { id: a, uses: files.bundle, target: main, with: { steps: [b] } }, { id: b, uses: survey.loops, target: main, needs: [a] } ]", PipelineFile.NeedsCycle, "/steps/0" },
+    };
+
+    [Theory]
+    [MemberData(nameof(WrongSteps))]
+    public void A_wrong_step_is_refused_once_with_its_code_at_its_place(string what, string steps, string code, string pointer)
+    {
+        var result = Validate(TwoTargets + "steps: " + steps + "\n");
+
+        result.Definition.ShouldBeNull(what);
+        result.Problems.Select(p => (p.Code, p.Pointer)).ShouldBe([(code, pointer)], what);
+        PipelineFailureSentences.Codes.ShouldContain(code);
+    }
+
+    [Fact]
+    public void More_steps_than_a_file_may_have_are_refused_once_however_many_they_are()
+    {
+        static string Steps(int count) =>
+            TwoTargets + "steps:\n" + string.Concat(Enumerable.Range(0, count).Select(i => $"  - {{ id: s{i}, uses: survey.loops, target: main }}\n"));
+
+        Validate(Steps(PipelineYamlReader.MaxItems)).Problems.Select(p => p.Code).ShouldBe([PipelineFile.StepsTooMany]);
+
+        // A list longer than any the format has is given up on while it is read.
+        PipelineYamlReader.Read(Encoding.UTF8.GetBytes(Steps(300))).Problem.ShouldNotBeNull().Code.ShouldBe(PipelineFile.TooLarge);
+    }
+
+    [Fact]
+    public void A_long_list_of_needs_is_refused_and_answered_in_a_bounded_list()
+    {
+        static string Names(int count) => string.Join(", ", Enumerable.Range(0, count).Select(i => $"n{i}"));
+        static string[] Files(int needs) =>
+        [
+            TwoTargets + $"steps: [ {{ id: a, uses: survey.loops, target: main, needs: [{Names(needs)}] }} ]\n",
+            TwoTargets + $"stages: [ {{ id: a, needs: [{Names(needs)}] }} ]\n",
+        ];
+
+        foreach (var file in Files(PipelineYamlReader.MaxItems))
+        {
+            Validate(file).Problems.Count.ShouldBeInRange(1, 50);
+        }
+
+        foreach (var file in Files(5000))
+        {
+            PipelineYamlReader.Read(Encoding.UTF8.GetBytes(file)).Problem.ShouldNotBeNull().Code.ShouldBe(PipelineFile.TooLarge);
+        }
+    }
+
+    [Fact]
+    public void Stages_say_who_may_move_a_release_there_and_what_it_must_have_passed()
+    {
+        var result = Validate(TwoTargets + """
+            stages:
+              - { id: drawn, title: Drawn, who: build, checks: any }
+              - { id: reviewed, needs: [drawn] }
+              - { id: live, needs: [reviewed] }
+            """);
+
+        result.Problems.ShouldBeEmpty();
+        var stages = result.Definition!.Stages.ShouldNotBeNull();
+        stages.Select(s => (s.Id, s.Title, s.Who, s.Checks)).ShouldBe(
+            [("drawn", "Drawn", "build", "any"), ("reviewed", null, "publish", "passed"), ("live", null, "publish", "any")]);
+        stages[2].Needs.ShouldBe(["reviewed"]);
+    }
+
+    public static TheoryData<string, string, string, string> WrongStages() => new()
+    {
+        { "the name of the newest release", "[ { id: preview } ]", PipelineFile.StageReserved, "/stages/0/id" },
+        { "a title for what is published", "[ { id: live, title: Shown } ]", PipelineFile.StageReserved, "/stages/0/id" },
+        { "who may publish", "[ { id: live, who: build } ]", PipelineFile.StageReserved, "/stages/0/id" },
+        { "one id twice", "[ { id: a }, { id: a } ]", PipelineFile.IdDuplicate, "/stages/1/id" },
+        { "a stage that is not there", "[ { id: a, needs: [constructor] } ]", PipelineFile.NeedsUnknown, "/stages/0" },
+        { "a circle", "[ { id: a, needs: [b] }, { id: b, needs: [a] } ]", PipelineFile.NeedsCycle, "/stages/0" },
+        { "a circle through what is published", "[ { id: a, needs: [live] }, { id: live, needs: [a] } ]", PipelineFile.NeedsCycle, "/stages/0" },
+        { "somebody else", "[ { id: a, who: everybody } ]", PipelineFile.Schema, "/stages/0/who" },
+        { "an id that climbs out", "[ { id: ../../a } ]", PipelineFile.Schema, "/stages/0/id" },
+        { "a name every object has as a member", "[ { id: a, __proto__: 1 } ]", PipelineFile.Schema, "/stages/0/__proto__" },
+    };
+
+    [Theory]
+    [MemberData(nameof(WrongStages))]
+    public void A_wrong_stage_is_refused_once_with_its_code_at_its_place(string what, string stages, string code, string pointer)
+    {
+        var result = Validate(TwoTargets + "stages: " + stages + "\n");
+
+        result.Definition.ShouldBeNull(what);
+        result.Problems.Select(p => (p.Code, p.Pointer)).ShouldBe([(code, pointer)], what);
+        PipelineFailureSentences.Codes.ShouldContain(code);
+    }
+
+    [Theory]
+    [InlineData("steps")]
+    [InlineData("stages")]
+    [InlineData("checks")]
+    public void A_section_nested_as_deep_as_the_reader_lets_it_is_refused_by_the_schema(string section)
+    {
+        var deep = new string('[', PipelineYamlReader.MaxDepth - 2) + new string(']', PipelineYamlReader.MaxDepth - 2);
+
+        var problems = Validate(TwoTargets + $"{section}: {deep}\n").Problems;
+
+        problems.ShouldNotBeEmpty();
+        problems.ShouldAllBe(p => p.Code == PipelineFile.Schema);
+    }
+
+    [Theory]
+    [InlineData("scans: []\n")]
+    [InlineData("scans:\n  - id: main\n    file: scans/main.laz\n")]
+    public void Scans_are_named_by_the_design_and_not_in_this_version(string extra) =>
         SingleProblem(Example + extra, PipelineFile.FeatureUnsupported, 12, 1);
 
     [Fact]

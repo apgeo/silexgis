@@ -112,6 +112,7 @@ const required = {
   SILEXGIS__Analysis__Whitebox__Mode: 'service',
   SILEXGIS__Scans__ProcessingEnabled: 'true',
   SILEXGIS__Karstnet__Enabled: 'true',
+  SILEXGIS_SHELL_IMAGE: `docker.io/library/debian@sha256:${'0'.repeat(64)}`,
   SILEXGIS_PGADMIN_PASSWORD: 'x',
   SILEXGIS_PGADMIN_EMAIL: 'admin@example.org',
   SILEXGIS_OTEL_API_KEY: 'x',
@@ -143,6 +144,7 @@ describe('the compose files resolve together', () => {
       'docker-compose.whitebox.yml',
       'docker-compose.scans.yml',
       'docker-compose.karstnet.yml',
+      'docker-compose.shell.yml',
       'docker-compose.convert.yml',
       'docker-compose.pgadmin.yml',
       'docker-compose.otel.yml',
@@ -211,6 +213,43 @@ describe('the build worker', () => {
       assert.ok(service.security_opt?.includes('no-new-privileges:true'), `${name} may not gain privileges`);
       assert.equal(service.ports, undefined, `${name} publishes a port`);
     }
+  });
+});
+
+// The runner of a repository's own commands: what holds them is mostly how its container is run.
+describe('the command runner overlay', () => {
+  const available = spawnSync('docker', ['compose', 'version'], { encoding: 'utf8' }).status === 0;
+  const skip = available ? false : 'docker compose is not installed';
+  const files = ['docker-compose.yml', 'docker-compose.shell.yml'];
+
+  it('gives the runner no network, no privilege and no writable filesystem but the shared folder', { skip }, () => {
+    const { shell } = resolve(files).services;
+    assert.equal(shell.network_mode, 'none');
+    assert.equal(shell.networks, undefined);
+    assert.equal(shell.ports, undefined);
+    assert.equal(shell.read_only, true);
+    assert.deepEqual(shell.cap_drop, ['ALL']);
+    assert.deepEqual(shell.security_opt, ['no-new-privileges:true']);
+    assert.ok(Number(shell.mem_limit) > 0 && shell.pids_limit > 0 && shell.cpus > 0, 'limits on memory, processes and processors');
+    assert.deepEqual(shell.volumes.map((v) => [v.type, v.source, v.target]), [['volume', 'silexgis-shell-work', '/work']]);
+  });
+
+  it('gives the runner none of the application\'s settings', { skip }, () => {
+    const { shell } = resolve(files).services;
+    assert.equal(shell.env_file, undefined);
+    assert.deepEqual(Object.keys(shell.environment).sort(), [
+      'SILEXGIS_SHELL_FILE_BYTES', 'SILEXGIS_SHELL_MEMORY_BYTES', 'SILEXGIS_SHELL_TASKS', 'SILEXGIS_SHELL_TIMEOUT_SECONDS',
+    ]);
+  });
+
+  it('builds the runner from the image the application is told of', { skip }, () => {
+    const { api, shell } = resolve(files).services;
+    assert.equal(api.environment.SILEXGIS__Pipeline__ShellImages__0__Image, shell.build.args.SILEXGIS_SHELL_IMAGE);
+  });
+
+  it('offers no image without the overlay', { skip }, () => {
+    const { api } = resolve(['docker-compose.yml']).services;
+    assert.deepEqual(Object.keys(api.environment).filter((k) => k.includes('ShellImages')), []);
   });
 });
 

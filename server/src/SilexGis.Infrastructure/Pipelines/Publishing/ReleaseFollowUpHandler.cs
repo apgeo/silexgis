@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Pipelines.Checks;
 using SilexGis.Domain.Pipelines.Publishing;
 using SilexGis.Infrastructure.Jobs;
 using SilexGis.Infrastructure.Permissions;
@@ -47,7 +48,8 @@ public enum ReleaseFollowUpOutcome
 /// In order, the first that holds decides: not newer than Live for any of its targets — nothing;
 /// publishing by hand — it waits; the mode does not take it (after an approval, a release nobody
 /// approved; every build, on a server that no longer offers that, which pauses); not the link's last
-/// seen commit — a build of an older commit run again never moves Live; its automatic publication
+/// seen commit — a build of an older commit run again never moves Live; a check of its definition
+/// holds it back, or it has not been on a stage its definition asks for first; its automatic publication
 /// failed already — it waits for a person rather than failing again; a publication of the link
 /// applying — it waits, and that publication's end tries it again; then, each pausing with its own
 /// code: nobody to publish as, that account no longer fit to publish, a plan that refuses, a power a
@@ -138,6 +140,19 @@ public sealed class ReleaseFollowUpHandler(
 
         // A build of an older commit run again is a release like any other, published by hand only.
         if (!string.Equals(project.LastSeenCommit, release.CommitSha, StringComparison.Ordinal))
+        {
+            return ReleaseFollowUpOutcome.Waits;
+        }
+
+        // A build its own definition holds back is for a person to look at and publish by hand. It is
+        // no pause: the next build that passes its checks is published as any other.
+        if (CheckReport.Blocks(release.Checks))
+        {
+            return ReleaseFollowUpOutcome.Waits;
+        }
+
+        // Its definition asks for a stage first. Putting it there queues this release once more.
+        if (await ReleaseStages.LiveRefusalAsync(db, release, ct) is not null)
         {
             return ReleaseFollowUpOutcome.Waits;
         }

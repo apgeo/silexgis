@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines;
+using SilexGis.Domain.Pipelines.Checks;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines;
 using SilexGis.Infrastructure.Pipelines.Publishing;
@@ -184,7 +185,8 @@ internal static class PipelineReleaseMapping
     /// may open the publication that made it Live and the newer releases (<paramref name="floor"/>).
     /// </remarks>
     public static async Task<IReadOnlyList<PipelineReleaseSummaryDto>> SummariesAsync(
-        SilexGisDbContext db, Guid projectId, IReadOnlyList<PipelineRelease> releases, PipelineRowFloor floor, CancellationToken ct)
+        SilexGisDbContext db, Guid projectId, IReadOnlyList<PipelineRelease> releases, PipelineRowFloor floor,
+        PipelineProjectRights rights, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(floor);
         var ids = releases.Select(r => r.Id).ToList();
@@ -198,6 +200,13 @@ internal static class PipelineReleaseMapping
         var newest = (await floor.OpenAsync(lists, r => r.CoveredCaves, ct)).Select(r => (int?)r.Number).FirstOrDefault();
         var runIds = releases.Select(r => r.RunId).OfType<Guid>().ToList();
         var runs = (await db.PipelineRuns.AsNoTracking().Where(r => runIds.Contains(r.Id)).Select(r => r.Id).ToListAsync(ct)).ToHashSet();
+        var points = await ReleaseStages.NewestMovesAsync(db, projectId, ct);
+        var been = (await db.PipelineStageMoves.AsNoTracking()
+                .Where(m => ids.Contains(m.PipelineReleaseId))
+                .Select(m => new { m.PipelineReleaseId, m.Name })
+                .Distinct()
+                .ToListAsync(ct))
+            .ToLookup(m => m.PipelineReleaseId, m => m.Name);
         return [.. releases.Select(r => new PipelineReleaseSummaryDto(
             r.Number,
             r.SourceRef,
@@ -211,13 +220,16 @@ internal static class PipelineReleaseMapping
             r.Number == newest,
             FiguresOf(r.Figures),
             MissingOf(r.Missing),
-            r.RunId is { } run && runs.Contains(run) ? run : null))];
+            r.RunId is { } run && runs.Contains(run) ? run : null,
+            PipelineCheckResultDto.Of(CheckReport.Read(r.Checks)),
+            PipelineStageEndpoints.Of(r, been[r.Id].ToHashSet(StringComparer.Ordinal), points, rights)))];
     }
 
     /// <summary>A release's page: its summary, its manifest one row per output, and the publications that published it the caller may open.</summary>
-    public static async Task<PipelineReleaseDto> ToDtoAsync(SilexGisDbContext db, PipelineRelease release, PipelineRowFloor floor, CancellationToken ct)
+    public static async Task<PipelineReleaseDto> ToDtoAsync(
+        SilexGisDbContext db, PipelineRelease release, PipelineRowFloor floor, PipelineProjectRights rights, CancellationToken ct)
     {
-        var summary = (await SummariesAsync(db, release.PipelineProjectId, [release], floor, ct))[0];
+        var summary = (await SummariesAsync(db, release.PipelineProjectId, [release], floor, rights, ct))[0];
         var files = await db.PipelineReleaseOutputs.AsNoTracking()
             .Where(o => o.PipelineReleaseId == release.Id)
             .OrderBy(o => o.TargetId).ThenBy(o => o.OutputId).ThenBy(o => o.Part)

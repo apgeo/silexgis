@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Text.RegularExpressions;
+using SilexGis.Domain.Pipelines;
+
 namespace SilexGis.Infrastructure.Pipelines;
 
 /// <summary>
@@ -158,6 +161,16 @@ public sealed class PipelineOptions
     /// </summary>
     public bool WebhookAllowInternalAddresses { get; set; }
 
+    /// <summary>
+    /// The images a repository's commands may run in, each with a command runner of its own beside
+    /// the application. Empty, the default, no repository runs any command.
+    /// </summary>
+    public IList<ShellImageOptions> ShellImages { get; } = [];
+
+    /// <summary>The image offered under <paramref name="name"/>; null when there is none, or its entry is incomplete.</summary>
+    public ShellImageOptions? ShellImage(string name) =>
+        ShellImages.FirstOrDefault(i => i.Usable && string.Equals(i.Name, name, StringComparison.Ordinal));
+
     /// <summary>Whether events are recorded and messages sent at all.</summary>
     public bool WebhookDeliveryOn => WebhookPollSeconds > 0;
 
@@ -205,4 +218,29 @@ public sealed class PipelineOptions
         string.IsNullOrWhiteSpace(configured)
             ? Path.Combine(Path.GetFullPath(filesRoot, AppContext.BaseDirectory), defaultName)
             : Path.GetFullPath(configured, AppContext.BaseDirectory);
+}
+
+/// <summary>An image the operator offers a repository's commands.</summary>
+public sealed partial class ShellImageOptions
+{
+    /// <summary>What a pipeline file calls it: as an id is written there, small letters, digits and single hyphens.</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>The image the runner was built from, by its digest: <c>name@sha256:</c> and 64 digits.</summary>
+    public string Image { get; set; } = string.Empty;
+
+    /// <summary>The folder the application and that image's runner share, and nothing else.</summary>
+    public string WorkDir { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Whether the entry says all three things as they must be said. An image named by a tag alone is
+    /// not usable: a tag can be another image tomorrow.
+    /// </summary>
+    public bool Usable => PlainName().IsMatch(Name) && PinnedImage().IsMatch(Image) && Path.IsPathFullyQualified(WorkDir);
+
+    [GeneratedRegex(@"\A(?=.{1,40}\z)[a-z](?:-?[a-z0-9])*\z")]
+    private static partial Regex PlainName();
+
+    [GeneratedRegex(@"\A[A-Za-z0-9][A-Za-z0-9._/:-]{0,300}@sha256:[0-9a-f]{64}\z")]
+    private static partial Regex PinnedImage();
 }

@@ -5,6 +5,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Json.Schema;
 using SilexGis.Domain.Pipelines;
+using SilexGis.Domain.Pipelines.Checks;
+using SilexGis.Domain.Pipelines.Steps;
 
 namespace SilexGis.Infrastructure.Pipelines.Planning;
 
@@ -41,7 +43,12 @@ namespace SilexGis.Infrastructure.Pipelines.Planning;
 public static class PipelineFileValidator
 {
     /// <summary>Keys the design of the pipeline file has and this version does not, by where they may appear.</summary>
-    private static readonly HashSet<string> LaterTopLevelKeys = new(StringComparer.Ordinal) { "checks", "stages", "steps" };
+    /// <remarks>
+    /// <c>scans</c> changes nothing a build makes. The version that reads it keeps it out of the
+    /// definition's hash, as the addresses told after a build are: naming a scan must not make every
+    /// survey compile again.
+    /// </remarks>
+    private static readonly HashSet<string> LaterTopLevelKeys = new(StringComparer.Ordinal) { "scans" };
 
     private static readonly HashSet<string> LaterTargetKeys = new(StringComparer.Ordinal) { "needs", "from-thconfig", "publish" };
 
@@ -58,7 +65,11 @@ public static class PipelineFileValidator
     private static readonly HashSet<string> LaterExportKeys = new(StringComparer.Ordinal) { "encoding" };
 
     /// <summary>The sections of a definition a file may give over its template's, each replacing the template's whole.</summary>
-    private static readonly string[] Sections = ["targets", PipelineFileRules.AfterBuildKey, PipelineFileRules.AfterPublishKey];
+    private static readonly string[] Sections =
+    [
+        "targets", PipelineFileRules.StepsKey, PipelineFileRules.ChecksKey, PipelineFileRules.StagesKey,
+        PipelineFileRules.AfterBuildKey, PipelineFileRules.AfterPublishKey,
+    ];
 
     /// <summary>The one step that may follow a build or a publication in this version.</summary>
     private const string WebhookStep = "webhook";
@@ -276,6 +287,32 @@ public static class PipelineFileValidator
             return;
         }
 
+        if (error.Keyword == "const" && JsonPointers.Segments(pointer) is [PipelineFileRules.ChecksKey, var check, "uses"] && IsIndex(check, out _)
+            && Text(Find(document, pointer)) is { } asked)
+        {
+            problems.AddAtValue(
+                asked == PipelineChecks.SurveyReport ? PipelineFile.FeatureUnsupported : PipelineFile.CheckUnknown,
+                asked == PipelineChecks.SurveyReport
+                    ? "The report on the survey's own files is not in this version of SilexGIS."
+                    : $"This server makes no check '{PipelineFile.Quote(asked)}'.",
+                pointer);
+            return;
+        }
+
+        if (error.Keyword == "maxItems" && pointer == "/" + PipelineFileRules.StepsKey)
+        {
+            problems.AddAtValue(
+                PipelineFile.StepsTooMany, $"A pipeline file adds at most {ExtraSteps.MaxSteps} steps.", JsonPointers.Append(pointer, ExtraSteps.MaxSteps));
+            return;
+        }
+
+        if (error.Keyword == "const" && JsonPointers.Segments(pointer) is [PipelineFileRules.StepsKey, var added, "uses"] && IsIndex(added, out _)
+            && Text(Find(document, pointer)) is { } wanted)
+        {
+            problems.AddAtValue(PipelineFile.StepUnknown, $"This server has no step '{PipelineFile.Quote(wanted)}'.", pointer);
+            return;
+        }
+
         if (error.Keyword == "enum" && JsonPointers.Last(JsonPointers.Parent(pointer)) == "bind"
             && Text(Find(document, pointer)) is { } mode && LaterBindModes.Contains(mode))
         {
@@ -294,11 +331,20 @@ public static class PipelineFileValidator
         JsonPointers.Segments(pointer) is [PipelineFileRules.AfterBuildKey or PipelineFileRules.AfterPublishKey, var index, "uses"]
         && IsIndex(index, out _);
 
-    /// <summary>The steps after a build or a publication whose <c>uses</c> is text naming a step other than the webhook.</summary>
+    /// <summary>
+    /// The steps after a build or a publication, the checks and the added steps whose <c>uses</c> is
+    /// text naming one this version does not have.
+    /// </summary>
     private static List<string> OtherSteps(JsonNode document)
     {
         var found = new List<string>();
-        foreach (var key in new[] { PipelineFileRules.AfterBuildKey, PipelineFileRules.AfterPublishKey })
+        foreach (var (key, known) in new (string, Func<string, bool>)[]
+                 {
+                     (PipelineFileRules.AfterBuildKey, uses => uses == WebhookStep),
+                     (PipelineFileRules.AfterPublishKey, uses => uses == WebhookStep),
+                     (PipelineFileRules.ChecksKey, PipelineChecks.Kinds.ContainsKey),
+                     (PipelineFileRules.StepsKey, ExtraSteps.Extensions.ContainsKey),
+                 })
         {
             if (document[key] is not JsonArray steps)
             {
@@ -307,7 +353,7 @@ public static class PipelineFileValidator
 
             for (var i = 0; i < steps.Count; i++)
             {
-                if (steps[i] is JsonObject step && Text(step["uses"]) is { } uses && uses != WebhookStep)
+                if (steps[i] is JsonObject step && Text(step["uses"]) is { } uses && !known(uses))
                 {
                     found.Add(JsonPointers.Append("/" + key, i));
                 }
@@ -512,6 +558,17 @@ public static class PipelineFileValidator
         // not that it lacks an export.
         if (typed.Count > 1 && value is JsonObject members)
         {
+            // Of branches told apart by a fixed value — which check it is — the one the value names.
+            foreach (var branch in typed)
+            {
+                if (SchemaAt(schemaDocument, branch.SchemaLocation)?["properties"] is JsonObject properties
+                    && properties.Where(p => p.Value is JsonObject fixedTo && fixedTo["const"] is not null).ToList() is { Count: > 0 } consts
+                    && consts.All(p => members.TryGetPropertyValue(p.Key, out var given) && JsonNode.DeepEquals(given, p.Value!["const"])))
+                {
+                    return branch;
+                }
+            }
+
             foreach (var branch in typed)
             {
                 if (SchemaAt(schemaDocument, branch.SchemaLocation)?["required"] is JsonArray required
@@ -662,13 +719,16 @@ public static class PipelineFileValidator
             var isIndex = IsIndex(segment, out var index);
 
             // "targets" followed by an index reads as "target 1" alone; so does "outputs".
-            if (!isIndex && segment is "targets" or "outputs" && next is not null && IsIndex(next, out _))
+            if (!isIndex && segment is "targets" or "outputs" or "checks" or "steps" or "stages" && next is not null && IsIndex(next, out _))
             {
                 continue;
             }
 
             words.Add((previous, isIndex) switch
             {
+                ("checks", true) => $"check {index + 1}",
+                ("steps", true) => $"step {index + 1}",
+                ("stages", true) => $"stage {index + 1}",
                 ("targets", true) => $"target {index + 1}",
                 ("outputs", true) => $"output {index + 1}",
                 (_, true) => $"item {index + 1}",

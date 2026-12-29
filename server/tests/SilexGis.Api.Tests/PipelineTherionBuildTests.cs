@@ -118,7 +118,11 @@ public sealed partial class PipelineTherionBuildTests : IAsyncLifetime, IDisposa
         engine.RunnerFor(StepPlacements.Api).ShouldBeOfType<InProcessStepRunner>();
         engine.RunnerFor(StepPlacements.TherionWorker).ShouldBeOfType<TherionCompileStepRunner>();
         scope.ServiceProvider.GetServices<IApiStep>().Select(s => s.Type).Order(StringComparer.Ordinal)
-            .ShouldBe(new[] { PipelineSteps.GitFetch, PipelineSteps.JoinApply, PipelineSteps.ReleaseRecord, PipelineSteps.TherionInputs }.Order(StringComparer.Ordinal));
+            .ShouldBe(new[]
+            {
+                PipelineSteps.GitFetch, PipelineSteps.TherionInputs, PipelineSteps.ReleaseRecord, PipelineSteps.JoinApply,
+                PipelineSteps.QualityCheck, PipelineSteps.FilesBundle, PipelineSteps.SurveyLoops, PipelineSteps.RunShell,
+            }.Order(StringComparer.Ordinal));
         scope.ServiceProvider.GetServices<SilexGis.Infrastructure.Jobs.IProcessingJobHandler>()
             .ShouldNotContain(h => h.Kind == "pipeline-run");
     }

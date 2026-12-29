@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Text.Json.Nodes;
+using SilexGis.Domain.Pipelines.Checks;
+using SilexGis.Domain.Pipelines.Stages;
+using SilexGis.Domain.Pipelines.Steps;
 using SilexGis.Domain.Surveys;
 
 namespace SilexGis.Domain.Pipelines;
@@ -45,6 +48,15 @@ public static class PipelineFileRules
 
     /// <summary>The key of the steps that follow every applied publication.</summary>
     public const string AfterPublishKey = "after-publish";
+
+    /// <summary>The key of the checks a build is held to.</summary>
+    public const string ChecksKey = "checks";
+
+    /// <summary>The key of the steps added after the compiles.</summary>
+    public const string StepsKey = "steps";
+
+    /// <summary>The key of the stages between a build and what the cave shows.</summary>
+    public const string StagesKey = "stages";
 
     /// <summary>Checks <paramref name="resolved"/> as no particular server would: every target the format allows, and both placements.</summary>
     public static PipelineFileResult Check(JsonObject resolved, string? template) => Check(resolved, template, PipelineFileLimits.Widest);
@@ -151,6 +163,9 @@ public static class PipelineFileRules
 
         var afterBuild = Endpoints(resolved[AfterBuildKey], AfterBuildKey, problems);
         var afterPublish = Endpoints(resolved[AfterPublishKey], AfterPublishKey, problems);
+        var checks = Checks(resolved[ChecksKey], targetIds, problems);
+        var steps = Steps(resolved[StepsKey], targets, targetIds, problems);
+        var stages = Stages(resolved[StagesKey], problems);
         return problems.Count > 0
             ? new PipelineFileResult(null, problems)
             : new PipelineFileResult(
@@ -158,6 +173,9 @@ public static class PipelineFileRules
                 {
                     AfterBuild = afterBuild,
                     AfterPublish = afterPublish,
+                    Checks = checks,
+                    Steps = steps,
+                    Stages = stages,
                 },
                 []);
     }
@@ -200,6 +218,308 @@ public static class PipelineFileRules
         }
 
         return keys;
+    }
+
+    /// <summary>
+    /// The checks a definition asks for, in its order; null for none. Each names a check this server
+    /// makes and a target the definition has, and no check is asked for twice of one target — once
+    /// for every target and once for this one included, since one of the two limits would be a guess.
+    /// </summary>
+    private static List<PipelineCheck>? Checks(JsonNode? node, HashSet<string> targetIds, List<PipelineProblem> problems)
+    {
+        if (node is not JsonArray { Count: > 0 } items)
+        {
+            return null;
+        }
+
+        var checks = new List<PipelineCheck>();
+        for (var i = 0; i < items.Count; i++)
+        {
+            var at = JsonPointers.Append("/" + ChecksKey, i);
+            if (items[i] is not JsonObject item || Text(item["uses"]) is not { } uses || item["with"] is not JsonObject with)
+            {
+                problems.Add(new PipelineProblem(PipelineFile.Schema, $"Check {i + 1} does not say what it checks, or when it fails or warns.", Pointer: at));
+                continue;
+            }
+
+            if (!PipelineChecks.Kinds.TryGetValue(uses, out var kinds))
+            {
+                problems.Add(new PipelineProblem(
+                    PipelineFile.CheckUnknown, $"This server makes no check '{PipelineFile.Quote(uses)}'.", Pointer: JsonPointers.Append(at, "uses")));
+                continue;
+            }
+
+            var target = Text(item["target"]);
+            if (target is not null && !targetIds.Contains(target))
+            {
+                problems.Add(new PipelineProblem(
+                    PipelineFile.TargetUnknown,
+                    $"Check {i + 1} names the target '{PipelineFile.Quote(target)}', which the definition does not have.",
+                    Pointer: JsonPointers.Append(at, "target")));
+                continue;
+            }
+
+            if (checks.Any(c => c.Uses == uses && (c.Target is null || target is null || c.Target == target)))
+            {
+                problems.Add(new PipelineProblem(
+                    PipelineFile.CheckTwice, $"The check '{uses}' is asked for twice of the same target.", Pointer: at));
+                continue;
+            }
+
+            checks.Add(new PipelineCheck(uses, target, Limits(with["fail-on"], kinds), Limits(with["warn-on"], kinds)));
+        }
+
+        return checks;
+    }
+
+    /// <summary>
+    /// The steps a definition adds, in an order they can run in; null for none. Each belongs to one
+    /// target, has a name no other step and no output of its target has, is given only outputs and
+    /// steps the definition has, and none waits for itself, however far round.
+    /// </summary>
+    private static List<PipelineExtraStep>? Steps(
+        JsonNode? node, List<PipelineTarget> targets, HashSet<string> targetIds, List<PipelineProblem> problems)
+    {
+        if (node is not JsonArray { Count: > 0 } items)
+        {
+            return null;
+        }
+
+        if (items.Count > ExtraSteps.MaxSteps)
+        {
+            problems.Add(new PipelineProblem(
+                PipelineFile.StepsTooMany,
+                $"A pipeline file adds at most {ExtraSteps.MaxSteps} steps.",
+                Pointer: JsonPointers.Append("/" + StepsKey, ExtraSteps.MaxSteps)));
+            return null;
+        }
+
+        var steps = new List<PipelineExtraStep>();
+        var places = new Dictionary<string, string>(StringComparer.Ordinal);
+        var before = problems.Count;
+        for (var i = 0; i < items.Count; i++)
+        {
+            var at = JsonPointers.Append("/" + StepsKey, i);
+            if (items[i] is not JsonObject item || Text(item["id"]) is not { } id || Text(item["uses"]) is not { } uses || HasControl(id))
+            {
+                problems.Add(new PipelineProblem(PipelineFile.Schema, $"Step {i + 1} has no name, or does not say what it does.", Pointer: at));
+                continue;
+            }
+
+            if (!ExtraSteps.Extensions.ContainsKey(uses))
+            {
+                problems.Add(new PipelineProblem(
+                    PipelineFile.StepUnknown, $"This server has no step '{PipelineFile.Quote(uses)}'.", Pointer: JsonPointers.Append(at, "uses")));
+                continue;
+            }
+
+            if (!places.TryAdd(id, at))
+            {
+                problems.Add(new PipelineProblem(
+                    PipelineFile.IdDuplicate, $"Two steps have the id '{PipelineFile.Quote(id)}'.", Pointer: JsonPointers.Append(at, "id")));
+                continue;
+            }
+
+            var named = Text(item["target"]);
+            if (named is null && targetIds.Count > 1)
+            {
+                problems.Add(new PipelineProblem(
+                    PipelineFile.StepTargetNeeded, $"Step '{PipelineFile.Quote(id)}' does not say which target it belongs to.", Pointer: at));
+                continue;
+            }
+
+            if (named is not null && !targetIds.Contains(named))
+            {
+                problems.Add(new PipelineProblem(
+                    PipelineFile.TargetUnknown,
+                    $"Step '{PipelineFile.Quote(id)}' names the target '{PipelineFile.Quote(named)}', which the definition does not have.",
+                    Pointer: JsonPointers.Append(at, "target")));
+                continue;
+            }
+
+            // A target refused above is not here; what is wrong with it is told already.
+            if (targets.FirstOrDefault(t => named is null || t.Id == named) is not { } target)
+            {
+                continue;
+            }
+
+            var given = target.Outputs?.Select(o => o.Id).ToHashSet(StringComparer.Ordinal);
+            if (SurveyOutputs.Catalogue.Contains(id) || given?.Contains(id) == true)
+            {
+                problems.Add(new PipelineProblem(
+                    PipelineFile.IdDuplicate,
+                    $"Step '{PipelineFile.Quote(id)}' has the name of an output of its target.",
+                    Pointer: JsonPointers.Append(at, "id")));
+                continue;
+            }
+
+            var with = item["with"] as JsonObject;
+            var outputs = Names(with?["outputs"]);
+            for (var o = 0; o < (outputs?.Count ?? 0); o++)
+            {
+                if (given is null ? !SurveyOutputs.Catalogue.Contains(outputs![o]) : !given.Contains(outputs![o]))
+                {
+                    problems.Add(new PipelineProblem(
+                        PipelineFile.StepOutputUnknown,
+                        $"Step '{PipelineFile.Quote(id)}' is given the output '{PipelineFile.Quote(outputs[o])}', which its target does not have.",
+                        Pointer: JsonPointers.Append(JsonPointers.Append(JsonPointers.Append(at, "with"), "outputs"), o)));
+                }
+            }
+
+            ShellCommand? command = null;
+            if (uses == ExtraSteps.Shell)
+            {
+                if (Text(with?["image"]) is not { } image || Text(with?["script"]) is not { Length: <= ExtraSteps.MaxScript } script || script.Contains('\0', StringComparison.Ordinal))
+                {
+                    problems.Add(new PipelineProblem(
+                        PipelineFile.Schema, $"Step '{PipelineFile.Quote(id)}' does not name an image and its commands.", Pointer: at));
+                    continue;
+                }
+
+                command = new ShellCommand(image, script, PipelineFile.WholeNumber(with?["seconds"]) is { } most and >= 1 and <= ExtraSteps.MaxSeconds ? (int)most : null);
+            }
+
+            // Taking a step's file is needing the step, said once.
+            var taken = Names(with?["steps"]) ?? [];
+            steps.Add(new PipelineExtraStep(
+                id, uses, target.Id, [.. (Names(item["needs"]) ?? []).Concat(taken).Distinct(StringComparer.Ordinal)], outputs, taken)
+            {
+                Command = command,
+            });
+        }
+
+        foreach (var step in steps)
+        {
+            var at = places[step.Id];
+            foreach (var unknown in step.Needs.Where(n => !places.ContainsKey(n)))
+            {
+                problems.Add(new PipelineProblem(
+                    PipelineFile.NeedsUnknown,
+                    $"Step '{PipelineFile.Quote(step.Id)}' needs '{PipelineFile.Quote(unknown)}', which is no step of the definition.",
+                    Pointer: at));
+            }
+        }
+
+        if (problems.Count > before)
+        {
+            return null;
+        }
+
+        var (ordered, circular) = NeedsOrder.Of(steps, s => s.Id, s => s.Needs);
+        if (circular.Count > 0)
+        {
+            problems.Add(new PipelineProblem(
+                PipelineFile.NeedsCycle,
+                $"These steps wait for one another in a circle: {string.Join(", ", circular.Select(s => PipelineFile.Quote(s.Id)))}.",
+                Pointer: places[circular[0].Id]));
+            return null;
+        }
+
+        return [.. ordered];
+    }
+
+    /// <summary>
+    /// The stages a definition describes, in its order; null for none. <c>live</c> is what publishing
+    /// itself asks: it takes conditions and nothing else, and asks nothing it does not say.
+    /// </summary>
+    private static List<PipelineStageRule>? Stages(JsonNode? node, List<PipelineProblem> problems)
+    {
+        if (node is not JsonArray { Count: > 0 } items)
+        {
+            return null;
+        }
+
+        var stages = new List<PipelineStageRule>();
+        var places = new Dictionary<string, string>(StringComparer.Ordinal);
+        var before = problems.Count;
+        for (var i = 0; i < items.Count; i++)
+        {
+            var at = JsonPointers.Append("/" + StagesKey, i);
+            if (items[i] is not JsonObject item || Text(item["id"]) is not { } id || HasControl(id) || (Text(item["title"]) is { } said && HasControl(said)))
+            {
+                problems.Add(new PipelineProblem(
+                    PipelineFile.Schema, $"Stage {i + 1} has no name, or a name or a title that holds a control character.", Pointer: at));
+                continue;
+            }
+
+            var live = id == StageRules.Live;
+            if (id == StageRules.Preview || (live && (item.ContainsKey("title") || item.ContainsKey("who"))))
+            {
+                problems.Add(new PipelineProblem(
+                    PipelineFile.StageReserved,
+                    live
+                        ? "The stage 'live' is what publishing gives the cave: it takes 'needs' and 'checks' and nothing else."
+                        : "The name 'preview' stands for the newest release and cannot be a stage.",
+                    Pointer: JsonPointers.Append(at, "id")));
+                continue;
+            }
+
+            if (!places.TryAdd(id, at))
+            {
+                problems.Add(new PipelineProblem(
+                    PipelineFile.IdDuplicate, $"Two stages have the id '{PipelineFile.Quote(id)}'.", Pointer: JsonPointers.Append(at, "id")));
+                continue;
+            }
+
+            stages.Add(new PipelineStageRule(
+                id,
+                Text(item["title"]),
+                Text(item["who"]) ?? StageRules.WhoPublish,
+                Text(item["checks"]) ?? (live ? StageRules.ChecksAny : StageRules.ChecksPassed),
+                Names(item["needs"]) ?? []));
+        }
+
+        foreach (var stage in stages)
+        {
+            foreach (var unknown in stage.Needs.Where(n => !places.ContainsKey(n)))
+            {
+                problems.Add(new PipelineProblem(
+                    PipelineFile.NeedsUnknown,
+                    $"Stage '{PipelineFile.Quote(stage.Id)}' needs '{PipelineFile.Quote(unknown)}', which is no stage of the definition.",
+                    Pointer: places[stage.Id]));
+            }
+        }
+
+        if (problems.Count > before)
+        {
+            return null;
+        }
+
+        if (NeedsOrder.Of(stages, s => s.Id, s => s.Needs).Circular is { Count: > 0 } circular)
+        {
+            problems.Add(new PipelineProblem(
+                PipelineFile.NeedsCycle,
+                $"These stages wait for one another in a circle: {string.Join(", ", circular.Select(s => PipelineFile.Quote(s.Id)))}.",
+                Pointer: places[circular[0].Id]));
+            return null;
+        }
+
+        return stages;
+    }
+
+    /// <summary>A list of names, each once, in its order; null when there is no list.</summary>
+    private static List<string>? Names(JsonNode? node) =>
+        node is JsonArray items ? [.. items.Select(Text).OfType<string>().Distinct(StringComparer.Ordinal)] : null;
+
+    /// <summary>The limits a check gives, by kind, as the schema has already shaped them; null when it gives none.</summary>
+    private static SortedDictionary<string, double>? Limits(JsonNode? node, IReadOnlyList<string> kinds)
+    {
+        if (node is not JsonObject given)
+        {
+            return null;
+        }
+
+        var limits = new SortedDictionary<string, double>(StringComparer.Ordinal);
+        foreach (var kind in kinds)
+        {
+            if (given[kind] is JsonValue value && value.GetValueKind() == System.Text.Json.JsonValueKind.Number)
+            {
+                using var number = System.Text.Json.JsonDocument.Parse(value.ToJsonString());
+                limits[kind] = number.RootElement.GetDouble();
+            }
+        }
+
+        return limits.Count > 0 ? limits : null;
     }
 
     private static List<PipelineOutput>? Outputs(JsonNode? node, string targetId, string at, List<PipelineProblem> problems)

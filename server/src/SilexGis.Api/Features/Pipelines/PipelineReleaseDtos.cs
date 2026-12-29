@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
+using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines;
 
 namespace SilexGis.Api.Features.Pipelines;
@@ -19,6 +20,8 @@ namespace SilexGis.Api.Features.Pipelines;
 /// <param name="Targets">What each target's compile measured.</param>
 /// <param name="Missing">The outputs the definition asked for that its build did not make.</param>
 /// <param name="RunId">The build that recorded it, while that build is kept.</param>
+/// <param name="Checks">What the definition's checks said of it; empty when it asked for none.</param>
+/// <param name="Stages">The named stages of its own definition, and whether it is or could be on each.</param>
 public sealed record PipelineReleaseSummaryDto(
     int Number,
     string SourceRef,
@@ -32,7 +35,9 @@ public sealed record PipelineReleaseSummaryDto(
     bool IsNewest,
     IReadOnlyList<ReleaseTargetFiguresDto> Targets,
     IReadOnlyList<ReleaseMissingDto> Missing,
-    Guid? RunId);
+    Guid? RunId,
+    IReadOnlyList<PipelineCheckResultDto> Checks,
+    IReadOnlyList<ReleaseStageDto> Stages);
 
 /// <summary>
 /// What one target's compile measured: the length and the depth of the underground passages of its
@@ -183,7 +188,7 @@ public sealed class PipelineReleaseFileQueryValidator : AbstractValidator<Pipeli
     }
 }
 
-/// <summary>"Latest": which target, and whether the newest release is asked for rather than what is published.</summary>
+/// <summary>"Latest": which target, and whether what is on a stage, or the newest release, is asked for rather than what is published.</summary>
 public sealed record PipelineLatestQuery(
     [property: FromQuery(Name = "target")] string? Target,
     [property: FromQuery(Name = "stage")] string? Stage)
@@ -198,8 +203,8 @@ public sealed class PipelineLatestQueryValidator : AbstractValidator<PipelineLat
     {
         RuleFor(x => x.Target).Must(PipelineNames.IsName).When(x => x.Target is not null)
             .WithMessage("Give the target by its id as the pipeline file names it.");
-        RuleFor(x => x.Stage).Equal(PipelineLatestQuery.Preview).When(x => x.Stage is not null)
-            .WithMessage("The only stage that can be asked for is preview.");
+        RuleFor(x => x.Stage).Must(s => PipelineNames.IsName(s) && s != PipelineStageNames.Live).When(x => x.Stage is not null)
+            .WithMessage("Give preview for the newest release, or the name of a stage of the pipeline file. What is published is asked for without a stage.");
     }
 }
 

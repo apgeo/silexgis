@@ -157,6 +157,7 @@ function project(over: Partial<PipelineProject> = {}): PipelineProject {
     canSetStoreLimit: false,
     maxKeptRuns: 10,
     publishing: { mode: 'manual', by: null, since: null, powers: [], pausedCode: null, pausedSince: null },
+    commands: { allowed: false, by: null, at: null, canSet: false },
     live: null,
     newestRelease: null,
     applying: null,
@@ -219,6 +220,7 @@ function run(over: Partial<PipelineRun> = {}): PipelineRun {
     retryFromStep: null,
     problems: [],
     warnings: [],
+    checks: [],
     canCancel: false,
     canRetry: false,
     superseded: false,
@@ -249,7 +251,7 @@ function show(mayLink = true, caveProtected = false) {
 
 beforeEach(async () => {
   await i18n.changeLanguage('en');
-  status = { enabled: true, compilerAvailable: true, pollMinutes: 10, localRepositories: false, fileSchema: 'therion-1.json', templateSchema: 'pipeline-template-1.json', publishEveryBuildOffered: false, joinsOffered: false };
+  status = { enabled: true, compilerAvailable: true, pollMinutes: 10, localRepositories: false, fileSchema: 'therion-1.json', templateSchema: 'pipeline-template-1.json', publishEveryBuildOffered: false, joinsOffered: false, shellImages: [] };
   projects = [project()];
   runs = [run()];
   stepLog = undefined;
@@ -286,7 +288,7 @@ afterEach(cleanup);
 
 describe('the cave repositories section', () => {
   it('draws nothing where the installation does not build repositories', () => {
-    status = { enabled: false, compilerAvailable: false, pollMinutes: 0, localRepositories: false, fileSchema: 'therion-1.json', templateSchema: 'pipeline-template-1.json', publishEveryBuildOffered: false, joinsOffered: false };
+    status = { enabled: false, compilerAvailable: false, pollMinutes: 0, localRepositories: false, fileSchema: 'therion-1.json', templateSchema: 'pipeline-template-1.json', publishEveryBuildOffered: false, joinsOffered: false, shellImages: [] };
     show();
     expect(screen.queryByTestId('cave-repositories')).toBeNull();
   });

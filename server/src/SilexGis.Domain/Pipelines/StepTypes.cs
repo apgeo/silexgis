@@ -185,6 +185,12 @@ public static class ArtefactKinds
 
     /// <summary>The list of every file a Therion build reads, with its hash (<c>silexgis/therion-inputs@1</c>).</summary>
     public const string TherionInputs = "therion.inputs";
+
+    /// <summary>What a build's checks found, as <c>silexgis/check-report@1</c>.</summary>
+    public const string QualityReport = "quality.report";
+
+    /// <summary>The one file a step the definition adds makes.</summary>
+    public const string StepFile = "step.file";
 }
 
 /// <summary>
@@ -201,6 +207,10 @@ public static class PipelineSteps
         new TherionCompileStepType(),
         new ReleaseRecordStepType(),
         new JoinApplyStepType(),
+        new QualityCheckStepType(),
+        new FilesBundleStepType(),
+        new SurveyLoopsStepType(),
+        new RunShellStepType(),
         new RetiredStepType("git.fetch", 1, "Fetch the commit", StepPlacements.Api),
         new RetiredStepType("therion.compile", 1, "Compile with Therion", StepPlacements.TherionWorker),
         new RetiredStepType("ingest.upload", 1, "Import as a survey version", StepPlacements.Api),
@@ -226,6 +236,18 @@ public static class PipelineSteps
     public const string ReleaseRecord = "release.record@1";
 
     public const string JoinApply = "join.apply@1";
+
+    /// <summary>The checks of a build: its log and its model held to the limits the definition gives.</summary>
+    public const string QualityCheck = "quality.check@1";
+
+    /// <summary>One ZIP of a target's files, for a definition that adds the step.</summary>
+    public const string FilesBundle = "files.bundle@1";
+
+    /// <summary>A table of a target's closed loops, for a definition that adds the step.</summary>
+    public const string SurveyLoops = "survey.loops@1";
+
+    /// <summary>Commands in an image the operator chose, for a definition that adds the step.</summary>
+    public const string RunShell = "run.shell@1";
 }
 
 /// <summary>
@@ -403,6 +425,10 @@ internal sealed class ReleaseRecordStepType : IStepType
         new("snapshot", ArtefactKinds.GitSnapshot, Optional: true),
         new("outputs", ArtefactKinds.TherionOutput, Many: true, Optional: true),
         new("log", ArtefactKinds.TherionLog, Many: true, Optional: true),
+
+        // Given only by a plan with checks, so a build without any is keyed as it always was.
+        new("checks", ArtefactKinds.QualityReport, Optional: true),
+        new("files", ArtefactKinds.StepFile, Many: true, Optional: true),
     ];
 
     public IReadOnlyList<StepPort> Outputs { get; } = [];
@@ -425,6 +451,160 @@ internal sealed class ReleaseRecordStepType : IStepType
 
     // It reads the compiles' rows and each log from the store; every target's compile writes a log
     // of the same name, so its inputs could not even be laid out side by side as files.
+    public bool InputsByReference => true;
+
+    public StepSandbox? Sandbox => null;
+}
+
+/// <summary>
+/// <c>quality.check@1</c>: judges a build by what its compiles left — each one's log and model —
+/// against the limits of the definition's checks. A check that fails does not fail the step: the
+/// build stands, its release says what was found, and it is not published by itself.
+/// </summary>
+internal sealed class QualityCheckStepType : IStepType
+{
+    public string Id => "quality.check";
+
+    public int Version => 1;
+
+    public string DisplayName => "Check the build";
+
+    public string Placement => StepPlacements.Api;
+
+    public IReadOnlyList<StepPort> Inputs { get; } =
+    [
+        new("outputs", ArtefactKinds.TherionOutput, Many: true, Optional: true),
+        new("log", ArtefactKinds.TherionLog, Many: true, Optional: true),
+    ];
+
+    public IReadOnlyList<StepPort> Outputs { get; } = [new("report", ArtefactKinds.QualityReport)];
+
+    public string ParameterSchemaJson => StepParameterSchemas.QualityCheck;
+
+    public string ResourceClass => StepResourceClasses.Small;
+
+    public TimeSpan DefaultTimeout => TimeSpan.FromMinutes(10);
+
+    public bool Cancellable => true;
+
+    // It costs little, and what it writes is what the release is keyed on.
+    public bool Reusable => false;
+
+    public bool ReuseIncludesToolVersion => false;
+
+    // Every target's log has the same name, as the record step's inputs have.
+    public bool InputsByReference => true;
+
+    public StepSandbox? Sandbox => null;
+}
+
+/// <summary><c>files.bundle@1</c>: one ZIP of a target's outputs and of the files of earlier steps.</summary>
+internal sealed class FilesBundleStepType : IStepType
+{
+    public string Id => Steps.ExtraSteps.Bundle;
+
+    public int Version => 1;
+
+    public string DisplayName => "Bundle the files";
+
+    public string Placement => StepPlacements.Api;
+
+    public IReadOnlyList<StepPort> Inputs { get; } =
+    [
+        new("outputs", ArtefactKinds.TherionOutput, Many: true, Optional: true),
+        new("files", ArtefactKinds.StepFile, Many: true, Optional: true),
+    ];
+
+    public IReadOnlyList<StepPort> Outputs { get; } = [new("file", ArtefactKinds.StepFile)];
+
+    public string ParameterSchemaJson => StepParameterSchemas.FilesBundle;
+
+    public string ResourceClass => StepResourceClasses.Small;
+
+    public TimeSpan DefaultTimeout => TimeSpan.FromMinutes(15);
+
+    public bool Cancellable => true;
+
+    // The same files give the same bytes, so an earlier bundle of them stands in.
+    public bool Reusable => true;
+
+    public bool ReuseIncludesToolVersion => false;
+
+    public bool InputsByReference => true;
+
+    public StepSandbox? Sandbox => null;
+}
+
+/// <summary><c>survey.loops@1</c>: a table of the closed loops a target's log lists, with their errors.</summary>
+internal sealed class SurveyLoopsStepType : IStepType
+{
+    public string Id => Steps.ExtraSteps.Loops;
+
+    public int Version => 1;
+
+    public string DisplayName => "List the loops";
+
+    public string Placement => StepPlacements.Api;
+
+    public IReadOnlyList<StepPort> Inputs { get; } = [new("log", ArtefactKinds.TherionLog)];
+
+    public IReadOnlyList<StepPort> Outputs { get; } = [new("file", ArtefactKinds.StepFile)];
+
+    public string ParameterSchemaJson => StepParameterSchemas.SurveyLoops;
+
+    public string ResourceClass => StepResourceClasses.Small;
+
+    public TimeSpan DefaultTimeout => TimeSpan.FromMinutes(5);
+
+    public bool Cancellable => true;
+
+    // The same log gives the same bytes.
+    public bool Reusable => true;
+
+    public bool ReuseIncludesToolVersion => false;
+
+    public bool InputsByReference => true;
+
+    public StepSandbox? Sandbox => null;
+}
+
+/// <summary><c>run.shell@1</c>: commands in an image the operator chose, over a target's outputs and the files of earlier steps.</summary>
+/// <remarks>
+/// Placed on the application itself, which hands the commands to the command runner beside it: no
+/// machine of anybody else's is ever sent them.
+/// </remarks>
+internal sealed class RunShellStepType : IStepType
+{
+    public string Id => Steps.ExtraSteps.Shell;
+
+    public int Version => 1;
+
+    public string DisplayName => "Run commands";
+
+    public string Placement => StepPlacements.Api;
+
+    public IReadOnlyList<StepPort> Inputs { get; } =
+    [
+        new("outputs", ArtefactKinds.TherionOutput, Many: true, Optional: true),
+        new("files", ArtefactKinds.StepFile, Many: true, Optional: true),
+    ];
+
+    public IReadOnlyList<StepPort> Outputs { get; } = [new("file", ArtefactKinds.StepFile)];
+
+    public string ParameterSchemaJson => StepParameterSchemas.RunShell;
+
+    public string ResourceClass => StepResourceClasses.Small;
+
+    // Its turn behind other repositories' commands included.
+    public TimeSpan DefaultTimeout => TimeSpan.FromHours(3);
+
+    public bool Cancellable => true;
+
+    // Nobody can tell what commands depend on, and each run asks again whether they are allowed.
+    public bool Reusable => false;
+
+    public bool ReuseIncludesToolVersion => false;
+
     public bool InputsByReference => true;
 
     public StepSandbox? Sandbox => null;
@@ -675,6 +855,124 @@ internal static class StepParameterSchemas
         },
     });
 
+    // The definition's checks as they were asked for. Each kind of finding a check counts is taken
+    // from the catalogue, so the schema cannot drift from it.
+    private static readonly Dictionary<string, object> ChecksProperty = new()
+    {
+        ["type"] = "array",
+        ["minItems"] = 1,
+        ["maxItems"] = Checks.PipelineChecks.MaxChecks,
+        ["items"] = new Dictionary<string, object>
+        {
+            ["oneOf"] = Checks.PipelineChecks.Kinds.Select(check => (object)new Dictionary<string, object>
+            {
+                ["type"] = "object",
+                ["additionalProperties"] = false,
+                ["required"] = new[] { "uses" },
+                ["properties"] = new Dictionary<string, object>
+                {
+                    ["uses"] = new Dictionary<string, object> { ["const"] = check.Key },
+                    ["target"] = TargetIdProperty,
+                    ["failOn"] = LimitsProperty(check.Value),
+                    ["warnOn"] = LimitsProperty(check.Value),
+                },
+            }).ToArray(),
+        },
+    };
+
+    private static Dictionary<string, object> LimitsProperty(IReadOnlyList<string> kinds) => new()
+    {
+        ["type"] = "object",
+        ["additionalProperties"] = false,
+        ["properties"] = kinds.ToDictionary(k => k, _ => (object)new Dictionary<string, object> { ["type"] = "number", ["minimum"] = 0 }),
+    };
+
+    public static readonly string QualityCheck = Write(new Dictionary<string, object>
+    {
+        ["$schema"] = Draft,
+        ["type"] = "object",
+        ["additionalProperties"] = false,
+        ["required"] = new[] { "checks", "targets" },
+        ["properties"] = new Dictionary<string, object>
+        {
+            ["checks"] = ChecksProperty,
+            ["targets"] = new Dictionary<string, object>
+            {
+                ["type"] = "array", ["minItems"] = 1, ["maxItems"] = PipelineFileLimits.MostTargets, ["items"] = TargetIdProperty,
+            },
+        },
+    });
+
+    private static readonly Dictionary<string, object> StepFileProperty = new()
+    {
+        ["type"] = "string", ["minLength"] = 1, ["maxLength"] = 100,
+        ["pattern"] = "^" + Steps.ExtraSteps.Folder + "[a-z][a-z0-9-]*\\.[a-z0-9]{1,8}" + PipelineNames.EndOfText,
+    };
+
+    // Without a list of outputs, every output of the target is given.
+    public static readonly string FilesBundle = Write(new Dictionary<string, object>
+    {
+        ["$schema"] = Draft,
+        ["type"] = "object",
+        ["additionalProperties"] = false,
+        ["required"] = new[] { "target", "file" },
+        ["properties"] = new Dictionary<string, object>
+        {
+            ["target"] = TargetIdProperty,
+            ["file"] = StepFileProperty,
+            ["outputs"] = new Dictionary<string, object> { ["type"] = "array", ["maxItems"] = 32, ["items"] = OutputIdProperty },
+        },
+    });
+
+    public static readonly string RunShell = Write(new Dictionary<string, object>
+    {
+        ["$schema"] = Draft,
+        ["type"] = "object",
+        ["additionalProperties"] = false,
+        ["required"] = new[] { "target", "file", "image", "script" },
+        ["properties"] = new Dictionary<string, object>
+        {
+            ["target"] = TargetIdProperty,
+            ["file"] = StepFileProperty,
+            ["outputs"] = new Dictionary<string, object> { ["type"] = "array", ["maxItems"] = 32, ["items"] = OutputIdProperty },
+            ["image"] = TargetIdProperty,
+            ["script"] = new Dictionary<string, object> { ["type"] = "string", ["minLength"] = 1, ["maxLength"] = Steps.ExtraSteps.MaxScript },
+            ["seconds"] = new Dictionary<string, object> { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = Steps.ExtraSteps.MaxSeconds },
+        },
+    });
+
+    public static readonly string SurveyLoops = Write(new Dictionary<string, object>
+    {
+        ["$schema"] = Draft,
+        ["type"] = "object",
+        ["additionalProperties"] = false,
+        ["required"] = new[] { "target", "file" },
+        ["properties"] = new Dictionary<string, object> { ["target"] = TargetIdProperty, ["file"] = StepFileProperty },
+    });
+
+    // The stages of the definition, which the release keeps: a later file cannot change what an
+    // earlier release was asked.
+    private static readonly Dictionary<string, object> StagesProperty = new()
+    {
+        ["type"] = "array",
+        ["minItems"] = 1,
+        ["maxItems"] = Stages.StageRules.MaxStages,
+        ["items"] = new Dictionary<string, object>
+        {
+            ["type"] = "object",
+            ["additionalProperties"] = false,
+            ["required"] = new[] { "id", "who", "checks", "needs" },
+            ["properties"] = new Dictionary<string, object>
+            {
+                ["id"] = TargetIdProperty,
+                ["title"] = new Dictionary<string, object> { ["type"] = "string", ["minLength"] = 1, ["maxLength"] = 80 },
+                ["who"] = new Dictionary<string, object> { ["enum"] = new[] { Stages.StageRules.WhoPublish, Stages.StageRules.WhoBuild } },
+                ["checks"] = new Dictionary<string, object> { ["enum"] = new[] { Stages.StageRules.ChecksPassed, Stages.StageRules.ChecksAny } },
+                ["needs"] = new Dictionary<string, object> { ["type"] = "array", ["maxItems"] = 32, ["items"] = TargetIdProperty },
+            },
+        },
+    };
+
     // A release records each target as it was built and what publishing each of its outputs does.
     public static readonly string ReleaseRecord = Write(new Dictionary<string, object>
     {
@@ -685,6 +983,9 @@ internal static class StepParameterSchemas
         ["properties"] = new Dictionary<string, object>
         {
             ["mode"] = new Dictionary<string, object> { ["enum"] = new[] { "compiled", "archive" } },
+            // Only for a build that was not compiled: the checks it asked for and that could not be made.
+            ["checks"] = ChecksProperty,
+            ["stages"] = StagesProperty,
             ["targets"] = new Dictionary<string, object>
             {
                 ["type"] = "array",
@@ -703,7 +1004,7 @@ internal static class StepParameterSchemas
                         ["outputs"] = new Dictionary<string, object>
                         {
                             ["type"] = "array",
-                            ["maxItems"] = 64,
+                            ["maxItems"] = 64 + Steps.ExtraSteps.MaxSteps,
                             ["items"] = new Dictionary<string, object>
                             {
                                 ["type"] = "object",
@@ -714,6 +1015,8 @@ internal static class StepParameterSchemas
                                     ["id"] = OutputIdProperty,
                                     ["export"] = new Dictionary<string, object> { ["enum"] = SurveyOutputs.Catalogue.ToArray() },
                                     ["fromThconfig"] = ThconfigProperty,
+                                    // Made by the step of that name, after the compile.
+                                    ["step"] = TargetIdProperty,
                                     ["publish"] = ResolvedPublishProperty,
                                 },
                             },

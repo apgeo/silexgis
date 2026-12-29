@@ -1,0 +1,95 @@
+# Command runner overlay: lets the pipeline file of a linked repository run its own commands
+# (`run.shell`) on this server, in an image you choose.
+#
+# Entirely optional, and off three times over. Commands run only when you start this overlay with an
+# image pinned by its digest; when a full administrator then allows them for the one repository, on
+# its card on the cave page; and only in a build started by hand by somebody who may start that
+# repository's builds. A build a new commit started by itself fails instead, because nobody here
+# knows who pushed.
+#
+# Think before you start it: whoever can change that repository's files then decides what runs here,
+# inside the sandbox described below. The pipeline file's other steps need none of this.
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.therion.yml -f docker-compose.shell.yml up -d --build
+#
+# Requires in .env (or `up` stops and says so):
+#   SILEXGIS_SHELL_IMAGE=docker.io/library/debian@sha256:…   # by digest, never by tag; it needs /bin/sh
+#
+# Optional in .env:
+#   SILEXGIS_SHELL_NAME=tools                 # what pipeline files call it: `image: tools`
+#   SILEXGIS_SHELL_TIMEOUT_SECONDS=600        # the longest one step's commands may take
+#   SILEXGIS_SHELL_MEMORY_BYTES=1073741824    # the most memory one of their processes may take
+#   SILEXGIS_SHELL_FILE_BYTES=268435456       # the largest file they may write
+#   SILEXGIS_SHELL_TASKS=64                   # the most processes and threads at once
+#   SILEXGIS_SHELL_MEMORY=2g                  # the container's own limit
+#   SILEXGIS_SHELL_CPUS=1
+#
+# What holds the commands. The container has no network at all, not even towards the application: the
+# two share a folder on a volume, into which the application writes a job and out of which it reads
+# the answer. It is given no setting and no secret of the application, a read-only filesystem, no
+# capabilities, and limits on memory, processors and processes; it never sees Docker's socket. Inside
+# it each step's commands are confined with Landlock: they read the image's own folders and copies
+# of the build's outputs, and write one folder of their own, so they cannot see another step's job.
+# A kernel without Landlock runs none. One step runs at a time; everything it started is ended with
+# it, and when something could not be, the container starts anew. What the commands leave is taken
+# only when it is ordinary files with plain names, and is kept as one ZIP on the build.
+#
+# For a second image, copy the service, the volume and the three settings under another name and
+# number (…ShellImages__1__…), each runner with a volume of its own.
+#
+# Stop it again with:
+#   docker compose -f docker-compose.yml -f docker-compose.shell.yml stop shell
+# and leave this file out of the next `up`; a build that runs commands then fails and says so.
+name: silexgis
+
+services:
+  api:
+    environment:
+      SILEXGIS__Pipeline__ShellImages__0__Name: ${SILEXGIS_SHELL_NAME:-tools}
+      SILEXGIS__Pipeline__ShellImages__0__Image: ${SILEXGIS_SHELL_IMAGE:?set SILEXGIS_SHELL_IMAGE in .env to the image commands run in, by its digest (name@sha256:…)}
+      SILEXGIS__Pipeline__ShellImages__0__WorkDir: /data/shell-work
+    volumes:
+      - silexgis-shell-work:/data/shell-work
+
+  shell:
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+    build:
+      context: ../server
+      dockerfile: ../deploy/shell/Dockerfile
+      args:
+        SILEXGIS_SHELL_IMAGE: ${SILEXGIS_SHELL_IMAGE:?set SILEXGIS_SHELL_IMAGE in .env to the image commands run in, by its digest (name@sha256:…)}
+    restart: unless-stopped
+    # Reaps what a command left behind and the runner ended.
+    init: true
+    network_mode: none
+    environment:
+      SILEXGIS_SHELL_TIMEOUT_SECONDS: ${SILEXGIS_SHELL_TIMEOUT_SECONDS:-600}
+      SILEXGIS_SHELL_MEMORY_BYTES: ${SILEXGIS_SHELL_MEMORY_BYTES:-1073741824}
+      SILEXGIS_SHELL_FILE_BYTES: ${SILEXGIS_SHELL_FILE_BYTES:-268435456}
+      SILEXGIS_SHELL_TASKS: ${SILEXGIS_SHELL_TASKS:-64}
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: ${SILEXGIS_SHELL_MEMORY:-2g}
+    cpus: ${SILEXGIS_SHELL_CPUS:-1}
+    pids_limit: 128
+    # No System V shared memory, message queues or semaphores: a segment outlives the process that
+    # made it, and could carry something from one step's commands to the next.
+    sysctls:
+      kernel.shmmax: 0
+      kernel.shmall: 0
+      kernel.shmmni: 0
+      kernel.msgmni: 0
+      kernel.sem: "0 0 0 0"
+    volumes:
+      - silexgis-shell-work:/work
+
+volumes:
+  silexgis-shell-work:

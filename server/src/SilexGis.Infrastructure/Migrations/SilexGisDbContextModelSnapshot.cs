@@ -6527,6 +6527,20 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("caving_group_id");
 
+                    b.Property<bool>("CommandsAllowed")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("commands_allowed");
+
+                    b.Property<DateTimeOffset?>("CommandsAllowedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("commands_allowed_at");
+
+                    b.Property<Guid?>("CommandsAllowedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("commands_allowed_by");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -6928,6 +6942,13 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("archive_only");
 
+                    b.Property<string>("Checks")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("checks")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
                     b.Property<string>("CommitSha")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -6988,6 +7009,13 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasMaxLength(250)
                         .HasColumnType("character varying(250)")
                         .HasColumnName("source_ref");
+
+                    b.Property<string>("Stages")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("stages")
+                        .HasDefaultValueSql("'[]'::jsonb");
 
                     b.Property<string>("Template")
                         .HasMaxLength(100)
@@ -7600,6 +7628,60 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasDatabaseName("ix_pipeline_stages_release_id");
 
                     b.ToTable("pipeline_stages", (string)null);
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineStageMove", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CaveFeatureId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cave_feature_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("MovedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("moved_by");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("PipelineProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pipeline_project_id");
+
+                    b.Property<Guid>("PipelineReleaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pipeline_release_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pipeline_stage_moves");
+
+                    b.HasIndex(new[] { "CaveFeatureId" }, "ix_pipeline_stage_moves_cave_feature_id")
+                        .HasDatabaseName("ix_pipeline_stage_moves_cave_feature_id");
+
+                    b.HasIndex(new[] { "MovedBy" }, "ix_pipeline_stage_moves_moved_by")
+                        .HasDatabaseName("ix_pipeline_stage_moves_moved_by");
+
+                    b.HasIndex(new[] { "PipelineProjectId", "Name", "Id" }, "ix_pipeline_stage_moves_project_name")
+                        .HasDatabaseName("ix_pipeline_stage_moves_project_name");
+
+                    b.HasIndex(new[] { "PipelineReleaseId" }, "ix_pipeline_stage_moves_release_id")
+                        .HasDatabaseName("ix_pipeline_stage_moves_release_id");
+
+                    b.ToTable("pipeline_stage_moves", (string)null);
                 });
 
             modelBuilder.Entity("SilexGis.Domain.Entities.PipelineStationBinding", b =>
@@ -15776,6 +15858,36 @@ namespace SilexGis.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
                         .HasConstraintName("fk_pipeline_stages_pipeline_releases_pipeline_release_id");
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineStageMove", b =>
+                {
+                    b.HasOne("SilexGis.Domain.Entities.Cave", null)
+                        .WithMany()
+                        .HasForeignKey("CaveFeatureId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_pipeline_stage_moves_caves_cave_feature_id");
+
+                    b.HasOne("SilexGis.Infrastructure.Identity.SilexGisUser", null)
+                        .WithMany()
+                        .HasForeignKey("MovedBy")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_pipeline_stage_moves_users_moved_by");
+
+                    b.HasOne("SilexGis.Domain.Entities.PipelineProject", null)
+                        .WithMany()
+                        .HasForeignKey("PipelineProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_pipeline_stage_moves_pipeline_projects_pipeline_project_id");
+
+                    b.HasOne("SilexGis.Domain.Entities.PipelineRelease", null)
+                        .WithMany()
+                        .HasForeignKey("PipelineReleaseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_pipeline_stage_moves_pipeline_releases_pipeline_release_id");
                 });
 
             modelBuilder.Entity("SilexGis.Domain.Entities.PipelineStationBinding", b =>

@@ -180,6 +180,18 @@ public class PipelineProject : ITimestamped, IProtectedEntity
     /// </summary>
     public bool ProtectBranch { get; set; }
 
+    /// <summary>
+    /// Whether the commands its pipeline file gives may run on the server, in an image the operator
+    /// offers. Set by a full administrator alone, and off again whenever the repository or its branch
+    /// changes: it was allowed for the repository it was then.
+    /// </summary>
+    public bool CommandsAllowed { get; set; }
+
+    /// <summary>Who allowed them; null while they are not allowed, and once that account is gone.</summary>
+    public Guid? CommandsAllowedBy { get; set; }
+
+    public DateTimeOffset? CommandsAllowedAt { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }
