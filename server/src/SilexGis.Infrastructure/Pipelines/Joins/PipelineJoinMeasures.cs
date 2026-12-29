@@ -24,8 +24,11 @@ namespace SilexGis.Infrastructure.Pipelines.Joins;
 /// </summary>
 /// <remarks>
 /// A page asks for the same three again and again, and a model takes a while to read; what one pair
-/// of files said is kept in memory for some minutes under the files' digests. The caller has asked
-/// the reader's rights before.
+/// of files said is kept in memory for some minutes under the files' digests. One model is read at a
+/// time in the whole process, whoever asks: its bytes and what is made of them are many times what the
+/// page shows, and a page asked for ten times over would otherwise read it ten times at once. Not in
+/// the seat of <see cref="JoinWork"/>, which a survey that will not end may keep for long. The caller
+/// has asked the reader's rights before.
 /// </remarks>
 public sealed class PipelineJoinMeasures(
     SilexGisDbContext db,
@@ -40,6 +43,8 @@ public sealed class PipelineJoinMeasures(
     private const long MaxModelBytes = 128L * 1024 * 1024;
 
     private static readonly TimeSpan Kept = TimeSpan.FromMinutes(20);
+
+    private static readonly SemaphoreSlim OneModel = new(1, 1);
 
     /// <summary>Compares the join's ended <paramref name="trial"/> with the build <paramref name="before"/> of the same commit and the survey alone.</summary>
     public async Task<JoinComparison> CompareAsync(PipelineJoin join, PipelineRun? before, PipelineRun trial, CancellationToken ct)
@@ -151,17 +156,35 @@ public sealed class PipelineJoinMeasures(
             return known;
         }
 
+        await OneModel.WaitAsync(ct);
+        try
+        {
+            // Whoever had the seat before may have read the same files.
+            if (!cache.TryGetValue(key, out known) || known is null)
+            {
+                known = await ReadNowAsync(model, log, ct);
+                cache.Set(key, known, Kept);
+            }
+
+            return known;
+        }
+        finally
+        {
+            OneModel.Release();
+        }
+    }
+
+    private async Task<Read> ReadNowAsync(Source? model, Source? log, CancellationToken ct)
+    {
         var (length, depth, surveys) = await OfModelAsync(model, ct);
         var figures = await TextAsync(log, ct) is { } text ? logs.ReadFigures(SandboxedLogName, text) : null;
-        var read = new Read(
+        return new Read(
             new JoinMeasured(
                 new JoinFigures(length, depth, figures?.LoopCount, figures?.AverageLoopErrorPercent, figures?.ConnectedComponents),
                 [.. (figures?.Loops ?? []).Select(l => new JoinLoop(l.RelativeErrorPercent, l.AbsoluteErrorM, l.LengthM, l.Stations))],
                 figures?.HasNoControlPoints,
                 figures?.TotalLengthM),
             surveys);
-        cache.Set(key, read, Kept);
-        return read;
     }
 
     private async Task<(double? LengthM, double? DepthM, IReadOnlySet<string> Surveys)> OfModelAsync(Source? source, CancellationToken ct)
