@@ -868,7 +868,7 @@ public sealed class GdalVectorIO(
             switch (feature.Geom)
             {
                 case Point or MultiPoint:
-                    waypoints.Add(feature);
+                    waypoints.Add(WithElevationField(feature));
                     break;
                 case Polygon or MultiPolygon:
                     tracks.Add(feature with { Geom = feature.Geom.Boundary });
@@ -896,6 +896,26 @@ public sealed class GdalVectorIO(
         }
 
         return File.ReadAllBytes(path);
+    }
+
+    /// <summary>
+    /// The waypoint with its height among its fields as well. The driver writes the heights of a
+    /// track from its shape, but a waypoint's only from the field named after the element, so a
+    /// height the shape alone holds would be left out of the file.
+    /// </summary>
+    private static VectorFeature WithElevationField(VectorFeature waypoint)
+    {
+        const string elevation = "ele";
+        if (waypoint.Geom is not Point point || !HasHeights(point))
+        {
+            return waypoint;
+        }
+
+        var properties = waypoint.Properties
+            .Where(p => !p.Key.Equals(elevation, StringComparison.OrdinalIgnoreCase))
+            .ToDictionary(p => p.Key, p => p.Value);
+        properties[elevation] = point.Coordinate.Z;
+        return waypoint with { Properties = properties };
     }
 
     private static byte[] WriteShapefileZip(string workDir, string layerName, IReadOnlyList<VectorFeature> features)

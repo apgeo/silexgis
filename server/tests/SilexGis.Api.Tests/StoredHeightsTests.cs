@@ -99,7 +99,7 @@ public sealed class StoredHeightsTests : IAsyncLifetime, IDisposable, IClassFixt
         var id = await CreateAsync("Fault", lineTypeId, "LineString", new[] { new[] { 25.0, 45, 900 }, [25.1, 45.1, 880] });
         (await HeightsAsync(owner, id)).ShouldBe([900, 880]);
 
-        var saved = await owner.PutAsJsonAsync(
+        var saved = await owner.PutWithIfMatchAsync(
             $"/api/v1/features/{id}",
             Body("Fault", lineTypeId, "LineString", new[] { new[] { 25.0, 45, 900 }, [25.1, 45.1, 640] }));
         saved.StatusCode.ShouldBe(HttpStatusCode.OK, await saved.Content.ReadAsStringAsync());
@@ -137,7 +137,7 @@ public sealed class StoredHeightsTests : IAsyncLifetime, IDisposable, IClassFixt
         created.StatusCode.ShouldBe(HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
         var entranceId = (await created.Content.ReadFromJsonAsync<JsonObject>())!["id"]!.GetValue<Guid>();
 
-        var corrected = await owner.PutAsJsonAsync($"/api/v1/cave-entrances/{entranceId}", Entrance(1200));
+        var corrected = await owner.PutWithIfMatchAsync($"/api/v1/cave-entrances/{entranceId}", Entrance(1200));
         corrected.IsSuccessStatusCode.ShouldBeTrue(await corrected.Content.ReadAsStringAsync());
 
         (await StoredAsync(entranceId)).Coordinate.Z.ShouldBe(1200);
@@ -152,7 +152,7 @@ public sealed class StoredHeightsTests : IAsyncLifetime, IDisposable, IClassFixt
 
         async Task<Dictionary<string, int>> OrdinatesAsync(HttpClient client)
         {
-            var file = await client.GetAsync($"/api/v1/export/features/geojson?search={tag}");
+            var file = await client.GetAsync($"/api/v1/export/features?format=geojson&search={tag}");
             file.StatusCode.ShouldBe(HttpStatusCode.OK, await file.Content.ReadAsStringAsync());
             var text = await file.Content.ReadAsStringAsync();
             return JsonDocument.Parse(text).RootElement.GetProperty("features").EnumerateArray().ToDictionary(
