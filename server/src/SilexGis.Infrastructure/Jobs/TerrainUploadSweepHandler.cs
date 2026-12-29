@@ -12,7 +12,7 @@ namespace SilexGis.Infrastructure.Jobs;
 
 /// <summary>
 /// Deletes rasters sent for a terrain build that no build names and that nobody came back for, and
-/// the folders of cave-potential runs whose row is gone.
+/// the folders of cave-potential and water-flow runs whose row is gone.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -82,6 +82,34 @@ public sealed class TerrainUploadSweepHandler(
         }
 
         await SweepCavePotentialAsync(ct);
+        await SweepFlowAsync(ct);
+    }
+
+    /// <summary>Takes the folder of every water-flow run that no longer has a row.</summary>
+    private async Task SweepFlowAsync(CancellationToken ct)
+    {
+        // Listed first and checked against the database second: see the workspace method.
+        var onDisk = workspace.FlowFoldersOlderThan(DateTimeOffset.UtcNow - CavePotentialGrace);
+        if (onDisk.Count == 0)
+        {
+            return;
+        }
+
+        var kept = await db.TerrainFlowResults.AsNoTracking()
+            .Where(r => onDisk.Contains(r.Id))
+            .Select(r => r.Id)
+            .ToListAsync(ct);
+
+        var orphans = onDisk.Except(kept).ToList();
+        foreach (var id in orphans)
+        {
+            workspace.RemoveFlowResult(id);
+        }
+
+        if (orphans.Count > 0)
+        {
+            logger.LogInformation("Removed {Count} water-flow folder(s) whose run no longer exists", orphans.Count);
+        }
     }
 
     /// <summary>Takes the folder of every cave-potential run that no longer has a row.</summary>

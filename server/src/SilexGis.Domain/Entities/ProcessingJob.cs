@@ -241,7 +241,7 @@ public static class ProcessingJobKinds
 
     /// <summary>
     /// Delete rasters sent for a terrain build that no build names and that have waited longer than
-    /// the installation keeps them, and the folders of cave-potential runs whose row no longer
+    /// the installation keeps them, and the folders of cave-potential and water-flow runs whose row no longer
     /// exists. Scheduled. On the general lane: it is a directory listing and a handful of deletions,
     /// and it never touches a raster any build — running or not — names, or a run that has a row.
     /// </summary>
@@ -266,6 +266,14 @@ public static class ProcessingJobKinds
     /// writes a raster of its own with a library that is safe on one thread at a time.
     /// </remarks>
     public const string CavePotentialRun = "cave-potential-run";
+
+    /// <summary>
+    /// Work out where surface water runs over one area: put its elevation together on one grid,
+    /// have the analysis program route water over it, and write the pictures and directions beside
+    /// the row that asked for it.
+    /// </summary>
+    /// <remarks>On the terrain lane, for the two reasons a cave-potential run is.</remarks>
+    public const string TerrainFlowRun = "terrain-flow-run";
 
     /// <summary>
     /// Download a region of a planet build of OpenStreetMap vector tiles as the installation's own
@@ -466,7 +474,7 @@ public static class ProcessingJobKinds
     public static readonly IReadOnlyList<string> TerrainLane =
         [
             TerrainBuild, TerrainDerivative, BasemapExtract, TestDataGenerate, TestDataRemove,
-            CavePotentialRun,
+            CavePotentialRun, TerrainFlowRun,
         ];
 
     /// <summary>

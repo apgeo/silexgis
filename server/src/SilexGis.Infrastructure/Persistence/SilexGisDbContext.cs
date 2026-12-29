@@ -194,6 +194,8 @@ public class SilexGisDbContext(DbContextOptions<SilexGisDbContext> options)
 
     public DbSet<CavePotentialResult> CavePotentialResults => Set<CavePotentialResult>();
 
+    public DbSet<TerrainFlowResult> TerrainFlowResults => Set<TerrainFlowResult>();
+
     public DbSet<Checklist> Checklists => Set<Checklist>();
 
     /// <summary>Dated things a club runs that are not trips and not camps.</summary>

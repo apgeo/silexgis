@@ -146,6 +146,44 @@ public static partial class WhiteboxRequestRules
                 ["forms"] = WhiteboxArgumentKind.Flag,
                 ["residuals"] = WhiteboxArgumentKind.Flag,
             },
+
+            // Water flow over one area: closed hollows filled up to a depth, or whatever their
+            // depth when none is given; the direction each cell drains in; how much drains through
+            // it; and how steep and how curved the ground is.
+            ["FillDepressions"] = new Dictionary<string, WhiteboxArgumentKind>(StringComparer.Ordinal)
+            {
+                ["dem"] = WhiteboxArgumentKind.Input,
+                ["output"] = WhiteboxArgumentKind.Output,
+                ["fix_flats"] = WhiteboxArgumentKind.Flag,
+                ["flat_increment"] = WhiteboxArgumentKind.Value,
+                ["max_depth"] = WhiteboxArgumentKind.Value,
+            },
+            ["D8Pointer"] = new Dictionary<string, WhiteboxArgumentKind>(StringComparer.Ordinal)
+            {
+                ["dem"] = WhiteboxArgumentKind.Input,
+                ["output"] = WhiteboxArgumentKind.Output,
+            },
+            ["D8FlowAccumulation"] = new Dictionary<string, WhiteboxArgumentKind>(StringComparer.Ordinal)
+            {
+                ["input"] = WhiteboxArgumentKind.Input,
+                ["output"] = WhiteboxArgumentKind.Output,
+                ["pntr"] = WhiteboxArgumentKind.Flag,
+            },
+            ["Slope"] = new Dictionary<string, WhiteboxArgumentKind>(StringComparer.Ordinal)
+            {
+                ["dem"] = WhiteboxArgumentKind.Input,
+                ["output"] = WhiteboxArgumentKind.Output,
+            },
+            ["PlanCurvature"] = new Dictionary<string, WhiteboxArgumentKind>(StringComparer.Ordinal)
+            {
+                ["dem"] = WhiteboxArgumentKind.Input,
+                ["output"] = WhiteboxArgumentKind.Output,
+            },
+            ["ProfileCurvature"] = new Dictionary<string, WhiteboxArgumentKind>(StringComparer.Ordinal)
+            {
+                ["dem"] = WhiteboxArgumentKind.Input,
+                ["output"] = WhiteboxArgumentKind.Output,
+            },
         };
 
     /// <summary>The most arguments one run may carry.</summary>

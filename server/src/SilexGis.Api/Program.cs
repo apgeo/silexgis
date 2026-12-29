@@ -74,6 +74,7 @@ using SilexGis.Api.Features.SurveyUploads;
 using SilexGis.Api.Features.Tags;
 using SilexGis.Api.Features.Taxonomies;
 using SilexGis.Api.Features.Terrain;
+using SilexGis.Api.Features.TerrainFlow;
 using SilexGis.Api.Features.Cavers;
 using SilexGis.Api.Features.CavingGroups;
 using SilexGis.Api.Features.TripLogs;
@@ -250,6 +251,7 @@ try
     builder.Services.AddSingleton<IFileAccessTokenService, FileAccessTokenService>();
     builder.Services.AddSingleton<ITerrainRasterTokenService, TerrainRasterTokenService>();
     builder.Services.AddSingleton<ICavePotentialRasterTokenService, CavePotentialRasterTokenService>();
+    builder.Services.AddSingleton<ITerrainFlowRasterTokenService, TerrainFlowRasterTokenService>();
     builder.Services.AddSingleton<IUnsubscribeTokens, UnsubscribeTokenService>();
     // Its own protection purpose, so a token minted for a picture held in a neighbouring photo
     // library can never be redeemed against this application's own stored files.
@@ -824,6 +826,7 @@ builder.Services.AddScoped<GroupAnnouncementThrottle>();
     api.MapSavedFilterEndpoints();
     api.MapCavePotentialModelEndpoints();
     api.MapCavePotentialResultEndpoints();
+    api.MapTerrainFlowEndpoints();
     api.MapAdminSettingsEndpoints();
     api.MapAdminTemplateEndpoints();
     api.MapTerrainBuildEndpoints();
