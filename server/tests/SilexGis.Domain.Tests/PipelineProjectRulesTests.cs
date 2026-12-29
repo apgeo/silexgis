@@ -172,4 +172,25 @@ public class PipelineProjectRulesTests
 
         (AccessEntryRules.Validate(entry) is null).ShouldBe(accepted);
     }
+
+    [Theory]
+    // Narrower than the cave the file is saved to.
+    [InlineData(Visibility.CavingGroup, 1, Visibility.Authenticated, null, true)]
+    [InlineData(Visibility.Authenticated, null, Visibility.Public, null, true)]
+    [InlineData(Visibility.Private, null, Visibility.Public, null, true)]
+    // Of two private caves, the people rules let into one are not those let into the other.
+    [InlineData(Visibility.Private, null, Visibility.Private, null, true)]
+    // Two caves of clubs: the same club's members, or another's.
+    [InlineData(Visibility.CavingGroup, 1, Visibility.CavingGroup, 1, false)]
+    [InlineData(Visibility.CavingGroup, 1, Visibility.CavingGroup, 2, true)]
+    [InlineData(Visibility.CavingGroup, null, Visibility.CavingGroup, 2, true)]
+    // As wide, or wider.
+    [InlineData(Visibility.Authenticated, null, Visibility.Authenticated, null, false)]
+    [InlineData(Visibility.Public, null, Visibility.CavingGroup, 1, false)]
+    [InlineData(Visibility.Authenticated, null, Visibility.Private, null, false)]
+    public void A_covered_cave_counts_as_read_by_fewer_when_some_readers_of_the_cave_do_not_read_it(
+        Visibility covered, int? coveredClub, Visibility cave, int? club, bool expected) =>
+        PipelineProjectRules.ReadByFewer(covered, Club(coveredClub), cave, Club(club)).ShouldBe(expected);
+
+    private static Guid? Club(int? number) => number is { } n ? new Guid(n, 0, 0, new byte[8]) : null;
 }

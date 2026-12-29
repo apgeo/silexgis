@@ -231,8 +231,62 @@ public sealed class PipelineSlotLayerTests : IAsyncLifetime, IDisposable, IClass
         again.Before!.CurrentSha256.ShouldBe(Sha(HandKml), "the layer holds the file put there by hand");
         again.Before.CurrentSha256.ShouldNotBe(again.Before.LastSha256);
         again.Refused.ShouldBeNull();
-        (await ShaOfAsync((await LayerAsync(id)).FileId)).ShouldBe(Sha(FirstKml));
-        await WaitAsync(id);
+        (await ShaOfAsync((await WaitAsync(id)).FileId)).ShouldBe(Sha(FirstKml));
+    }
+
+    /// <summary>
+    /// A file the import cannot read costs the readers nothing: the layer is still offered to the map and
+    /// drawn from the file before it, and the next publication does not take that for a change by hand.
+    /// </summary>
+    [Fact]
+    public async Task A_published_file_that_cannot_be_read_leaves_the_layer_on_the_map_as_it_was()
+    {
+        var (caveId, projectId) = await LinkAsync("authenticated");
+        var made = await PublishAsync(await ReleaseAsync(projectId, caveId, FirstKml), caveId, publisherId, slot: null, PublishActionKind.Create);
+        var id = made.Written!.EntityId;
+        var before = await WaitAsync(id);
+
+        var unreadable = Kml();
+        var sent = await PublishAsync(await ReleaseAsync(projectId, caveId, unreadable), caveId, publisherId, made.Slot, PublishActionKind.Update);
+        sent.Refused.ShouldBeNull();
+        await ReadyAsReadBeforeAsync();
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
+        while ((await LayerAsync(id)).ReplacementPending)
+        {
+            DateTimeOffset.UtcNow.ShouldBeLessThan(deadline, "the file was neither taken nor refused");
+            await Task.Delay(100);
+        }
+
+        (await LayerAsync(id)).ReplacementError.ShouldNotBeNullOrEmpty();
+        await ReadyAsReadBeforeAsync();
+
+        var next = await PublishAsync(await ReleaseAsync(projectId, caveId, SecondKml), caveId, publisherId, sent.Slot, PublishActionKind.Update);
+        next.Before!.CurrentSha256.ShouldBe(Sha(FirstKml));
+        next.Before.LastSha256.ShouldBe(Sha(FirstKml), "the layer holds what the pipeline left there, not a change by hand");
+        (await WaitAsync(id)).FeatureCount.ShouldBe(2);
+
+        async Task ReadyAsReadBeforeAsync()
+        {
+            var page = await reader.GetFromJsonAsync<JsonElement>("/api/v1/geofiles?ready=true&pageSize=100");
+            var layer = page.GetProperty("items").EnumerateArray().Single(g => g.GetProperty("id").GetGuid() == id);
+            layer.GetProperty("fileId").GetGuid().ShouldBe(before.FileId);
+            layer.GetProperty("featureCount").GetInt32().ShouldBe(1);
+            var drawn = await reader.GetFromJsonAsync<JsonElement>($"/api/v1/map/geofiles/{id}/features?bbox=-180,-90,180,90");
+            drawn.GetProperty("features").GetArrayLength().ShouldBe(1);
+        }
+    }
+
+    /// <summary>The position of a cave somebody removed for good is still its position, and nobody can say who may know it.</summary>
+    [Fact]
+    public async Task No_layer_is_made_from_a_repository_that_also_covers_a_cave_that_is_gone()
+    {
+        var (caveId, projectId) = await LinkAsync("authenticated");
+
+        var refused = await PublishAsync(
+            await ReleaseAsync(projectId, caveId, FirstKml, covered: [caveId, Guid.NewGuid()]), caveId, publisherId, slot: null, PublishActionKind.Create);
+
+        refused.Refused.ShouldBe(PublishCodes.CoveredCaveProtected);
+        (await CountAsync<Geofile>(g => g.CaveFeatureId == caveId)).ShouldBe(0);
     }
 
     [Fact]
@@ -479,7 +533,8 @@ public sealed class PipelineSlotLayerTests : IAsyncLifetime, IDisposable, IClass
         {
             var layer = await LayerAsync(id);
             layer.ImportStatus.ShouldNotBe(GeofileImportStatus.Failed, layer.ImportError);
-            if (layer.ImportStatus == GeofileImportStatus.Imported)
+            layer.ReplacementError.ShouldBeNull();
+            if (layer.ImportStatus == GeofileImportStatus.Imported && !layer.ReplacementPending)
             {
                 return layer;
             }

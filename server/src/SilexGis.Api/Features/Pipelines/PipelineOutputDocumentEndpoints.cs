@@ -19,13 +19,15 @@ namespace SilexGis.Api.Features.Pipelines;
 /// <param name="CaveId">The cave it becomes a document of: the one the file's target feeds.</param>
 /// <param name="CaveName">That cave's name.</param>
 /// <param name="Title">The title proposed for a new document.</param>
-/// <param name="Private">
-/// Whether it is kept private and off the cave's page, because the location of a cave the repository
-/// covers is protected.
+/// <param name="Private">Whether it is kept private and off the cave's page, whoever reads the cave.</param>
+/// <param name="PrivateReason">
+/// Why: <c>protected</c> when the location of a cave the repository covers is protected or that cave is
+/// gone for good, <c>readByFewer</c> when another cave it covers is read by fewer people than this one;
+/// null when it is not private.
 /// </param>
 /// <param name="Existing">The document this output was saved to before, when the caller may change it.</param>
 public sealed record PipelineOutputDocumentOfferDto(
-    Guid CaveId, string CaveName, string Title, bool Private, PipelineSavedDocumentDto? Existing);
+    Guid CaveId, string CaveName, string Title, bool Private, string? PrivateReason, PipelineSavedDocumentDto? Existing);
 
 /// <summary>The document an output was saved to before.</summary>
 /// <param name="DocumentId">The document.</param>
@@ -51,7 +53,11 @@ public sealed class SavePipelineOutputRequestValidator : AbstractValidator<SaveP
 /// <param name="Outcome"><c>created</c>, <c>revised</c>, or <c>unchanged</c> when the document held this very file already.</param>
 /// <param name="DocumentId">The document.</param>
 /// <param name="FileId">The file of its current revision.</param>
-public sealed record PipelineOutputSavedDto(string Outcome, Guid DocumentId, Guid FileId);
+/// <param name="Narrowed">The document was open to others and was made private, because it has to be now.</param>
+/// <param name="Detached">It was taken off the cave's page for the same reason.</param>
+/// <param name="AttachedElsewhere">How many other things it still hangs on — a trip, a report — whose readers reach it there.</param>
+public sealed record PipelineOutputSavedDto(
+    string Outcome, Guid DocumentId, Guid FileId, bool Narrowed, bool Detached, int AttachedElsewhere);
 
 /// <summary>
 /// Saving one of a build's compiled files as a document of the cave, by a person's choice.
@@ -66,6 +72,9 @@ public sealed record PipelineOutputSavedDto(string Outcome, Guid DocumentId, Gui
 internal static class PipelineOutputDocumentEndpoints
 {
     public const string NotAnOutputCode = "pipeline_artefact.not_an_output";
+
+    /// <summary>The file's target feeds a cave now that the build did not cover when it was made.</summary>
+    public const string CaveNotCoveredCode = "pipeline_artefact.cave_not_covered";
 
     public static void MapPipelineOutputDocuments(this RouteGroupBuilder runs)
     {
@@ -84,14 +93,20 @@ internal static class PipelineOutputDocumentEndpoints
             .WithSummary("Saves a compiled output as a new document of its cave, or as a revision of the document it was saved to before. Needs the right to change the cave and to add documents.");
     }
 
-    /// <summary>The caves of <paramref name="targets"/> the caller may add a document to, by target; one they may not, or without a cave, is left out.</summary>
+    /// <summary>
+    /// The caves of <paramref name="targets"/> the caller may add a document of <paramref name="run"/>'s files
+    /// to, by target; one they may not, one the build did not cover, or a target without a cave is left out.
+    /// </summary>
     public static async Task<IReadOnlySet<string>> SavableTargetsAsync(
-        SilexGisDbContext db, IAccessService access, AccessContext ctx, PipelineProject project, IEnumerable<string?> targets, CancellationToken ct)
+        SilexGisDbContext db, IAccessService access, AccessContext ctx, PipelineProject project, PipelineRun run,
+        IEnumerable<string?> targets, CancellationToken ct)
     {
         var savable = new HashSet<string>(StringComparer.Ordinal);
         foreach (var target in targets.Distinct())
         {
-            if (await CaveOfAsync(db, project, target, ct) is { } cave && await PipelineAccess.CaveWritableAsync(access, ctx, cave, ct))
+            if (await CaveOfAsync(db, project, target, ct) is { } cave
+                && Covered(run, cave.Id)
+                && await PipelineAccess.CaveWritableAsync(access, ctx, cave, ct))
             {
                 savable.Add(target ?? string.Empty);
             }
@@ -122,20 +137,27 @@ internal static class PipelineOutputDocumentEndpoints
         }
 
         var before = await documents.BeforeAsync(output!, ct);
-        var isPrivate = await documents.PrivateAsync(output!.Project, output.Run, cave!.Id, ct);
+        var privacy = await documents.PrivacyAsync(output!, ct);
+        var isPrivate = privacy != OutputPrivacy.AsTheCave;
 
         // Somebody who may change the document it was saved to may add a revision without the right to
         // make a new one.
-        if (before is null && CaveDocumentMaker.AudienceOf(ctx, cave, isPrivate).Refused)
+        if (before is null && CaveDocumentMaker.AudienceOf(ctx, cave!, isPrivate).Refused)
         {
             return ApiProblems.Forbidden(CreateRules.ForbiddenCode);
         }
 
         return TypedResults.Ok(new PipelineOutputDocumentOfferDto(
-            cave.Id,
+            cave!.Id,
             cave.Name ?? string.Empty,
-            OutputDocuments.TitleOf(output.Project, output.Artefact),
+            OutputDocuments.TitleOf(output!.Project, output.Artefact),
             isPrivate,
+            privacy switch
+            {
+                OutputPrivacy.Protected => "protected",
+                OutputPrivacy.ReadByFewer => "readByFewer",
+                _ => null,
+            },
             before is null ? null : new PipelineSavedDocumentDto(before.DocumentId, before.Title, before.SameFile, before.SavedAt)));
     }
 
@@ -180,7 +202,10 @@ internal static class PipelineOutputDocumentEndpoints
                     _ => "unchanged",
                 },
                 saved.DocumentId,
-                saved.FileId));
+                saved.FileId,
+                saved.Notes.Narrowed,
+                saved.Notes.Detached,
+                saved.Notes.AttachedElsewhere));
         }
         catch (OutputSaveRefused refused)
         {
@@ -225,12 +250,23 @@ internal static class PipelineOutputDocumentEndpoints
             return (null, null, ApiProblems.Conflict(PublishCodes.TargetUnbound, "The file's target feeds no cave now."));
         }
 
+        // Bound to another cave since the build, the target's old file is still of the cave it was made
+        // for: filed under the new one it would be a drawing of a cave it does not show.
+        if (!Covered(run, cave.Id))
+        {
+            return (null, null, ApiProblems.Conflict(
+                CaveNotCoveredCode, "The build was made before its target fed this cave; build again to save its file here."));
+        }
+
         // The build's own floor held the caller to every cave the link covers now and the build
         // covered then, this one among them.
         return await PipelineAccess.CaveWritableAsync(access, ctx, cave, ct)
             ? (new OutputToSave(project, run, artefact, cave.Id, ctx), cave, null)
             : (null, null, ApiProblems.Forbidden(PipelineAccess.CaveWriteRequiredCode));
     }
+
+    /// <summary>Whether the build was held to the cave when it was planned; one older than the list is taken at its link's word.</summary>
+    private static bool Covered(PipelineRun run, Guid caveId) => run.CoveredCaves is null || run.CoveredCaves.Contains(caveId);
 
     private static async Task<Feature?> CaveOfAsync(SilexGisDbContext db, PipelineProject project, string? targetId, CancellationToken ct)
     {

@@ -63,8 +63,8 @@ public static class FileAccessRules
 
     /// <summary>
     /// Of some attachments of files to features, the ones that do not carry their file to this
-    /// caller even where the caller reads the feature: a document a survey upload stored, hung on
-    /// a feature whose exact position the caller may not see.
+    /// caller even where the caller reads the feature: a document that draws a survey, hung on a
+    /// feature whose exact position the caller may not see, or drawing another cave they may not place.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -74,7 +74,9 @@ public static class FileAccessRules
     /// there, and the plain reach through an attachment would then hand them to every reader of
     /// the cave, including one the cave's position is kept from. For these documents the
     /// attachment reaches only a caller who may also place the feature exactly: the cave's survey
-    /// terms, the same ones every route of the upload itself answers on. It is decided at every
+    /// terms, the same ones every route of the upload itself answers on. A drawing saved out of a
+    /// linked repository's build may draw every cave the build covered, so it reaches only a caller
+    /// who may place each of them as well; one purged for good is placed by nobody. It is decided at every
     /// read, so protecting a cave later withholds what was hung on it earlier, whatever audience the
     /// document itself was given. (Protecting a cave also narrows that audience to the uploader,
     /// one way — see <see cref="SurveyUploadDocuments.NarrowOnProtectionAsync"/>.)
@@ -82,8 +84,8 @@ public static class FileAccessRules
     /// <para>
     /// The rule narrows only this reach. A document's own rules — its owner, its entries, its
     /// audience — still decide it first; every other document hung on a protected feature is read
-    /// through it as before, with only the pairing withheld. Which documents a survey upload
-    /// stored is decided by <see cref="SurveyUploadDocuments.StoredBySurveyUpload"/>.
+    /// through it as before, with only the pairing withheld. Which documents draw a survey is
+    /// decided by <see cref="SurveyUploadDocuments.DrawingASurvey"/>.
     /// </para>
     /// <para>
     /// This is the one place that decides it. Both forms of the file check ask it, the write check
@@ -104,23 +106,23 @@ public static class FileAccessRules
         }
 
         var fileIds = links.Select(l => l.FileId).Distinct().ToList();
-        var surveyFileIds = await (
+        var surveyFiles = await (
                 from file in db.StoredFiles.AsNoTracking()
                 where fileIds.Contains(file.Id)
                 join version in db.DocumentVersions.AsNoTracking() on file.DocumentVersionId equals version.Id
-                join document in db.Documents.AsNoTracking().IgnoreQueryFilters().StoredBySurveyUpload(db)
+                join document in db.Documents.AsNoTracking().IgnoreQueryFilters().DrawingASurvey(db)
                     on version.DocumentId equals document.Id
-                select file.Id)
-            .ToListAsync(ct);
-        if (surveyFileIds.Count == 0)
+                select new { file.Id, document.BuildCaves })
+            .ToDictionaryAsync(f => f.Id, f => f.BuildCaves ?? [], ct);
+        if (surveyFiles.Count == 0)
         {
             return [];
         }
 
-        var surveyLinks = links.Where(l => surveyFileIds.Contains(l.FileId)).ToList();
+        var surveyLinks = links.Where(l => surveyFiles.ContainsKey(l.FileId)).ToList();
         var placeable = await ProtectionOf(db)
-            .ExactViewIdsAsync(ctx, [.. surveyLinks.Select(l => l.FeatureId).Distinct()], ct);
-        return [.. surveyLinks.Where(l => !placeable.Contains(l.FeatureId))];
+            .ExactViewIdsAsync(ctx, [.. surveyLinks.Select(l => l.FeatureId).Concat(surveyFiles.Values.SelectMany(c => c)).Distinct()], ct);
+        return [.. surveyLinks.Where(l => !placeable.Contains(l.FeatureId) || !surveyFiles[l.FileId].All(placeable.Contains))];
     }
 
     /// <summary>

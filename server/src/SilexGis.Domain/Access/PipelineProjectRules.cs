@@ -149,4 +149,15 @@ public static class PipelineProjectRules
             // to another club than the cave's reaches that club's members even when it is private.
             || (linkCavingGroupId is { } club && club != caveCavingGroupId);
     }
+
+    /// <summary>
+    /// Whether another cave a build covers is read by fewer people than the cave a file of it is saved
+    /// to, so that the file, which may draw both, must not be opened to the second's readers: a narrower
+    /// audience, another club's, or nobody's — of two private caves the readers are whoever rules name
+    /// for each, so one never stands in for the other.
+    /// </summary>
+    public static bool ReadByFewer(Visibility covered, Guid? coveredCavingGroupId, Visibility cave, Guid? caveCavingGroupId) =>
+        covered < cave
+        || covered == Visibility.Private
+        || (covered == Visibility.CavingGroup && cave == Visibility.CavingGroup && coveredCavingGroupId != caveCavingGroupId);
 }

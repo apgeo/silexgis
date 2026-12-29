@@ -35,7 +35,21 @@ public enum OutputSaveOutcome
 }
 
 /// <summary>The document an output is now in.</summary>
-public sealed record OutputSaved(OutputSaveOutcome Outcome, Guid DocumentId, Guid FileId);
+/// <param name="Notes">What saving a revision had to do to the document first, because it has to be private now.</param>
+public sealed record OutputSaved(OutputSaveOutcome Outcome, Guid DocumentId, Guid FileId, SlotNotes Notes);
+
+/// <summary>Why a document of an output is made private and kept off the cave's page.</summary>
+public enum OutputPrivacy
+{
+    /// <summary>It is not: it takes the cave's audience and is listed on the cave.</summary>
+    AsTheCave,
+
+    /// <summary>The location of a cave it may draw is protected, or that cave is gone for good.</summary>
+    Protected,
+
+    /// <summary>Another cave it may draw is read by fewer people than the cave it is of.</summary>
+    ReadByFewer,
+}
 
 /// <summary>A saving that cannot be done as asked, with the stable code a route answers. Nothing was changed.</summary>
 public sealed class OutputSaveRefused(string code, string message) : Exception(message)
@@ -50,10 +64,15 @@ public sealed class OutputSaveRefused(string code, string message) : Exception(m
 /// <remarks>
 /// <para>
 /// The document is made by the rule every document of a build's file is made by
-/// (<see cref="CaveDocumentMaker"/>). It is held to more than a publication's in one thing: a
-/// publication comes back and narrows the documents it writes when their cave is protected, and
-/// nothing comes back to this one. So it is made private when <em>any</em> cave the build or the link
-/// covers is protected, whichever cave it is for — a target's file may draw them all.
+/// (<see cref="CaveDocumentMaker"/>), and held to more than a publication's: the file may draw every
+/// cave the build or the link covers, and nobody looked it over before it was opened to a cave's
+/// readers. So it is made private when <em>any</em> of those caves is protected, is gone for good, or
+/// is read by fewer people than the cave the document is of.
+/// </para>
+/// <para>
+/// No publication comes back to it, so the document carries those caves itself
+/// (<see cref="Document.BuildCaves"/>): one of them protected later narrows it in the same save, and
+/// whoever may not place one of them, or is denied one, does not reach it.
 /// </para>
 /// <para>
 /// The link remembers which document an output was last saved to, so saving it again can add a
@@ -73,12 +92,40 @@ public sealed class OutputDocuments(
     /// <summary>The document named for a revision is not the one this output was saved to, is gone, or is not the caller's to change.</summary>
     public const string DocumentNotFoundCode = "pipeline_artefact.document_not_found";
 
-    /// <summary>Whether a document of this output is made as one of a protected cave.</summary>
-    public async Task<bool> PrivateAsync(PipelineProject project, PipelineRun run, Guid caveId, CancellationToken ct)
+    /// <summary>Whether a document of this output is made private and kept off the cave's page, and why.</summary>
+    public async Task<OutputPrivacy> PrivacyAsync(OutputToSave output, CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(run);
-        var covered = await PipelineCaves.CoveredAsync(db, project, run, ct);
-        return (await VectorLayerSlotWriter.ProtectedAsync(db, protection, [caveId, .. covered], ct)).Count > 0;
+        ArgumentNullException.ThrowIfNull(output);
+        return await PrivacyAsync(await DrawnCavesAsync(output, ct), output.CaveId, ct);
+    }
+
+    /// <summary>
+    /// Every cave the file may draw: the one it is of, each the link is bound to now, in the bin or
+    /// purged as well, and each the build covered when it was planned.
+    /// </summary>
+    private async Task<IReadOnlyList<Guid>> DrawnCavesAsync(OutputToSave output, CancellationToken ct) =>
+    [
+        .. new[] { output.CaveId }
+            .Concat(await PipelineCaves.UnfilteredAsync(db, output.Project, ct))
+            .Concat(output.Run.CoveredCaves ?? [])
+            .Distinct(),
+    ];
+
+    private async Task<OutputPrivacy> PrivacyAsync(IReadOnlyList<Guid> drawn, Guid caveId, CancellationToken ct)
+    {
+        if ((await VectorLayerSlotWriter.ProtectedAsync(db, protection, drawn, ct)).Count > 0)
+        {
+            return OutputPrivacy.Protected;
+        }
+
+        var audiences = await db.Features.AsNoTracking().IgnoreQueryFilters()
+            .Where(f => drawn.Contains(f.Id))
+            .Select(f => new { f.Id, f.Visibility, f.CavingGroupId })
+            .ToListAsync(ct);
+        return audiences.SingleOrDefault(a => a.Id == caveId) is { } cave
+            && audiences.Any(a => a.Id != caveId && PipelineProjectRules.ReadByFewer(a.Visibility, a.CavingGroupId, cave.Visibility, cave.CavingGroupId))
+                ? OutputPrivacy.ReadByFewer
+                : OutputPrivacy.AsTheCave;
     }
 
     /// <summary>The title a document of this output is proposed with: the repository's name and the output's.</summary>
@@ -140,16 +187,18 @@ public sealed class OutputDocuments(
     {
         var cave = await db.Features.FirstOrDefaultAsync(f => f.Id == output.CaveId, ct)
             ?? throw new OutputSaveRefused(PublishCodes.TargetUnbound, "The cave the file is of is gone.");
+        var drawn = await DrawnCavesAsync(output, ct);
         var made = await maker.CreateAsync(
             new NewCaveDocument(
                 content,
                 string.IsNullOrWhiteSpace(title) ? TitleOf(output.Project, output.Artefact) : title.Trim(),
                 cave,
-                Protected: await PrivateAsync(output.Project, output.Run, cave.Id, ct),
+                Protected: await PrivacyAsync(drawn, cave.Id, ct) != OutputPrivacy.AsTheCave,
                 Drawing: DocumentSlotWriter.IsDrawing(export: null, output.Artefact.Path),
                 output.Author,
                 DayOf(output.Run),
-                NoteOf(output.Run)),
+                NoteOf(output.Run),
+                BuildCaves: drawn),
             ct) ?? throw new OutputSaveRefused(CreateRules.ForbiddenCode, "You may not add documents.");
 
         var target = output.Artefact.TargetId ?? string.Empty;
@@ -171,7 +220,7 @@ public sealed class OutputDocuments(
         row.DocumentId = made.DocumentId;
         row.LastSha256 = output.Artefact.Sha256;
         row.SavedBy = output.Author.UserId;
-        return new OutputSaved(OutputSaveOutcome.Created, made.DocumentId, made.FileId);
+        return new OutputSaved(OutputSaveOutcome.Created, made.DocumentId, made.FileId, new SlotNotes());
     }
 
     private async Task<OutputSaved> ReviseAsync(OutputToSave output, Guid documentId, StoredContent content, CancellationToken ct)
@@ -183,22 +232,24 @@ public sealed class OutputDocuments(
 
         // Before the revision, which carries the head's attachments onto itself: a document made while
         // the cave was open must not come out of this wider than one made now.
-        if (await PrivateAsync(output.Project, output.Run, output.CaveId, ct))
-        {
-            await SlotDocumentProtection.ApplyAsync(db, documentId, output.CaveId, ct);
-            await db.SaveChangesAsync(ct);
-        }
+        var drawn = await DrawnCavesAsync(output, ct);
+        var document = await db.Documents.FirstAsync(d => d.Id == documentId, ct);
+        document.BuildCaves = [.. (document.BuildCaves ?? []).Union(drawn)];
+        var notes = await PrivacyAsync(drawn, output.CaveId, ct) == OutputPrivacy.AsTheCave
+            ? new SlotNotes()
+            : await SlotDocumentProtection.ApplyAsync(db, documentId, output.CaveId, ct);
+        await db.SaveChangesAsync(ct);
 
         if (found.File.Sha256 == output.Artefact.Sha256)
         {
-            return new OutputSaved(OutputSaveOutcome.Unchanged, documentId, found.File.Id);
+            return new OutputSaved(OutputSaveOutcome.Unchanged, documentId, found.File.Id, notes);
         }
 
         var fileId = await maker.ReviseAsync(documentId, content, output.Author.UserId, DayOf(output.Run), NoteOf(output.Run), ct)
             ?? throw new OutputSaveRefused(DocumentNotFoundCode, "The document is gone.");
         found.Row.LastSha256 = output.Artefact.Sha256;
         found.Row.SavedBy = output.Author.UserId;
-        return new OutputSaved(OutputSaveOutcome.Revised, documentId, fileId);
+        return new OutputSaved(OutputSaveOutcome.Revised, documentId, fileId, notes);
     }
 
     /// <summary>

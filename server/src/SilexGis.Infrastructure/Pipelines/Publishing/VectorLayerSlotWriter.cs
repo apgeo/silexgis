@@ -83,7 +83,7 @@ public sealed class VectorLayerSlotWriter(
             Role,
             layer.Id,
             current,
-            slot.LastSha256,
+            last,
             // Busy is what the replace refuses on — an import of the layer queued or running — so the
             // facts and the write cannot disagree about a layer whose status was left behind by a
             // reader that died.
@@ -225,8 +225,8 @@ public sealed class VectorLayerSlotWriter(
     /// <summary>
     /// Of these caves, those that are protected — by its own flag, by an ancestor's, or by the derived
     /// column, whichever says so: the one reading of protection a layer is decided by, here and in the
-    /// facts its plan is made from. A cave that no longer exists, purged for good, is passed over: nobody
-    /// places it, and nothing of it is left to draw.
+    /// facts its plan is made from. A cave that no longer exists, purged for good, counts as protected:
+    /// nobody places it, and the position of a cave somebody removed is still its position.
     /// </summary>
     public static async Task<IReadOnlySet<Guid>> ProtectedAsync(
         SilexGisDbContext db, FeatureProtection protection, IReadOnlyCollection<Guid> caves, CancellationToken ct)
@@ -245,7 +245,8 @@ public sealed class VectorLayerSlotWriter(
             .Select(f => new { f.Id, f.IsProtectedEffective })
             .ToListAsync(ct);
         var open = await protection.UnprotectedByAncestryIdsAsync([.. rows.Select(r => r.Id)], ct);
-        return rows.Where(r => r.IsProtectedEffective || !open.Contains(r.Id)).Select(r => r.Id).ToHashSet();
+        var unprotected = rows.Where(r => !r.IsProtectedEffective && open.Contains(r.Id)).Select(r => r.Id).ToHashSet();
+        return ids.Where(id => !unprotected.Contains(id)).ToHashSet();
     }
 
     /// <summary>The layer, locked for the caller's transaction when asked; null when it is gone.</summary>

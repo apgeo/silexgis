@@ -23,6 +23,7 @@ namespace SilexGis.Infrastructure.Pipelines.Publishing;
 /// <param name="Day">The day its content is of.</param>
 /// <param name="Note">What its first revision says of itself.</param>
 /// <param name="UploadBatchId">What it arrived with, if anything.</param>
+/// <param name="BuildCaves">The caves the build covered, for a document no survey upload stands behind; see <see cref="Document.BuildCaves"/>.</param>
 public sealed record NewCaveDocument(
     StoredContent Content,
     string Title,
@@ -32,7 +33,8 @@ public sealed record NewCaveDocument(
     AccessContext Author,
     DateOnly? Day,
     string Note,
-    Guid? UploadBatchId = null);
+    Guid? UploadBatchId = null,
+    IReadOnlyCollection<Guid>? BuildCaves = null);
 
 /// <summary>
 /// Makes a document of a cave from a build's file: the one place a publication's documents and those
@@ -90,6 +92,7 @@ public sealed class CaveDocumentMaker(SilexGisDbContext db, DocumentWriteService
         var document = db.Documents.Local.First(d => d.Id == stored.Version.DocumentId);
         document.Visibility = audience.Visibility;
         document.UploadBatchId = source.UploadBatchId;
+        document.BuildCaves = source.BuildCaves is null ? null : [.. source.BuildCaves];
         if (source.Drawing)
         {
             document.DocumentTypeId = await db.DocumentTypes.AsNoTracking()

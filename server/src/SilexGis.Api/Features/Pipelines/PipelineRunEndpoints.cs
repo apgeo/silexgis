@@ -506,8 +506,9 @@ public static class PipelineRunEndpoints
             .Where(a => a.PipelineRunId == runId)
             .Join(db.PipelineStepRuns, a => a.PipelineStepRunId, s => s.Id, (a, s) => new { Artefact = a, s.StepId, s.Position })
             .ToListAsync(ct);
+        var run = await db.PipelineRuns.AsNoTracking().FirstAsync(r => r.Id == runId, ct);
         var savable = await PipelineOutputDocumentEndpoints.SavableTargetsAsync(
-            db, access, ctx, found.Value!, rows.Where(r => Savable(r.Artefact)).Select(r => r.Artefact.TargetId), ct);
+            db, access, ctx, found.Value!, run, rows.Where(r => Savable(r.Artefact)).Select(r => r.Artefact.TargetId), ct);
         return TypedResults.Ok(rows
             .Where(r => mayReadLogs || PipelineArtefactAccess.ForReaders(r.Artefact.Kind))
             .OrderBy(r => r.Position)

@@ -28,6 +28,8 @@ namespace SilexGis.Domain.Access;
 /// A report written up for a trip or a camp and filed on it is decided the other way round, by
 /// the caves it names rather than by what it hangs on: one denied cave among them withholds it
 /// (<see cref="WithheldOverNamed"/>). The trip or camp itself stays, with the cave's link redacted.
+/// A drawing saved out of a linked repository's build is decided so as well, by the caves the build
+/// covered: the one file may show them all.
 /// </para>
 /// <para>
 /// It decides at the collection level, below a rule written on the document itself and above every
@@ -112,7 +114,7 @@ public static class CaveDenyReach
     }
 
     /// <summary>
-    /// The actions a written-up report is withheld for, given what each cave it names denies: the
+    /// The actions a written-up report, or a drawing saved out of a build, is withheld for, given what each cave it names denies: the
     /// actions any one of them denies.
     /// </summary>
     /// <remarks>

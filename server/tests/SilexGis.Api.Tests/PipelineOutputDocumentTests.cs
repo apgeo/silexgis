@@ -64,7 +64,8 @@ public sealed class PipelineOutputDocumentTests(PostgresFixture postgres) : IAsy
         again.GetProperty("existing").GetProperty("sameFile").GetBoolean().ShouldBeTrue();
         (await SavedAsync(firstRun, first, new { revisionOf = documentId })).GetProperty("outcome").GetString().ShouldBe("unchanged");
 
-        var (secondRun, second) = await ChangedAsync(firstRun, first);
+        var (secondRun, second) = await LaterAsync(linkId);
+        secondRun.ShouldNotBe(firstRun);
         (await OfferAsync(secondRun, second)).GetProperty("existing").GetProperty("sameFile").GetBoolean().ShouldBeFalse();
         var revised = await SavedAsync(secondRun, second, new { revisionOf = documentId });
         revised.GetProperty("outcome").GetString().ShouldBe("revised");
@@ -118,17 +119,178 @@ public sealed class PipelineOutputDocumentTests(PostgresFixture postgres) : IAsy
     public async Task A_revision_after_the_cave_was_protected_narrows_the_document_first()
     {
         var caveId = await world.CreateCaveAsync();
-        var (firstRun, first) = await BuiltAsync(await LinkAsync(caveId));
+        var linkId = await LinkAsync(caveId);
+        var (firstRun, first) = await BuiltAsync(linkId);
         var made = await SavedAsync(firstRun, first, new { });
-        (await ReadAsync(made)).Attachment.ShouldNotBeNull("the fixture: an open cave's document");
-        var (secondRun, second) = await ChangedAsync(firstRun, first);
+        var (before, hung) = await ReadAsync(made);
+        hung.ShouldNotBeNull("the fixture: an open cave's document");
+        var trip = await TripAsync(hung.FileId);
+        var (secondRun, second) = await LaterAsync(linkId);
         await world.DbAsync(db => db.Features.Where(f => f.Id == caveId)
             .ExecuteUpdateAsync(s => s.SetProperty(f => f.LocationProtected, true).SetProperty(f => f.IsProtectedEffective, true)));
 
-        var (document, attachment) = await ReadAsync(await SavedAsync(secondRun, second, new { revisionOf = made.GetProperty("documentId").GetGuid() }));
+        var revised = await SavedAsync(secondRun, second, new { revisionOf = before.Id });
 
+        // What saving did to the document, and where else it is still reached from, is answered.
+        revised.GetProperty("narrowed").GetBoolean().ShouldBeTrue();
+        revised.GetProperty("detached").GetBoolean().ShouldBeTrue();
+        revised.GetProperty("attachedElsewhere").GetInt32().ShouldBe(1);
+        (await ReadAsync(revised)).Document.Visibility.ShouldBe(Visibility.Private);
+        var revisedFile = revised.GetProperty("fileId").GetGuid();
+        (await world.DbAsync(db => db.Attachments.Where(a => a.FileId == revisedFile).Select(a => a.EntityId).ToListAsync())).ShouldBe([trip]);
+    }
+
+    /// <summary>
+    /// Nothing comes back to a saved document, so protecting the cave takes it from its readers in the same
+    /// save: the document, its file and its line on the cave's page — whatever became of the link and of what
+    /// the link remembers of it.
+    /// </summary>
+    [Theory]
+    [InlineData("left")]
+    [InlineData("saved again as another")]
+    [InlineData("link removed")]
+    public async Task A_cave_protected_later_takes_the_saved_document_from_who_may_not_place_it(string meanwhile)
+    {
+        var caveId = await world.CreateCaveAsync();
+        var linkId = await LinkAsync(caveId);
+        var (runId, plan) = await BuiltAsync(linkId);
+        var saved = await SavedAsync(runId, plan, new { });
+        var reader = await ReaderAsync();
+        await ReachedAsync(reader, caveId, saved, reached: true);
+        if (meanwhile == "saved again as another")
+        {
+            (await SavedAsync(runId, plan, new { title = "Another" })).GetProperty("documentId").GetGuid().ShouldNotBe(saved.GetProperty("documentId").GetGuid());
+        }
+        else if (meanwhile == "link removed")
+        {
+            (await Owner.DeleteAsync($"/api/v1/pipeline-projects/{linkId}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+            (await world.DbAsync(db => db.PipelineSavedDocuments.CountAsync(s => s.PipelineProjectId == linkId))).ShouldBe(0);
+        }
+
+        await ProtectAsync(caveId);
+
+        await ReachedAsync(reader, caveId, saved, reached: false);
+        (await ReadAsync(saved)).Document.Visibility.ShouldBe(Visibility.Private);
+        (await Owner.GetAsync($"/api/v1/documents/{saved.GetProperty("documentId").GetGuid()}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    /// <summary>The file may draw every cave the build covered, so another one protected later counts as much as the document's own.</summary>
+    [Fact]
+    public async Task Another_cave_the_build_covered_protected_later_takes_the_document_too()
+    {
+        var caveId = await world.CreateCaveAsync();
+        var neighbour = await world.CreateCaveAsync();
+        var linkId = await LinkAsync(caveId);
+        await world.DbAsync(db => PublishingTestData.BindAsync(db, linkId, "neighbour", neighbour, world["owner"].Id));
+        var (runId, plan) = await BuiltAsync(linkId);
+        var saved = await SavedAsync(runId, plan, new { });
+        var reader = await ReaderAsync();
+        await ReachedAsync(reader, caveId, saved, reached: true);
+
+        await ProtectAsync(neighbour);
+
+        await ReachedAsync(reader, caveId, saved, reached: false);
+
+        // Opened again by hand it is its owner's word for its audience, and still not the cave's page's.
+        var documentId = saved.GetProperty("documentId").GetGuid();
+        var fileId = saved.GetProperty("fileId").GetGuid();
+        await world.DbAsync(db => db.Documents.Where(d => d.Id == documentId).ExecuteUpdateAsync(s => s.SetProperty(d => d.Visibility, Visibility.Authenticated)));
+        (await reader.GetAsync($"/api/v1/documents/{documentId}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await world.DbAsync(db => db.Attachments.CountAsync(a => a.FileId == fileId && a.FeatureId == caveId))).ShouldBe(1);
+    }
+
+    /// <summary>A rule that denies somebody a cave reaches the drawings saved of it, whichever of the build's caves it names.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_cave_denied_to_somebody_who_reads_every_document_withholds_the_saved_one(bool ownCave)
+    {
+        var caveId = await world.CreateCaveAsync();
+        var neighbour = await world.CreateCaveAsync();
+        var linkId = await LinkAsync(caveId);
+        await world.DbAsync(db => PublishingTestData.BindAsync(db, linkId, "neighbour", neighbour, world["owner"].Id));
+        var (runId, plan) = await BuiltAsync(linkId);
+        var saved = await SavedAsync(runId, plan, new { });
+        // An editor holds a read over every document of the installation.
+        await world.AddAsync("editor", GlobalRoles.Editor);
+        var editor = world["editor"].Client;
+        await ReachedAsync(editor, caveId, saved, reached: true);
+
+        await world.GrantOnCaveAsync(ownCave ? caveId : neighbour, (world["editor"].Id, "read", "deny"));
+
+        var documentId = saved.GetProperty("documentId").GetGuid();
+        (await editor.GetAsync($"/api/v1/documents/{documentId}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await editor.GetAsync($"/api/v1/files/{saved.GetProperty("fileId").GetGuid()}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    /// <summary>A cave the link was unbound from is still one the build covered, and its file draws it.</summary>
+    [Fact]
+    public async Task A_protected_cave_that_only_the_build_covers_makes_the_document_private()
+    {
+        var caveId = await world.CreateCaveAsync();
+        var neighbour = await world.CreateCaveAsync(locationProtected: true);
+        var linkId = await LinkAsync(caveId);
+        await world.DbAsync(db => PublishingTestData.BindAsync(db, linkId, "neighbour", neighbour, world["owner"].Id));
+        var (runId, plan) = await BuiltAsync(linkId);
+        await world.DbAsync(db => db.PipelineProjectTargets.Where(t => t.PipelineProjectId == linkId && t.CaveFeatureId == neighbour).ExecuteDeleteAsync());
+
+        var offer = await OfferAsync(runId, plan);
+        offer.GetProperty("private").GetBoolean().ShouldBeTrue();
+        offer.GetProperty("privateReason").GetString().ShouldBe("protected");
+        var (document, attachment) = await ReadAsync(await SavedAsync(runId, plan, new { }));
+        document.Visibility.ShouldBe(Visibility.Private);
+        document.BuildCaves.ShouldNotBeNull().ShouldBe([caveId, neighbour], ignoreOrder: true);
+        attachment.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task A_cave_the_build_covers_that_is_gone_for_good_makes_the_document_private()
+    {
+        var caveId = await world.CreateCaveAsync();
+        var linkId = await LinkAsync(caveId);
+        var (runId, plan) = await BuiltAsync(linkId);
+        var gone = Guid.CreateVersion7();
+        await world.DbAsync(db => db.PipelineRuns.Where(r => r.Id == runId)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.CoveredCaves, new[] { caveId, gone })));
+
+        // Only full administrators see such a build at all.
+        var saved = await SavedAsync(runId, plan, new { }, world["admin"].Client);
+
+        var (document, attachment) = await ReadAsync(saved);
         document.Visibility.ShouldBe(Visibility.Private);
         attachment.ShouldBeNull();
+    }
+
+    /// <summary>The cave's page is read by more people than the other cave the file may draw.</summary>
+    [Fact]
+    public async Task A_cave_the_build_covers_that_fewer_people_read_makes_the_document_private_and_says_why()
+    {
+        var caveId = await world.CreateCaveAsync();
+        var neighbour = await world.CreateCaveAsync(visibility: "private");
+        var linkId = await LinkAsync(caveId);
+        await world.DbAsync(db => PublishingTestData.BindAsync(db, linkId, "neighbour", neighbour, world["owner"].Id));
+        var (runId, plan) = await BuiltAsync(linkId);
+
+        var offer = await OfferAsync(runId, plan);
+        offer.GetProperty("private").GetBoolean().ShouldBeTrue();
+        offer.GetProperty("privateReason").GetString().ShouldBe("readByFewer");
+        var (document, attachment) = await ReadAsync(await SavedAsync(runId, plan, new { }));
+        document.Visibility.ShouldBe(Visibility.Private);
+        attachment.ShouldBeNull();
+    }
+
+    /// <summary>The target feeds another cave since the build: the old file is not that cave's drawing.</summary>
+    [Fact]
+    public async Task A_build_is_not_saved_to_a_cave_it_never_covered()
+    {
+        var caveId = await world.CreateCaveAsync();
+        var linkId = await LinkAsync(caveId);
+        var (runId, plan) = await BuiltAsync(linkId);
+        var other = await world.CreateCaveAsync();
+        await world.DbAsync(db => PublishingTestData.BindAsync(db, linkId, plan.GetProperty("targetId").GetString()!, other, world["owner"].Id));
+
+        await RefusedAsync(PostAsync(Owner, runId, plan, new { }), HttpStatusCode.Conflict, "pipeline_artefact.cave_not_covered");
+        (await PlanAsync(runId)).GetProperty("maySaveAsDocument").GetBoolean().ShouldBeFalse();
     }
 
     [Fact]
@@ -186,9 +348,10 @@ public sealed class PipelineOutputDocumentTests(PostgresFixture postgres) : IAsy
     private async Task<JsonElement> PlanAsync(Guid runId) =>
         (await ArtefactsAsync(Owner, runId)).Single(f => f.GetProperty("fileName").GetString()!.EndsWith(".pdf", StringComparison.Ordinal));
 
-    /// <summary>The same output as a later build would leave it: the build's own file, with other bytes in the store.</summary>
-    private async Task<(Guid RunId, JsonElement Plan)> ChangedAsync(Guid runId, JsonElement plan)
+    /// <summary>A second build of the link, whose plan came out different.</summary>
+    private async Task<(Guid RunId, JsonElement Plan)> LaterAsync(Guid linkId)
     {
+        var (runId, plan) = await BuiltAsync(linkId);
         var store = (SilexGis.Infrastructure.Pipelines.Store.PipelineArtefactStore)world.Factory.Services
             .GetService(typeof(SilexGis.Infrastructure.Pipelines.Store.PipelineArtefactStore))!;
         using var content = new MemoryStream(System.Text.Encoding.UTF8.GetBytes($"another invented plan {Guid.NewGuid():N}"));
@@ -219,9 +382,47 @@ public sealed class PipelineOutputDocumentTests(PostgresFixture postgres) : IAsy
     private static Task<HttpResponseMessage> PostAsync(HttpClient client, Guid runId, JsonElement file, object body) =>
         client.PostAsJsonAsync(Url(runId, file), body);
 
-    private async Task<JsonElement> SavedAsync(Guid runId, JsonElement file, object body)
+    private async Task<HttpClient> ReaderAsync()
     {
-        var response = await PostAsync(Owner, runId, file, body);
+        await world.AddAsync("reader", GlobalRoles.Viewer);
+        return world["reader"].Client;
+    }
+
+    /// <summary>Protects a cave as a person does, through its route.</summary>
+    private async Task ProtectAsync(Guid caveId)
+    {
+        var cave = JsonNode.Parse(await Owner.GetStringAsync($"/api/v1/caves/{caveId}"))!.AsObject();
+        cave["locationProtected"] = true;
+        var response = await Owner.PutWithIfMatchAsync($"/api/v1/caves/{caveId}", cave);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+    }
+
+    /// <summary>Whether a person reaches a saved document: itself, its file, and its line on the cave's page.</summary>
+    private static async Task ReachedAsync(HttpClient client, Guid caveId, JsonElement saved, bool reached)
+    {
+        var expected = reached ? HttpStatusCode.OK : HttpStatusCode.NotFound;
+        (await client.GetAsync($"/api/v1/documents/{saved.GetProperty("documentId").GetGuid()}")).StatusCode.ShouldBe(expected);
+        (await client.GetAsync($"/api/v1/files/{saved.GetProperty("fileId").GetGuid()}")).StatusCode.ShouldBe(expected);
+        var listed = await client.GetAsync($"/api/v1/attachments?entityType=feature&entityId={caveId}");
+        listed.StatusCode.ShouldBe(HttpStatusCode.OK, await listed.Content.ReadAsStringAsync());
+        (await listed.Content.ReadAsStringAsync()).Contains(saved.GetProperty("fileId").GetString()!, StringComparison.Ordinal).ShouldBe(reached);
+    }
+
+    /// <summary>A trip the file also hangs on, as somebody hung it there on purpose.</summary>
+    private Task<Guid> TripAsync(Guid fileId) => world.DbAsync(async db =>
+    {
+        var trip = Guid.CreateVersion7();
+        db.Attachments.Add(new Attachment
+        {
+            FileId = fileId, EntityType = AttachedEntityType.TripLog, EntityId = trip, Role = AttachmentRole.Other, AddedBy = world["owner"].Id,
+        });
+        await db.SaveChangesAsync();
+        return trip;
+    });
+
+    private async Task<JsonElement> SavedAsync(Guid runId, JsonElement file, object body, HttpClient? by = null)
+    {
+        var response = await PostAsync(by ?? Owner, runId, file, body);
         response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
         return await response.Content.ReadFromJsonAsync<JsonElement>();
     }

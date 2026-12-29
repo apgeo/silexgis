@@ -27,7 +27,9 @@ namespace SilexGis.Infrastructure.Permissions;
 /// rather than what it hangs on (<see cref="Named"/>): the trip's or the camp's own attachment
 /// keeps it by its ties, and one denied cave among the ones it names withholds it all the same.
 /// A write-up the application made says on its own row which trip or camp it is of, so it is
-/// still read that way after a newer one took its place and it hangs on nothing.
+/// still read that way after a newer one took its place and it hangs on nothing. A drawing saved
+/// out of a linked repository's build is read that way too: its file may draw every cave the build
+/// covered, so one denied cave among them withholds it, whatever it hangs on.
 /// </para>
 /// <para>
 /// Costs nothing for a caller no cave deny reaches, which is nearly every caller, nor for a
@@ -143,6 +145,7 @@ internal static class CaveDeniedDocuments
     /// whatever fills the report slot of a trip or a camp — the write-up the application built for
     /// it and a club's own account filed in the same slot alike, since both describe the trip —
     /// and whatever document says of itself that it is such a write-up, on the trip still or not.
+    /// With them, every cave a document saved out of a build may draw.
     /// </summary>
     private static IQueryable<Tie> Named(SilexGisDbContext db)
     {
@@ -189,7 +192,11 @@ internal static class CaveDeniedDocuments
             join n in tripNames on m.TripLogId equals n.TripId
             select new Tie { DocumentId = r.DocumentId, FeatureId = n.FeatureId };
 
-        return onTrips.Concat(onCamps);
+        var drawn = db.Documents.IgnoreQueryFilters()
+            .Where(d => d.BuildCaves != null)
+            .SelectMany(d => d.BuildCaves!, (d, cave) => new Tie { DocumentId = d.Id, FeatureId = cave });
+
+        return onTrips.Concat(onCamps).Concat(drawn);
     }
 
     /// <summary>
