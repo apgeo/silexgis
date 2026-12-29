@@ -14,7 +14,6 @@ using SilexGis.Domain.Permissions;
 using SilexGis.Domain.Pipelines;
 using SilexGis.Domain.Scans;
 using SilexGis.Domain.Surveys;
-using SilexGis.Infrastructure.Jobs;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Scans;
@@ -450,6 +449,13 @@ public static partial class SurveyUploadEndpoints
                 upload.Options = ScanRecipes.ToOptionsJson(current);
             }
 
+            // The same for an outline: whoever wants another comparison asks for one.
+            if (current is not null && PointCloudRecipes.HasOutline(current))
+            {
+                current = PointCloudRecipes.WithoutOutline(current);
+                upload.Options = ScanRecipes.ToOptionsJson(current);
+            }
+
             // A step asked to be done again was asked of the last run. It stays on the recipe while
             // that run may be stopped and taken up again, and ends when somebody asks for another.
             if (current?.RerunFrom is not null)
@@ -758,19 +764,7 @@ public static partial class SurveyUploadEndpoints
         db.Features.AsNoTracking()
             .FirstOrDefaultAsync(f => f.Id == id && f.Kind == FeatureKind.Cave && f.DeletedAt == null, ct);
 
-    /// <summary>
-    /// The processing job for an upload, added to the same save as the status change that asks
-    /// for it. No requester is named: the generic "your job finished" notice would arrive with
-    /// nothing to say about a survey, and the notice an upload deserves links to its own page.
-    /// </summary>
-    private static void Queue(SilexGisDbContext db, SurveyUpload upload) =>
-        db.ProcessingJobs.Add(new ProcessingJob
-        {
-            // A point cloud waits on a worker for minutes to hours, so its run goes on the
-            // scans' lane under a kind of its own; the run itself is the same.
-            Kind = ScanOrigins.IsScan(upload.Source) ? ProcessingJobKinds.PointCloudPipeline : ProcessingJobKinds.SurveyUploadPipeline,
-            Payload = JsonSerializer.Serialize(new SurveyUploadPipelinePayload(upload.Id), JsonSerializerOptions.Web),
-        });
+    private static void Queue(SilexGisDbContext db, SurveyUpload upload) => SurveyUploadRunQueue.Add(db, upload);
 
     private static async Task CloseBatchAsync(SilexGisDbContext db, Guid batchId, DateTimeOffset now, CancellationToken ct)
     {

@@ -252,7 +252,8 @@ public static class PointCloudRecipes
         var surface = ScanRecipes.StepWithDefaults(ScanSteps.Find(MeshSurfaceStep.StepId)!);
         return recipe with
         {
-            Steps = [.. recipe.Steps.Where(s => s.StepId != MeshSurfaceStep.StepId), surface],
+            // Nor is an outline made for it: that was another run's to make.
+            Steps = [.. recipe.Steps.Where(s => s.StepId is not (MeshSurfaceStep.StepId or PointCloudOutlineStep.StepId)), surface],
             RerunFrom = MeshSurfaceStep.StepId,
             Surface = request,
         };
@@ -267,6 +268,38 @@ public static class PointCloudRecipes
             Steps = [.. recipe.Steps.Where(s => s.StepId != MeshSurfaceStep.StepId)],
             RerunFrom = recipe.RerunFrom == MeshSurfaceStep.StepId ? null : recipe.RerunFrom,
             Surface = null,
+        };
+    }
+
+    /// <summary>Whether the recipe has the outline step, so that its run was asked for by a comparison and by nobody else.</summary>
+    public static bool HasOutline(ScanRecipe? recipe) => recipe?.Steps.Any(s => s.StepId == PointCloudOutlineStep.StepId) == true;
+
+    /// <summary>
+    /// The recipe with the outline step at its defaults after every other step. Nothing is marked to
+    /// be done again, so what the scan already has is kept, an outline included; and nobody is asked
+    /// for a surface by it, so one asked for and never made is taken out.
+    /// </summary>
+    public static ScanRecipe WithOutline(ScanRecipe recipe)
+    {
+        var plain = WithoutSurface(WithoutOutline(recipe));
+        return plain with
+        {
+            Steps = [.. plain.Steps, ScanRecipes.StepWithDefaults(ScanSteps.Find(PointCloudOutlineStep.StepId)!)],
+            RerunFrom = null,
+        };
+    }
+
+    /// <summary>
+    /// The recipe without the outline step, for a run asked for something else: an outline belongs to
+    /// the run that was asked for it, and a cloud too large for one must not fail every later run.
+    /// </summary>
+    public static ScanRecipe WithoutOutline(ScanRecipe recipe)
+    {
+        ArgumentNullException.ThrowIfNull(recipe);
+        return recipe with
+        {
+            Steps = [.. recipe.Steps.Where(s => s.StepId != PointCloudOutlineStep.StepId)],
+            RerunFrom = recipe.RerunFrom == PointCloudOutlineStep.StepId ? null : recipe.RerunFrom,
         };
     }
 

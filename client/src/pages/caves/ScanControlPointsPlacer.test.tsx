@@ -39,6 +39,7 @@ function fakeScene() {
       scene.pickListeners.push(listener);
       return () => {};
     },
+    subscribeSurveyPick: () => () => {},
     click: (point: Scene3DScanPoint) => scene.pickListeners.forEach((listener) => listener(point)),
     land: () => resolveLoad?.(),
   };
@@ -133,6 +134,7 @@ describe('placing a scan by control points', () => {
         rmsM: 0.42,
         warnM: 0.5,
         tiltFitted: false,
+        linePlotHeightsRelative: false,
         pairs: [
           { scanX: 1, scanY: 2, scanZ: 0.5, station: '1.0', eastM: 0.1, northM: 0, upM: 0.05, horizontalM: 0.1, distanceM: 0.11, flagged: false },
           { scanX: 11, scanY: 2, scanZ: 0.4, station: '1.4', eastM: 0.6, northM: 0, upM: 0, horizontalM: 0.6, distanceM: 0.6, flagged: true },
@@ -188,6 +190,7 @@ describe('placing a scan by control points', () => {
           rmsM: 0.05,
           warnM: 0.5,
           tiltFitted: false,
+          linePlotHeightsRelative: false,
           pairs: [
             { scanX: 1, scanY: 2, scanZ: 3, station: 'A1', eastM: 0, northM: 0, upM: 0, horizontalM: 0, distanceM: 0.05, flagged: false },
             { scanX: 4, scanY: 5, scanZ: 6, station: 'A2', eastM: 0, northM: 0, upM: 0, horizontalM: 0, distanceM: 0.05, flagged: false },

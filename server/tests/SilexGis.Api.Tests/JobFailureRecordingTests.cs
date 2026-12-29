@@ -164,6 +164,9 @@ public sealed class JobFailureRecordingTests : IAsyncLifetime, IDisposable, ICla
             // An analysis somebody asked for: its row waits as Queued rather than Failed while a
             // retry is coming, and an attempt writes its whole result in one statement.
             ProcessingJobKinds.KarstAnalysisRun,
+            // How far apart a scan and a survey are: the row waits as Pending rather than Failed
+            // while a retry is coming, and an attempt writes all it found in one statement.
+            ProcessingJobKinds.ScanComparison,
             // Record nothing on a subject: a re-run starts over, and what an attempt wrote is
             // either all saved or none of it.
             ProcessingJobKinds.AccessHistoryPrune,
@@ -235,6 +238,7 @@ public sealed class JobFailureRecordingTests : IAsyncLifetime, IDisposable, ICla
     [InlineData(ProcessingJobKinds.PipelineDataRead)]
     [InlineData(ProcessingJobKinds.PointCloudPipeline)]
     [InlineData(ProcessingJobKinds.KarstAnalysisRun)]
+    [InlineData(ProcessingJobKinds.ScanComparison)]
     public void The_kinds_that_hold_their_failure_back_are_the_kinds_that_retry(string kind)
     {
         using var scope = factory.Services.CreateScope();

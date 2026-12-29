@@ -168,6 +168,8 @@ export const VerticalOrigin = {
   TOP: 'top',
 } as const;
 
+export const LabelStyle = { FILL_AND_OUTLINE: 2 };
+
 export const ScreenSpaceEventType = {
   LEFT_CLICK: 'leftClick',
   MOUSE_MOVE: 'mouseMove',
@@ -201,7 +203,18 @@ export class Color {
 export const Material = {
   ColorType: 'Color',
   fromType(type: string, uniforms: Record<string, unknown>) {
-    return { type, uniforms, destroyed: false, destroy() { this.destroyed = true; } };
+    return {
+      type,
+      uniforms,
+      destroyed: false,
+      /** The library throws for anything destroyed twice, which is what a shared material comes to. */
+      destroy() {
+        if (this.destroyed) {
+          throw new Error('This object was destroyed, i.e., destroy() was called.');
+        }
+        this.destroyed = true;
+      },
+    };
   },
 };
 
@@ -1149,6 +1162,64 @@ export class PolylineCollection {
   removeAll() {
     this.polylines.length = 0;
   }
+
+  /** A line owns its material, and takes it along when the collection goes. */
+  destroy() {
+    for (const { material } of this.polylines) {
+      (material as { destroy?: () => void }).destroy?.();
+    }
+  }
+}
+
+/** A dot as the collection stores it. */
+export interface FakePointPrimitive {
+  position: FakeCartesian3;
+  pixelSize: number;
+  id: unknown;
+}
+
+export class PointPrimitiveCollection {
+  readonly points: FakePointPrimitive[] = [];
+  /** The transform the whole collection is drawn under, when one was given. */
+  modelMatrix: FakeMatrix4 | undefined;
+  /** Set when the scene takes the collection out of the primitives list. */
+  destroyed = false;
+
+  constructor(options?: { modelMatrix?: FakeMatrix4 }) {
+    this.modelMatrix = options?.modelMatrix;
+  }
+
+  add(options: FakePointPrimitive): FakePointPrimitive {
+    this.points.push(options);
+    return options;
+  }
+}
+
+/** A written name as the collection stores it. */
+export interface FakeLabel {
+  position: FakeCartesian3;
+  text: string;
+  disableDepthTestDistance: number;
+  id: unknown;
+}
+
+export class LabelCollection {
+  readonly labels: FakeLabel[] = [];
+  /** The transform the whole collection is drawn under, when one was given. */
+  modelMatrix: FakeMatrix4 | undefined;
+  /** Set when the scene takes the collection out of the primitives list. */
+  destroyed = false;
+  /** Whether the letters have been made, which the engine does some frames after it is asked. */
+  ready = false;
+
+  constructor(options?: { modelMatrix?: FakeMatrix4 }) {
+    this.modelMatrix = options?.modelMatrix;
+  }
+
+  add(options: FakeLabel): FakeLabel {
+    this.labels.push(options);
+    return options;
+  }
 }
 
 /** A marker as the collection stores it. */
@@ -1574,6 +1645,9 @@ class FakePrimitiveCollection {
     }
     this.items.splice(index, 1);
     (primitive as { destroyed?: boolean }).destroyed = true;
+    if (primitive instanceof PolylineCollection) {
+      primitive.destroy();
+    }
     return true;
   }
 }

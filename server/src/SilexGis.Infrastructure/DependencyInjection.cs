@@ -458,6 +458,7 @@ public static class DependencyInjection
         services.AddScoped<IProcessingJobHandler, MapSheetRenderHandler>();
         services.AddScoped<IProcessingJobHandler, MapPlacementWarpHandler>();
         services.AddScoped<IProcessingJobHandler, SurveyMeshHandler>();
+        services.AddScoped<IProcessingJobHandler, ScanComparisonHandler>();
         services.AddScoped<IProcessingJobHandler, SurveyGraphHandler>();
         services.AddScoped<IProcessingJobHandler, SurveyReadingBackfillHandler>();
         services.AddScoped<IProcessingJobHandler, SurveyLegDatesBackfillHandler>();

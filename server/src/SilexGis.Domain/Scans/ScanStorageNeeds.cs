@@ -38,6 +38,9 @@ public static class ScanStorageNeeds
     /// </summary>
     public const long SurfaceBytes = 320L * 1024 * 1024;
 
+    /// <summary>Room allowed for an outline, in bytes: 64 MiB, over the most one may hold.</summary>
+    public const long OutlineBytes = 64L * 1024 * 1024;
+
     /// <summary>
     /// How many times the recording the odometry step needs on the worker's volume. Measured on two
     /// recordings, HDMapping's step 1 writes a cache of 17 to 20 times the raw size beside its input
@@ -73,6 +76,7 @@ public static class ScanStorageNeeds
             PointCloudEstimateStep.StepId or PointCloudCheckStep.StepId or ScanCentrelineStep.StepId => ReportBytes,
             PointCloudRasterStep.StepId => PictureBytes,
             MeshSurfaceStep.StepId => SurfaceBytes,
+            PointCloudOutlineStep.StepId => OutlineBytes,
             PointCloudDownsampleStep.StepId => input,
             Py3dtilesTileStep.StepId => TileBytes(input, estimate, voxelCm),
 

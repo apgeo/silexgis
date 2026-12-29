@@ -166,6 +166,28 @@ public sealed record ScanPlacement(
         LocalTangentFrame.ToGeodetic(EcefOf(x, y, z));
 
     /// <summary>
+    /// Where a place on the earth stands in the tiles' own metres under this placement: the exact
+    /// inverse of <see cref="PositionOf"/>, so that a survey carried in here lies on the points the
+    /// way the scene draws them on the survey.
+    /// </summary>
+    /// <remarks>
+    /// Taken through earth-centred coordinates and not over a flat plane: a level line a kilometre
+    /// away already stands eight centimetres off the plane that touches the earth at the zero point,
+    /// which is as much as a survey and a scan are expected to agree to.
+    /// </remarks>
+    public (double X, double Y, double Z) InTiles(double longitude, double latitude, double heightM)
+    {
+        var (east, north, up) = new LocalTangentFrame(Longitude, Latitude, HeightM).ToLocal(longitude, latitude, heightM);
+
+        // A rotation's inverse is its transpose: the columns that carried the frame out bring it back.
+        var r = Rotation();
+        return (
+            (r[0, 0] * east) + (r[1, 0] * north) + (r[2, 0] * up),
+            (r[0, 1] * east) + (r[1, 1] * north) + (r[2, 1] * up),
+            (r[0, 2] * east) + (r[1, 2] * north) + (r[2, 2] * up));
+    }
+
+    /// <summary>
     /// The point of the file's own frame the tiles are written about, once tiled: what the
     /// worker subtracted. Null before tiling — there is no frame to place until there are tiles,
     /// and the worker chooses the point, so nothing read from the header can stand in for it.

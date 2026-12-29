@@ -124,6 +124,7 @@ public static class TestDataTables
         ["geofile_features"] = D("the geofile import job"), ["terrain_build_rasters"] = D("the terrain build job"),
         ["terrain_derivative_rasters"] = D("the terrain derivative job"), ["scan_artifacts"] = D("the point-cloud pipeline"),
         ["scan_step_runs"] = D("the point-cloud pipeline"),
+        ["scan_comparisons"] = X("written only when somebody asks how far apart a scan and a survey are"),
         ["scan_step_defaults"] = D("the scans worker"), ["survey_compilations"] = D("the survey upload pipeline"),
         ["survey_compilation_loops"] = D("the survey upload pipeline"),
         ["pipeline_projects"] = X("a repository link names a git server the installation would fetch from; generated data must not make it reach out"),

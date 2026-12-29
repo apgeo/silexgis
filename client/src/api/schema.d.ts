@@ -512,6 +512,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/survey-models/{id}/survey-line": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The stations and legs of one of the cave's line plots (the current one, or the one named by `line`) in the frame a point cloud's tiles are written in, for drawing the survey inside the scan. Withheld without the exact-location permission; refused while the scan is not tiled or not placed, while the cave has no line plot that has been read, and when the heights of the line plot, or of the one the scan was placed on, are only relative — unless the scan was placed on that very line plot as it is now. */
+        get: operations["surveyModelSurveyLineSurveyLine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/survey-models/{id}/comparisons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The comparisons of a point cloud with the cave's line plots, the last asked for first, with their figures. Withheld without the exact-location permission. */
+        get: operations["surveyModelComparisonList"];
+        put?: never;
+        /** Asks how far apart a placed point cloud and one of the cave's line plots (the current one by default) are; a comparison made before is made again (Write on the cave, with its exact location). The first time the scan is prepared by the worker, which can take minutes. Refused while the two have no frame in common, while the scan's processing is queued or running for something else, and while a step of it is being done on another computer. Asked for again while it is under way, it is the same comparison. */
+        post: operations["surveyModelComparisonAsk"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/survey-models/{id}/comparisons/{comparisonId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One comparison of a point cloud with a line plot, with how far each station is from scanned rock. Withheld without the exact-location permission. */
+        get: operations["surveyModelComparisonOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/survey-models/{id}/tiles/{path}": {
         parameters: {
             query?: never;
@@ -21276,6 +21328,8 @@ export interface components {
             cavingGroupId: null | string;
             visibility?: components["schemas"]["Visibility"];
         };
+        /** @enum {unknown} */
+        ScanComparisonStatus: "pending" | "running" | "done" | "refused" | "failed";
         ScanPlacementRequest: {
             /** Format: double */
             longitude: number;
@@ -22092,6 +22146,24 @@ export interface components {
             version: null | string;
             outputs: string[];
         };
+        SurveyLineLegDto: {
+            /** Format: int32 */
+            from: number;
+            /** Format: int32 */
+            to: number;
+            surface: boolean;
+            duplicate: boolean;
+        };
+        SurveyLineStationDto: {
+            name: string;
+            /** Format: double */
+            x: number;
+            /** Format: double */
+            y: number;
+            /** Format: double */
+            z: number;
+            entrance: boolean;
+        };
         SurveyLogDeclinationDto: {
             date: string;
             /** Format: double */
@@ -22188,6 +22260,74 @@ export interface components {
             /** Format: double */
             lengthM: number;
         };
+        /** @enum {unknown} */
+        SurveyModelComparisonAge: "current" | "scanReplaced" | "scanMoved" | "lineChanged";
+        SurveyModelComparisonDetailDto: {
+            comparison: components["schemas"]["SurveyModelComparisonDto"];
+            stations: components["schemas"]["SurveyModelComparisonStationDto"][];
+        };
+        SurveyModelComparisonDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            scanModelId: string;
+            /** Format: uuid */
+            lineModelId: string;
+            lineName: string;
+            status: components["schemas"]["ScanComparisonStatus"];
+            errorCode: null | string;
+            figures: null | components["schemas"]["SurveyModelComparisonFiguresDto"];
+            age: components["schemas"]["SurveyModelComparisonAge"];
+            /** Format: date-time */
+            requestedAt: string;
+            /** Format: date-time */
+            finishedAt: null | string;
+        };
+        SurveyModelComparisonFiguresDto: {
+            /** Format: double */
+            cellM: number;
+            /** Format: double */
+            reachM: number;
+            /** Format: int32 */
+            stations: number;
+            /** Format: int32 */
+            covered: number;
+            /** Format: double */
+            halfM: null | number;
+            /** Format: double */
+            nineOfTenM: null | number;
+            /** Format: double */
+            worstM: null | number;
+            worstStation: null | string;
+            /** Format: int32 */
+            legs: number;
+            /** Format: int32 */
+            legsThrough: null | number;
+            through: components["schemas"]["SurveyModelComparisonLegDto"][];
+            fitted: components["schemas"]["SurveyModelComparisonFittedDto"][];
+            /** Format: double */
+            heightShiftM: null | number;
+        };
+        SurveyModelComparisonFittedDto: {
+            name: string;
+            /** Format: double */
+            distanceM: null | number;
+            /** Format: double */
+            residualM: number;
+        };
+        SurveyModelComparisonLegDto: {
+            from: string;
+            to: string;
+        };
+        SurveyModelComparisonRequest: {
+            /** Format: uuid */
+            lineModelId?: null | string;
+        };
+        SurveyModelComparisonStationDto: {
+            name: string;
+            /** Format: double */
+            distanceM: number;
+        };
         SurveyModelControlPointDto: {
             /** Format: double */
             scanX: number;
@@ -22226,6 +22366,7 @@ export interface components {
             /** Format: double */
             warnM: number;
             tiltFitted: boolean;
+            linePlotHeightsRelative: null | boolean;
         };
         SurveyModelControlPointsRequest: {
             pairs: components["schemas"]["SurveyModelControlPointRequest"][];
@@ -22324,6 +22465,19 @@ export interface components {
         };
         /** @enum {unknown} */
         SurveyModelStatus: "ready" | "pending" | "processing" | "failed";
+        SurveyModelSurveyLineDto: {
+            /** Format: uuid */
+            scanModelId: string;
+            /** Format: uuid */
+            lineModelId: string;
+            lineName: string;
+            fittedOnThisSurvey: boolean;
+            /** Format: int32 */
+            fittedPairs: null | number;
+            stations: components["schemas"]["SurveyLineStationDto"][];
+            legs: components["schemas"]["SurveyLineLegDto"][];
+            truncated: boolean;
+        };
         SurveyModelUpdateRequest: {
             name: string;
             description: null | string;
@@ -27409,6 +27563,209 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    surveyModelSurveyLineSurveyLine: {
+        parameters: {
+            query?: {
+                line?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SurveyModelSurveyLineDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    surveyModelComparisonList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SurveyModelComparisonDto"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    surveyModelComparisonAsk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SurveyModelComparisonRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SurveyModelComparisonDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    surveyModelComparisonOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                comparisonId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SurveyModelComparisonDetailDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

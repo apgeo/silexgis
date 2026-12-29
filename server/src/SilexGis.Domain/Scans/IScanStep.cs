@@ -510,6 +510,50 @@ public sealed class MeshSurfaceStep : IScanStep
         """;
 }
 
+/// <summary>
+/// The rock a cloud covers, made by the worker: the mean point of every cell that holds points, in
+/// one file small enough to be read whole. The cave's survey is compared with it. Not part of any
+/// recipe an upload is given: somebody asks for it by comparing a survey with the scan for the first
+/// time. A cloud with more cells than an outline may hold is made at twice the cell, and again.
+/// </summary>
+/// <remarks>
+/// Made of the whole cloud, never of the thinned copy, and kept in the cloud's own frame: unlike the
+/// tiles it says where the cave is, so its file is withheld without the exact location.
+/// </remarks>
+public sealed class PointCloudOutlineStep : IScanStep
+{
+    public const string StepId = "pointcloud.outline";
+
+    public string Id => StepId;
+
+    public string DisplayName => "Prepare the scan for comparing";
+
+    public string Tool => "numpy";
+
+    public IReadOnlyList<ScanArtifactKind> Inputs => [ScanArtifactKind.PointCloudLaz];
+
+    public IReadOnlyList<ScanArtifactKind> Outputs => [ScanArtifactKind.CloudOutline];
+
+    public ScanStepLocation WhereItRuns => ScanStepLocation.Worker;
+
+    public string ParameterSchemaJson => """
+        {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "cellCm": {
+              "description": "The cloud is reduced to one mean point per cube of this size, in centimetres. A cloud too large for it is made at twice the size, and twice again.",
+              "type": "number",
+              "minimum": 5,
+              "maximum": 50,
+              "default": 10
+            }
+          },
+          "additionalProperties": false
+        }
+        """;
+}
+
 /// <summary>The steps this server knows, by id. A list in code, never a scan of assemblies.</summary>
 public static class ScanSteps
 {
@@ -535,6 +579,7 @@ public static class ScanSteps
         new ScanCentrelineStep(),
         new PointCloudRasterStep(),
         new MeshSurfaceStep(),
+        new PointCloudOutlineStep(),
     ];
 
     private static readonly Dictionary<string, IScanStep> ById =

@@ -62,6 +62,9 @@ The steps:
                             least-supported faces trimmed, decimated to a triangle count. Written
                             about the tiles' shift, like them carrying no coordinate. Writes
                             surface.stl (binary).
+    pointcloud.outline      the rock the cloud covers, as one mean point per cell of 10 cm, for
+                            comparing a survey with it. Kept in the cloud's own coordinates.
+                            Writes outline.sxo (binary).
 
 and, in the HDMapping worker (SILEXGIS_SCANS_WORKER_ROLE=hdmapping), for raw scanner recordings:
 
@@ -125,7 +128,8 @@ TILE_POINTS_PER_SECOND = 600_000.0
 TILE_FIXED_SECONDS = 17.0
 CHUNK_POINTS = 2_000_000
 
-STEPS = ("pointcloud.estimate", "pointcloud.downsample", "py3dtiles.tile", "pointcloud.raster", "mesh.surface")
+STEPS = ("pointcloud.estimate", "pointcloud.downsample", "py3dtiles.tile", "pointcloud.raster", "mesh.surface",
+         "pointcloud.outline")
 LOG_TAIL_LINES = 30
 
 # Which worker this is. Two may share one hand-off directory: the tiler (every installation that
@@ -264,6 +268,7 @@ def capabilities() -> dict:
             steps.append({"id": "pointcloud.estimate", "tool": "laspy", "version": versions["laspy"]})
             steps.append({"id": "pointcloud.downsample", "tool": "laspy", "version": versions["laspy"]})
             steps.append({"id": "pointcloud.raster", "tool": "numpy", "version": versions["numpy"]})
+            steps.append({"id": OUTLINE_STEP, "tool": "numpy", "version": versions["numpy"]})
         if "py3dtiles" in versions:
             steps.append({"id": "py3dtiles.tile", "tool": "py3dtiles", "version": versions["py3dtiles"]})
         if "open3d" in versions and "laspy" in versions and "numpy" in versions:
@@ -1976,10 +1981,21 @@ def surface_parameters(job: Job) -> dict:
     return values
 
 
-def voxel_centroids(job: Job, source: Path, shift, voxel_m: float, fraction_end: float):
+# A header's extent is rounded to the file's own steps, so a point this little outside it is inside.
+EXTENT_TOLERANCE_M = 0.01
+# More of a cloud than this outside the extent its header gives, and one of the two is wrong.
+OUTSIDE_EXTENT_SHARE = 0.01
+
+
+def voxel_centroids(job: Job, source: Path, shift, voxel_m: float, fraction_end: float,
+                    limit: int = SURFACE_MAX_POINTS, coarsest_m: float | None = None):
     """The cloud reduced to the mean point of each occupied voxel, in metres about the shift, read a
     chunk at a time. Cells straddling two chunks are merged, so the result does not depend on how
-    the file is chunked. Returns the points (n, 3) and the number read."""
+    the file is chunked. Past the limit the voxel is doubled, as often as it stays within the
+    coarsest one allowed; with none allowed, or past that, the cloud is refused. A point outside the
+    extent the file's header gives has no cell and is left out: put into the nearest one, it would
+    draw that cell's mean point away from the rock. Returns the points (n, 3) in the order of their
+    cells, the number read, and the voxel they were made at."""
     import laspy
     import numpy as np
 
@@ -1995,13 +2011,16 @@ def voxel_centroids(job: Job, source: Path, shift, voxel_m: float, fraction_end:
     keys = np.empty(0, dtype=np.int64)
     sums = np.empty((0, 3), dtype=np.float64)
     weights = np.empty(0, dtype=np.int64)
-    read = 0
+    read = outside = 0
     with laspy.open(source) as reader:
         for chunk in reader.chunk_iterator(CHUNK_POINTS):
             job.check()
             xyz = np.column_stack((np.asarray(chunk.x) - shift[0], np.asarray(chunk.y) - shift[1],
                                    np.asarray(chunk.z) - shift[2]))
             xyz = xyz[np.all(np.isfinite(xyz), axis=1)]
+            within = np.all((xyz >= mins - EXTENT_TOLERANCE_M) & (xyz <= maxs + EXTENT_TOLERANCE_M), axis=1)
+            outside += int(len(xyz) - np.count_nonzero(within))
+            xyz = xyz[within]
             read += len(chunk)
             if len(xyz) == 0:
                 continue
@@ -2011,11 +2030,26 @@ def voxel_centroids(job: Job, source: Path, shift, voxel_m: float, fraction_end:
             keys, inverse = np.unique(all_keys, return_inverse=True)
             sums = np.column_stack([np.bincount(inverse, weights=all_sums[:, i], minlength=len(keys)) for i in range(3)])
             weights = np.bincount(inverse, weights=all_weights, minlength=len(keys)).astype(np.int64)
-            if len(keys) > SURFACE_MAX_POINTS:
-                raise Refused(f"more than {SURFACE_MAX_POINTS:,} voxels hold points at {voxel_m * 100:g} cm; "
-                              "choose a larger voxel")
+            while len(keys) > limit:
+                if coarsest_m is None or 2 * voxel_m > coarsest_m:
+                    raise Refused(f"more than {limit:,} voxels hold points at {voxel_m * 100:g} cm; "
+                                  "choose a larger voxel")
+                # A cell of twice the size holds exactly eight of these, laid from the same corner,
+                # so what was summed up so far is summed further and nothing is read again.
+                ix, rest = keys % counts[0], keys // counts[0]
+                iy, iz = rest % counts[1], rest // counts[1]
+                voxel_m *= 2
+                counts = voxel_grid(mins, maxs, voxel_m)
+                keys, inverse = np.unique(ix // 2 + counts[0] * (iy // 2 + counts[1] * (iz // 2)), return_inverse=True)
+                sums = np.column_stack([np.bincount(inverse, weights=sums[:, i], minlength=len(keys)) for i in range(3)])
+                weights = np.bincount(inverse, weights=weights, minlength=len(keys)).astype(np.int64)
+                job.log(f"too many voxels; going on at {voxel_m * 100:g} cm")
             job.progress(fraction_end * read / total, f"voxels: {len(keys):,} from {read:,} of {total:,} points")
-    return sums / weights[:, None], read
+    if outside > OUTSIDE_EXTENT_SHARE * read:
+        raise CheckFailed(f"{outside:,} of the cloud's {read:,} points lie outside the extent its header gives")
+    if outside:
+        job.log(f"{outside:,} points outside the extent the header gives were left out")
+    return sums / weights[:, None], read, voxel_m
 
 
 def read_trajectory_positions(path: Path, shift):
@@ -2134,7 +2168,7 @@ def step_surface(job: Job) -> None:
         shift = [float(np.floor((summary["min"][i] + summary["max"][i]) / 2.0)) for i in range(3)]
 
     voxel_m = params["voxelCm"] / 100.0
-    points, read = voxel_centroids(job, source, shift, voxel_m, 0.25)
+    points, read, _ = voxel_centroids(job, source, shift, voxel_m, 0.25)
     if len(points) < 100:
         raise CheckFailed(f"only {len(points):,} voxels hold points; a surface needs far more")
 
@@ -2209,6 +2243,68 @@ def step_surface(job: Job) -> None:
     }
 
 
+# -- the rock a cloud covers -------------------------------------------------------------------
+
+OUTLINE_STEP = "pointcloud.outline"
+OUTLINE_MAGIC = b"SXOUTL01"
+OUTLINE_MAX_CELLS = 4_000_000
+OUTLINE_CELL_CM = (10.0, 5.0, 50.0)
+# Further than this from the first point there is no one cave: the application refuses such a file.
+OUTLINE_MAX_SPAN_M = 50_000.0
+
+
+def step_outline(job: Job) -> None:
+    """Where the cloud has rock, small enough to be read whole: the mean point of every cell that
+    holds points.
+
+    In the cloud's own coordinates and not about the tiles' shift, because that shift moves when the
+    tiles are made again from another copy, and this does not have to be. So, unlike the tiles, the
+    file says where the cave is, and the application keeps it as it keeps the scanner's path.
+
+    The file, little-endian: the eight bytes SXOUTL01; the base, three float64 in metres; the cell's
+    size, a float64 in metres; the number of cells, a uint32; and for each cell its mean point as
+    three int32 of millimetres from the base, in the order of the cells."""
+    default, low, high = OUTLINE_CELL_CM
+    asked = job.parameter("cellCm", default)
+    if isinstance(asked, bool) or not isinstance(asked, (int, float)) or not low <= asked <= high:
+        raise Refused(f"cellCm must be a number between {low:g} and {high:g}")
+    source = job.input("pointCloudLaz")
+
+    import laspy
+    import numpy as np
+
+    job.tool, job.tool_version = "numpy", tool_versions().get("numpy", "")
+    with laspy.open(source) as reader:
+        summary = read_cloud_summary(reader)
+    if summary["pointCount"] == 0:
+        raise CheckFailed("the cloud holds no points")
+    ensure_extent(summary, source, job)
+    if not all(math.isfinite(v) for v in summary["min"] + summary["max"]):
+        raise CheckFailed("the cloud's extent is not a finite one")
+    if max(summary["max"][i] - summary["min"][i] for i in range(3)) >= OUTLINE_MAX_SPAN_M:
+        raise Refused(f"the cloud is over {OUTLINE_MAX_SPAN_M / 1000:g} km across")
+    base = [float(math.floor(v)) for v in summary["min"]]
+    points, read, cell_m = voxel_centroids(
+        job, source, base, asked / 100.0, 0.9, limit=OUTLINE_MAX_CELLS, coarsest_m=high / 100.0)
+    if len(points) == 0:
+        raise CheckFailed("no point of the cloud has finite coordinates")
+
+    job.check()
+    job.progress(0.95, f"writing {len(points):,} cells")
+    out = job.directory / "outline.sxo"
+    with out.open("wb") as handle:
+        handle.write(OUTLINE_MAGIC)
+        handle.write(struct.pack("<4dI", *base, cell_m, len(points)))
+        handle.write(np.rint(points * 1000.0).astype("<i4").tobytes())
+    job.produced("cloudOutline", out)
+    job.data = {
+        "pointsIn": int(read),
+        "cells": int(len(points)),
+        "cellCmAsked": float(asked),
+        "cellCm": round(cell_m * 100, 6),
+    }
+
+
 RUNNERS = {
     "pointcloud.estimate": step_estimate,
     "pointcloud.downsample": step_downsample,
@@ -2219,6 +2315,7 @@ RUNNERS = {
     "pointcloud.check": step_check,
     "pointcloud.raster": step_raster,
     "mesh.surface": step_surface,
+    "pointcloud.outline": step_outline,
 }
 
 
@@ -2430,7 +2527,7 @@ def serve(once: bool) -> int:
 # -- the self-test -----------------------------------------------------------------------------
 
 def self_test(root: Path) -> int:
-    """A tiny generated cloud through estimate, downsample, tile, the pictures and the surface,
+    """A tiny generated cloud through estimate, downsample, tile, the pictures, the outline and the surface,
     printing a verdict only."""
     import laspy
     import numpy as np
@@ -2599,6 +2696,76 @@ def self_test(root: Path) -> int:
                f"10 cm pixels: {data['plan']}, {data['profile']}")
         largest = max(abs(v) for v in (data["valueLow"], data["valueHigh"], data["profile"]["lengthM"]))
         expect(largest < 70_000, f"the pictures' figures carry no coordinate (largest {largest})")
+
+    # The outline: the tube's wall, known exactly, so how far a cell's mean point stands from the rock
+    # it stands for is measured and not assumed.
+    def outline_of(name: str):
+        packed = (jobs / name / "outline.sxo").read_bytes()
+        head = struct.unpack("<8s4dI", packed[:44])
+        millimetres = np.frombuffer(packed[44:], "<i4").reshape(-1, 3)
+        return head[0], head[4], head[5], len(packed), np.asarray(head[1:4]) + millimetres / 1000.0
+
+    outlined = job("outline", "pointcloud.outline", {}, {"pointCloudLaz": "cloud.laz"},
+                   {"cloud.laz": jobs / "estimate" / "cloud.laz"})
+    expect(outlined["status"] == "ok", f"outline made: {outlined['status']} {outlined['reason']}")
+    if outlined["status"] == "ok":
+        expect([(o["kind"], o["file"]) for o in outlined["outputs"]] == [("cloudOutline", "outline.sxo")], "one outline")
+        magic, cell, count, size, cells = outline_of("outline")
+        expect(magic == b"SXOUTL01" and cell == 0.1 and size == 44 + 12 * count, f"{count:,} cells of {cell:g} m")
+        expect(count == outlined["data"]["cells"] == rows.get(10), "as many cells as the estimate counted")
+        off = np.abs(np.hypot(cells[:, 1] - 4_700_000.0, cells[:, 2] - 300.0) - 1.5)
+        # Not every one: the points themselves are off by 2 cm and more, and a cell at the edge of that
+        # noise may hold a single point of it.
+        near = float(np.percentile(off, 95))
+        expect(near < 0.05, f"19 of 20 cells' points stand within 5 cm of the wall ({near * 100:.1f} cm)")
+        expect(cells[:, 0].min() > 499_999.9 and cells[:, 0].max() < 500_008.1, "in the cloud's own coordinates")
+    # A header that does not cover its points: a few astray are left out, and with many the file is wrong.
+    def astray(name: str, how_many: int):
+        with laspy.open(jobs / "estimate" / "cloud.laz") as reader:
+            corners = list(zip(reader.header.maxs, reader.header.mins))
+        cloud = laspy.read(jobs / "estimate" / "cloud.laz")
+        moved = np.asarray(cloud.x).copy()
+        moved[:how_many] += 30.0
+        cloud.x = moved
+        path = root / f"{name}.laz"
+        cloud.write(path)
+        with path.open("r+b") as handle:
+            handle.seek(179)
+            handle.write(struct.pack("<6d", *(v for pair in corners for v in pair)))
+        return job(name, "pointcloud.outline", {}, {"pointCloudLaz": "cloud.laz"}, {"cloud.laz": path})
+
+    few = astray("outline-few-astray", 100)
+    expect(few["status"] == "ok", f"an outline with a few points outside the header's extent: {few['status']} {few['reason']}")
+    if few["status"] == "ok":
+        cells = outline_of("outline-few-astray")[4]
+        expect(cells[:, 0].max() < 500_008.1, f"they draw no cell away: {cells[:, 0].max() - 500_000:.2f} m along a tube of 8 m")
+    many = astray("outline-many-astray", 4_000)
+    expect(many["status"] == "failed" and "4,000 of the cloud's 160,000 points" in many["reason"],
+           f"and with many the file is refused: {many['status']} {many['reason']}")
+
+    # Fewer cells allowed than there are: the same outline at twice the cell, and refused when that is
+    # still too many.
+    allowed = OUTLINE_MAX_CELLS
+    globals()["OUTLINE_MAX_CELLS"] = rows.get(10, 2) - 1
+    coarser = job("outline-coarser", "pointcloud.outline", {}, {"pointCloudLaz": "cloud.laz"},
+                  {"cloud.laz": jobs / "estimate" / "cloud.laz"})
+    expect(coarser["status"] == "ok" and coarser["data"].get("cellCm") == 20 and coarser["data"].get("cellCmAsked") == 10,
+           f"too many cells are made twice as large: {coarser['status']} {coarser['reason']} {coarser['data']}")
+    straight = job("outline-20", "pointcloud.outline", {"cellCm": 20}, {"pointCloudLaz": "cloud.laz"},
+                   {"cloud.laz": jobs / "estimate" / "cloud.laz"})
+    if coarser["status"] == "ok" and straight["status"] == "ok":
+        one, other = outline_of("outline-coarser"), outline_of("outline-20")
+        # To the millimetre and not to the byte: a mean halfway between two may be rounded to either.
+        expect(one[:4] == other[:4] and float(np.abs(one[4] - other[4]).max()) < 0.0011,
+               "and are then what they would have been from the start")
+    globals()["OUTLINE_MAX_CELLS"] = 5
+    crowded = job("outline-crowded", "pointcloud.outline", {}, {"pointCloudLaz": "cloud.laz"},
+                  {"cloud.laz": jobs / "estimate" / "cloud.laz"})
+    expect(crowded["status"] == "refused" and "at 40 cm" in crowded["reason"], f"a cloud too large at 40 cm is refused: {crowded['reason']}")
+    globals()["OUTLINE_MAX_CELLS"] = allowed
+    refused = job("outline-refused", "pointcloud.outline", {"cellCm": 2}, {"pointCloudLaz": "cloud.laz"},
+                  {"cloud.laz": jobs / "estimate" / "cloud.laz"})
+    expect(refused["status"] == "refused" and "cellCm" in refused["reason"], "a cell out of bounds is refused")
 
     # The surface: the tube made into a mesh, once with the scanner's path along its axis and once
     # without one, its walls facing inward both times, and no coordinate in the file.

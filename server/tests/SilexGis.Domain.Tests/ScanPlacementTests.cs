@@ -65,6 +65,51 @@ public class ScanPlacementTests
         double longitude, double latitude, double heightM, bool onEarth) =>
         ScanPlacement.IsOnEarth(longitude, latitude, heightM).ShouldBe(onEarth);
 
+    [Theory]
+    [InlineData(0, 0, 0)]
+    [InlineData(37.5, 0, 0)]
+    [InlineData(271.25, 2.5, -1.75)]
+    public void A_place_carried_into_the_tiles_and_out_again_comes_back_to_the_millimetre_five_kilometres_away(
+        double headingDeg, double pitchDeg, double rollDeg)
+    {
+        var placement = new ScanPlacement(25.4472, 45.5312, 952, headingDeg, ScanPlacementSource.ControlPoints, pitchDeg, rollDeg);
+
+        foreach (var (x, y, z) in new[] { (0d, 0d, 0d), (12.5, -3.25, 40.75), (5_000d, 0d, -300d), (-3_000d, 4_000d, 120d) })
+        {
+            var (longitude, latitude, height) = placement.PositionOf(x, y, z);
+            var back = placement.InTiles(longitude, latitude, height);
+
+            back.X.ShouldBe(x, tolerance: 0.001);
+            back.Y.ShouldBe(y, tolerance: 0.001);
+            back.Z.ShouldBe(z, tolerance: 0.001);
+        }
+    }
+
+    [Fact]
+    public void A_place_at_the_same_height_a_kilometre_away_stands_below_the_plane_through_the_zero_point()
+    {
+        // The earth falls away from the plane that touches it by about eight centimetres in the first
+        // kilometre. A conversion that treated degrees as a flat grid would answer zero here.
+        var placement = ScanPlacement.Manual(25.4472, 45.5312, 952, 0);
+
+        var (_, y, z) = placement.InTiles(25.4472, 45.5312 + (1_000 / 111_150d), 952);
+
+        y.ShouldBe(1_000, tolerance: 1);
+        z.ShouldBe(-0.078, tolerance: 0.003);
+    }
+
+    [Fact]
+    public void A_heading_turns_true_north_away_from_the_tiles_own_y()
+    {
+        // The tiles' +Y points east, so what lies north of the zero point lies along their -X.
+        var placement = ScanPlacement.Manual(25.4472, 45.5312, 952, 90);
+
+        var (x, y, _) = placement.InTiles(25.4472, 45.5312 + (100 / 111_150d), 952);
+
+        x.ShouldBe(-100, tolerance: 0.1);
+        y.ShouldBe(0, tolerance: 0.01);
+    }
+
     [Fact]
     public void The_tiles_zero_point_is_what_the_worker_subtracted_and_nothing_before_tiling()
     {

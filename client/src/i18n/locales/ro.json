@@ -4791,7 +4791,76 @@
       "measureFirstPoint": "Un punct luat — dă clic pe al doilea.",
       "measureDistance": "{{metres}} m între cele două puncte",
       "localFrameHint": "Afișată în metrii ei proprii, nu pe hartă: tragerea o rotește, derularea apropie.",
-      "centreline": "Linia centrală"
+      "centreline": "Linia centrală",
+      "survey": {
+        "show": "Topografie",
+        "which": "Ce topografie se desenează",
+        "current": "{{name}} (curentă)",
+        "station": "Stația {{station}}",
+        "noLinePlot": "Peștera nu are încă o topografie citită, deci nu se poate desena niciuna în scanare.",
+        "notPlaced": "Plasează întâi scanarea, apoi topografia poate fi desenată în ea.",
+        "heightsRelative": "Înălțimile acestei topografii, sau ale celei după care a fost plasată scanarea, sunt socotite de la un punct zero propriu, deci nu se știe la ce înălțime se află aceasta în scanare. Dă topografiilor altitudinea și plasează din nou scanarea sau plaseaz-o după stațiile acestei topografii.",
+        "truncated": "Topografia este prea mare ca să fie desenată întreagă: aici lipsește o parte din ea.",
+        "failed": "Topografia nu a putut fi citită."
+      },
+      "comparison": {
+        "compare": "Compară cu topografia",
+        "again": "Compară din nou",
+        "title": "Scanarea și topografia",
+        "preparing": "Se așteaptă cifrele. Prima dată scanarea este pregătită pentru comparație, ceea ce poate dura câteva minute; poți închide și reveni mai târziu.",
+        "age": {
+          "scanReplaced": "Făcută cu o versiune mai veche a scanării.",
+          "scanMoved": "Făcută înainte ca scanarea să fie mutată.",
+          "lineChanged": "Făcută cu o versiune mai veche a topografiei."
+        },
+        "failedKept": "Ultima încercare a eșuat. Acestea sunt cifrele dinainte.",
+        "near": "Dintre acestea, jumătate se află la cel mult {{half}} m de roca scanată, iar nouă din zece la cel mult {{nineOfTen}} m; cea mai îndepărtată este la {{worst}} m: {{station}}.",
+        "tooFew": "Sunt prea puține ca să se poată spune cum se potrivește topografia întreagă; cea mai îndepărtată este la {{worst}} m: {{station}}.",
+        "onlyFitted": "Doar stațiile după care a fost plasată scanarea au rocă scanată aproape, iar ele sunt aproape prin construcție: asta nu spune cât de bine se potrivesc cele două.",
+        "legsThrough": "Vize care trec prin roca scanată: {{through}} din {{legs}} care au rocă scanată alături. Un perete străbătut sub un unghi mic poate trece neobservat.",
+        "legsTooCoarse": "Nu s-a verificat dacă vizele trec prin roca scanată: scanarea este atât de mare încât este comparată la un detaliu de {{cell}} cm, prea grosier pentru asta.",
+        "covered": "Stații cu rocă scanată la cel mult {{reach}} m: {{covered}} din {{stations}}.",
+        "othersFurther": "Celelalte nu intră în nicio altă cifră: despre ele nu se știe nimic.",
+        "height": {
+          "lower": "Cele mai multe stații se află cu aproximativ {{metres}} m mai jos decât scanarea. Poate că cele două folosesc feluri diferite de altitudine; poate fi și alt nivel al peșterii sau o plasare greșită.",
+          "higher": "Cele mai multe stații se află cu aproximativ {{metres}} m mai sus decât scanarea. Poate că cele două folosesc feluri diferite de altitudine; poate fi și alt nivel al peșterii sau o plasare greșită."
+        },
+        "caveat": "Distanțele sunt până la cea mai apropiată rocă scanată, oricare ar fi ea, deci abaterea adevărată poate fi mai mare, iar o deplasare de-a lungul unei galerii drepte abia se vede. Sunt aproximative: scanarea este comparată la un detaliu de {{cell}} cm.",
+        "placedByFile": "Scanarea a fost plasată după coordonatele din propriul fișier. O abatere cam la fel peste tot poate veni de acolo și nu din topografie.",
+        "worst": "Cele mai îndepărtate de roca scanată",
+        "through": "Vize prin roca scanată",
+        "leg": "{{from}} – {{to}}",
+        "moreLegs": "Sunt afișate doar primele {{count}}.",
+        "station": "Stație",
+        "distance": "Distanță",
+        "metres": "{{metres}} m",
+        "fitted": "Stațiile de plasare",
+        "fittedNote": "Scanarea a fost plasată după stații ale acestei topografii (în număr de {{count}}), deci acestea sunt aproape prin construcție. Uită-te la celelalte.",
+        "residual": "Rămas la plasare",
+        "notCovered": "nicio rocă scanată aproape",
+        "legend": "Vizele topografiei, după stația mai îndepărtată de roca scanată",
+        "step": {
+          "under10cm": "sub 10 cm",
+          "under25cm": "10–25 cm",
+          "under50cm": "25–50 cm",
+          "under1m": "50 cm – 1 m",
+          "over1m": "peste 1 m",
+          "notScanned": "nicio rocă scanată aproape"
+        },
+        "problem": {
+          "notPlaced": "Scanarea nu este plasată, deci nu se știe unde se află topografia în ea.",
+          "notTiled": "Scanarea nu a fost încă pregătită pentru afișare, deci nu poate fi comparată.",
+          "noSurvey": "Topografia nu are vize subterane care să poată fi comparate.",
+          "farApart": "Cele două nu se află în același loc. Verifică sistemul de coordonate al topografiei și plasarea scanării.",
+          "heightsApart": "Pe hartă se află în același loc, dar la peste 50 m diferență de înălțime. Verifică altitudinea topografiei și a scanării și dacă ambele folosesc același fel de altitudine.",
+          "awaitingExternal": "Scanarea așteaptă un pas făcut pe alt calculator. Compară după ce acesta s-a încheiat.",
+          "outlineMissing": "Scanarea nu a putut fi pregătită pentru comparație: procesarea ei s-a încheiat fără ce era nevoie sau originalul nu mai este aici.",
+          "outlineInvalid": "Ce s-a pregătit din scanare pentru comparație era deteriorat și a fost aruncat. Compară din nou ca să fie pregătit iar; dacă se repetă, roagă un administrator să verifice procesul care prelucrează scanări.",
+          "tooLarge": "Topografia are prea multe stații ca să fie comparată dintr-odată.",
+          "workerUnavailable": "Scanarea trebuie mai întâi pregătită pentru comparație, iar pe acest server nu rulează un proces de prelucrare a scanărilor care să poată face asta.",
+          "failed": "Comparația nu a putut fi făcută. Încearcă din nou."
+        }
+      }
     },
     "unsupportedTitle": "Acest browser nu poate afișa vizualizarea 3D",
     "unsupportedHint": "Vizualizarea 3D are nevoie de WebGL 2, pe care acest browser sau driverul său grafic nu îl oferă. Încearcă un browser actualizat sau folosește în continuare harta 2D.",
@@ -8834,7 +8903,8 @@
         "estimate": "Estimarea a ce păstrează rărirea",
         "downsample": "Rărire",
         "tile": "Împărțire în dale",
-        "surface": "Suprafața pereților"
+        "surface": "Suprafața pereților",
+        "outline": "Pregătirea pentru comparație"
       }
     },
     "stages": {

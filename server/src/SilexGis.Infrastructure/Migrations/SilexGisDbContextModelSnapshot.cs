@@ -9761,6 +9761,95 @@ namespace SilexGis.Infrastructure.Migrations
                     b.ToTable("scan_artifacts", (string)null);
                 });
 
+            modelBuilder.Entity("SilexGis.Domain.Entities.ScanComparisonRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CaveFeatureId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cave_feature_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("error_code");
+
+                    b.Property<string>("Figures")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("figures");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<string>("LineHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("line_hash");
+
+                    b.Property<Guid?>("LineModelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("line_model_id");
+
+                    b.Property<Guid?>("OutlineArtifactId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("outline_artifact_id");
+
+                    b.Property<string>("PlacementHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("placement_hash");
+
+                    b.Property<Guid?>("RequestedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_by");
+
+                    b.Property<string>("RunningOf")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("running_of");
+
+                    b.Property<Guid>("ScanModelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("scan_model_id");
+
+                    b.Property<string>("Stations")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("stations");
+
+                    b.Property<short>("Status")
+                        .HasColumnType("smallint")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_scan_comparisons");
+
+                    b.HasIndex(new[] { "CaveFeatureId" }, "ix_scan_comparisons_cave_feature_id")
+                        .HasDatabaseName("ix_scan_comparisons_cave_feature_id");
+
+                    b.HasIndex(new[] { "LineModelId" }, "ix_scan_comparisons_line_model_id")
+                        .HasDatabaseName("ix_scan_comparisons_line_model_id");
+
+                    b.HasIndex(new[] { "RequestedBy" }, "ix_scan_comparisons_requested_by")
+                        .HasDatabaseName("ix_scan_comparisons_requested_by");
+
+                    b.HasIndex(new[] { "ScanModelId" }, "ix_scan_comparisons_scan_model_id")
+                        .HasDatabaseName("ix_scan_comparisons_scan_model_id");
+
+                    b.HasIndex(new[] { "ScanModelId", "LineModelId" }, "ux_scan_comparisons_scan_line")
+                        .IsUnique()
+                        .HasDatabaseName("ux_scan_comparisons_scan_line")
+                        .HasFilter("line_model_id IS NOT NULL");
+
+                    b.ToTable("scan_comparisons", (string)null);
+                });
+
             modelBuilder.Entity("SilexGis.Domain.Entities.ScanProfileChoice", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -16248,6 +16337,35 @@ namespace SilexGis.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_scan_artifacts_survey_uploads_survey_upload_id");
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.ScanComparisonRow", b =>
+                {
+                    b.HasOne("SilexGis.Domain.Entities.Feature", null)
+                        .WithMany()
+                        .HasForeignKey("CaveFeatureId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_scan_comparisons_features_cave_feature_id");
+
+                    b.HasOne("SilexGis.Domain.Entities.SurveyModel", null)
+                        .WithMany()
+                        .HasForeignKey("LineModelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_scan_comparisons_survey_models_line_model_id");
+
+                    b.HasOne("SilexGis.Infrastructure.Identity.SilexGisUser", null)
+                        .WithMany()
+                        .HasForeignKey("RequestedBy")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_scan_comparisons_users_requested_by");
+
+                    b.HasOne("SilexGis.Domain.Entities.SurveyModel", null)
+                        .WithMany()
+                        .HasForeignKey("ScanModelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_scan_comparisons_survey_models_scan_model_id");
                 });
 
             modelBuilder.Entity("SilexGis.Domain.Entities.ScanProfileChoice", b =>

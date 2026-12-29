@@ -6,9 +6,13 @@ import { useTranslation } from 'react-i18next';
 import Button from '../Button.tsx';
 import PointCloudViewerModal from '../scene3d/PointCloudViewerModal.tsx';
 import { formatSize } from '../attachments/fileFormat.ts';
+import { useScanComparison } from '../scene3d/scanComparison.ts';
+import { useScanSurvey } from '../scene3d/scanSurvey.ts';
 import StorageRoomSummary from '../storage/StorageRoomSummary.tsx';
 import { ExternalStepPanel, RefineOnDesktopPanel } from './ScanExternalSteps.tsx';
+import ScanComparisonPanel, { ScanCompareButton } from './ScanComparisonPanel.tsx';
 import ScanPictures from './ScanPictures.tsx';
+import ScanSurveyControls from './ScanSurveyControls.tsx';
 import ScanSurfacePanel from './ScanSurfacePanel.tsx';
 import { originalBytesOf, runAddsBytes } from '../storage/storageFigures.ts';
 import {
@@ -150,6 +154,7 @@ export default function PointCloudCard({
           cloud={cloud}
           tilesetUrl={cloud.tilesetUrl}
           name={name ?? t('surveyUploads.pointCloud.title')}
+          caveId={upload.cave?.id}
           onClose={() => setViewing(false)}
         />
       )}
@@ -167,14 +172,19 @@ function CardScanViewer({
   cloud,
   tilesetUrl,
   name,
+  caveId,
   onClose,
 }: {
   cloud: SurveyUploadPointCloud;
   tilesetUrl: string;
   name: string;
+  /** The cave the scan is of, whose surveys can be drawn in it. */
+  caveId: string | undefined;
   onClose(): void;
 }) {
   const centreline = useSurveyModelCentreline(cloud.modelId, cloud.hasCentreline);
+  const survey = useScanSurvey(caveId, cloud.modelId);
+  const comparison = useScanComparison(survey);
   return (
     <PointCloudViewerModal
       open
@@ -184,6 +194,23 @@ function CardScanViewer({
       hasIntensity={cloud.hasIntensity === true}
       onClose={onClose}
       centreline={centreline.data?.coordinates.map(([x = 0, y = 0, z = 0]) => ({ x, y, z }))}
+      survey={{
+        drawn: survey.shown ? (comparison.drawn ?? null) : null,
+        labels: comparison.labels,
+        goTo: survey.goTo,
+        onPick: survey.pick,
+        controls: caveId !== undefined && (
+          <>
+            <ScanSurveyControls survey={survey} caveId={caveId} />
+            <ScanCompareButton comparison={comparison} />
+          </>
+        ),
+      }}
+      aside={
+        comparison.possible && comparison.comparison ? (
+          <ScanComparisonPanel comparison={comparison} onVisit={survey.visit} />
+        ) : undefined
+      }
     />
   );
 }

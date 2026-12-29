@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useRef } from 'react';
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { QueryClient } from '@tanstack/react-query';
 import { api } from '../client.ts';
 import type { components, paths } from '../schema';
@@ -887,6 +887,132 @@ export function useSurveyModelCentreline(surveyModelId: string | undefined, enab
     queryFn: () => fetchSurveyModelCentreline(surveyModelId!),
     enabled: enabled && surveyModelId !== undefined,
     // No staleTime: a rerun keeps the same model id, so the line is read afresh each time the viewer opens.
+  });
+}
+
+/** A cave's survey in the frame one of its scans is drawn in, for drawing the one inside the other. */
+export type SurveyModelSurveyLine = components['schemas']['SurveyModelSurveyLineDto'];
+
+/** How a scan is placed, as one word to ask by. */
+function asPlaced(scan: SurveyModelInfo | undefined): string {
+  return JSON.stringify([
+    scan?.anchorLongitude,
+    scan?.anchorLatitude,
+    scan?.anchorHeightM,
+    scan?.placementHeadingDeg,
+    scan?.placementPitchDeg,
+    scan?.placementRollDeg,
+  ]);
+}
+
+/** When a scan and the surveys were last changed: a scan's metres count from another zero once its tiles are made anew. */
+function asRead(scan: SurveyModelInfo | undefined, lines: readonly SurveyModelInfo[]): string {
+  return JSON.stringify([scan?.updatedAt, ...lines.map((line) => line.updatedAt)]);
+}
+
+/**
+ * The stations and legs of a line plot in a scan's own metres. Where they fall depends on how the
+ * scan is placed, on its tiles and on what was read from the survey, and each may change while the
+ * viewer is open — a scan is placed from inside it — so the key holds them all. The answer before
+ * stays until the next is here where only a record was touched, so that the survey does not go away
+ * and come back; never one of another placement, which would be drawn in the wrong place.
+ */
+export function useSurveyModelSurveyLine(
+  scan: SurveyModelInfo | undefined,
+  line: SurveyModelInfo | undefined,
+  enabled: boolean,
+) {
+  const placed = asPlaced(scan);
+  return useQuery({
+    queryKey: queryKeys.surveyModelSurveyLine(
+      scan?.id ?? '',
+      line?.id ?? '',
+      placed,
+      asRead(scan, line === undefined ? [] : [line]),
+    ),
+    placeholderData: (before, query) => {
+      const [, beforeScan, , beforeLine, beforePlaced] = query?.queryKey ?? [];
+      return beforeScan === scan?.id && beforeLine === line?.id && beforePlaced === placed ? before : undefined;
+    },
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/survey-models/{id}/survey-line', {
+          params: { path: { id: scan!.id }, query: { line: line!.id } },
+        }),
+      ),
+    enabled: enabled && scan !== undefined && line !== undefined,
+    retry: false,
+  });
+}
+
+/** How far apart a scan and one of its cave's surveys are, as far as it is known. */
+export type SurveyModelComparison = components['schemas']['SurveyModelComparisonDto'];
+/** The same with how far each station is from scanned rock, the furthest first. */
+export type SurveyModelComparisonDetail = components['schemas']['SurveyModelComparisonDetailDto'];
+
+const COMPARISON_POLL_MS = 3000;
+
+/** How soon the comparisons are asked for again: while one is waited for, and not otherwise. */
+export function comparisonPollInterval(comparisons: readonly SurveyModelComparison[] | undefined): number | false {
+  return comparisons?.some(({ status }) => status === 'pending' || status === 'running') ? COMPARISON_POLL_MS : false;
+}
+
+/**
+ * The comparisons made of a scan. Whether one is still of the scan and the survey as they are is
+ * part of the answer, so it is asked again when the scan is placed anew or a survey is read again;
+ * the answer before stays until then, since its figures are most often the same ones.
+ */
+export function useSurveyModelComparisons(
+  scan: SurveyModelInfo | undefined,
+  lines: readonly SurveyModelInfo[],
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: queryKeys.surveyModelComparisonList(scan?.id ?? '', asPlaced(scan) + asRead(scan, lines)),
+    queryFn: () => unwrap(api.GET('/api/v1/survey-models/{id}/comparisons', { params: { path: { id: scan!.id } } })),
+    enabled: enabled && scan !== undefined,
+    placeholderData: keepPreviousData,
+    refetchInterval: (query) => comparisonPollInterval(query.state.data),
+  });
+}
+
+/** The stations of a comparison that has figures; asked again when the figures are new. */
+export function useSurveyModelComparisonStations(comparison: SurveyModelComparison | undefined) {
+  return useQuery({
+    queryKey: queryKeys.surveyModelComparison(
+      comparison?.scanModelId ?? '',
+      comparison?.id ?? '',
+      comparison?.finishedAt ?? '',
+    ),
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/survey-models/{id}/comparisons/{comparisonId}', {
+          params: { path: { id: comparison!.scanModelId, comparisonId: comparison!.id } },
+        }),
+      ),
+    enabled: comparison !== undefined && comparison.figures !== null,
+    select: (detail) => detail.stations,
+  });
+}
+
+/**
+ * Asks how far apart a scan and a survey are. The first time the scan's own run is asked to go on
+ * one step further, so its upload is asked for again and shows it.
+ */
+export function useCompareScanWithSurvey() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ scanId, lineId }: { scanId: string; lineId: string }) =>
+      unwrap(
+        api.POST('/api/v1/survey-models/{id}/comparisons', {
+          params: { path: { id: scanId } },
+          body: { lineModelId: lineId },
+        }),
+      ),
+    onSuccess: (_, { scanId }) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.surveyModelComparisons(scanId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.surveyUploads });
+    },
   });
 }
 

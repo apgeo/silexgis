@@ -38,12 +38,22 @@ public sealed record ScanControlRecordPair(
 /// <param name="RmsM">The root mean square of the residuals, metres.</param>
 /// <param name="WarnM">The warning distance the flags were judged against, metres.</param>
 /// <param name="TiltFitted">Whether a small tilt was fitted as well as the heading.</param>
+/// <param name="LinePlotHeightsRelative">
+/// Whether that line plot counted its heights from a zero of its own when the scan was placed on it,
+/// and the scan's height with them; null in a record made before this was kept.
+/// </param>
+/// <param name="LinePlotAsFitted">
+/// What identifies the line plot as it was then. The same row may hold another file since, or have
+/// been given its height, and the scan was not placed on that; null as above.
+/// </param>
 public sealed record ScanControlRecord(
     Guid LinePlotId,
     IReadOnlyList<ScanControlRecordPair> Pairs,
     double RmsM,
     double WarnM,
-    bool TiltFitted)
+    bool TiltFitted,
+    bool? LinePlotHeightsRelative = null,
+    string? LinePlotAsFitted = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -72,7 +82,12 @@ public sealed record ScanControlRecord(
 
     /// <summary>The record of a fit, pairing each residual with the station its pair named.</summary>
     public static ScanControlRecord Of(
-        Guid linePlotId, IReadOnlyList<ScanControlPair> pairs, IReadOnlyList<string> stations, ScanControlFit fit)
+        Guid linePlotId,
+        bool linePlotHeightsRelative,
+        string linePlotAsFitted,
+        IReadOnlyList<ScanControlPair> pairs,
+        IReadOnlyList<string> stations,
+        ScanControlFit fit)
     {
         ArgumentNullException.ThrowIfNull(pairs);
         ArgumentNullException.ThrowIfNull(stations);
@@ -87,6 +102,8 @@ public sealed record ScanControlRecord(
             }).ToList(),
             fit.RmsM,
             fit.WarnM,
-            fit.TiltFitted);
+            fit.TiltFitted,
+            linePlotHeightsRelative,
+            linePlotAsFitted);
     }
 }

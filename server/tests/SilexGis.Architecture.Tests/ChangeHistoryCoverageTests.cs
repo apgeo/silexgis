@@ -109,6 +109,7 @@ public class ChangeHistoryCoverageTests
         ["ProcessingJob"] = Machinery + ": the job queue",
         ["ScanArtifact"] = Derived + ": what processing a scan produced",
         ["ScanStepRun"] = Machinery + ": a step of a scan's processing",
+        ["ScanComparisonRow"] = Derived + ": how far apart a scan and a survey are",
         ["ScanProfileChoice"] = "a person's own preference: the profile offered to them next time",
         ["ScanStepDefaults"] = Machinery + ": what a processing worker last announced about a step",
         ["SilexGisRole"] = Machinery + ": the account store's roles, seeded by the application",
