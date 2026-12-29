@@ -122,7 +122,7 @@ public static class PipelineStoreSql
     /// held release is the same (<see cref="PipelineReleasesSql.Held"/>).
     /// </remarks>
     public static async Task<IReadOnlyList<Guid>> DroppableRunsAsync(
-        SilexGisDbContext db, Guid? projectId, int keepNewest, int take, CancellationToken ct)
+        SilexGisDbContext db, Guid? projectId, int keepNewest, int take, CancellationToken ct, int maxShareDays = 0)
     {
         await using var command = await PipelineRunsSql.CommandAsync(db, ct);
         command.CommandText = $"""
@@ -131,7 +131,7 @@ public static class PipelineStoreSql
                     PARTITION BY pipeline_project_id ORDER BY created_at DESC, id DESC) AS n
                 FROM pipeline_runs
                 WHERE status IN {Ended} AND (@project::uuid IS NULL OR pipeline_project_id = @project)) ranked
-            WHERE n > @keep AND kept_at IS NULL AND NOT {PipelineReleasesSql.Held("ranked.release_id")}
+            WHERE n > @keep AND kept_at IS NULL AND NOT {PipelineReleasesSql.Held("ranked.release_id", maxShareDays)}
             ORDER BY created_at, id
             LIMIT @take
             """;
@@ -153,7 +153,7 @@ public static class PipelineStoreSql
     /// not of a held release, counted, and the bytes of the stored files only they name — what the
     /// storage report offers to delete.
     /// </summary>
-    public static async Task<DroppableBuilds> DroppableAsync(SilexGisDbContext db, int keepNewest, CancellationToken ct)
+    public static async Task<DroppableBuilds> DroppableAsync(SilexGisDbContext db, int keepNewest, CancellationToken ct, int maxShareDays = 0)
     {
         await using var command = await PipelineRunsSql.CommandAsync(db, ct);
         command.CommandText = $"""
@@ -163,7 +163,7 @@ public static class PipelineStoreSql
                         PARTITION BY pipeline_project_id ORDER BY created_at DESC, id DESC) AS n
                     FROM pipeline_runs
                     WHERE status IN {Ended}) ranked
-                WHERE n > @keep AND kept_at IS NULL AND NOT {PipelineReleasesSql.Held("ranked.release_id")})
+                WHERE n > @keep AND kept_at IS NULL AND NOT {PipelineReleasesSql.Held("ranked.release_id", maxShareDays)})
             SELECT (SELECT count(*) FROM droppable)::int,
                    coalesce((SELECT sum(d.size_bytes) FROM (
                        SELECT DISTINCT a.sha256, a.size_bytes FROM pipeline_artefacts a
@@ -185,7 +185,8 @@ public static class PipelineStoreSql
     /// release was published meanwhile, is not dropped. A run a newer one retried, or a step another
     /// reused, loses only that link.
     /// </summary>
-    public static async Task<int> DeleteRunsAsync(SilexGisDbContext db, IReadOnlyCollection<Guid> runIds, CancellationToken ct)
+    public static async Task<int> DeleteRunsAsync(
+        SilexGisDbContext db, IReadOnlyCollection<Guid> runIds, CancellationToken ct, int maxShareDays = 0)
     {
         if (runIds.Count == 0)
         {
@@ -196,7 +197,7 @@ public static class PipelineStoreSql
         command.CommandText = $"""
             DELETE FROM pipeline_runs
             WHERE id = ANY(@ids) AND status IN {Ended} AND kept_at IS NULL
-              AND NOT {PipelineReleasesSql.Held("pipeline_runs.release_id")}
+              AND NOT {PipelineReleasesSql.Held("pipeline_runs.release_id", maxShareDays)}
             """;
         command.Parameters.Add(new NpgsqlParameter("ids", runIds.ToArray()));
         return await command.ExecuteNonQueryAsync(ct);

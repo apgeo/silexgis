@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using Shouldly;
+using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines.Sharing;
 using SilexGis.Domain.Surveys;
 
@@ -17,16 +18,26 @@ public class PipelineShareRulesTests
     private static readonly Guid CaveB = Guid.Parse("00000000-0000-7000-8000-00000000b002");
     private static readonly Guid CaveC = Guid.Parse("00000000-0000-7000-8000-00000000c003");
 
-    [Theory]
-    [InlineData(false, false, true)]
-    [InlineData(false, true, true)]
-    [InlineData(true, false, false)]
-    [InlineData(true, true, false)]
-    public void A_protected_cave_never_opens_a_share_whatever_its_acknowledgement(bool notPublishable, bool acknowledged, bool opens)
+    [Fact]
+    public void A_confirmation_stands_for_the_protected_caves_it_named_and_for_no_other()
     {
-        PipelineShareRules.AcknowledgedSharesOffered.ShouldBeFalse("no acknowledgement opens a protected cave's share");
-        PipelineShareRules.Opens(notPublishable, acknowledged).ShouldBe(opens);
+        PipelineShareRules.ConfirmationNames([], null, []).ShouldBeTrue("nothing to confirm");
+        PipelineShareRules.ConfirmationNames([CaveA], null, []).ShouldBeFalse("nobody confirmed anything");
+        PipelineShareRules.ConfirmationNames([CaveA], null, [CaveA]).ShouldBeFalse("a cave named with no moment is no confirmation");
+        PipelineShareRules.ConfirmationNames([CaveA], Now, []).ShouldBeFalse("a moment with no cave named is none either");
+        PipelineShareRules.ConfirmationNames([CaveA], Now, [CaveB]).ShouldBeFalse();
+        PipelineShareRules.ConfirmationNames([CaveA, CaveC], Now, [CaveA, CaveB]).ShouldBeFalse("one of them was not named");
+        PipelineShareRules.ConfirmationNames([CaveB], Now, [CaveA, CaveB]).ShouldBeTrue("a cave no longer protected is asked for no more");
     }
+
+    [Theory]
+    [InlineData(PipelinePublishOutcome.Created, true)]
+    [InlineData(PipelinePublishOutcome.Updated, true)]
+    [InlineData(PipelinePublishOutcome.Unchanged, true)]
+    [InlineData(PipelinePublishOutcome.Download, true)]
+    [InlineData(PipelinePublishOutcome.Withheld, false)]
+    public void A_withheld_output_was_not_published(PipelinePublishOutcome outcome, bool published) =>
+        PipelineShareRules.WasPublished(outcome).ShouldBe(published);
 
     [Fact]
     public void A_share_is_opened_only_by_a_full_administrators_act()
@@ -127,4 +138,16 @@ public class PipelineShareRulesTests
         var hyphened = PipelineShareRules.DefaultSlug("a-b-c-d-e-f-g-h-i-j-k-l-m-n-o-p", "q-r-s-t-u-v-w-x-y-z");
         PipelineShareRules.IsSlug(hyphened).ShouldBeTrue();
     }
+
+    [Theory]
+    [InlineData(PipelineShareStates.ClosedProtected, PipelineShareStates.Closed)]
+    [InlineData(PipelineShareStates.ClosedConfirmationLapsed, PipelineShareStates.Closed)]
+    [InlineData(PipelineShareStates.ClosedCaveGone, PipelineShareStates.Closed)]
+    [InlineData(PipelineShareStates.ClosedCavesChanged, PipelineShareStates.Closed)]
+    [InlineData(PipelineShareStates.ClosedAutomatic, PipelineShareStates.ClosedAutomatic)]
+    [InlineData(PipelineShareStates.Open, PipelineShareStates.Open)]
+    [InlineData(PipelineShareStates.Withdrawn, PipelineShareStates.Withdrawn)]
+    [InlineData(PipelineShareStates.WaitingForAdministrator, PipelineShareStates.WaitingForAdministrator)]
+    public void Every_closing_by_a_rule_about_its_caves_reads_the_same_to_somebody_who_may_not_see_one(string state, string told) =>
+        PipelineShareStates.WithCaveWithheld(state).ShouldBe(told);
 }

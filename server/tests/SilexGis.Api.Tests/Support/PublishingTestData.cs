@@ -2,6 +2,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Pipelines.Publishing;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines.Store;
 
@@ -194,6 +195,22 @@ public static class PublishingTestData
         db.PipelineSlots.Add(slot);
         await db.SaveChangesAsync();
         return slot;
+    }
+
+    /// <summary>
+    /// What a publication written straight into the tables says it did, as the apply writes it: the
+    /// thing each of <paramref name="slots"/> names was made for its output. Saves what the context holds.
+    /// </summary>
+    public static async Task ResultAsync(SilexGisDbContext db, Guid publicationId, params PipelineSlot[] slots)
+    {
+        await db.SaveChangesAsync();
+        var result = new PublicationResult(
+            [.. slots.Select(s => new PublicationResultAction(
+                s.TargetId, s.OutputId, PublicationResult.RoleName(s.Role), PublicationResult.OutcomeName(PipelinePublishOutcome.Created),
+                EntityKind: PublicationResult.EntityKindOf(s.Role),
+                EntityId: s.SurveyModelId ?? s.DocumentId ?? s.GeoreferencedMapId ?? s.GeofileId))],
+            []).ToJson();
+        await db.PipelinePublications.Where(p => p.Id == publicationId).ExecuteUpdateAsync(s => s.SetProperty(p => p.Result, result));
     }
 
     /// <summary>Binds one target of the link to another cave, as the binding route would.</summary>

@@ -11168,7 +11168,7 @@ export interface paths {
         /** A linked repository's public shares with each one's state and files, for a caller who holds Publish or Manage on it; anybody else who sees it is told only how many there are. The address is given only to a caller who may share the repository now. */
         get: operations["listPipelineShares"];
         put?: never;
-        /** Makes a public share of published files of a linked repository. It stays closed to the public until a full administrator opens it. Both acknowledgements must be ticked and the caves named must be the repository's caves now (else 409 pipeline_share.caves_changed). The answer carries the share's address. */
+        /** Makes a public share of published files of a linked repository. It stays closed to the public until a full administrator opens it. Both acknowledgements must be ticked and the caves named must be the repository's caves now (else 409 pipeline_share.caves_changed). Files of a cave whose location is protected are refused (409 pipeline_share.cave_protected) unless the request names exactly the protected caves (else 409 pipeline_share.protected_caves_changed) and the caller may see exactly where each is and may share each; the share stays open only while they still may. With a publication the share keeps serving that version. The answer carries the share's address. */
         post: operations["makePipelineShare"];
         delete?: never;
         options?: never;
@@ -11183,7 +11183,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What a share of a linked repository may list: each target's published files that may be shared publicly, the caves the repository covers now by id and name — the ones the share dialog asks the person to confirm — and the longest life this server allows a share. Needs Publish on the repository by a rule. */
+        /** What a share of a linked repository may list: each target's published files that may be shared publicly, the caves the repository covers now by id and name — the ones the share dialog asks the person to confirm — those of the files' caves whose location is protected, the published versions a share can be fixed to, and the longest life this server allows a share. With a publication, the files that publication published (409 pipeline_share.version_not_available when a share cannot be fixed to it). Needs Publish on the repository by a rule. */
         get: operations["getPipelineShareOptions"];
         put?: never;
         post?: never;
@@ -11201,7 +11201,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Changes a share and confirms it again over the repository's caves now. When those caves differ from the ones it was confirmed for, or a file is added, it is closed until a full administrator opens it again. Its address does not change. A withdrawn or ended share is refused with pipeline_share.closed. */
+        /** Changes a share and confirms it again over the repository's caves now. When those caves differ from the ones it was confirmed for, a file is added, or a protected cave or one the repository is no longer linked to is confirmed that was not before, it is closed until a full administrator opens it again. Its address does not change, nor whether it follows the newest version or keeps one (409 pipeline_share.version_fixed). A withdrawn or ended share is refused with pipeline_share.closed, and one somebody else changed or opened at the same moment with pipeline_share.changed_since_seen. */
         put: operations["changePipelineShare"];
         post?: never;
         /** Withdraws a share for good: its address stops working at once. Withdrawing a withdrawn share changes nothing. */
@@ -11288,6 +11288,23 @@ export interface paths {
         };
         /** The newest published file of one item of a public share, as an attachment of bytes tagged by its hash; ranges are honoured. The same not-found as the page answers every refusal. */
         get: operations["publicBuildShareFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/builds/{token}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every file of a public share as one zip, streamed; a file that is shared no longer is left out and named in a text inside. Counted and limited as one download. The same not-found as the page answers every refusal, and a share whose page offers no zip: one of a single file, or whose files are together over the server's limit. */
+        get: operations["publicBuildShareArchive"];
         put?: never;
         post?: never;
         delete?: never;
@@ -19651,6 +19668,7 @@ export interface components {
             projectName: null | string;
             /** Format: uuid */
             caveId: null | string;
+            protectedCave: boolean;
             share: null | components["schemas"]["PipelineShareDto"];
         };
         PipelineShareAdminListDto: {
@@ -19671,6 +19689,8 @@ export interface components {
             live: number;
             /** Format: int32 */
             waiting: number;
+            /** Format: int32 */
+            fixed: number;
         };
         PipelineShareDto: {
             /** Format: uuid */
@@ -19695,7 +19715,11 @@ export interface components {
             state: string;
             address: null | string;
             confirmedCaves: string[];
+            heldCaves: string[];
+            caveWithheld: boolean;
             items: components["schemas"]["PipelineShareItemDto"][];
+            version: null | components["schemas"]["PipelineShareVersionDto"];
+            protection: null | components["schemas"]["PipelineShareProtectionDto"];
         };
         PipelineShareItemDto: {
             slug: string;
@@ -19733,6 +19757,17 @@ export interface components {
             coveredCaves: components["schemas"]["PipelineShareCaveDto"][];
             /** Format: int32 */
             maxLifetimeDays: null | number;
+            protectedCaves: components["schemas"]["PipelineShareCaveDto"][];
+            heldCaves: components["schemas"]["PipelineShareCaveDto"][];
+            versions: components["schemas"]["PipelineShareVersionOptionDto"][];
+        };
+        PipelineShareProtectionDto: {
+            caves: string[];
+            confirmedBy: null | components["schemas"]["PipelineOwnerDto"];
+            /** Format: date-time */
+            confirmedAt: string;
+            /** Format: date-time */
+            lapsedAt: null | string;
         };
         PipelineShareRequest: {
             title: string;
@@ -19743,6 +19778,10 @@ export interface components {
             understood: boolean;
             checked: boolean;
             coveredCaves: string[];
+            /** Format: int32 */
+            publication?: null | number;
+            protectedCaves?: null | string[];
+            heldCaves?: null | string[];
         };
         PipelineSharesDto: {
             /** Format: int32 */
@@ -19757,6 +19796,23 @@ export interface components {
         PipelineSharesRevokedDto: {
             /** Format: int32 */
             revoked: number;
+        };
+        PipelineShareVersionDto: {
+            /** Format: int32 */
+            publication: number;
+            /** Format: int32 */
+            releaseNumber: number;
+            /** Format: date-time */
+            publishedAt: string;
+            newerExists: boolean;
+        };
+        PipelineShareVersionOptionDto: {
+            /** Format: int32 */
+            publication: number;
+            /** Format: int32 */
+            releaseNumber: number;
+            /** Format: date-time */
+            publishedAt: string;
         };
         PipelineSlotDto: {
             targetId: string;
@@ -20272,6 +20328,11 @@ export interface components {
             description: null | string;
             photos: components["schemas"]["PublicPhotoDto"][];
         };
+        PublicBuildShareArchiveDto: {
+            url: string;
+            /** Format: int64 */
+            sizeBytes: number;
+        };
         PublicBuildShareDto: {
             title: string;
             text: null | string;
@@ -20279,6 +20340,8 @@ export interface components {
             items: components["schemas"]["PublicBuildShareItemDto"][];
             /** Format: date-time */
             expiresAt: null | string;
+            fixed: null | components["schemas"]["PublicBuildShareVersionDto"];
+            archive: null | components["schemas"]["PublicBuildShareArchiveDto"];
         };
         PublicBuildShareItemDto: {
             slug: string;
@@ -20292,6 +20355,13 @@ export interface components {
             /** Format: date-time */
             publishedAt: string;
             url: string;
+        };
+        PublicBuildShareVersionDto: {
+            /** Format: int32 */
+            releaseNumber: number;
+            /** Format: date-time */
+            publishedAt: string;
+            newerExists: boolean;
         };
         PublicLiveTripDto: {
             /** Format: uuid */
@@ -58996,7 +59066,9 @@ export interface operations {
     };
     getPipelineShareOptions: {
         parameters: {
-            query?: never;
+            query?: {
+                publication?: number;
+            };
             header?: never;
             path: {
                 projectId: string;
@@ -59389,6 +59461,44 @@ export interface operations {
             };
             /** @description Not Modified */
             304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    publicBuildShareArchive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -229,7 +229,7 @@ public sealed class StorageReportService(
             case StorageReclaimGroups.PipelineBuilds:
             {
                 var keepNewest = (await settings.GetRepositoryBuildLimitsAsync(ct)).EffectiveKeepNewestRuns;
-                var droppable = await PipelineStoreSql.DroppableAsync(db, keepNewest, ct);
+                var droppable = await PipelineStoreSql.DroppableAsync(db, keepNewest, ct, pipeline.Value.EffectivePublicSharingMaxLifetimeDays);
                 return (droppable.Runs, droppable.Bytes);
             }
             case StorageReclaimGroups.ExpiredUploads:
@@ -551,14 +551,15 @@ public sealed class StorageReportService(
     private async Task<StorageReclaimResult> ReclaimPipelineBuildsAsync(CancellationToken ct)
     {
         var keepNewest = (await settings.GetRepositoryBuildLimitsAsync(ct)).EffectiveKeepNewestRuns;
+        var shareDays = pipeline.Value.EffectivePublicSharingMaxLifetimeDays;
         int deleted;
         long freed;
         await using (var transaction = await db.Database.BeginTransactionAsync(ct))
         {
             await PipelineStoreSql.LockAsync(db, ct);
-            freed = (await PipelineStoreSql.DroppableAsync(db, keepNewest, ct)).Bytes;
-            var runs = await PipelineStoreSql.DroppableRunsAsync(db, null, keepNewest, int.MaxValue, ct);
-            deleted = await PipelineStoreSql.DeleteRunsAsync(db, runs, ct);
+            freed = (await PipelineStoreSql.DroppableAsync(db, keepNewest, ct, shareDays)).Bytes;
+            var runs = await PipelineStoreSql.DroppableRunsAsync(db, null, keepNewest, int.MaxValue, ct, shareDays);
+            deleted = await PipelineStoreSql.DeleteRunsAsync(db, runs, ct, shareDays);
             await transaction.CommitAsync(ct);
         }
 

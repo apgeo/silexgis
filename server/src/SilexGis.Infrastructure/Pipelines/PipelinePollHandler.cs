@@ -128,11 +128,16 @@ public sealed class PipelinePollHandler(
 
 /// <summary>
 /// Queues the pipeline's periodic jobs when builds are offered: the look at the watched branches,
-/// once per poll interval, and the retention of ended builds, at start and then daily.
+/// once per poll interval, and the retention of ended builds, at start and then daily. Between them it
+/// looks again, every few minutes, at the confirmations public shares of protected caves rest on.
 /// </summary>
 /// <remarks>
+/// That look is a handful of queries and queues no job. It goes on while builds are not offered, too:
+/// a right lost and given back in that time must not open anything when they are offered again.
+/// <para>
 /// Retention has a tick of its own: with polling off (a zero interval) builds are still made by
 /// hand, and their runs and stored files still have to be pruned.
+/// </para>
 /// </remarks>
 public sealed class PipelineScheduler(
     IServiceScopeFactory scopeFactory,
@@ -142,11 +147,19 @@ public sealed class PipelineScheduler(
     /// <summary>How often retention is queued.</summary>
     public static readonly TimeSpan RetentionInterval = TimeSpan.FromDays(1);
 
+    /// <summary>
+    /// How often the confirmations of public shares are looked at. The longest a right taken away, or a
+    /// protection lifted, can last unnoticed on a share nobody reads.
+    /// </summary>
+    public static readonly TimeSpan ShareReviewInterval = TimeSpan.FromMinutes(5);
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var settings = options.Value;
+        var confirmations = ReviewSharesAsync(stoppingToken);
         if (!settings.Enabled)
         {
+            await confirmations;
             return;
         }
 
@@ -154,7 +167,29 @@ public sealed class PipelineScheduler(
         var poll = settings.PollInterval > TimeSpan.Zero
             ? QueueEveryAsync(ProcessingJobKinds.PipelinePoll, settings.PollInterval, atStart: false, stoppingToken)
             : Task.CompletedTask;
-        await Task.WhenAll(retention, poll);
+        await Task.WhenAll(retention, poll, confirmations);
+    }
+
+    private async Task ReviewSharesAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(ShareReviewInterval);
+        do
+        {
+            try
+            {
+                using var scope = scopeFactory.CreateScope();
+                await scope.ServiceProvider.GetRequiredService<Sharing.PipelineShareGate>().ReviewAllAsync(stoppingToken);
+            }
+            catch (Exception e) when (!stoppingToken.IsCancellationRequested)
+            {
+                logger.LogError(e, "Could not look at the confirmations of public shares; will retry next tick");
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+        }
+        while (await SafeWaitAsync(timer, stoppingToken));
     }
 
     private async Task QueueEveryAsync(string kind, TimeSpan interval, bool atStart, CancellationToken stoppingToken)

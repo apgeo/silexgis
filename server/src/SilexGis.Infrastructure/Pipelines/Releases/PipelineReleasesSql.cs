@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Globalization;
 using Npgsql;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines.Engine;
@@ -18,14 +19,22 @@ public static class PipelineReleasesSql
     /// that target — or a live slot last took its file. "Latest", a repair and a rollback start from
     /// these, so a build whose release is held keeps its files. A release published over several
     /// caves is held for good: its snapshot is archived under no cave, so the build store holds the
-    /// only copy of the source each of those caves was published from. False for a null release.
+    /// only copy of the source each of those caves was published from. A release a public share is fixed
+    /// to is held while that share is neither withdrawn nor ended, open or closed for now — a share
+    /// closed for another reason may open again, and its files must still be there. False for a null
+    /// release.
     /// </summary>
+    /// <param name="releaseColumn">The column, or alias and column, that names the release.</param>
+    /// <param name="maxShareDays">
+    /// The longest life the installation allows a share, in days; zero for none. A caller that leaves
+    /// it out holds more, never less.
+    /// </param>
     /// <remarks>
     /// The one definition every statement that drops builds asks — the count kept, the space limits,
     /// the storage report's offer and its delete — each with its own WHERE, so none can drop what
     /// another keeps. <paramref name="releaseColumn"/> is a column of the statement, never a value.
     /// </remarks>
-    public static string Held(string releaseColumn) => $"""
+    public static string Held(string releaseColumn, int maxShareDays = 0) => $"""
         ({releaseColumn} IS NOT NULL AND (
             EXISTS (
                 SELECT 1 FROM pipeline_slots held_slot
@@ -42,8 +51,19 @@ public static class PipelineReleasesSql
             OR EXISTS (
                 SELECT 1 FROM pipeline_publications published
                 WHERE published.pipeline_release_id = {releaseColumn} AND published.status = 1
-                  AND (SELECT count(DISTINCT covered) FROM unnest(published.covered_caves) AS covered) > 1)))
+                  AND (SELECT count(DISTINCT covered) FROM unnest(published.covered_caves) AS covered) > 1)
+            OR EXISTS (
+                SELECT 1 FROM pipeline_share_items fixed_item
+                JOIN pipeline_shares fixed_share ON fixed_share.id = fixed_item.pipeline_share_id
+                JOIN pipeline_publications fixed_to ON fixed_to.id = fixed_item.pipeline_publication_id
+                WHERE fixed_to.pipeline_release_id = {releaseColumn} AND fixed_share.revoked_at IS NULL
+                  AND (fixed_share.expires_at IS NULL OR fixed_share.expires_at > now()){Life(maxShareDays)})))
         """;
+
+    /// <summary>The longest life's part of the condition: a number, never text, so nothing can be written into it.</summary>
+    private static string Life(int maxShareDays) => maxShareDays <= 0
+        ? string.Empty
+        : $" AND fixed_share.created_at + make_interval(days => {maxShareDays.ToString(CultureInfo.InvariantCulture)}) > now()";
 
     /// <summary>
     /// Of <paramref name="releaseIds"/>, those whose files are all still there: every hash of the

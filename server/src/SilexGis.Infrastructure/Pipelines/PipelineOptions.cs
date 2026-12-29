@@ -132,10 +132,17 @@ public sealed class PipelineOptions
     public int PublicSharingMaxConcurrentDownloadsPerAddress { get; set; } = 2;
 
     /// <summary>
-    /// The longest one public file may take to be sent, in seconds; a reader slower than that is cut
+    /// The longest one public file, or one zip of a share, may take to be sent, in seconds; a reader slower than that is cut
     /// off and its place given back. Held to one to a day.
     /// </summary>
     public int PublicSharingMaxDownloadSeconds { get; set; } = 1800;
+
+    /// <summary>
+    /// The most the files of one share may come to, in megabytes, for the page to offer them all as one
+    /// zip; above it each file is fetched by itself. Zero offers no zip. Held to zero to 4000, which a
+    /// zip any program opens can hold.
+    /// </summary>
+    public int PublicSharingMaxArchiveMegabytes { get; set; } = 1024;
 
     /// <summary>
     /// The longest a share may stay open, in days, judged at every read as well; zero for no
@@ -183,6 +190,9 @@ public sealed class PipelineOptions
 
     /// <summary><see cref="PublicSharingMaxDownloadSeconds"/>, held to one second to a day.</summary>
     public TimeSpan EffectivePublicSharingMaxDownload => TimeSpan.FromSeconds(Math.Clamp(PublicSharingMaxDownloadSeconds, 1, 86_400));
+
+    /// <summary><see cref="PublicSharingMaxArchiveMegabytes"/> in bytes, held to zero to 4000 megabytes.</summary>
+    public long EffectivePublicSharingMaxArchiveBytes => Math.Clamp(PublicSharingMaxArchiveMegabytes, 0, 4000) * 1024L * 1024L;
 
     /// <summary><see cref="WebhookTimeoutSeconds"/>, held to one to sixty.</summary>
     public int EffectiveWebhookTimeoutSeconds => Math.Clamp(WebhookTimeoutSeconds, 1, 60);

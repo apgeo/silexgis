@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Security.Cryptography;
 using System.Text;
+using SilexGis.Domain.Entities;
 using SilexGis.Domain.Trips;
 
 namespace SilexGis.Domain.Pipelines.Sharing;
@@ -14,23 +15,17 @@ namespace SilexGis.Domain.Pipelines.Sharing;
 /// <para>
 /// A share serves a cave's passages over a coordinate grid to anybody who has its address, and what
 /// was downloaded cannot be taken back. So a share opens only while no cave the repository is bound to
-/// is under location protection — there is no acknowledgement that opens a protected cave's share —
-/// and only once somebody who can see every protected cave has looked at it.
+/// is under location protection, unless a person who may see exactly where each such cave is and may
+/// share each named them all for this share, and still holds both rights; and only once a full
+/// administrator has looked at it.
 /// </para>
 /// <para>
-/// Both of those are constants, each in one place, so that the other answer stays possible without a
-/// migration: the columns an acknowledgement would be recorded in exist and nothing sets them, and
-/// the opening is one pair of columns a full administrator sets.
+/// The second of those is a constant, in one place, so that the other answer stays possible without a
+/// migration: the opening is one pair of columns a full administrator sets.
 /// </para>
 /// </remarks>
 public static class PipelineShareRules
 {
-    /// <summary>
-    /// Whether an acknowledgement recorded on a share may open it while a cave it is judged by is
-    /// protected. False: no route sets the acknowledgement, and the gate would not honour one.
-    /// </summary>
-    public const bool AcknowledgedSharesOffered = false;
-
     /// <summary>
     /// Whether a share opens to the public only once a full administrator has opened it. True while
     /// what is checked about a share's files is only the caves its repository is bound to.
@@ -53,12 +48,25 @@ public static class PipelineShareRules
     public const int MaxTokenLength = 100;
 
     /// <summary>
-    /// Whether a share may open over the caves it is judged by: when none of them is unpublishable,
-    /// or when an acknowledgement was recorded and acknowledgements are offered at all — which they
-    /// are not.
+    /// Whether the confirmation on a share was given for every one of <paramref name="protectedCaves"/>,
+    /// the protected caves it is judged by. A share with no protected cave needs none. Whether whoever
+    /// gave it still may is asked beside this.
     /// </summary>
-    public static bool Opens(bool anyCaveNotPublishable, bool acknowledged) =>
-        !anyCaveNotPublishable || (AcknowledgedSharesOffered && acknowledged);
+    public static bool ConfirmationNames(
+        IReadOnlyCollection<Guid> protectedCaves, DateTimeOffset? confirmedAt, IReadOnlyCollection<Guid> named)
+    {
+        ArgumentNullException.ThrowIfNull(protectedCaves);
+        ArgumentNullException.ThrowIfNull(named);
+        return protectedCaves.Count == 0 || (confirmedAt is not null && protectedCaves.All(named.Contains));
+    }
+
+    /// <summary>
+    /// Whether what became of an output in a publication is a file that publication published: written
+    /// into the cave, found there already, or given as a download. A withheld or failed one has a hash
+    /// and a file in the store all the same, and was never published.
+    /// </summary>
+    public static bool WasPublished(PipelinePublishOutcome outcome) => outcome is PipelinePublishOutcome.Created
+        or PipelinePublishOutcome.Updated or PipelinePublishOutcome.Unchanged or PipelinePublishOutcome.Download;
 
     /// <summary>Whether a share has been opened, as far as it needs to be: by a full administrator, unless none has to.</summary>
     public static bool Opened(DateTimeOffset? openedAt) => !AdministratorOpensShares || openedAt is not null;
@@ -158,14 +166,32 @@ public static class PipelineShareRules
 /// </summary>
 public static class PipelineShareStates
 {
+    /// <summary>
+    /// The state as it is told to somebody who may not see one of the share's caves: every closing by
+    /// a rule about its caves reads the same.
+    /// </summary>
+    public static string WithCaveWithheld(string state) =>
+        state is ClosedProtected or ClosedConfirmationLapsed or ClosedCaveGone or ClosedCavesChanged ? Closed : state;
+
     public const string Open = "open";
     public const string WaitingForAdministrator = "waitingForAdministrator";
     public const string Withdrawn = "withdrawn";
     public const string Ended = "ended";
+
+    /// <summary>A cave's location is protected and the share was not confirmed for that cave.</summary>
     public const string ClosedProtected = "closedProtected";
+
+    /// <summary>It was confirmed for its protected caves, by somebody who no longer may.</summary>
+    public const string ClosedConfirmationLapsed = "closedConfirmationLapsed";
     public const string ClosedCaveGone = "closedCaveGone";
     public const string ClosedCavesChanged = "closedCavesChanged";
     public const string ClosedAutomatic = "closedAutomatic";
+
+    /// <summary>
+    /// One of the caves' rules closed it, said to somebody who may not see one of its caves: which
+    /// rule it was would tell them something of that cave.
+    /// </summary>
+    public const string Closed = "closed";
     public const string SwitchedOff = "switchedOff";
 
     /// <summary>Nothing it lists can be served.</summary>

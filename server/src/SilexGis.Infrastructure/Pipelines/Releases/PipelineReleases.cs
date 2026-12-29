@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using Microsoft.EntityFrameworkCore;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Pipelines.Sharing;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Infrastructure.Pipelines.Releases;
@@ -158,6 +159,34 @@ public static class PipelineReleases
                 select new { p.PipelineReleaseId, p.Number })
             .FirstOrDefaultAsync(ct);
         return download is null ? null : await FileOfAsync(db, download.PipelineReleaseId, targetId, outputId, download.Number, ct);
+    }
+
+    /// <summary>
+    /// The file one applied publication published of one output of one target, whatever was published
+    /// after it: null when it was not applied, did not publish that output — one it withheld or could
+    /// not write is not published — or its release's manifest names another file.
+    /// </summary>
+    public static async Task<PublishedFile?> FileInPublicationAsync(
+        SilexGisDbContext db, Guid projectId, Guid publicationId, string targetId, string outputId, CancellationToken ct)
+    {
+        // One output may be written into two things of the cave, a document and a map sheet, one of
+        // them withheld: it is published when either was.
+        var rows = await (
+                from p in db.PipelinePublications.AsNoTracking()
+                join o in db.PipelinePublicationOutputs.AsNoTracking() on p.Id equals o.PipelinePublicationId
+                where p.Id == publicationId && p.PipelineProjectId == projectId
+                    && p.Stage == PipelineStageNames.Live && p.Status == PipelinePublicationStatus.Applied
+                    && o.TargetId == targetId && o.OutputId == outputId
+                orderby o.Role
+                select new { p.PipelineReleaseId, p.Number, o.Outcome, o.Sha256 })
+            .ToListAsync(ct);
+        if (rows.FirstOrDefault(r => PipelineShareRules.WasPublished(r.Outcome)) is not { } row)
+        {
+            return null;
+        }
+
+        var found = await FileOfAsync(db, row.PipelineReleaseId, targetId, outputId, row.Number, ct);
+        return found is not null && PipelineShareRules.SameFile(found.File.Sha256, row.Sha256) ? found : null;
     }
 
     /// <summary>The newest release of the link that has a file of that target's output, as a preview of what publishing it would give.</summary>

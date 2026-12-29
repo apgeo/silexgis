@@ -6785,7 +6785,9 @@
         "lookAgainTitle": "Record that you looked at this share again?",
         "lookAgainHelp": "Download the files and look at them first. Looking again records the files as they are now and clears the mark; the share stays open either way.",
         "lookAgainConfirm": "I have looked again",
-        "lookedAgain": "Recorded: the share's files as they are now."
+        "lookedAgain": "Recorded: the share's files as they are now.",
+        "openProtected": "These files belong to a cave whose location is protected: {{caves}}. {{name}} confirmed that they may be public. Anybody with the address will learn where the cave is, and downloads cannot be taken back.",
+        "openProtectedNobody": "somebody whose account is gone"
       },
       "webhooks": {
         "loadFailed": "The outside addresses could not be read.",
@@ -10238,13 +10240,18 @@
         "copies": "Withdrawing the share stops new downloads. It cannot take back copies already downloaded.",
         "latest": "Every file follows the newest publication: whatever is published later is public at once.",
         "address": "Every file's address contains this share's address: whoever is given one file's link can open the whole page, and the address cannot be changed later without breaking links already placed.",
-        "closes": "The share closes by itself if the location of a cave this repository is linked to becomes protected, if the repository is linked to other caves, or if it starts publishing every build by itself. SilexGIS cannot see what else the drawings show.",
-        "looked": "A full administrator looks at the files once, before the share opens: whatever is published later is public without a second look. The full administrators are told of each such publication, and the share is marked until one of them looks again."
+        "closes": "The share closes by itself if the location of a cave this repository is linked to becomes protected and nobody confirmed that cave, if the repository is linked to other caves, or if it starts publishing every build by itself. SilexGIS cannot see what else the drawings show.",
+        "looked": "A full administrator looks at the files once, before the share opens: whatever is published later is public without a second look. The full administrators are told of each such publication, and the share is marked until one of them looks again.",
+        "fixed": "The share keeps this version. Corrections published later do not reach it, and its files are kept on the server while the share is open.",
+        "lookedFixed": "A full administrator looks at the files before the share opens."
       },
       "understood": "I have read this",
       "checked": "These files show only: {{caves}}. I have checked that they show no other cave whose location is protected.",
       "waits": "It opens when a full administrator has looked at it.",
-      "severalCaves": "This repository covers several caves. If any of them has a protected location, nothing of it can be shared.",
+      "severalCaves": "This repository covers several caves, and the files may show any of them.",
+      "heldCaves": "These files were made while the repository was also linked to {{caves}}, and may show it. Sharing them makes that public too.",
+      "heldMark": "Made over as well: {{caves}}",
+      "withheldMark": "Made over a cave you cannot see as well",
       "state": {
         "open": "Open",
         "waitingForAdministrator": "Waiting for a full administrator",
@@ -10255,15 +10262,19 @@
         "closedProtected": "Closed: a cave's location is protected",
         "closedCaveGone": "Closed: a cave of this repository no longer exists",
         "closedCavesChanged": "Closed: the caves of this repository changed",
-        "closedAutomatic": "Closed: the repository publishes by itself"
+        "closed": "Closed: something about its caves changed",
+        "closedAutomatic": "Closed: the repository publishes by itself",
+        "closedConfirmationLapsed": "Closed: nobody answers any more for sharing its protected cave"
       },
       "remedy": {
         "waitingForAdministrator": "A full administrator opens it after looking at the files.",
         "empty": "Publish the files again, or change the share.",
-        "closedProtected": "It opens again when the cave's location is no longer protected.",
+        "closedProtected": "Confirm it again, naming the protected cave, if its files should be public all the same. Otherwise it opens again when the location is no longer protected.",
         "closedCaveGone": "Confirm it again for the caves this repository has now. If the published release still names the cave that is gone, publish again first.",
         "closedCavesChanged": "Confirm it again for the caves this repository has now.",
-        "closedAutomatic": "It opens again when the repository stops publishing every build by itself."
+        "closed": "Somebody who may see every cave of its files can confirm it again.",
+        "closedAutomatic": "It opens again when the repository stops publishing every build by itself.",
+        "closedConfirmationLapsed": "Confirm it again. Whoever does must see exactly where the cave is and may share it."
       },
       "publishLine_one": "{{count}} public share follows these files: what you publish is public at once.",
       "publishLine": "{{count}} public shares follow these files: what you publish is public at once.",
@@ -10275,8 +10286,8 @@
       "refusals": {
         "not_found": "This address does not lead anywhere.",
         "switched_off": "This server does not share build files publicly.",
-        "cave_protected": "A cave of this repository has a protected location. Its files cannot be shared publicly.",
-        "cave_share_required": "You may not share this cave.",
+        "cave_protected": "A cave of this repository has a protected location. Its files are shared publicly only when you confirm that cave in the share.",
+        "cave_share_required": "You may not share one of the caves these files belong to.",
         "automatic_publishing": "This repository publishes every build by itself. Its files cannot be shared publicly while it does.",
         "caves_changed": "The caves of this repository changed while you were reading. Look again.",
         "item_not_published": "That file is not published.",
@@ -10285,12 +10296,39 @@
         "acknowledgement_required": "Tick both boxes to confirm you have read what sharing means and have checked the files.",
         "closed": "This share is withdrawn or has ended. Make a new one.",
         "not_openable": "This share cannot be opened now: {{state}}.",
-        "changed_since_seen": "This share changed since the page showed it. The list was loaded again: look at it again before opening it."
+        "changed_since_seen": "This share changed since the page showed it. The list was loaded again: look at it again before you go on.",
+        "cave_gone": "A cave of this repository is in the bin or no longer exists. Its files cannot be shared publicly.",
+        "protected_caves_changed": "The protected caves of these files changed while you were reading. Look again.",
+        "version_fixed": "Whether a share follows the newest version or keeps one is chosen when it is made. Make a new share instead.",
+        "version_not_available": "You cannot share that version: its files are gone, it published none that may be public, or it was made over a cave you may not share."
       },
       "marks": {
         "published": "Published since it was opened: {{date}}",
         "changed": "Changed since it was opened: {{date}}",
         "hint": "No full administrator has looked at it since; it is public already."
+      },
+      "fieldVersion": "Which version",
+      "versionNewest": "Always the newest published",
+      "versionFixed": "One published version, which stays the same",
+      "versionPick": "Choose a version",
+      "versionOption": "Release {{n}} · published {{date}}",
+      "versionStays": "Chosen when the share is made; it cannot be changed later.",
+      "versionNone": "Nothing published can be kept as a version yet.",
+      "columnVersion": "Version",
+      "versionLatest": "Always the newest",
+      "versionKept": "Release {{n}}, kept",
+      "versionNewer": "A newer version is published",
+      "protected": {
+        "title": "The location of {{caves}} is protected",
+        "where": "Anybody who has the address learns where this cave is: the drawings and models carry its coordinates. People pass addresses on.",
+        "forever": "A download cannot be taken back. Withdrawing the share, or protecting the cave again, does not remove a copy somebody already has.",
+        "yours": "Your name and the time are recorded. The share closes once SilexGIS finds that you may no longer see exactly where the cave is, or no longer share it; it looks at every visit, and every few minutes without one. It also closes if your account is deleted, if another cave is linked or becomes protected, or if this cave stops being protected and is then protected again. Somebody then has to confirm it again. While your account is locked the share is closed too; it opens again by itself with your account, if you still have both rights.",
+        "confirm": "I want the files of {{caves}} to be public, although the location is protected.",
+        "mark": "Protected cave",
+        "markHint": "Files of a cave whose location is protected are shared: {{caves}}.",
+        "by": "Confirmed by {{name}} on {{date}}",
+        "byNobody": "Confirmed on {{date}} by an account that no longer exists",
+        "lapsed": "The person who confirmed it lost a right it needs; found on {{date}}"
       }
     },
     "webhooks": {
@@ -14563,6 +14601,14 @@
     "notFound": "This address does not lead anywhere.",
     "loadFailed": "The page could not be loaded.",
     "caves": "Caves: {{caves}}",
-    "ends": "Available until {{date}}"
+    "ends": "Available until {{date}}",
+    "viewIn3d": "View in 3D",
+    "closeViewer": "Close the 3D view",
+    "noWebGl": "This browser cannot show 3D models. You can still download the file.",
+    "viewerFailed": "The 3D view could not be loaded. You can still download the file.",
+    "downloadAll": "Download everything (zip)",
+    "downloadAllHint": "{{size}} in one file.",
+    "fixed": "This page shows release {{n}}, published {{date}}, and does not change when a newer one is published.",
+    "newer": "A newer version exists. It is not shared here: ask whoever gave you this address."
   }
 }

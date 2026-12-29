@@ -147,6 +147,7 @@ public static class ActivityRoutes
         // A visitor taking a survey's results away.
         ["publicSurveyUploadLog"] = ActivityRouteClass.Export,
         ["publicBuildShareFile"] = ActivityRouteClass.Export,
+        ["publicBuildShareArchive"] = ActivityRouteClass.Export,
         ["publicSurveyUploadGeodata"] = ActivityRouteClass.Export,
 
         // Reads of who did and read what.

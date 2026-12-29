@@ -628,6 +628,12 @@ export const groups = {
     'PipelineShareGateTests', 'PipelinePublicShareRouteTests', 'PipelineShareTests', 'PipelineShareAdminTests',
     // What a full administrator looked at: a later publication or a change of words marks an open share.
     'PipelineShareLookTests',
+    // A share of a protected cave's files, a share that keeps one version, and everything of a share in one zip.
+    'PipelineShareProtectedCaveTests', 'PipelineShareFixedVersionTests', 'PipelineShareArchiveTests',
+    // Two people acting on one share at once, and a share of a repository on the installation's own git server.
+    'PipelineShareRaceTests', 'PipelineShareHostedRepositoryTests',
+    // An older version stays out once a person changed the document it wrote, whatever is published next.
+    'PipelineShareLaterPublicationTests',
     // A repository's survey data: the update that holds the outbox, the addresses, the shares and it, its export read once allowed, the
     // names and sessions it gives bound to the roster and to trips, and its model's entrance and
     // continuation stations bound to the cave's entrances and leads, with no position leaving.
@@ -1079,6 +1085,7 @@ export const crossCutting = {
     'PipelineOwnerTests', 'PipelinePeopleBindingTests', 'PipelineProjectTests',
     'PipelineRightsTests', 'PipelineRunTests', 'PipelineSessionBindingTests',
     'PipelineSettingsTests', 'PipelineSeveralCavesTests', 'PipelineShareAdminTests',
+    'PipelineShareFixedVersionTests', 'PipelineShareProtectedCaveTests',
     'PipelineShareTests', 'PipelineSlotLayerTests', 'PipelineSlotSheetTests',
     'PipelineStageTests', 'PipelineTemplateTests', 'PipelineTherionBuildTests',
     'PipelineValidateTests', 'PipelineWebhookAdminTests', 'PipelineWebhookProtectionTests',
@@ -1159,9 +1166,11 @@ export const crossCutting = {
     'PipelinePublishTests', 'PipelinePublishedVersionTests', 'PipelineReleaseCompareTests',
     'PipelineReleaseTests', 'PipelineRetentionReleaseTests', 'PipelineRightsTests',
     'PipelineRunTests', 'PipelineSeveralCavesTests', 'PipelineSeveralTargetsTests',
-    'PipelineShareAdminTests', 'PipelineShareGateTests', 'PipelineShareTests',
-    'PipelineSlotDocumentTests', 'PipelineSlotLayerTests', 'PipelineSlotModelTests',
-    'PipelineSlotProvenanceTests', 'PipelineSlotSheetTests', 'PipelineStageTests',
+    'PipelineShareAdminTests', 'PipelineShareFixedVersionTests', 'PipelineShareGateTests',
+    'PipelineShareHostedRepositoryTests', 'PipelineShareProtectedCaveTests',
+    'PipelineShareTests', 'PipelineSlotDocumentTests', 'PipelineSlotLayerTests',
+    'PipelineSlotModelTests', 'PipelineSlotProvenanceTests', 'PipelineSlotSheetTests',
+    'PipelineStageTests',
     'PipelineTemplateTests', 'PipelineTherionBuildTests', 'PipelineTrialBuildTests',
     'PipelineWebhookProtectionTests', 'PipelineWorkerApiTests', 'PipelineWorkerTrustTests',
     'PipelineWorkersOffParityTests', 'PlacePointProtectionTests', 'PlacePointWriteTests',

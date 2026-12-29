@@ -20,12 +20,13 @@ namespace SilexGis.Api.Features.Pipelines;
 public sealed record PipelineShareAdminListDto(bool SwitchedOn, int Live, int Waiting, IReadOnlyList<PipelineShareAdminItemDto> Items);
 
 /// <param name="ShareId">The share.</param>
-/// <param name="State">Its state, by the steps the public read takes.</param>
+/// <param name="State">Its state, by the steps the public read takes; which rule about its caves closed it is said only to a caller who may see them all.</param>
 /// <param name="CreatedAt">When it was made.</param>
 /// <param name="ExpiresAt">When it ends by itself, if it does.</param>
 /// <param name="ProjectId">The repository's link — only to a caller who may see it.</param>
 /// <param name="ProjectName">Its name — only to a caller who may see it.</param>
 /// <param name="CaveId">The link's own cave, for the files' signed-in downloads — only to a caller who may see the link.</param>
+/// <param name="ProtectedCave">Whether somebody confirmed that files of a cave whose location is protected are shared by it — said of a share whose repository the caller may not see as well, which names no cave; not said when they see the repository and not one of the share's caves.</param>
 /// <param name="Share">The share as its managers see it, without its address — only to a caller who may see the link.</param>
 public sealed record PipelineShareAdminItemDto(
     Guid ShareId,
@@ -35,6 +36,7 @@ public sealed record PipelineShareAdminItemDto(
     Guid? ProjectId,
     string? ProjectName,
     Guid? CaveId,
+    bool ProtectedCave,
     PipelineShareDto? Share);
 
 /// <param name="Revoked">How many shares were withdrawn.</param>
@@ -111,7 +113,8 @@ internal static class PipelineShareAdminEndpoints
         var items = new List<PipelineShareAdminItemDto>(rows.Count);
         foreach (var row in rows)
         {
-            var state = (await gate.JudgeAsync(row, ct)).State;
+            var judgement = await gate.JudgeAsync(row, ct);
+            var state = judgement.State;
             if (state is PipelineShareStates.Withdrawn or PipelineShareStates.Ended)
             {
                 continue;
@@ -124,10 +127,10 @@ internal static class PipelineShareAdminEndpoints
             }
 
             items.Add(link.Problem is null
-                ? new PipelineShareAdminItemDto(
-                    row.Id, state, row.CreatedAt, row.ExpiresAt, link.Value!.Id, link.Value.Name, link.Cave!.Id,
-                    await PipelineShareEndpoints.ToDtoAsync(db, access, protection, ctx, user, shares, gate, row, showAddress: false, ct))
-                : new PipelineShareAdminItemDto(row.Id, state, row.CreatedAt, row.ExpiresAt, null, null, null, null));
+                ? ItemOf(row, link, await PipelineShareEndpoints.ToDtoAsync(db, access, protection, ctx, user, shares, gate, row, showAddress: false, ct))
+                : new PipelineShareAdminItemDto(
+                    row.Id, PipelineShareStates.WithCaveWithheld(state), row.CreatedAt, row.ExpiresAt, null, null, null,
+                    judgement.Confirmation.At is not null, null));
         }
 
         var ordered = items.OrderBy(i => i.State != PipelineShareStates.WaitingForAdministrator).ThenByDescending(i => i.CreatedAt).ToList();
@@ -176,7 +179,9 @@ internal static class PipelineShareAdminEndpoints
         var refusal = await shares.OpenAsync(ctx.UserId, share, seen, ct);
         if (refusal is { State: { } closedBy })
         {
-            return ApiProblems.Conflict(refusal.Code, null, "state", closedBy);
+            var sight = await PipelineShareEndpoints.ToDtoAsync(
+                db, access, protection, ctx, await userAccessor.GetAsync(ct), shares, gate, share, showAddress: false, ct);
+            return ApiProblems.Conflict(refusal.Code, null, "state", sight.CaveWithheld ? PipelineShareStates.WithCaveWithheld(closedBy) : closedBy);
         }
 
         if (refusal is not null)
@@ -184,11 +189,14 @@ internal static class PipelineShareAdminEndpoints
             return ApiProblems.Conflict(refusal.Code);
         }
 
-        var state = (await gate.JudgeAsync(share, ct)).State;
-        return TypedResults.Ok(new PipelineShareAdminItemDto(
-            share.Id, state, share.CreatedAt, share.ExpiresAt, link.Value!.Id, link.Value.Name, link.Cave!.Id,
-            await PipelineShareEndpoints.ToDtoAsync(db, access, protection, ctx, await userAccessor.GetAsync(ct), shares, gate, share, showAddress: false, ct)));
+        return TypedResults.Ok(ItemOf(share, link, await PipelineShareEndpoints.ToDtoAsync(
+            db, access, protection, ctx, await userAccessor.GetAsync(ct), shares, gate, share, showAddress: false, ct)));
     }
+
+    /// <summary>A share of a repository the caller may see, with the state and the mark its own answer gives.</summary>
+    private static PipelineShareAdminItemDto ItemOf(
+        Domain.Entities.PipelineShare share, Found<Domain.Entities.PipelineProject> link, PipelineShareDto dto) => new(
+            share.Id, dto.State, share.CreatedAt, share.ExpiresAt, link.Value!.Id, link.Value.Name, link.Cave!.Id, dto.Protection is not null, dto);
 
     private static async Task<Results<Ok<PipelineSharesRevokedDto>, UnauthorizedHttpResult, ProblemHttpResult>> RevokeAllAsync(
         IAccessContextAccessor accessAccessor,

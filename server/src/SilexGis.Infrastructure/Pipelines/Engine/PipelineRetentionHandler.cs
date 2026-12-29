@@ -69,7 +69,8 @@ public sealed class PipelineRetentionHandler(
         await using (var transaction = await db.Database.BeginTransactionAsync(ct))
         {
             await PipelineStoreSql.LockAsync(db, ct);
-            runs = await PipelineRunsSql.DeleteRunsBeyondAsync(db, limits.EffectiveKeepRuns, ct);
+            runs = await PipelineRunsSql.DeleteRunsBeyondAsync(
+                db, limits.EffectiveKeepRuns, ct, options.Value.EffectivePublicSharingMaxLifetimeDays);
             dropped = await caps.MakeRoomEverywhereAsync(db, ct);
             await transaction.CommitAsync(ct);
         }

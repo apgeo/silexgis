@@ -6785,7 +6785,9 @@
         "lookAgainTitle": "Înregistrezi că te-ai uitat din nou la această partajare?",
         "lookAgainHelp": "Descarcă fișierele și uită-te mai întâi la ele. O nouă privire înregistrează fișierele așa cum sunt acum și șterge marcajul; partajarea rămâne deschisă oricum.",
         "lookAgainConfirm": "M-am uitat din nou",
-        "lookedAgain": "Înregistrat: fișierele partajării așa cum sunt acum."
+        "lookedAgain": "Înregistrat: fișierele partajării așa cum sunt acum.",
+        "openProtected": "Aceste fișiere aparțin unei peșteri cu poziția protejată: {{caves}}. {{name}} a confirmat că pot fi publice. Oricine are adresa va afla unde este peștera, iar descărcările nu pot fi luate înapoi.",
+        "openProtectedNobody": "cineva al cărui cont nu mai există"
       },
       "webhooks": {
         "loadFailed": "Adresele externe nu au putut fi citite.",
@@ -10238,13 +10240,18 @@
         "copies": "Retragerea partajării oprește descărcările noi. Nu poate lua înapoi copiile deja descărcate.",
         "latest": "Fiecare fișier urmează cea mai nouă publicare: tot ce se publică ulterior devine public imediat.",
         "address": "Adresa fiecărui fișier conține adresa acestei partajări: cine primește legătura unui fișier poate deschide toată pagina, iar adresa nu poate fi schimbată ulterior fără a strica legăturile deja puse.",
-        "closes": "Partajarea se închide singură dacă poziția unei peșteri de care este legat depozitul devine protejată, dacă depozitul este legat de alte peșteri sau dacă începe să publice singur fiecare construcție. SilexGIS nu poate vedea ce altceva arată desenele.",
-        "looked": "Un administrator deplin se uită la fișiere o singură dată, înainte ca partajarea să se deschidă: tot ce se publică ulterior devine public fără o a doua privire. Administratorii deplini sunt anunțați de fiecare astfel de publicare, iar partajarea este marcată până când unul dintre ei se uită din nou."
+        "closes": "Partajarea se închide singură dacă poziția unei peșteri de care este legat depozitul devine protejată și nimeni nu a confirmat acea peșteră, dacă depozitul este legat de alte peșteri sau dacă începe să publice singur fiecare construcție. SilexGIS nu poate vedea ce altceva arată desenele.",
+        "looked": "Un administrator deplin se uită la fișiere o singură dată, înainte ca partajarea să se deschidă: tot ce se publică ulterior devine public fără o a doua privire. Administratorii deplini sunt anunțați de fiecare astfel de publicare, iar partajarea este marcată până când unul dintre ei se uită din nou.",
+        "fixed": "Partajarea păstrează această versiune. Corecturile publicate ulterior nu ajung în ea, iar fișierele ei rămân pe server cât timp partajarea este deschisă.",
+        "lookedFixed": "Un administrator deplin se uită la fișiere înainte ca partajarea să se deschidă."
       },
       "understood": "Am citit",
       "checked": "Aceste fișiere arată doar: {{caves}}. Am verificat că nu arată nicio altă peșteră cu poziția protejată.",
       "waits": "Se deschide după ce un administrator deplin a verificat-o.",
-      "severalCaves": "Acest depozit acoperă mai multe peșteri. Dacă oricare are poziția protejată, nimic din el nu poate fi partajat.",
+      "severalCaves": "Acest depozit acoperă mai multe peșteri, iar fișierele pot arăta oricare dintre ele.",
+      "heldCaves": "Aceste fișiere au fost făcute când depozitul era legat și de {{caves}} și o pot arăta. Dacă le partajezi, devine publică și ea.",
+      "heldMark": "Făcute și pentru: {{caves}}",
+      "withheldMark": "Făcute și pentru o peșteră pe care nu o poți vedea",
       "state": {
         "open": "Deschisă",
         "waitingForAdministrator": "Așteaptă un administrator deplin",
@@ -10255,15 +10262,19 @@
         "closedProtected": "Închisă: poziția unei peșteri este protejată",
         "closedCaveGone": "Închisă: o peșteră a acestui depozit nu mai există",
         "closedCavesChanged": "Închisă: peșterile acestui depozit s-au schimbat",
-        "closedAutomatic": "Închisă: depozitul publică singur"
+        "closed": "Închisă: s-a schimbat ceva la peșterile ei",
+        "closedAutomatic": "Închisă: depozitul publică singur",
+        "closedConfirmationLapsed": "Închisă: nu mai răspunde nimeni pentru partajarea peșterii protejate"
       },
       "remedy": {
         "waitingForAdministrator": "Un administrator deplin o deschide după ce se uită la fișiere.",
         "empty": "Publică din nou fișierele sau schimbă partajarea.",
-        "closedProtected": "Se redeschide când poziția peșterii nu mai este protejată.",
+        "closedProtected": "Confirm-o din nou, numind peștera protejată, dacă fișierele ei trebuie totuși să fie publice. Altfel se redeschide când poziția nu mai este protejată.",
         "closedCaveGone": "Confirm-o din nou pentru peșterile pe care le are acum depozitul. Dacă versiunea publicată încă numește peștera care nu mai există, publică mai întâi din nou.",
         "closedCavesChanged": "Confirm-o din nou pentru peșterile pe care le are acum depozitul.",
-        "closedAutomatic": "Se redeschide când depozitul nu mai publică singur fiecare construcție."
+        "closed": "O poate confirma din nou cineva care vede toate peșterile de care țin fișierele.",
+        "closedAutomatic": "Se redeschide când depozitul nu mai publică singur fiecare construcție.",
+        "closedConfirmationLapsed": "Confirm-o din nou. Cine o face trebuie să vadă exact unde este peștera și să o poată partaja."
       },
       "publishLine_one": "{{count}} partajare publică urmează aceste fișiere: ce publici devine public imediat.",
       "publishLine": "{{count}} partajări publice urmează aceste fișiere: ce publici devine public imediat.",
@@ -10275,8 +10286,8 @@
       "refusals": {
         "not_found": "Această adresă nu duce nicăieri.",
         "switched_off": "Acest server nu partajează public fișierele construcțiilor.",
-        "cave_protected": "O peșteră a acestui depozit are poziția protejată. Fișierele lui nu pot fi partajate public.",
-        "cave_share_required": "Nu ai voie să partajezi această peșteră.",
+        "cave_protected": "O peșteră a acestui depozit are poziția protejată. Fișierele ei se partajează public doar dacă confirmi acea peșteră în partajare.",
+        "cave_share_required": "Nu ai voie să partajezi una dintre peșterile de care țin aceste fișiere.",
         "automatic_publishing": "Acest depozit publică singur fiecare construcție. Fișierele lui nu pot fi partajate public cât timp face asta.",
         "caves_changed": "Peșterile acestui depozit s-au schimbat cât citeai. Uită-te din nou.",
         "item_not_published": "Acel fișier nu este publicat.",
@@ -10285,12 +10296,39 @@
         "acknowledgement_required": "Bifează ambele căsuțe ca să confirmi că ai citit ce înseamnă partajarea și ai verificat fișierele.",
         "closed": "Această partajare este retrasă sau s-a încheiat. Fă una nouă.",
         "not_openable": "Această partajare nu poate fi deschisă acum: {{state}}.",
-        "changed_since_seen": "Partajarea s-a schimbat de când pagina a arătat-o. Lista a fost încărcată din nou: uită-te din nou înainte să o deschizi."
+        "changed_since_seen": "Partajarea s-a schimbat de când pagina a arătat-o. Lista a fost încărcată din nou: uită-te din nou înainte să continui.",
+        "cave_gone": "O peșteră a acestui depozit este în coș sau nu mai există. Fișierele lui nu pot fi partajate public.",
+        "protected_caves_changed": "Peșterile protejate ale acestor fișiere s-au schimbat cât citeai. Uită-te din nou.",
+        "version_fixed": "Dacă o partajare urmează cea mai nouă versiune sau păstrează una se alege când este făcută. Fă în schimb o partajare nouă.",
+        "version_not_available": "Nu poți partaja acea versiune: fișierele ei nu mai există, nu a publicat niciunul care poate fi public sau a fost făcută pentru o peșteră pe care nu ai voie să o partajezi."
       },
       "marks": {
         "published": "Publicat de la deschidere: {{date}}",
         "changed": "Schimbată de la deschidere: {{date}}",
         "hint": "Niciun administrator deplin nu s-a mai uitat de atunci; este deja publică."
+      },
+      "fieldVersion": "Ce versiune",
+      "versionNewest": "Mereu cea mai nouă publicată",
+      "versionFixed": "O versiune publicată, care rămâne aceeași",
+      "versionPick": "Alege o versiune",
+      "versionOption": "Versiunea {{n}} · publicată la {{date}}",
+      "versionStays": "Se alege când se face partajarea; nu poate fi schimbată ulterior.",
+      "versionNone": "Încă nu este publicat nimic care poate fi păstrat ca versiune.",
+      "columnVersion": "Versiune",
+      "versionLatest": "Mereu cea mai nouă",
+      "versionKept": "Versiunea {{n}}, păstrată",
+      "versionNewer": "Este publicată o versiune mai nouă",
+      "protected": {
+        "title": "Poziția este protejată pentru: {{caves}}",
+        "where": "Oricine are adresa află unde este această peșteră: desenele și modelele conțin coordonatele ei. Oamenii dau adresele mai departe.",
+        "forever": "O descărcare nu poate fi luată înapoi. Retragerea partajării sau protejarea din nou a peșterii nu șterge o copie pe care o are deja cineva.",
+        "yours": "Numele tău și momentul se înregistrează. Partajarea se închide când SilexGIS constată că nu mai poți vedea exact unde este peștera sau nu o mai poți partaja; verifică la fiecare vizită și, fără vizite, la fiecare câteva minute. Se închide și dacă îți este șters contul, dacă se leagă altă peșteră sau alta devine protejată ori dacă această peșteră nu mai este protejată și apoi este protejată din nou. Cineva trebuie atunci să o confirme din nou. Cât timp contul tău este blocat, partajarea este închisă și ea; se redeschide singură odată cu contul, dacă mai ai ambele drepturi.",
+        "confirm": "Vreau ca fișierele pentru {{caves}} să fie publice, deși poziția este protejată.",
+        "mark": "Peșteră protejată",
+        "markHint": "Se partajează fișierele unei peșteri cu poziția protejată: {{caves}}.",
+        "by": "Confirmată de {{name}} la {{date}}",
+        "byNobody": "Confirmată la {{date}} de un cont care nu mai există",
+        "lapsed": "Persoana care a confirmat-o a pierdut un drept necesar; constatat la {{date}}"
       }
     },
     "webhooks": {
@@ -14563,6 +14601,14 @@
     "notFound": "Această adresă nu duce nicăieri.",
     "loadFailed": "Pagina nu a putut fi încărcată.",
     "caves": "Peșteri: {{caves}}",
-    "ends": "Disponibil până la {{date}}"
+    "ends": "Disponibil până la {{date}}",
+    "viewIn3d": "Vezi în 3D",
+    "closeViewer": "Închide vizualizarea 3D",
+    "noWebGl": "Acest browser nu poate afișa modele 3D. Poți descărca în continuare fișierul.",
+    "viewerFailed": "Vizualizarea 3D nu a putut fi încărcată. Poți descărca în continuare fișierul.",
+    "downloadAll": "Descarcă tot (zip)",
+    "downloadAllHint": "{{size}} într-un singur fișier.",
+    "fixed": "Această pagină arată versiunea {{n}}, publicată la {{date}}, și nu se schimbă când se publică una mai nouă.",
+    "newer": "Există o versiune mai nouă. Nu este partajată aici: întreabă persoana care ți-a dat această adresă."
   }
 }

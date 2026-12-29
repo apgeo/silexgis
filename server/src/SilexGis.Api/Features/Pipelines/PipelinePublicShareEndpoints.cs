@@ -16,12 +16,13 @@ namespace SilexGis.Api.Features.Pipelines;
 
 /// <summary>
 /// A linked repository's public share as anybody holding its address reads it: the page's answer and
-/// each of its files. The only routes of the pipeline feature that need no session.
+/// each of its files, one by one or all as one zip. The only routes of the pipeline feature that need no session.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Both routes call <see cref="PipelineShareGate"/> on every request — the file route never trusts
-/// that the page was just served, and each range request of a file passes it again — and every
+/// Every route calls <see cref="PipelineShareGate"/> on every request — a file's route never trusts
+/// that the page was just served, each range request of a file passes it again, and the zip asks it
+/// again before each file it holds — and every
 /// refusal is one status, one code and one body, whatever step refused: a token of any form or
 /// length, a slug with a slash, a share of a protected cave, the feature switched off. Neither route
 /// parameter has a constraint and nothing is validated before the gate, so none of them can be told
@@ -79,14 +80,21 @@ internal static class PipelinePublicShareEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .WithSummary("The newest published file of one item of a public share, as an attachment of bytes tagged by its hash; ranges are honoured. The same not-found as the page answers every refusal.");
+        group.MapGet("/{token}/archive", ArchiveAsync)
+            .WithName("publicBuildShareArchive")
+            .RequireRateLimiting(FilePolicy)
+            .Produces(StatusCodes.Status200OK, contentType: PublicShareArchive.ContentType)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .WithSummary("Every file of a public share as one zip, streamed; a file that is shared no longer is left out and named in a text inside. Counted and limited as one download. The same not-found as the page answers every refusal, and a share whose page offers no zip: one of a single file, or whose files are together over the server's limit.");
         return api;
     }
 
-    /// <summary>The one refusal of both routes.</summary>
+    /// <summary>The one refusal of every route.</summary>
     internal static ProblemHttpResult NotFound() => ApiProblems.NotFound(DataOutCodes.Share.NotFound);
 
     private static async Task<Results<Ok<PublicBuildShareDto>, ProblemHttpResult>> PageAsync(
-        string token, PipelineShareGate gate, IConfiguration configuration, CancellationToken ct)
+        string token, PipelineShareGate gate, IConfiguration configuration, IOptions<PipelineOptions> options, CancellationToken ct)
     {
         var (answer, share) = await gate.ResolveAsync(token, ct);
         if (answer != ShareAnswer.Open || share is null)
@@ -94,7 +102,8 @@ internal static class PipelinePublicShareEndpoints
             return NotFound();
         }
 
-        var files = NotificationLinks.SiteUrl(configuration) + "/api/v1/public/builds/" + Uri.EscapeDataString(token) + "/files/";
+        var address = NotificationLinks.SiteUrl(configuration) + "/api/v1/public/builds/" + Uri.EscapeDataString(token);
+        var files = address + "/files/";
         return TypedResults.Ok(new PublicBuildShareDto(
             share.Share.Title,
             share.Share.Text,
@@ -108,7 +117,11 @@ internal static class PipelinePublicShareEndpoints
                 i.ReleaseNumber,
                 i.PublishedAt,
                 files + Uri.EscapeDataString(i.Item.Slug)))],
-            share.Share.ExpiresAt));
+            share.Share.ExpiresAt,
+            share.Fixed is { } version ? new PublicBuildShareVersionDto(version.ReleaseNumber, version.PublishedAt, version.NewerExists) : null,
+            PublicShareArchive.SizeOf(share, options.Value.EffectivePublicSharingMaxArchiveBytes) is { } bytes
+                ? new PublicBuildShareArchiveDto(address + "/archive", bytes)
+                : null));
     }
 
     private static async Task<IResult> FileAsync(
@@ -129,29 +142,78 @@ internal static class PipelinePublicShareEndpoints
             return NotFound();
         }
 
+        if (Occupy(http, downloads, options.Value) is { } busy)
+        {
+            return busy;
+        }
+
+        var served = await PipelineReleaseEndpoints.ServeAsync(
+            http, db, store, item.Published, ct, namesCommit: false, notFoundCode: DataOutCodes.Share.NotFound, cacheControl: NoStore);
+        return served.Result;
+    }
+
+    private static async Task<IResult> ArchiveAsync(
+        string token,
+        PipelineShareGate gate,
+        PublicShareDownloads downloads,
+        PipelineArtefactStore store,
+        IOptions<PipelineOptions> options,
+        HttpContext http,
+        CancellationToken ct)
+    {
+        var maxBytes = options.Value.EffectivePublicSharingMaxArchiveBytes;
+        var (answer, share) = await gate.ResolveAsync(token, ct);
+        if (answer != ShareAnswer.Open || share is null || PublicShareArchive.SizeOf(share, maxBytes) is null)
+        {
+            return NotFound();
+        }
+
+        if (Occupy(http, downloads, options.Value) is { } busy)
+        {
+            return busy;
+        }
+
+        // The zip writer ends each entry, and the archive's directory, with synchronous writes even
+        // through its asynchronous calls, which the web server refuses by default. Allowed for this
+        // one answer: the alternative is to assemble the whole archive on disk first.
+        if (http.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpBodyControlFeature>() is { } control)
+        {
+            control.AllowSynchronousIO = true;
+        }
+
+        http.Response.Headers.XContentTypeOptions = "nosniff";
+        var archive = new PublicShareArchive(gate, store);
+        return TypedResults.Stream(
+            body => archive.WriteAsync(token, share, maxBytes, body, ct), PublicShareArchive.ContentType, PublicShareArchive.NameOf(share));
+    }
+
+    /// <summary>
+    /// Takes one download's place for the request, and the time a download may last; the refusal when
+    /// every place is taken. Both are given back when the answer has been written out, or the request
+    /// ends any other way.
+    /// </summary>
+    private static ProblemHttpResult? Occupy(HttpContext http, PublicShareDownloads downloads, PipelineOptions options)
+    {
         if (downloads.TryEnter(http.Connection.RemoteIpAddress) is not { } place)
         {
             http.Response.Headers[HeaderNames.RetryAfter] = RetryAfterSeconds;
             return TypedResults.Problem(statusCode: StatusCodes.Status429TooManyRequests);
         }
 
-        // Given back when the answer has been written out, or the request ends any other way.
         http.Response.RegisterForDispose(place);
 
         // A reader slower than the limit is cut off, so a place is never held for as long as somebody
         // cares to keep a connection open. Disposed with the request, which stops the timer.
-        var limit = new CancellationTokenSource(options.Value.EffectivePublicSharingMaxDownload);
+        var limit = new CancellationTokenSource(options.EffectivePublicSharingMaxDownload);
         limit.Token.Register(http.Abort);
         http.Response.RegisterForDispose(limit);
-        var served = await PipelineReleaseEndpoints.ServeAsync(
-            http, db, store, item.Published, ct, namesCommit: false, notFoundCode: DataOutCodes.Share.NotFound, cacheControl: NoStore);
-        return served.Result;
+        return null;
     }
 }
 
 /// <summary>
 /// The public share routes' own switch: not found, with the share's one refusal, while the pipeline
-/// feature or public sharing is switched off. Marks every answer of both routes — refusals too, so
+/// feature or public sharing is switched off. Marks every answer of these routes — refusals too, so
 /// they stay identical — as not to be stored and not to be indexed.
 /// </summary>
 internal sealed class PublicBuildShareFilter(IOptionsMonitor<PipelineOptions> options) : IEndpointFilter

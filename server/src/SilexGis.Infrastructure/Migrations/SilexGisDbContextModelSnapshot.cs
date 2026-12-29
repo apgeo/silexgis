@@ -7331,6 +7331,13 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expires_at");
 
+                    b.PrimitiveCollection<Guid[]>("HeldCaves")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("held_caves")
+                        .HasDefaultValueSql("'{}'::uuid[]");
+
                     b.Property<DateTimeOffset?>("OpenedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("opened_at");
@@ -7350,6 +7357,17 @@ namespace SilexGis.Infrastructure.Migrations
                     b.Property<Guid?>("ProtectedAcknowledgedBy")
                         .HasColumnType("uuid")
                         .HasColumnName("protected_acknowledged_by");
+
+                    b.PrimitiveCollection<Guid[]>("ProtectedCaves")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("protected_caves")
+                        .HasDefaultValueSql("'{}'::uuid[]");
+
+                    b.Property<DateTimeOffset?>("ProtectedLapsedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("protected_lapsed_at");
 
                     b.Property<DateTimeOffset?>("RevokedAt")
                         .HasColumnType("timestamp with time zone")
@@ -7383,6 +7401,7 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnName("token_protected");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
+                        .IsConcurrencyToken()
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
 

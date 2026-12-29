@@ -9,14 +9,16 @@ public enum PipelineShareAudience : short
 }
 
 /// <summary>
-/// A page with an address of its own that lists published outputs of one linked repository, each
-/// following what is published now, downloadable by whoever has the address. One item is a single
-/// file's link; several are a package.
+/// A page with an address of its own that lists published outputs of one linked repository,
+/// downloadable by whoever has the address: each following what is published now, or every one fixed
+/// to one publication, as chosen when the share was made. One item is a single file's link; several
+/// are a package.
 /// </summary>
 /// <remarks>
 /// <para>
 /// It records the caves the repository was bound to when it was made or last confirmed, and is open
-/// only while the repository is bound to exactly those, each of them still there and publishable.
+/// only while the repository is linked to exactly those, each of them still there and publishable — or
+/// named, as a cave whose location is protected, by somebody who may see where it is and may share it.
 /// A full administrator opens it before anybody can read it, and again after every confirmation or
 /// added item.
 /// </para>
@@ -48,10 +50,18 @@ public class PipelineShare : ITimestamped
     public PipelineShareAudience Audience { get; set; } = PipelineShareAudience.Public;
 
     /// <summary>
-    /// The caves the link covered when the share was made or last confirmed — its own cave and
-    /// every target's bound cave, as written, unfiltered.
+    /// The caves the link covered when the share was made or last confirmed — its own cave, every
+    /// target's bound cave, and every cave another link holds the same hosted repository to, as
+    /// written, unfiltered.
     /// </summary>
     public Guid[] CoveredCaves { get; set; } = [];
+
+    /// <summary>
+    /// Caves beyond those that the shared files were made over when it was confirmed: the repository
+    /// was bound to them then and is not now. The person who shared was told of each, and a file made
+    /// over any other cave is not served.
+    /// </summary>
+    public Guid[] HeldCaves { get; set; } = [];
 
     /// <summary>The full administrator who opened it.</summary>
     public Guid? OpenedBy { get; set; }
@@ -74,12 +84,26 @@ public class PipelineShare : ITimestamped
     public Guid? RevokedBy { get; set; }
 
     /// <summary>
-    /// Who acknowledged that a protected cave's files would be shared; set together with
-    /// <see cref="ProtectedAcknowledgedAt"/>, or neither. Nothing sets them.
+    /// Who confirmed that the files of the caves in <see cref="ProtectedCaves"/> are shared though
+    /// their location is protected; set together with <see cref="ProtectedAcknowledgedAt"/>, and null
+    /// again once that account is deleted. The confirmation counts only while this person may see
+    /// exactly where each of those caves is and may share each.
     /// </summary>
     public Guid? ProtectedAcknowledgedBy { get; set; }
 
     public DateTimeOffset? ProtectedAcknowledgedAt { get; set; }
+
+    /// <summary>
+    /// The protected caves that confirmation named, less those found unprotected since; empty when
+    /// none was given. It stands for these and for no other.
+    /// </summary>
+    public Guid[] ProtectedCaves { get; set; } = [];
+
+    /// <summary>
+    /// When the person who confirmed was first found without one of the two rights. The share stays
+    /// closed from then on, even if the right comes back, until somebody confirms it again.
+    /// </summary>
+    public DateTimeOffset? ProtectedLapsedAt { get; set; }
 
     public Guid? CreatedBy { get; set; }
 
@@ -88,7 +112,7 @@ public class PipelineShare : ITimestamped
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
-/// <summary>One file of a share: a target's output, following what is published of it now.</summary>
+/// <summary>One file of a share: a target's output, as it is published now or as one publication gave it.</summary>
 public class PipelineShareItem
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
@@ -109,8 +133,8 @@ public class PipelineShareItem
     public required string OutputId { get; set; }
 
     /// <summary>
-    /// A publication the item would be pinned to; null for one that follows what is published
-    /// now. Nothing sets it, and an item that has it is not served.
+    /// The publication whose file the item serves, whatever is published later; null for one that
+    /// follows what is published now. The same on every item of a share.
     /// </summary>
     public Guid? PipelinePublicationId { get; set; }
 

@@ -49,7 +49,7 @@ public sealed class PipelinePublicShareRouteTests(PostgresFixture postgres) : IA
     [Fact]
     public void The_public_envelope_holds_no_id_of_anything()
     {
-        foreach (var type in new[] { typeof(PublicBuildShareDto), typeof(PublicBuildShareItemDto) })
+        foreach (var type in new[] { typeof(PublicBuildShareDto), typeof(PublicBuildShareItemDto), typeof(PublicBuildShareVersionDto), typeof(PublicBuildShareArchiveDto) })
         {
             type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
                 .Where(p => p.PropertyType == typeof(Guid) || p.PropertyType == typeof(Guid?))
@@ -72,7 +72,8 @@ public sealed class PipelinePublicShareRouteTests(PostgresFixture postgres) : IA
         answer.Headers.CacheControl!.NoStore.ShouldBeTrue();
         answer.Headers.GetValues("X-Robots-Tag").ShouldBe(["noindex, nofollow"]);
         var page = await answer.Content.ReadFromJsonAsync<JsonElement>();
-        page.EnumerateObject().Select(p => p.Name).Order().ShouldBe(["caves", "expiresAt", "items", "text", "title"]);
+        page.EnumerateObject().Select(p => p.Name).Order().ShouldBe(["archive", "caves", "expiresAt", "fixed", "items", "text", "title"]);
+        page.GetProperty("archive").EnumerateObject().Select(p => p.Name).Order().ShouldBe(["sizeBytes", "url"]);
         page.GetProperty("caves").GetArrayLength().ShouldBe(1);
         var items = page.GetProperty("items").EnumerateArray().ToList();
         items.Count.ShouldBe(2);
