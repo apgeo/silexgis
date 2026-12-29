@@ -1003,6 +1003,35 @@ export interface Scene3DLocalScan {
    * tiles' own metres, replacing the line drawn before; an empty list takes it away.
    */
   setCentreline(points: readonly Scene3DScanPoint[]): void;
+  /**
+   * Draws a cave's survey through the cloud, in the tiles' own metres, replacing the one drawn
+   * before; null takes it away. While one is drawn, a click near one of its stations reports that
+   * station — unless picking or the measure is on, which take the click for themselves.
+   */
+  setSurvey(survey: Scene3DScanSurvey | null): void;
+  /**
+   * Writes the names of these stations beside them, replacing the names written before. For the
+   * few somebody asked about: the names of a whole survey cannot be read.
+   */
+  setSurveyLabels(stations: readonly string[]): void;
+  /** Reports the station a click fell on. */
+  subscribeSurveyPick(listener: (station: string) => void): () => void;
+  /** Puts the camera a few metres from a station of the drawn survey, orbiting it. */
+  goToSurveyStation(station: string): void;
+}
+
+/** A cave's survey as a scan's viewer draws it: stations, and the legs between them. */
+export interface Scene3DScanSurvey {
+  stations: readonly (Scene3DScanPoint & { name: string })[];
+  /** The ends are places in the list of stations. */
+  legs: readonly {
+    from: number;
+    to: number;
+    /** Measured above ground; drawn weaker. */
+    surface?: boolean;
+    /** A colour of its own, as `#rrggbb`; the survey's own colour when left out. */
+    color?: string;
+  }[];
 }
 
 /**

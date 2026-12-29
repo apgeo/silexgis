@@ -27,10 +27,29 @@ vi.mock('./ScanSurfacePanel.tsx', () => ({
 
 // The viewer is tested on its own; here only what the card hands it.
 vi.mock('../scene3d/PointCloudViewerModal.tsx', () => ({
-  default: ({ open, centreline }: { open: boolean; centreline?: unknown }) => (
-    <div data-testid="viewer-asked" data-open={String(open)} data-centreline={JSON.stringify(centreline ?? null)} />
+  default: ({ open, centreline, survey }: { open: boolean; centreline?: unknown; survey?: { drawn: unknown; labels: unknown } }) => (
+    <div
+      data-testid="viewer-asked"
+      data-open={String(open)}
+      data-centreline={JSON.stringify(centreline ?? null)}
+      data-survey={JSON.stringify(survey?.drawn ?? null)}
+      data-labels={JSON.stringify(survey?.labels ?? null)}
+    />
   ),
 }));
+
+// What survey the cave has and whether it can be drawn is tested on its own; here only that the
+// viewer gets it, asked for by the scan's cave and model.
+const surveyAsked = vi.fn((_caveId: string | undefined, _scanId: string) => ({
+  survey: undefined as unknown,
+  shown: true,
+  picked: undefined as string | undefined,
+  pick: () => {},
+}));
+vi.mock('../scene3d/scanSurvey.ts', () => ({
+  useScanSurvey: (caveId: string | undefined, scanId: string) => surveyAsked(caveId, scanId),
+}));
+vi.mock('./ScanSurveyControls.tsx', () => ({ default: () => null }));
 
 // The centreline is a server read; here only when the card asks for it and what it does with it.
 const centrelineAsked = vi.fn((_modelId: string | undefined, _enabled: boolean) => ({
@@ -390,5 +409,29 @@ describe('the centreline in the scan viewer', () => {
     fireEvent.click(screen.getByTestId('point-cloud-view'));
     expect(centrelineAsked).toHaveBeenLastCalledWith('m1', false);
     expect(screen.getByTestId('viewer-asked').dataset.centreline).toBe('null');
+  });
+});
+
+describe('the survey in the scan viewer', () => {
+  const tiled = { tilesetUrl: '/t/tileset.json', tileBytes: 1, tileCount: 1 };
+  const drawn = { stations: [{ name: 'a', x: 0, y: 0, z: 0 }], legs: [] };
+  const open = () => {
+    const cave = { id: 'c1', name: 'A cave', url: '/caves/c1' };
+    render(<PointCloudCard upload={{ ...upload({ pointCloud: cloud(tiled) }), cave }} canWrite={false} />);
+    fireEvent.click(screen.getByTestId('point-cloud-view'));
+    return screen.getByTestId('viewer-asked').dataset;
+  };
+
+  it('is that of the scan’s cave, with the name of the station that was clicked', () => {
+    surveyAsked.mockReturnValue({ survey: drawn, shown: true, picked: 'a', pick: () => {} });
+    const viewer = open();
+    expect(surveyAsked).toHaveBeenLastCalledWith('c1', 'm1');
+    expect(JSON.parse(viewer.survey!)).toEqual(drawn);
+    expect(JSON.parse(viewer.labels!)).toEqual(['a']);
+  });
+
+  it('is taken out when its box is not ticked', () => {
+    surveyAsked.mockReturnValue({ survey: drawn, shown: false, picked: undefined, pick: () => {} });
+    expect(open().survey).toBe('null');
   });
 });

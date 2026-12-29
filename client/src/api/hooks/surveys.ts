@@ -890,6 +890,46 @@ export function useSurveyModelCentreline(surveyModelId: string | undefined, enab
   });
 }
 
+/** A cave's survey in the frame one of its scans is drawn in, for drawing the one inside the other. */
+export type SurveyModelSurveyLine = components['schemas']['SurveyModelSurveyLineDto'];
+
+/** How a scan is placed and when each survey was last read, as one word to ask by. */
+function asPlacedAndRead(scan: SurveyModelInfo | undefined, lines: readonly SurveyModelInfo[]): string {
+  return JSON.stringify([
+    scan?.anchorLongitude,
+    scan?.anchorLatitude,
+    scan?.anchorHeightM,
+    scan?.placementHeadingDeg,
+    scan?.placementPitchDeg,
+    scan?.placementRollDeg,
+    ...lines.map((line) => line.updatedAt),
+  ]);
+}
+
+/**
+ * The stations and legs of a line plot in a scan's own metres. Where they fall depends on how the
+ * scan is placed and on what was read from the survey, and either may change while the viewer is
+ * open — a scan is placed from inside it — so the key holds both.
+ */
+export function useSurveyModelSurveyLine(
+  scan: SurveyModelInfo | undefined,
+  line: SurveyModelInfo | undefined,
+  enabled: boolean,
+) {
+  const as = asPlacedAndRead(scan, line === undefined ? [] : [line]);
+  return useQuery({
+    queryKey: queryKeys.surveyModelSurveyLine(scan?.id ?? '', line?.id ?? '', as),
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/survey-models/{id}/survey-line', {
+          params: { path: { id: scan!.id }, query: { line: line!.id } },
+        }),
+      ),
+    enabled: enabled && scan !== undefined && line !== undefined,
+    retry: false,
+  });
+}
+
 /** Whether a model is a point cloud: the one kind that is tiled, viewed locally and placed by a bearing. */
 export function isPointCloudModel(model: { format: SurveyModelInfo['format'] }): boolean {
   return model.format === 'laz' || model.format === 'las';

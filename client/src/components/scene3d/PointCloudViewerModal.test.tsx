@@ -72,6 +72,23 @@ function fakeScene() {
     setCentreline: (points: unknown) => {
       scene.centrelines.push(points);
     },
+    surveys: [] as unknown[],
+    surveyLabels: [] as unknown[],
+    journeys: [] as string[],
+    surveyListeners: [] as ((station: string) => void)[],
+    setSurvey: (survey: unknown) => {
+      scene.surveys.push(survey);
+    },
+    setSurveyLabels: (stations: unknown) => {
+      scene.surveyLabels.push(stations);
+    },
+    goToSurveyStation: (station: string) => {
+      scene.journeys.push(station);
+    },
+    subscribeSurveyPick: (listener: (station: string) => void) => {
+      scene.surveyListeners.push(listener);
+      return () => {};
+    },
     subscribePick: (listener: (point: { x: number; y: number; z: number }) => void) => {
       scene.pickListeners.push(listener);
       return () => {};
@@ -268,6 +285,37 @@ describe('the scan viewer', () => {
     });
     expect(screen.queryByTestId('point-cloud-centreline')).toBeNull();
     expect(built[0].centrelines).toEqual([]);
+  });
+
+  it('draws the survey it is given once the cloud is there, and passes on a click on a station', async () => {
+    const onPick = vi.fn();
+    const drawn = { stations: [{ name: 'a', x: 0, y: 0, z: 0 }], legs: [] };
+    const viewer = (survey: NonNullable<Parameters<typeof PointCloudViewerModal>[0]['survey']>) => (
+      <PointCloudViewerModal open tilesetUrl={URL} name="Hall" hasRgb={false} hasIntensity={false} onClose={() => {}} survey={survey} />
+    );
+    const controls = <span data-testid="its-controls" />;
+    const labels = ['a'];
+    const { rerender } = render(viewer({ drawn, labels, onPick, controls }));
+    await waitFor(() => expect(built).toHaveLength(1));
+    const scene = built[0];
+    expect(screen.getByTestId('its-controls')).toBeInTheDocument();
+    expect(scene.surveys).toEqual([]);
+    await act(async () => {
+      scene.land();
+    });
+    expect(scene.surveys).toEqual([drawn]);
+    expect(scene.surveyLabels).toEqual([['a']]);
+
+    act(() => scene.surveyListeners.forEach((listener) => listener('a')));
+    expect(onPick).toHaveBeenCalledExactlyOnceWith('a');
+
+    // Drawn again only when it is another survey, and the camera goes only when it is sent.
+    rerender(viewer({ drawn, labels, onPick, controls }));
+    expect(scene.surveys).toHaveLength(1);
+    expect(scene.journeys).toEqual([]);
+    rerender(viewer({ drawn: null, labels, onPick, controls, goTo: { station: 'a' } }));
+    expect(scene.surveys).toEqual([drawn, null]);
+    expect(scene.journeys).toEqual(['a']);
   });
 
   it('says so when the tileset cannot be read', async () => {

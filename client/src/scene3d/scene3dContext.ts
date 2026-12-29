@@ -34,6 +34,8 @@ import {
   ImageryLayer,
   type ImageryProvider,
   Ion,
+  LabelCollection,
+  LabelStyle,
   Material,
   Math as CesiumMath,
   Matrix4,
@@ -43,6 +45,7 @@ import {
   PerInstanceColorAppearance,
   PerspectiveFrustum,
   Plane,
+  PointPrimitiveCollection,
   PolygonGeometry,
   PolygonHierarchy,
   type Polyline,
@@ -110,6 +113,7 @@ import type {
   Scene3DLocalScan,
   Scene3DMeasurement,
   Scene3DScanPoint,
+  Scene3DScanSurvey,
   Scene3DMarker,
   Scene3DModelAnchor,
   Scene3DModelOptions,
@@ -427,6 +431,19 @@ interface LoadedPointCloud {
 /** How a scan's centreline is drawn, in the scan viewer and on the map alike. */
 const CENTRELINE_COLOR = '#ffd60a';
 const CENTRELINE_WIDTH = 3;
+
+/**
+ * How a cave's survey is drawn in the scan viewer. Neither the centreline's yellow nor any colour of
+ * the height ramp, which runs from blue through green to red.
+ */
+const SURVEY_COLOR = '#ff6ff2';
+const SURVEY_WIDTH = 3;
+const SURVEY_SURFACE_ALPHA = 0.45;
+const SURVEY_STATION_PIXELS = 6;
+/** How near a station a click has to fall, in pixels: about a fingertip's miss and no more. */
+const SURVEY_PICK_PIXELS = 12;
+/** From how far a station is looked at when somebody asks to be taken to it. */
+const SURVEY_STATION_RANGE_M = 6;
 
 /**
  * A scan's centreline as a line collection under the given transform, its vertices in the tiles'
@@ -3733,6 +3750,15 @@ class CesiumLocalScan3D implements Scene3DLocalScan {
   private readonly pickListeners = new Set<(point: Scene3DScanPoint) => void>();
   private markLines: PolylineCollection | undefined;
   private centreline: PolylineCollection | undefined;
+  // The survey: its legs, a mark at each station and the few names asked for, all under the frame
+  // the tiles are drawn in; and a handler of its own, which lives while a survey is drawn.
+  private survey: Scene3DScanSurvey | null = null;
+  private surveyLegs: PolylineCollection | undefined;
+  private surveyMarks: PointPrimitiveCollection | undefined;
+  private surveyNames: LabelCollection | undefined;
+  private surveyLabelled: readonly string[] = [];
+  private surveyHandler: ScreenSpaceEventHandler | undefined;
+  private readonly surveyListeners = new Set<(station: string) => void>();
 
   constructor(container: HTMLElement) {
     this.widget = new CesiumWidget(container, {
@@ -3776,8 +3802,11 @@ class CesiumLocalScan3D implements Scene3DLocalScan {
     this.renderErrorListeners.clear();
     this.setMeasuring(false);
     this.setPicking(false);
+    this.surveyHandler?.destroy();
+    this.surveyHandler = undefined;
     this.measurementListeners.clear();
     this.pickListeners.clear();
+    this.surveyListeners.clear();
     this.entry = undefined;
     this.widget.destroy();
   }
@@ -3898,6 +3927,156 @@ class CesiumLocalScan3D implements Scene3DLocalScan {
     if (drawn) {
       this.centreline = this.widget.scene.primitives.add(drawn);
     }
+    this.requestRender();
+  }
+
+  setSurvey(survey: Scene3DScanSurvey | null): void {
+    if (this.widget.isDestroyed()) {
+      return;
+    }
+    const { primitives } = this.widget.scene;
+    if (this.surveyLegs) {
+      primitives.remove(this.surveyLegs);
+      this.surveyLegs = undefined;
+    }
+    if (this.surveyMarks) {
+      primitives.remove(this.surveyMarks);
+      this.surveyMarks = undefined;
+    }
+    this.survey = survey;
+    if (survey) {
+      const at = survey.stations.map((station) => new Cartesian3(station.x, station.y, station.z));
+      const legs = new PolylineCollection({ modelMatrix: this.frame });
+      // Legs of one colour are added together: the collection draws a run of lines of one material
+      // in one call, and a survey may have tens of thousands.
+      const byColour = new Map<string, Scene3DScanSurvey['legs'][number][]>();
+      for (const leg of survey.legs) {
+        const key = `${leg.color ?? SURVEY_COLOR}${leg.surface ? ' surface' : ''}`;
+        const group = byColour.get(key);
+        if (group) {
+          group.push(leg);
+        } else {
+          byColour.set(key, [leg]);
+        }
+      }
+      for (const group of byColour.values()) {
+        const color = Color.fromCssColorString(group[0].color ?? SURVEY_COLOR);
+        const material = Material.fromType(Material.ColorType, {
+          color: group[0].surface ? color.withAlpha(SURVEY_SURFACE_ALPHA) : color,
+        });
+        for (const leg of group) {
+          legs.add({ positions: [at[leg.from], at[leg.to]], width: SURVEY_WIDTH, material, id: 'scan-survey' });
+        }
+      }
+      this.surveyLegs = primitives.add(legs);
+      const marks = new PointPrimitiveCollection({ modelMatrix: this.frame });
+      const markColour = Color.fromCssColorString('#ffffff');
+      const rim = Color.fromCssColorString('#101014');
+      for (const position of at) {
+        marks.add({ position, pixelSize: SURVEY_STATION_PIXELS, color: markColour, outlineColor: rim, outlineWidth: 1, id: 'scan-survey' });
+      }
+      this.surveyMarks = primitives.add(marks);
+    }
+    if (survey && !this.surveyHandler) {
+      const handler = new ScreenSpaceEventHandler(this.widget.canvas);
+      handler.setInputAction((event: { position: Cartesian2 }) => this.takeSurveyPick(event.position), ScreenSpaceEventType.LEFT_CLICK);
+      this.surveyHandler = handler;
+    } else if (!survey) {
+      this.surveyHandler?.destroy();
+      this.surveyHandler = undefined;
+    }
+    this.drawSurveyNames();
+    this.requestRender();
+  }
+
+  setSurveyLabels(stations: readonly string[]): void {
+    this.surveyLabelled = stations;
+    if (!this.widget.isDestroyed()) {
+      this.drawSurveyNames();
+      this.requestRender();
+    }
+  }
+
+  private drawSurveyNames(): void {
+    const { primitives } = this.widget.scene;
+    if (this.surveyNames) {
+      primitives.remove(this.surveyNames);
+      this.surveyNames = undefined;
+    }
+    const wanted = new Set(this.surveyLabelled);
+    const stations = this.survey?.stations.filter((station) => wanted.has(station.name)) ?? [];
+    if (stations.length === 0) {
+      return;
+    }
+    const names = new LabelCollection({ modelMatrix: this.frame });
+    for (const station of stations) {
+      names.add({
+        position: new Cartesian3(station.x, station.y, station.z),
+        text: station.name,
+        font: '14px sans-serif',
+        style: LabelStyle.FILL_AND_OUTLINE,
+        fillColor: Color.fromCssColorString('#ffffff'),
+        outlineColor: Color.fromCssColorString('#101014'),
+        outlineWidth: 4,
+        pixelOffset: new Cartesian2(10, -10),
+        // A name somebody asked for is read through the rock: hiding it behind the points it was
+        // asked about would answer nothing.
+        disableDepthTestDistance: Number.POSITIVE_INFINITY,
+        id: 'scan-survey',
+      });
+    }
+    this.surveyNames = primitives.add(names);
+  }
+
+  subscribeSurveyPick(listener: (station: string) => void): () => void {
+    this.surveyListeners.add(listener);
+    return () => {
+      this.surveyListeners.delete(listener);
+    };
+  }
+
+  /**
+   * One click while a survey is drawn: the station that lies nearest under the pointer. Found by
+   * where each one falls on the screen rather than by what was drawn there, so that a station the
+   * points of a wall cover can be asked about as well as one in the open.
+   */
+  private takeSurveyPick(windowPosition: Cartesian2): void {
+    // Picking and the measure own the click while either is on.
+    if (this.widget.isDestroyed() || !this.survey || this.pickHandler || this.measureHandler) {
+      return;
+    }
+    let nearest: string | undefined;
+    let nearestPixels = SURVEY_PICK_PIXELS;
+    const world = new Cartesian3();
+    for (const station of this.survey.stations) {
+      Matrix4.multiplyByPoint(this.frame, new Cartesian3(station.x, station.y, station.z), world);
+      const screen = SceneTransforms.worldToWindowCoordinates(this.widget.scene, world);
+      if (!screen) {
+        continue;
+      }
+      const pixels = Math.hypot(screen.x - windowPosition.x, screen.y - windowPosition.y);
+      if (pixels < nearestPixels) {
+        nearest = station.name;
+        nearestPixels = pixels;
+      }
+    }
+    if (nearest !== undefined) {
+      for (const listener of [...this.surveyListeners]) {
+        listener(nearest);
+      }
+    }
+  }
+
+  goToSurveyStation(station: string): void {
+    const found = this.survey?.stations.find((s) => s.name === station);
+    if (this.widget.isDestroyed() || !found) {
+      return;
+    }
+    const world = Matrix4.multiplyByPoint(this.frame, new Cartesian3(found.x, found.y, found.z), new Cartesian3());
+    this.widget.scene.camera.lookAtTransform(
+      Transforms.eastNorthUpToFixedFrame(world),
+      new HeadingPitchRange(0, CesiumMath.toRadians(-30), SURVEY_STATION_RANGE_M),
+    );
     this.requestRender();
   }
 

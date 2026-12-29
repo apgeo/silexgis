@@ -13,6 +13,7 @@ import type {
   Scene3DPointCloudColoring,
   Scene3DPointCloudStatus,
   Scene3DScanPoint,
+  Scene3DScanSurvey,
 } from '../../scene3d/scene3dEngine.ts';
 import { useUiPrefsStore } from '../../stores/uiPrefsStore.ts';
 
@@ -44,6 +45,21 @@ interface PointCloudViewerModalProps {
    * not see it.
    */
   centreline?: readonly Scene3DScanPoint[];
+  /**
+   * The cave's survey, drawn through the cloud in the tiles' own metres, with whatever its owner
+   * puts in the bar to choose it by. Left out when the viewer was opened for something else.
+   */
+  survey?: {
+    /** Null while there is none to draw, and while it is hidden. */
+    drawn: Scene3DScanSurvey | null;
+    /** The stations whose names stand beside them. */
+    labels: readonly string[];
+    /** A station to take the camera to; every new object is a new journey. */
+    goTo?: { station: string };
+    /** A click fell on this station. */
+    onPick(station: string): void;
+    controls: ReactNode;
+  };
 }
 
 const COLORING_LABEL_KEYS: Record<Scene3DPointCloudColoring, string> = {
@@ -72,6 +88,7 @@ export default function PointCloudViewerModal({
   picking,
   aside,
   centreline,
+  survey,
 }: PointCloudViewerModalProps) {
   const { t, i18n } = useTranslation();
   const pointDetail = useUiPrefsStore((s) => s.pointDetail);
@@ -89,6 +106,8 @@ export default function PointCloudViewerModal({
   // The pick handler is read through a ref so the scene, built once, always calls the latest one.
   const onPick = useRef(picking?.onPick);
   onPick.current = picking?.onPick;
+  const onSurveyPick = useRef(survey?.onPick);
+  onSurveyPick.current = survey?.onPick;
 
   useEffect(() => {
     if (!open || !surface) {
@@ -122,6 +141,7 @@ export default function PointCloudViewerModal({
       built.subscribeRenderError((message) => setRenderError(message));
       built.subscribeMeasurement((next) => setMeasurement(next));
       built.subscribePick((point) => onPick.current?.(point));
+      built.subscribeSurveyPick((station) => onSurveyPick.current?.(station));
       try {
         await built.load({
           url: tilesetUrl,
@@ -174,6 +194,25 @@ export default function PointCloudViewerModal({
       scene.current?.setCentreline(showCentreline ? centreline : []);
     }
   }, [centreline, showCentreline, status]);
+
+  const surveyDrawn = survey?.drawn;
+  const surveyLabels = survey?.labels;
+  const surveyGoTo = survey?.goTo;
+  useEffect(() => {
+    if (status === 'loaded' && surveyDrawn !== undefined) {
+      scene.current?.setSurvey(surveyDrawn);
+    }
+  }, [surveyDrawn, status]);
+  useEffect(() => {
+    if (status === 'loaded' && surveyLabels) {
+      scene.current?.setSurveyLabels(surveyLabels);
+    }
+  }, [surveyLabels, status]);
+  useEffect(() => {
+    if (status === 'loaded' && surveyGoTo) {
+      scene.current?.goToSurveyStation(surveyGoTo.station);
+    }
+  }, [surveyGoTo, status]);
 
   const choose = (next: Scene3DPointCloudColoring) => {
     setColoring(next);
@@ -251,6 +290,7 @@ export default function PointCloudViewerModal({
               {t('scene3d.pointCloud.centreline')}
             </Checkbox>
           )}
+          {survey?.controls}
           {measureReadout !== null && (
             <Typography.Text data-testid="point-cloud-measure-readout" aria-live="polite">
               {measureReadout}

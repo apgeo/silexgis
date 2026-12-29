@@ -59,6 +59,9 @@ export const queryKeys = {
   // prefix, so anything that makes the survey be asked for again makes its names be asked again.
   surveyModelStationSearch: (id: string, q: string) => ['survey-model', id, 'stations', q] as const,
   surveyModelCentreline: (id: string) => ['survey-model', id, 'centreline'] as const,
+  // A cave's survey in a scan's own metres: another answer for every placement of the scan and every
+  // reading of the survey, so both are part of what it is asked by.
+  surveyModelSurveyLine: (id: string, line: string, as: string) => ['survey-model', id, 'survey-line', line, as] as const,
   surveySources: (caveId: string) => ['survey-sources', caveId] as const,
   surveyCompilations: (caveId: string) => ['survey-compilations', caveId] as const,
   caveExternalIds: (caveId: string) => ['cave-external-ids', caveId] as const,

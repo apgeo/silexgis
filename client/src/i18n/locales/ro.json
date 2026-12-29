@@ -4775,7 +4775,18 @@
       "measureFirstPoint": "Un punct luat — dă clic pe al doilea.",
       "measureDistance": "{{metres}} m între cele două puncte",
       "localFrameHint": "Afișată în metrii ei proprii, nu pe hartă: tragerea o rotește, derularea apropie.",
-      "centreline": "Linia centrală"
+      "centreline": "Linia centrală",
+      "survey": {
+        "show": "Topografie",
+        "which": "Ce topografie se desenează",
+        "current": "{{name}} (curentă)",
+        "station": "Stația {{station}}",
+        "noLinePlot": "Peștera nu are încă o topografie citită, deci nu se poate desena niciuna în scanare.",
+        "notPlaced": "Plasează întâi scanarea, apoi topografia poate fi desenată în ea.",
+        "heightsRelative": "Înălțimile acestei topografii sunt socotite de la punctul ei zero, deci nu se știe la ce înălțime se află în scanare. Dă topografiei altitudinea sau plasează scanarea după stațiile acestei topografii.",
+        "truncated": "Topografia este prea mare ca să fie desenată întreagă: aici lipsește o parte din ea.",
+        "failed": "Topografia nu a putut fi citită."
+      }
     },
     "unsupportedTitle": "Acest browser nu poate afișa vizualizarea 3D",
     "unsupportedHint": "Vizualizarea 3D are nevoie de WebGL 2, pe care acest browser sau driverul său grafic nu îl oferă. Încearcă un browser actualizat sau folosește în continuare harta 2D.",

@@ -4775,7 +4775,18 @@
       "measureFirstPoint": "One point taken — click the second.",
       "measureDistance": "{{metres}} m between the two points",
       "localFrameHint": "Shown in its own metres, not on the map: dragging turns it, scrolling moves closer.",
-      "centreline": "Centreline"
+      "centreline": "Centreline",
+      "survey": {
+        "show": "Survey",
+        "which": "Which survey to draw",
+        "current": "{{name}} (current)",
+        "station": "Station {{station}}",
+        "noLinePlot": "This cave has no survey that has been read yet, so none can be drawn in the scan.",
+        "notPlaced": "Place the scan first, then its survey can be drawn in it.",
+        "heightsRelative": "This survey's heights are counted from its own zero, so nothing says how high it lies in the scan. Give the survey its altitude, or place the scan on this survey's stations.",
+        "truncated": "The survey is too large to draw whole: part of it is missing here.",
+        "failed": "The survey could not be read."
+      }
     },
     "unsupportedTitle": "This browser cannot show the 3D view",
     "unsupportedHint": "The 3D view needs WebGL 2, which this browser or its graphics driver does not provide. Try an up-to-date browser, or keep using the 2D map.",

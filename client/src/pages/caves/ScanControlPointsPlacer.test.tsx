@@ -39,6 +39,7 @@ function fakeScene() {
       scene.pickListeners.push(listener);
       return () => {};
     },
+    subscribeSurveyPick: () => () => {},
     click: (point: Scene3DScanPoint) => scene.pickListeners.forEach((listener) => listener(point)),
     land: () => resolveLoad?.(),
   };

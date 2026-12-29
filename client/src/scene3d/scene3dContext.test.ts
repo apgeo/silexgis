@@ -4163,6 +4163,92 @@ describe('a scan on its own', () => {
     local.destroy();
   });
 
+  it('draws a survey in the tiles’ own frame, names the stations asked for, and answers a click near one', async () => {
+    const local = createLocalScan3D(container());
+    const scene = engine.engineState.widgets.at(-1)!.scene;
+    const loading = local.load({ url: TILES_URL, detail });
+    engine.Cesium3DTileset.deliver(TILES_URL);
+    await loading;
+    const drawn = <T,>(kind: new (...args: never[]) => T) =>
+      scene.primitives.items.filter((item): item is T => item instanceof (kind as unknown as new () => object));
+    const picked: string[] = [];
+    local.subscribeSurveyPick((station) => picked.push(station));
+    const handlersBefore = engine.engineState.eventHandlers.length;
+
+    local.setSurveyLabels(['b', 'not in this survey']);
+    local.setSurvey({
+      stations: [
+        { name: 'a', x: 0, y: 0, z: 0 },
+        { name: 'b', x: 100, y: 0, z: -5 },
+        { name: 'c', x: 100, y: 200, z: -5 },
+      ],
+      legs: [
+        { from: 0, to: 1, color: '#00ff00' },
+        { from: 1, to: 2 },
+        { from: 0, to: 2, surface: true, color: '#00ff00' },
+      ],
+    });
+
+    const [legs] = drawn(engine.PolylineCollection);
+    const [marks] = drawn(engine.PointPrimitiveCollection);
+    const [names] = drawn(engine.LabelCollection);
+    const [cloud] = drawn(engine.Cesium3DTileset);
+    // Under the very frame the tiles are drawn in, or it would lie beside the cave.
+    for (const collection of [legs, marks, names]) {
+      expect(collection.modelMatrix).toEqual(cloud.modelMatrix);
+    }
+    expect(legs.polylines.map((leg) => (leg.positions[1] as unknown as { y: number }).y)).toEqual([0, 200, 200]);
+    const colours = legs.polylines.map((leg) => leg.material.uniforms.color as { css: string; alpha: number });
+    expect(colours[0].css).toBe('#00ff00');
+    expect(colours[1].css).not.toBe('#00ff00');
+    expect(colours[0].alpha).toBe(1);
+    expect(colours[2].alpha).toBeLessThan(1);
+    expect(marks.points).toHaveLength(3);
+    expect(names.labels.map((label) => label.text)).toEqual(['b']);
+
+    // The screen as a plan of the survey, a pixel to the metre.
+    const { worldToWindowCoordinates } = engine.SceneTransforms;
+    engine.SceneTransforms.worldToWindowCoordinates = (_scene, position) => {
+      const { x, y } = position as unknown as { x: number; y: number };
+      return new engine.Cartesian2(x, y);
+    };
+    try {
+      expect(engine.engineState.eventHandlers).toHaveLength(handlersBefore + 1);
+      const handler = engine.engineState.eventHandlers.at(-1)!;
+      const click = (x: number, y: number) =>
+        handler.raise(engine.ScreenSpaceEventType.LEFT_CLICK, { position: new engine.Cartesian2(x, y) });
+      click(97, 3);
+      click(50, 60); // near nothing
+      expect(picked).toEqual(['b']);
+
+      // The measure and the picking of points own the click while they are on.
+      local.setMeasuring(true);
+      click(0, 0);
+      local.setMeasuring(false);
+      local.setPicking(true);
+      click(0, 0);
+      local.setPicking(false);
+      expect(picked).toEqual(['b']);
+      click(0, 0);
+      expect(picked).toEqual(['b', 'a']);
+
+      local.goToSurveyStation('c');
+      expect(scene.camera.lookingAt!.transform.origin).toMatchObject({ x: 100, y: 200, z: -5 });
+      const { lookingAt } = scene.camera;
+      local.goToSurveyStation('nowhere');
+      expect(scene.camera.lookingAt).toBe(lookingAt);
+
+      local.setSurvey(null);
+      expect(handler.destroyed).toBe(true);
+    } finally {
+      engine.SceneTransforms.worldToWindowCoordinates = worldToWindowCoordinates;
+    }
+    expect(drawn(engine.PolylineCollection)).toHaveLength(0);
+    expect(drawn(engine.PointPrimitiveCollection)).toHaveLength(0);
+    expect(drawn(engine.LabelCollection)).toHaveLength(0);
+    local.destroy();
+  });
+
   it('reports a tileset that could not be read, and drops one that lands after teardown', async () => {
     const local = createLocalScan3D(container());
     const failing = local.load({ url: TILES_URL, detail });

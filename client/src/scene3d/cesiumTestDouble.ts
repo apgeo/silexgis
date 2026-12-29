@@ -168,6 +168,8 @@ export const VerticalOrigin = {
   TOP: 'top',
 } as const;
 
+export const LabelStyle = { FILL_AND_OUTLINE: 2 };
+
 export const ScreenSpaceEventType = {
   LEFT_CLICK: 'leftClick',
   MOUSE_MOVE: 'mouseMove',
@@ -1148,6 +1150,55 @@ export class PolylineCollection {
 
   removeAll() {
     this.polylines.length = 0;
+  }
+}
+
+/** A dot as the collection stores it. */
+export interface FakePointPrimitive {
+  position: FakeCartesian3;
+  pixelSize: number;
+  id: unknown;
+}
+
+export class PointPrimitiveCollection {
+  readonly points: FakePointPrimitive[] = [];
+  /** The transform the whole collection is drawn under, when one was given. */
+  modelMatrix: FakeMatrix4 | undefined;
+  /** Set when the scene takes the collection out of the primitives list. */
+  destroyed = false;
+
+  constructor(options?: { modelMatrix?: FakeMatrix4 }) {
+    this.modelMatrix = options?.modelMatrix;
+  }
+
+  add(options: FakePointPrimitive): FakePointPrimitive {
+    this.points.push(options);
+    return options;
+  }
+}
+
+/** A written name as the collection stores it. */
+export interface FakeLabel {
+  position: FakeCartesian3;
+  text: string;
+  disableDepthTestDistance: number;
+  id: unknown;
+}
+
+export class LabelCollection {
+  readonly labels: FakeLabel[] = [];
+  /** The transform the whole collection is drawn under, when one was given. */
+  modelMatrix: FakeMatrix4 | undefined;
+  /** Set when the scene takes the collection out of the primitives list. */
+  destroyed = false;
+
+  constructor(options?: { modelMatrix?: FakeMatrix4 }) {
+    this.modelMatrix = options?.modelMatrix;
+  }
+
+  add(options: FakeLabel): FakeLabel {
+    this.labels.push(options);
+    return options;
   }
 }
 
