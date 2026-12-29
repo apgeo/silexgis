@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Text.Json;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using SilexGis.Api.Common;
 using SilexGis.Domain.Access;
@@ -90,7 +91,8 @@ internal static class PipelineCommandEndpoints
             return changed;
         }
 
-        var project = found.Value!;
+        // Asked by the right to see it, which reads the row untracked: the one that is changed is read here.
+        var project = await db.PipelineProjects.SingleAsync(p => p.Id == id, ct);
         Set(db, project, request.Allowed, ctx.UserId, clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
         await hold.AnswerAsync(ct);
