@@ -4,6 +4,7 @@
 // join as its maker sees it, the stations of its two surveys, and what is done with it. A join is
 // its maker's alone, and every route asks the maker's rights again, so any of these can begin to
 // answer "not found" while a page is open: that answer ends the asking.
+import { useCallback } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../client.ts';
 import type { components } from '../schema';
@@ -207,6 +208,12 @@ export function usePipelineJoinComparison(id: string, trialRunId: string | null,
     retry: retryUnlessRefused,
     gcTime: 0,
   });
+}
+
+/** Asks a join again, for an answer that says it is not what the page shows any more. */
+export function useLookAgainAtJoin(id: string) {
+  const queryClient = useQueryClient();
+  return useCallback(() => void queryClient.invalidateQueries({ queryKey: queryKeys.pipelineJoin(id), exact: true }), [queryClient, id]);
 }
 
 /** Removes a join with its files and its trial builds. */

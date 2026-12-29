@@ -14,7 +14,7 @@ const MAX_FOLDER_LENGTH = 300;
 const MAX_NAME_LENGTH = 200;
 
 /** What is asked of a field that is not right: the tail of its sentence's key. */
-export type FormProblem = 'ties' | 'tooManyTies' | 'stations' | 'station' | 'cs' | 'number' | 'declination' | 'folder' | 'map' | 'tooManyMaps' | 'comment';
+export type FormProblem = 'ties' | 'tooManyTies' | 'stations' | 'station' | 'cs' | 'number' | 'declination' | 'folder' | 'map' | 'tooManyMaps' | 'comment' | 'commentEnd';
 
 /** The number the sentence of a problem is said with. */
 export const PROBLEM_MAX: Partial<Record<FormProblem, number>> = {
@@ -91,6 +91,9 @@ export function formProblems(request: JoinRequest): Record<string, FormProblem> 
   });
   if (request.comment != null && (request.comment.length > MAX_COMMENT_LENGTH || NOT_ONE_LINE.test(request.comment))) {
     problems.comment = 'comment';
+  } else if (request.comment?.trimEnd().endsWith('\\')) {
+    // The comment would take the line below it with it.
+    problems.comment = 'commentEnd';
   }
   return problems;
 }

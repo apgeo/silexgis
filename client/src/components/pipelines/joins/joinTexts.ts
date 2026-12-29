@@ -64,4 +64,14 @@ export const isRepositoryChanged = (error: unknown): boolean =>
 
 export const REPOSITORY_CHANGED_CODE = 'pipeline_join.repository_changed';
 
+/** The reading ended with the application twice in a row: the server does not read this join any more. */
+export const GIVEN_UP_CODE = 'join.interrupted_twice';
+
+/**
+ * Whether a request was refused because what is asked for is not checked. On a join that was shown
+ * as checked, that says it is another one by now, and it has to be looked at again.
+ */
+export const isNotChecked = (error: unknown): boolean =>
+  (error instanceof ApiError || error instanceof DownloadError) && error.code === 'pipeline_join.not_checked';
+
 const said = (key: string) => i18n.exists(key);

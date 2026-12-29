@@ -18,8 +18,8 @@ import { pipelineErrorText } from '../pipelineProblems.ts';
 import BuildFirstButton from './BuildFirstButton.tsx';
 import { isRepositoryChanged, joinRefusalText, joinRequestErrorText, remarkText } from './joinTexts.ts';
 
-/** The remark no figure can stand in for: with a single tie nothing tells a wrong station from the right one. */
-const ONE_TIE_CODE = 'join.one_tie';
+/** The remarks no figure can stand in for: nothing tells a wrong station from the right one. At most one is made. */
+const UNPROVEN_CODES = ['join.one_tie', 'join.no_new_loops', 'join.loops_unknown'];
 
 /**
  * The trial build of a join and what its figures say beside the project's own.
@@ -146,13 +146,13 @@ export function ComparisonFigures({ figures }: { figures: NonNullable<PipelineJo
     added: figures.newSurvey ? of(figures.newSurvey) : '—',
     joined: figures.joined ? of(figures.joined) : '—',
   });
-  const oneTie = figures.remarks.find((remark) => remark.code === ONE_TIE_CODE);
-  const others = figures.remarks.filter((remark) => remark !== oneTie);
+  const unproven = figures.remarks.find((remark) => UNPROVEN_CODES.includes(remark.code));
+  const others = figures.remarks.filter((remark) => remark !== unproven);
 
   return (
     <Flex vertical gap={12} data-testid="join-comparison">
       {/* The one thing no figure below can show, so it stands above them and is never folded away. */}
-      {oneTie && <Alert type="warning" showIcon title={remarkText(oneTie, t, i18n.language)} data-testid="join-remark-join.one_tie" />}
+      {unproven && <Alert type="warning" showIcon title={remarkText(unproven, t, i18n.language)} data-testid={`join-remark-${unproven.code}`} />}
       {others.map((remark) => (
         <Alert
           key={remark.code}

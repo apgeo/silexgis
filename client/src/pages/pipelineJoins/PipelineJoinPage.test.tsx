@@ -225,7 +225,11 @@ describe('joining a survey to a project', () => {
     expect(await screen.findByTestId('join-download-position')).toHaveTextContent('exact position');
   });
 
-  it('says of a trial that ended well what its figures say, the missing loop first, and the numbers side by side', async () => {
+  it.each([
+    ['join.one_tie', 'One tie makes no loop'],
+    ['join.no_new_loops', 'no figure here proves'],
+    ['join.loops_unknown', 'Build the project first'],
+  ])('says of a trial that ended well what its figures say, %s first, and the numbers side by side', async (unproven, said) => {
     show(
       checked(REQUEST, {
         trial: {
@@ -243,13 +247,13 @@ describe('joining a survey to a project', () => {
               newSurvey: { lengthM: 100, depthM: 9, loops: 0, averageLoopErrorPercent: null, pieces: 1 },
               joined: { lengthM: 1300.5, depthM: 84, loops: 2, averageLoopErrorPercent: 1.25, pieces: 1 },
               loopsBefore: [], loopsAfter: [{ errorPercent: 2.5, errorM: 0.5, lengthM: 20, stations: '1 - 2 - 1' }], newLoops: 0,
-              remarks: [{ code: 'join.no_fixed_point' }, { code: 'join.one_tie' }],
+              remarks: [{ code: 'join.no_fixed_point' }, { code: unproven }],
             },
           })
         : undefined;
     const comparison = await screen.findByTestId('join-comparison');
     const alerts = within(comparison).getAllByRole('alert');
-    expect(alerts[0]).toHaveTextContent('One tie makes no loop');
+    expect(alerts[0]).toHaveTextContent(said);
     expect(within(comparison).getByText('1,300.5 m')).toBeInTheDocument();
     expect(within(comparison).getByText(/2\.5 % — 0\.5 m over 20 m/)).toBeInTheDocument();
     expect(screen.getByTestId('join-download-state')).toHaveTextContent('ended well');
@@ -284,6 +288,47 @@ describe('joining a survey to a project', () => {
     expect(await screen.findByTestId('join-failed')).toHaveTextContent('main file');
     fireEvent.click(screen.getByTestId('join-refresh'));
     await waitFor(() => expect(server.asked).toContain(`POST /api/v1/pipeline-joins/${JOIN_ID}/refresh`));
+  });
+
+  it('offers to read again after the application stopped once, and not after it stopped twice', async () => {
+    show(aJoin({ state: 'failed', errorCode: 'join.interrupted' }));
+    const failed = await screen.findByTestId('join-failed');
+    expect(failed).toHaveTextContent('ordinary restart');
+    expect(within(failed).getByTestId('join-refresh')).toBeEnabled();
+    cleanup();
+    show(aJoin({ state: 'failed', errorCode: 'join.interrupted_twice' }));
+    expect(await screen.findByTestId('join-failed')).toHaveTextContent('Remove this join');
+    expect(screen.queryByTestId('join-refresh')).toBeNull();
+    // Nothing chosen here would be read either; what is left is to remove it.
+    expect(screen.queryByTestId('join-station-new')).toBeNull();
+    expect(screen.getByTestId('join-remove')).toBeEnabled();
+  });
+
+  it.each(['join-lines', 'join-download'])('says why it checks again by itself when the cave was protected since, asked by %s, and keeps what was chosen', async (button) => {
+    show(checked(REQUEST));
+    const pressed = await screen.findByTestId(button);
+    const before = server.join;
+    server.join = { ...before, state: 'checking', canTry: false, cannotTryCode: 'pipeline_join.not_checked', canDownload: false };
+    server.answer = (_, path) => (path.endsWith('/diff') ? json({ code: 'pipeline_join.not_checked' }, 409) : undefined);
+    downloadFile.mockRejectedValue(new DownloadError(409, { code: 'pipeline_join.not_checked' }));
+    fireEvent.click(pressed);
+    expect(await screen.findByTestId('join-protected-since')).toHaveTextContent('protected after these files were made');
+    expect(screen.getByTestId('join-download')).toBeDisabled();
+    // A second tie is begun meanwhile; it is not whole, so it is only here.
+    fireEvent.click(screen.getByTestId('join-more-options'));
+    fireEvent.click(await screen.findByTestId('join-add-tie'));
+    server.answer = () => undefined;
+    server.join = { ...before, reading: aReading({ caveProtected: true }) };
+    await waitFor(() => expect(screen.getByTestId('join-progress')).toHaveTextContent(/^$/), { timeout: 5000 });
+    expect(screen.getByTestId('join-tie-1')).toBeInTheDocument();
+    expect(screen.getByTestId('join-protected-since')).toBeInTheDocument();
+    expect(saves()).toEqual([]);
+  });
+
+  it('says nothing of a protected cave while an ordinary change is being checked', async () => {
+    show(checked(REQUEST, { state: 'checking', revision: 2, checkCurrent: false }));
+    expect(await screen.findByTestId('join-progress')).toHaveTextContent('Checking');
+    expect(screen.queryByTestId('join-protected-since')).toBeNull();
   });
 
   it('says that the branch moved, and from when it can be read again', async () => {

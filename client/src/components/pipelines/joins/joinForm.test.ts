@@ -66,6 +66,13 @@ describe('the form of a request', () => {
     expect(fields({ comment: 'x'.repeat(201) })).toEqual(['comment']);
   });
 
+  it('refuses a comment whose last sign would take the next line with it', () => {
+    for (const wrong of ['ends so \\', 'ends so \\  ', '\\']) expect(formProblems({ ...simple, comment: wrong }), wrong).toEqual({ comment: 'commentEnd' });
+    for (const right of ['', 'a\\b', 'ends so \\.']) expect(formProblems({ ...simple, comment: right }), right).toEqual({});
+    // The server asks the same of it.
+    expect(rules).toMatch(/comment\.AsSpan\(\)\.TrimEnd\(\)\.EndsWith\("\\\\"\)/);
+  });
+
   it('refuses a tie that names a station twice, or only one of the surveys', () => {
     const [a, b] = simple.ties![0]!.stations!;
     expect(fields({ ties: [{ kind: 'equate', stations: [a!, b!, a!] }] })).toEqual(['ties[0].stations']);

@@ -3,12 +3,12 @@ import { useEffect, useState } from 'react';
 import { Alert, Card, Flex, Skeleton, Tag, Typography, theme } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../../api/client.ts';
-import { usePipelineJoinDiff, type PipelineJoin } from '../../../api/hooks.ts';
+import { useLookAgainAtJoin, usePipelineJoinDiff, type PipelineJoin } from '../../../api/hooks.ts';
 import { formatSize } from '../../attachments/fileFormat.ts';
 import { FONT_SIZE } from '../../../theme.ts';
 import Button from '../../Button.tsx';
 import { stops } from './findingLevels.ts';
-import { isRepositoryChanged, joinRequestErrorText } from './joinTexts.ts';
+import { isNotChecked, isRepositoryChanged, joinRequestErrorText } from './joinTexts.ts';
 
 /** The files a join changes and adds, and, when asked for, their lines. */
 export default function JoinChanges({ join, stale, onRepositoryChanged }: { join: PipelineJoin; stale: boolean; onRepositoryChanged: () => void }) {
@@ -76,6 +76,13 @@ function Lines({ join, onRepositoryChanged }: { join: PipelineJoin; onRepository
       onRepositoryChanged();
     }
   }, [changed, onRepositoryChanged]);
+  const lookAgain = useLookAgainAtJoin(join.id);
+  const notChecked = isNotChecked(error);
+  useEffect(() => {
+    if (notChecked) {
+      lookAgain();
+    }
+  }, [notChecked, lookAgain]);
   if (isPending) {
     return <Skeleton active paragraph={{ rows: 3 }} title={false} />;
   }

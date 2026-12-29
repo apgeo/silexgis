@@ -23,7 +23,7 @@ import JoinModels from '../../components/pipelines/joins/JoinModels.tsx';
 import SimpleTieForm from '../../components/pipelines/joins/SimpleTieForm.tsx';
 import { isSendable } from '../../components/pipelines/joins/joinForm.ts';
 import { fitsSimple, tieFor, tiedStations, withStation } from '../../components/pipelines/joins/joinRequest.ts';
-import { REPOSITORY_CHANGED_CODE, isRepositoryChanged, joinFailureText, joinRefusalText, joinRequestErrorText } from '../../components/pipelines/joins/joinTexts.ts';
+import { GIVEN_UP_CODE, REPOSITORY_CHANGED_CODE, isRepositoryChanged, joinFailureText, joinRefusalText, joinRequestErrorText } from '../../components/pipelines/joins/joinTexts.ts';
 import { useJoinDraft } from '../../components/pipelines/joins/useJoinDraft.ts';
 import { MODELS_ID, useJoinModels, type JoinModel } from '../../components/pipelines/joins/useJoinModels.ts';
 import { useNow } from '../../hooks/useNow.ts';
@@ -93,6 +93,13 @@ function JoinBody({ join }: { join: PipelineJoin }) {
   const repositoryChanged =
     refusedAt === join.refreshAfter || join.cannotTryCode === REPOSITORY_CHANGED_CODE || isRepositoryChanged(draft.error);
   const held = stale || placeMissing || repositoryChanged;
+  // A check of the very request that was checked before is made only because the cave was protected since:
+  // every change and every reading makes a new revision. It is said until something is changed.
+  const [checkedAnew, setCheckedAnew] = useState<number | null>(null);
+  if (join.state === 'checking' && join.checkCurrent && checkedAnew !== join.revision) {
+    setCheckedAnew(join.revision);
+  }
+  const givenUp = join.state === 'failed' && join.errorCode === GIVEN_UP_CODE;
   const refreshAfter = new Date(join.refreshAfter);
   const mayRefresh = refreshAfter.getTime() <= now && !preparing;
 
@@ -197,7 +204,7 @@ function JoinBody({ join }: { join: PipelineJoin }) {
                   <Select
                     aria-label={t('pipelineJoin.target')}
                     value={reading.target ?? undefined}
-                    disabled={!mayRefresh || refresh.isPending}
+                    disabled={!mayRefresh || refresh.isPending || givenUp}
                     onChange={(target: string) => void readAgain(target)}
                     options={reading.targets.map((target) => ({ value: target.id, label: `${target.id} (${target.thconfig})` }))}
                     popupMatchSelectWidth={false}
@@ -233,7 +240,7 @@ function JoinBody({ join }: { join: PipelineJoin }) {
             showIcon
             title={t('pipelineJoin.failed')}
             description={joinFailureText(join.errorCode ?? '', t)}
-            action={refreshButton(t('pipelineJoin.prepareAgain'))}
+            action={givenUp ? undefined : refreshButton(t('pipelineJoin.prepareAgain'))}
             data-testid="join-failed"
           />
         )}
@@ -255,9 +262,12 @@ function JoinBody({ join }: { join: PipelineJoin }) {
             data-testid="join-moved"
           />
         )}
+        {checkedAnew === join.revision && !preparing && join.state !== 'failed' && (
+          <Alert type="info" showIcon title={t('pipelineJoin.protectedSince')} role="status" data-testid="join-protected-since" />
+        )}
         {draft.changedElsewhere && <Alert type="warning" showIcon title={t('pipelineJoin.changedElsewhere')} data-testid="join-changed-elsewhere" />}
 
-        {reading && !preparing && (
+        {reading && !preparing && !givenUp && (
           <>
             <Card
               size="small"
