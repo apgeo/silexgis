@@ -26,7 +26,7 @@ import {
   registryRegionsQuery,
   writeRegistryRegionsFilter,
   type RegistryRegionsFilter,
-} from './registryStatisticsFilter.ts';
+} from '../../components/statistics/registryStatisticsFilter.ts';
 
 /**
  * What a narrowed set of the registry adds up to, region by region.

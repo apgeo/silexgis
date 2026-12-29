@@ -135,8 +135,8 @@ export default function CandidateReviewMap({ candidates, focusedId, onPick, pict
     });
     return () => {
       layers.forEach((layer) => {
-        // The map may have gone first and taken its layers with it.
-        map.current?.removeLayer(layer);
+        // Harmless on a map that has gone first.
+        instance.removeLayer(layer);
         layer.dispose();
       });
     };

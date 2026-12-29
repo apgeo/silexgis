@@ -4,8 +4,7 @@ import { Alert, Card, Col, Empty, Row, Statistic, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../api/client.ts';
-import { useClosestApproach } from '../../api/hooks.ts';
-import type { components } from '../../api/schema';
+import { useClosestApproach, type ClosestApproachInput } from '../../api/hooks.ts';
 import ObjectSelector from '../../components/selector/ObjectSelector.tsx';
 import type { SelectorScope } from '../../filters/selection.ts';
 import {
@@ -96,8 +95,6 @@ export default function CaveClosestApproachSection({ caveId }: CaveClosestApproa
     </Card>
   );
 }
-
-type ClosestApproachInput = components['schemas']['ClosestApproachInputDto'];
 
 interface BodyProps {
   data: ReturnType<typeof useClosestApproach>['data'];

@@ -35,7 +35,7 @@ import {
   registryMeasureOptions,
   writeRegistryCorrelationFilter,
   type RegistryCorrelationFilter,
-} from './registryStatisticsFilter.ts';
+} from '../../components/statistics/registryStatisticsFilter.ts';
 
 /**
  * How two measurements of a cave move together, over the caves this reader may read.

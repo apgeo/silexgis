@@ -9,7 +9,7 @@ import Button from '../../components/Button.tsx';
 import { useCaveTypes, useRegistryCategories, useRockTypes } from '../../api/hooks.ts';
 import type { RegistryCategoryGroup } from '../../api/hooks.ts';
 import { useSearchParamsAtOnce } from '../../hooks/useSearchParamsAtOnce.ts';
-import { boxOf } from './categoryBox.ts';
+import { boxOf } from '../../components/statistics/categoryBox.ts';
 import RegistryScopeControls from './RegistryScopeControls.tsx';
 import { SummaryBoxChart } from '../../components/statistics/DistributionCharts.tsx';
 import {
@@ -19,7 +19,7 @@ import {
   registryMeasureOptions,
   writeRegistryCategoriesFilter,
   type RegistryCategoriesFilter,
-} from './registryStatisticsFilter.ts';
+} from '../../components/statistics/registryStatisticsFilter.ts';
 
 const figure = (value: number | null) =>
   value === null ? '' : value.toLocaleString(undefined, { maximumFractionDigits: Math.abs(value) < 10 ? 2 : 1 });

@@ -4,7 +4,7 @@ import { App } from 'antd';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 
-import type { RegistryScope } from './registryStatisticsFilter.ts';
+import type { RegistryScope } from '../../components/statistics/registryStatisticsFilter.ts';
 
 /**
  * The narrowing every registry screen shares. What can go wrong here is a control that applies

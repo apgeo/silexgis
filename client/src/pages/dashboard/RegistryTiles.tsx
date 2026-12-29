@@ -24,7 +24,7 @@ import { distributionBars } from '../../components/statistics/registryDistributi
 import { cavePoints, tripPoints } from '../../components/statistics/registryTimeline.ts';
 import { YearSeriesChart } from '../../components/statistics/YearSeriesChart.tsx';
 import { roundToSize } from '../../i18n/numberFormat.ts';
-import { boxOf } from '../statistics/categoryBox.ts';
+import { boxOf } from '../../components/statistics/categoryBox.ts';
 import {
   readRegistryCategoriesFilter,
   readRegistryCorrelationFilter,
@@ -35,12 +35,12 @@ import {
   writeRegistryCategoriesFilter,
   writeRegistryCorrelationFilter,
   writeRegistryDistributionFilter,
-} from '../statistics/registryStatisticsFilter.ts';
+} from '../../components/statistics/registryStatisticsFilter.ts';
 import {
   readRegistryTimelineFilter,
   registryTimelineQuery,
   writeRegistryTimelineFilter,
-} from '../statistics/registryTimelineFilter.ts';
+} from '../../components/statistics/registryTimelineFilter.ts';
 
 const HEIGHT = 260;
 

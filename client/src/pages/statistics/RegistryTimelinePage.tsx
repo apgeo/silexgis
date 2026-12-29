@@ -23,7 +23,7 @@ import {
   writeRegistryTimelineFilter,
   type RegistryTimelineFilter,
   type TimelineScopeKind,
-} from './registryTimelineFilter.ts';
+} from '../../components/statistics/registryTimelineFilter.ts';
 
 const AREA_SCOPES = anchorScopes('area').filter((scope) => scope.id === 'areas');
 

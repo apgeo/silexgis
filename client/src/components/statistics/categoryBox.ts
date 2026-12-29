@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { RegistryCategoryGroup } from '../../api/hooks.ts';
-import type { FiveNumber } from '../../components/statistics/distributions.ts';
+import type { FiveNumber } from './distributions.ts';
 
 /** A group's box, or null where the answer withheld it. */
 export function boxOf(group: RegistryCategoryGroup): FiveNumber | null {

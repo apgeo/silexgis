@@ -43,7 +43,7 @@ import {
   registryMeasureOptions,
   writeRegistryDistributionFilter,
   type RegistryDistributionFilter,
-} from './registryStatisticsFilter.ts';
+} from '../../components/statistics/registryStatisticsFilter.ts';
 
 /**
  * How one measurement is spread across the registry, over the caves this reader may read.

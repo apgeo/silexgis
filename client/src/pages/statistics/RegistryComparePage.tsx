@@ -20,7 +20,7 @@ import {
   RegistryMeasureNames,
   RegistryMeasureSources,
   writeComparedCaves,
-} from './registryStatisticsFilter.ts';
+} from '../../components/statistics/registryStatisticsFilter.ts';
 
 /** Caves and nothing else: only a cave has measurements to set beside another's. */
 const CaveScopes = anchorScopes('object').filter((scope) => scope.id === 'caves');

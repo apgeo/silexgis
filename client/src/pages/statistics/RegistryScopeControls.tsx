@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { useCaveTypes, useRegistryFacets, useRockTypes } from '../../api/hooks.ts';
 import ObjectSelector from '../../components/selector/ObjectSelector.tsx';
 import { anchorScopes } from '../../filters/spatial.ts';
-import { registryScopeQuery, type RegistryScope } from './registryStatisticsFilter.ts';
+import { registryScopeQuery, type RegistryScope } from '../../components/statistics/registryStatisticsFilter.ts';
 
 interface RegistryScopeControlsProps {
   /** The narrowing in force, as the address carries it. */

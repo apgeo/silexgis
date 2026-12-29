@@ -571,6 +571,9 @@ export function useFeatureMorphometry(id: string | undefined, enabled = true) {
  */
 export type ClosestApproach = components['schemas']['ClosestApproachDto'];
 
+/** The line work of one cave that the closest approach was measured on. */
+export type ClosestApproachInput = components['schemas']['ClosestApproachInputDto'];
+
 /**
  * Asks how close two caves come.
  *
