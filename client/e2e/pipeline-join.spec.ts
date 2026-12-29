@@ -81,7 +81,7 @@ test('a survey is joined to a project by keyboard alone, from the repository to 
   // It is there again after a reload, and is gone on with from the survey's own page.
   await page.reload();
   await expect(page.getByTestId('join-station-project')).toContainText('12@north.system', { timeout: 60_000 });
-  await gotoRoute(page, `/survey-uploads/${parts.uploadId}`);
+  await gotoRoute(page, parts.surveyPage);
   await expect(page.getByTestId('survey-upload-join')).toHaveText('Go on with the join', { timeout: 30_000 });
 });
 

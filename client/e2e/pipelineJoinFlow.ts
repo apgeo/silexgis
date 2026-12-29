@@ -67,6 +67,8 @@ export interface JoinParts {
   projectId: string;
   uploadId: string;
   surveyTitle: string;
+  /** The path of the page of the survey's upload. */
+  surveyPage: string;
 }
 
 /** What a spec made, taken away again by {@link removeParts}. */
@@ -125,7 +127,7 @@ export async function caveWithProjectAndSurvey(page: Page, testInfo: TestInfo): 
     { name: archiveName, bytes: readFileSync(archivePath), role: 'archive' },
     { name: 'branch.th', bytes: Buffer.from(BRANCH, 'utf8'), role: 'therionSource' },
   ];
-  const upload = await asPerson<{ id: string }>(page, 'POST', '/api/v1/survey-uploads', {
+  const upload = await asPerson<{ id: string; statusPageUrl: string }>(page, 'POST', '/api/v1/survey-uploads', {
     source: 'topodroid',
     client: { name: 'TopoDroid', version: '6.5.34' },
     cave: { id: cave.id },
@@ -134,7 +136,7 @@ export async function caveWithProjectAndSurvey(page: Page, testInfo: TestInfo): 
     files: files.map(({ name, bytes, role }) => ({ name, size: bytes.length, role })),
     pipeline: { compile: false },
   });
-  const parts = { caveId: cave.id, projectId: project.id, uploadId: upload.id, surveyTitle };
+  const parts = { caveId: cave.id, projectId: project.id, uploadId: upload.id, surveyTitle, surveyPage: new URL(upload.statusPageUrl, 'http://route.invalid').pathname };
   made.push(parts);
   for (const { name, bytes } of files) {
     await asPerson(page, 'PUT', `/api/v1/survey-uploads/${upload.id}/files/${encodeURIComponent(name)}`, bytes, {
