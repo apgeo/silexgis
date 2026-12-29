@@ -22,12 +22,13 @@ export interface UploadProgress {
  * Resolves with the answer's body. A refusal is thrown as the same {@link ApiError} the typed
  * client throws, with the problem's code and detail when the server wrote one; a request that
  * never got an answer (the connection dropped, the browser went offline) is thrown with status 0;
- * one stopped through `signal` rejects with an `AbortError`.
+ * one stopped through `signal` rejects with an `AbortError`. `ifMatch` is the version of the record
+ * the file is for, as it was last read: the server refuses the file when the record has changed since.
  */
 export async function uploadWithProgress<T>(
   path: string,
   form: FormData,
-  options: { onProgress?: (progress: UploadProgress) => void; signal?: AbortSignal } = {},
+  options: { onProgress?: (progress: UploadProgress) => void; signal?: AbortSignal; ifMatch?: string } = {},
 ): Promise<T> {
   const user = await userManager.getUser();
   const bearer = user?.access_token ? `Bearer ${user.access_token}` : undefined;
@@ -65,7 +66,7 @@ function sendOnce(
   path: string,
   form: FormData,
   authorization: string | undefined,
-  { onProgress, signal }: { onProgress?: (progress: UploadProgress) => void; signal?: AbortSignal },
+  { onProgress, signal, ifMatch }: { onProgress?: (progress: UploadProgress) => void; signal?: AbortSignal; ifMatch?: string },
 ): Promise<Answer> {
   return new Promise<Answer>((resolve, reject) => {
     const request = new XMLHttpRequest();
@@ -78,6 +79,9 @@ function sendOnce(
       request.setRequestHeader('Accept-Language', language);
     }
     request.setRequestHeader('Accept', 'application/json');
+    if (ifMatch) {
+      request.setRequestHeader('If-Match', ifMatch);
+    }
 
     request.upload.onprogress = (event) => {
       if (event.lengthComputable) {

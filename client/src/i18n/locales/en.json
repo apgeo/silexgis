@@ -1932,9 +1932,10 @@
         "unreadable": "The file could not be read in the format its name says.",
         "notDelimited": "The file is not a table with a separator the server recognises.",
         "shapefileIncomplete": "The archive has no complete shapefile. Put the .shp, .shx, .dbf and .prj files of each layer together at the top of one .zip.",
-        "shapefileNoCrs": "The shapefile does not say which coordinate system it is in. Add its .prj file to the .zip.",
+        "shapefileNoCrs": "The shapefile does not say which coordinate system it is in. Add its .prj file to the .zip, with exactly the same name as the .shp.",
         "shapefileNotAccepted": "The archive cannot be read, or it holds more files or more data than a layer may.",
         "formatChanged": "Replace the file with one of the same format.",
+        "columnsMissing": "This table does not have the columns the layer is read by. Name its columns as they were, or upload it as a new layer.",
         "stopped": "The upload was stopped.",
         "connection": "The connection to the server was lost before the file was sent. Try again.",
         "signedOut": "Your sign-in has expired. Sign in again and retry.",
@@ -2115,9 +2116,25 @@
     "tabImports": "Imports",
     "replaceFile": "Replace file…",
     "replaceQueued": "The sheet is being drawn from the new file.",
-    "layerReplaceQueued": "{{name}} is being read from the new file. Its style, audience and cave stay as they are.",
+    "layerReplaceQueued": "The new file of {{name}} is being read. Until then the layer is drawn as it was; its style, audience and cave stay as they are.",
     "sourceKindChanged": "Replace a PDF with a PDF, and a picture with a picture.",
-    "replacedByRepository": "A repository writes this. The next publication will replace it again."
+    "replacedByRepository": "A repository writes this. The next publication will replace it again.",
+    "replacement": {
+      "pending": "A new file is being read",
+      "failed": "The new file was not taken"
+    },
+    "replaceLayer": {
+      "title": "Replace the layer's file?",
+      "question": "The layer {{layer}} will be drawn from the file {{file}}. Until that file has been read, and if it cannot be read, the layer stays as it is.",
+      "seenBy": {
+        "private": "Only its owner sees this layer, and whoever a rule gives it to.",
+        "cavingGroup": "The members of its caving group see this layer.",
+        "authenticated": "Everybody who is signed in sees this layer.",
+        "public": "Everybody sees this layer, also without an account."
+      },
+      "protected": "The file is not checked for whose cave it draws. A drawing of a cave with a protected location would be shown to all of them.",
+      "confirm": "Replace the file"
+    }
   },
   "mapEdit": {
     "phoneStart": "Edit",

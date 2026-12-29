@@ -32,7 +32,6 @@ import Button from '../../components/Button.tsx';
 import UploadDropzone from '../../components/geodata/UploadDropzone.tsx';
 import { geofileUploadLine } from '../../components/geodata/uploadFollowUp.ts';
 import CavingGroupPicker from '../../components/cavingGroups/CavingGroupPicker.tsx';
-import { uploadErrorText } from '../../components/geodata/uploadErrorText.ts';
 import { refusalText } from '../../components/geodata/refusalText.ts';
 import { isConcurrencyConflict } from '../../api/client.ts';
 import { useTranslation } from 'react-i18next';
@@ -43,7 +42,6 @@ import {
   useDeleteGeofile,
   useGeofileForEdit,
   useGeofiles,
-  useReplaceGeofileFile,
   useUpdateGeofile,
   useUploadGeofile,
   type GeofileInfo,
@@ -58,6 +56,7 @@ import GeofileEncodingDialog from './GeofileEncodingDialog.tsx';
 import ImportBatchesTab from './ImportBatchesTab.tsx';
 import RasterMapsTab from './RasterMapsTab.tsx';
 import ReplaceFileTooltip from './ReplaceFileTooltip.tsx';
+import ReplaceLayerFileModal from './ReplaceLayerFileModal.tsx';
 import HiddenTitle from '../../components/a11y/HiddenTitle.tsx';
 import { EntityWrittenBy } from '../../components/pipelines/WrittenByRepository.tsx';
 
@@ -85,7 +84,8 @@ const REPLACEMENT_FILES: Record<GeofileInfo['format'], string> = {
   wkb: '.wkb',
 };
 
-const isBeingRead = (geofile: GeofileInfo) => geofile.importStatus === 'uploaded' || geofile.importStatus === 'importing';
+const isBeingRead = (geofile: GeofileInfo) =>
+  geofile.importStatus === 'uploaded' || geofile.importStatus === 'importing' || geofile.replacementPending;
 
 interface EditFormValues {
   name: string;
@@ -123,9 +123,9 @@ export default function GeodataPage() {
   const upload = useUploadGeofile();
   const update = useUpdateGeofile();
   const remove = useDeleteGeofile();
-  const replaceFile = useReplaceGeofileFile();
   const setGeofileVisible = useWorkspaceStore((s) => s.setGeofileVisible);
   const [editing, setEditing] = useState<GeofileInfo | null>(null);
+  const [replacing, setReplacing] = useState<{ layer: GeofileInfo; file: File } | null>(null);
   const [encodingOf, setEncodingOf] = useState<GeofileInfo | null>(null);
   const [form] = Form.useForm<EditFormValues>();
 
@@ -208,15 +208,6 @@ export default function GeodataPage() {
       if (!isConcurrencyConflict(error)) {
         message.error(refusalText(error, t, 'common.saveFailed'));
       }
-    }
-  };
-
-  const onReplaceFile = async (geofile: GeofileInfo, file: File) => {
-    try {
-      await replaceFile.mutateAsync({ id: geofile.id, file });
-      message.success(t('geodata.layerReplaceQueued', { name: geofile.name }));
-    } catch (error) {
-      message.error(uploadErrorText(error, t));
     }
   };
 
@@ -334,11 +325,27 @@ export default function GeodataPage() {
           {
             title: t('geodata.status'),
             dataIndex: 'importStatus',
-            width: 140,
+            width: 190,
             render: (status: string, record) => (
-              <Tooltip title={record.importError}>
-                <Tag color={statusColor[status]}>{t(`geodata.statusValues.${status}`)}</Tag>
-              </Tooltip>
+              // A new file is told of beside the status, never instead of it: the layer goes on being
+              // drawn from the file it has until the new one has been read.
+              <Flex vertical gap={4} align="start">
+                <Tooltip title={record.importError}>
+                  <Tag color={statusColor[status]}>{t(`geodata.statusValues.${status}`)}</Tag>
+                </Tooltip>
+                {record.replacementPending && (
+                  <Tag color="processing" data-testid={`geodata-replacement-${record.id}`}>
+                    {t('geodata.replacement.pending')}
+                  </Tag>
+                )}
+                {record.replacementError && (
+                  <Tooltip title={record.replacementError}>
+                    <Tag color="warning" tabIndex={0} data-testid={`geodata-replacement-${record.id}`}>
+                      {t('geodata.replacement.failed')}
+                    </Tag>
+                  </Tooltip>
+                )}
+              </Flex>
             ),
           },
           {
@@ -412,7 +419,7 @@ export default function GeodataPage() {
                         showUploadList={false}
                         disabled={isBeingRead(record)}
                         beforeUpload={(file) => {
-                          void onReplaceFile(record, file);
+                          setReplacing({ layer: record, file });
                           return false;
                         }}
                       >
@@ -511,6 +518,8 @@ export default function GeodataPage() {
         </Form>
         </Spin>
       </Modal>
+
+      {replacing && <ReplaceLayerFileModal layer={replacing.layer} file={replacing.file} onClose={() => setReplacing(null)} />}
 
       <GeofileEncodingDialog geofile={encodingOf} onClose={() => setEncodingOf(null)} />
     </>

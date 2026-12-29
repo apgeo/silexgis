@@ -1932,9 +1932,10 @@
         "unreadable": "Fișierul nu a putut fi citit în formatul indicat de numele lui.",
         "notDelimited": "Fișierul nu este un tabel cu un separator recunoscut de server.",
         "shapefileIncomplete": "Arhiva nu conține un shapefile complet. Pune fișierele .shp, .shx, .dbf și .prj ale fiecărui strat împreună, direct în rădăcina unui .zip.",
-        "shapefileNoCrs": "Shapefile-ul nu spune în ce sistem de coordonate este. Adaugă fișierul lui .prj în .zip.",
+        "shapefileNoCrs": "Shapefile-ul nu spune în ce sistem de coordonate este. Adaugă fișierul lui .prj în .zip, cu exact același nume ca fișierul .shp.",
         "shapefileNotAccepted": "Arhiva nu poate fi citită sau conține mai multe fișiere ori mai multe date decât poate avea un strat.",
         "formatChanged": "Înlocuiește fișierul cu unul în același format.",
+        "columnsMissing": "Acest tabel nu are coloanele după care se citește stratul. Numește-i coloanele cum erau înainte sau încarcă-l ca strat nou.",
         "stopped": "Încărcarea a fost oprită.",
         "connection": "Legătura cu serverul s-a pierdut înainte ca fișierul să fie trimis. Încearcă din nou.",
         "signedOut": "Autentificarea a expirat. Autentifică-te din nou și reîncearcă.",
@@ -2115,9 +2116,25 @@
     "tabImports": "Importuri",
     "replaceFile": "Înlocuiește fișierul…",
     "replaceQueued": "Planșa se desenează din noul fișier.",
-    "layerReplaceQueued": "{{name}} se citește din noul fișier. Stilul, cine îl vede și peștera rămân neschimbate.",
+    "layerReplaceQueued": "Se citește noul fișier pentru {{name}}. Până atunci stratul este desenat ca înainte; stilul, cine îl vede și peștera rămân neschimbate.",
     "sourceKindChanged": "Înlocuiți un PDF cu un PDF și o imagine cu o imagine.",
-    "replacedByRepository": "Acesta este scris de un depozit. Următoarea publicare îl va înlocui din nou."
+    "replacedByRepository": "Acesta este scris de un depozit. Următoarea publicare îl va înlocui din nou.",
+    "replacement": {
+      "pending": "Se citește un fișier nou",
+      "failed": "Fișierul nou nu a fost preluat"
+    },
+    "replaceLayer": {
+      "title": "Înlocuiești fișierul stratului?",
+      "question": "Stratul {{layer}} va fi desenat din fișierul {{file}}. Până când fișierul este citit, și dacă nu poate fi citit, stratul rămâne cum este.",
+      "seenBy": {
+        "private": "Stratul îl vede doar proprietarul lui și cine îl primește printr-o regulă.",
+        "cavingGroup": "Stratul îl văd membrii grupului lui de speologie.",
+        "authenticated": "Stratul îl vede oricine este autentificat.",
+        "public": "Stratul îl vede oricine, și fără cont."
+      },
+      "protected": "Nu se verifică a cui peșteră este desenată în fișier. Un desen al unei peșteri cu localizarea protejată ar fi arătat tuturor acestora.",
+      "confirm": "Înlocuiește fișierul"
+    }
   },
   "mapEdit": {
     "phoneStart": "Editează",

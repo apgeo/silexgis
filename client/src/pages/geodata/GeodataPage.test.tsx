@@ -15,7 +15,7 @@ const downloadFile = vi.fn();
 const replaceMutate = vi.fn();
 let writtenBy: { projectName: string; lastRelease: number } | null = null;
 let rows: ((page: number) => GeofileInfo[]) | null = null;
-let forEdit: { data?: { value: GeofileInfo; version?: string }; isLoading: boolean; isError: boolean } = {
+let forEdit: { data?: { value: GeofileInfo; version?: string }; isLoading: boolean; isError: boolean; refetch?: () => void } = {
   isLoading: true,
   isError: false,
 };
@@ -28,6 +28,8 @@ const row = (n: number): GeofileInfo =>
     description: null,
     format: 'gpx',
     importStatus: 'imported',
+    replacementPending: false,
+    replacementError: null,
     visibility: 'private',
     cavingGroupId: null,
     style: null,
@@ -224,15 +226,40 @@ describe('GeodataPage', () => {
     return input as HTMLInputElement;
   };
 
-  it("replaces a layer's file in place with one of the same format", async () => {
+  const now = (over: Partial<GeofileInfo> = {}, version = '"7"') => {
+    const refetch = vi.fn();
+    forEdit = { data: { value: { ...row(1), ...over } as GeofileInfo, version }, isLoading: false, isError: false, refetch };
+    return refetch;
+  };
+
+  it("asks before a layer's file is replaced, naming the file, the layer and who sees it, and sends the version it asked about", async () => {
     rows = () => [{ ...row(1), format: 'shapefile' } as GeofileInfo];
+    now({ visibility: 'authenticated' });
     replaceMutate.mockResolvedValue(row(1));
     show();
     const file = new File(['x'], 'plan.zip');
     const input = await chooseFile('geo-1', file);
     expect(input.accept).toBe('.zip');
-    await waitFor(() => expect(replaceMutate).toHaveBeenCalledWith({ id: 'geo-1', file }));
+    const dialog = await screen.findByTestId('replace-layer-dialog');
+    expect(dialog.textContent).toContain('plan.zip');
+    expect(dialog.textContent).toContain('Fișier 1');
+    expect(screen.getByTestId('replace-layer-audience').textContent).toBe(i18n.t('geodata.replaceLayer.seenBy.authenticated'));
+    expect(dialog.textContent).toContain(i18n.t('geodata.replaceLayer.protected'));
+    expect(replaceMutate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('replace-layer-confirm'));
+    await waitFor(() => expect(replaceMutate).toHaveBeenCalledWith({ id: 'geo-1', file, version: '"7"' }));
     expect(await screen.findByText(i18n.t('geodata.layerReplaceQueued', { name: 'Fișier 1' }))).toBeTruthy();
+  });
+
+  it('asks again about the layer as it is now when somebody changed it meanwhile', async () => {
+    const refetch = now();
+    replaceMutate.mockRejectedValue(new ApiError(412, 'concurrency.version_mismatch'));
+    show();
+    await chooseFile('geo-11', new File(['x'], 'a.gpx'));
+    fireEvent.click(await screen.findByTestId('replace-layer-confirm'));
+    await waitFor(() => expect(refetch).toHaveBeenCalled());
+    expect(screen.getByTestId('replace-layer-dialog')).toBeTruthy();
+    expect(screen.queryByTestId('replace-layer-failure')).toBeNull();
   });
 
   it.each([
@@ -240,11 +267,32 @@ describe('GeodataPage', () => {
     ['geofile.shapefile_incomplete', 'shapefileIncomplete'],
     ['geofile.shapefile_not_accepted', 'shapefileNotAccepted'],
     ['geofile.format_changed', 'formatChanged'],
+    ['geofile.columns_missing', 'columnsMissing'],
   ])('says in plain words why a file was not taken: %s', async (code, key) => {
+    now();
     replaceMutate.mockRejectedValue(new ApiError(400, code));
     show();
     await chooseFile('geo-11', new File(['x'], 'a.gpx'));
-    expect(await screen.findByText(i18n.t(`geodata.upload.errors.${key}`))).toBeTruthy();
+    fireEvent.click(await screen.findByTestId('replace-layer-confirm'));
+    expect((await screen.findByTestId('replace-layer-failure')).textContent).toContain(i18n.t(`geodata.upload.errors.${key}`));
+  });
+
+  it('says beside a layer that a new file is being read or was not taken, and goes on offering it to the map', async () => {
+    rows = () => [
+      { ...row(1), replacementPending: true } as GeofileInfo,
+      { ...row(2), replacementError: 'No readable features.' } as GeofileInfo,
+      row(3),
+    ];
+    show();
+    expect((await screen.findByTestId('geodata-replacement-geo-1')).textContent).toBe(i18n.t('geodata.replacement.pending'));
+    expect(screen.getByTestId('geodata-replacement-geo-2').textContent).toBe(i18n.t('geodata.replacement.failed'));
+    expect(screen.queryByTestId('geodata-replacement-geo-3')).toBeNull();
+    for (const button of screen.getAllByRole('button', { name: i18n.t('geodata.showOnMap') })) {
+      expect(button).toBeEnabled();
+    }
+    // One reading at a time; a file that was not taken may be followed by another at once.
+    expect(screen.getByTestId('geodata-replace-file-geo-1')).toBeDisabled();
+    expect(screen.getByTestId('geodata-replace-file-geo-2')).toBeEnabled();
   });
 
   it('holds the replacement back while the layer is being read, and says when a repository will replace the file again', async () => {

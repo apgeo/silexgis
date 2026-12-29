@@ -20,7 +20,7 @@ export function useGeofiles(params: GeofileListParams, pollWhileImporting = fals
     refetchInterval: pollWhileImporting
       ? (query) =>
           query.state.data?.items.some(
-            (g) => g.importStatus === 'uploaded' || g.importStatus === 'importing',
+            (g) => g.importStatus === 'uploaded' || g.importStatus === 'importing' || g.replacementPending,
           )
             ? 2000
             : false
@@ -63,14 +63,17 @@ export function useUploadGeofile() {
   });
 }
 
-/** Reads a layer from another file of the same format in place: its id, style, audience and cave stay. */
+/**
+ * Reads a layer from another file of the same format in place: its id, style, audience and cave stay.
+ * `version` is the one the person was shown when they agreed to it; a layer changed since is refused.
+ */
 export function useReplaceGeofileFile() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, file }: { id: string; file: File }): Promise<GeofileInfo> => {
+    mutationFn: ({ id, file, version }: { id: string; file: File; version?: string }): Promise<GeofileInfo> => {
       const form = new FormData();
       form.append('file', file, file.name);
-      return uploadWithProgress<GeofileInfo>(`/api/v1/geofiles/${encodeURIComponent(id)}/file`, form);
+      return uploadWithProgress<GeofileInfo>(`/api/v1/geofiles/${encodeURIComponent(id)}/file`, form, { ifMatch: version });
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['geofiles'] });

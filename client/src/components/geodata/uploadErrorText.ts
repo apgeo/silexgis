@@ -17,6 +17,7 @@ const BY_CODE: Record<string, string> = {
   'geofile.shapefile_no_crs': 'geodata.upload.errors.shapefileNoCrs',
   'geofile.shapefile_not_accepted': 'geodata.upload.errors.shapefileNotAccepted',
   'geofile.format_changed': 'geodata.upload.errors.formatChanged',
+  'geofile.columns_missing': 'geodata.upload.errors.columnsMissing',
   'geofile.import_in_progress': 'geodata.refusals.busy',
   'georeferenced_map.busy': 'geodata.refusals.busy',
   'georeferenced_map.source_kind_changed': 'geodata.sourceKindChanged',
