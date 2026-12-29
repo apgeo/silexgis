@@ -6193,6 +6193,25 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnName("counts")
                         .HasDefaultValueSql("'{}'::jsonb");
 
+                    b.Property<string>("DrawnError")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("drawn_error");
+
+                    b.Property<Guid?>("DrawnModelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("drawn_model_id");
+
+                    b.Property<DateTimeOffset?>("DrawnModelReadAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("drawn_model_read_at");
+
+                    b.Property<string>("DrawnSha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .HasColumnName("drawn_sha256")
+                        .IsFixedLength();
+
                     b.Property<string>("ErrorCode")
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)")
@@ -6237,6 +6256,9 @@ namespace SilexGis.Infrastructure.Migrations
 
                     b.HasIndex(new[] { "AllowedBy" }, "ix_pipeline_data_states_allowed_by")
                         .HasDatabaseName("ix_pipeline_data_states_allowed_by");
+
+                    b.HasIndex(new[] { "DrawnModelId" }, "ix_pipeline_data_states_drawn_model_id")
+                        .HasDatabaseName("ix_pipeline_data_states_drawn_model_id");
 
                     b.HasIndex(new[] { "FilterModelId" }, "ix_pipeline_data_states_filter_model_id")
                         .HasDatabaseName("ix_pipeline_data_states_filter_model_id");
@@ -7414,6 +7436,11 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("decided_by");
 
+                    b.Property<decimal?>("ExploredM")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("explored_m");
+
                     b.Property<Guid?>("FeatureId")
                         .HasColumnType("uuid")
                         .HasColumnName("feature_id");
@@ -7422,6 +7449,11 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("smallint")
                         .HasColumnName("kind");
 
+                    b.Property<string>("LeadText")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("lead_text");
+
                     b.Property<Guid>("PipelineProjectId")
                         .HasColumnType("uuid")
                         .HasColumnName("pipeline_project_id");
@@ -7429,6 +7461,12 @@ namespace SilexGis.Infrastructure.Migrations
                     b.Property<bool>("Present")
                         .HasColumnType("boolean")
                         .HasColumnName("present");
+
+                    b.Property<short>("Source")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)0)
+                        .HasColumnName("source");
 
                     b.Property<short>("State")
                         .HasColumnType("smallint")
@@ -7439,6 +7477,11 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasMaxLength(400)
                         .HasColumnType("character varying(400)")
                         .HasColumnName("station_name");
+
+                    b.Property<string>("SurveyLabel")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("survey_label");
 
                     b.Property<string>("TargetId")
                         .IsRequired()
@@ -7456,12 +7499,16 @@ namespace SilexGis.Infrastructure.Migrations
                     b.HasIndex(new[] { "DecidedBy" }, "ix_pipeline_station_bindings_decided_by")
                         .HasDatabaseName("ix_pipeline_station_bindings_decided_by");
 
+                    b.HasIndex(new[] { "PipelineProjectId", "TargetId" }, "ix_pipeline_station_bindings_target")
+                        .HasDatabaseName("ix_pipeline_station_bindings_target");
+
                     b.HasIndex(new[] { "FeatureId" }, "ix_pipeline_station_bindings_feature_id")
                         .HasDatabaseName("ix_pipeline_station_bindings_feature_id");
 
                     b.HasIndex(new[] { "PipelineProjectId", "TargetId", "Kind", "StationName" }, "ux_pipeline_station_bindings_station")
                         .IsUnique()
-                        .HasDatabaseName("ux_pipeline_station_bindings_station");
+                        .HasDatabaseName("ux_pipeline_station_bindings_station")
+                        .HasFilter("source = 0");
 
                     b.ToTable("pipeline_station_bindings", (string)null);
                 });
@@ -15141,6 +15188,12 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasForeignKey("AllowedBy")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_pipeline_data_states_users_allowed_by");
+
+                    b.HasOne("SilexGis.Domain.Entities.SurveyModel", null)
+                        .WithMany()
+                        .HasForeignKey("DrawnModelId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_pipeline_data_states_survey_models_drawn_model_id");
 
                     b.HasOne("SilexGis.Domain.Entities.SurveyModel", null)
                         .WithMany()

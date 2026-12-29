@@ -271,12 +271,12 @@ public static class SurveyEvidence
         return names;
     }
 
-    /// <summary>The counts as the state stores them.</summary>
-    public static string CountsJson(SurveyEvidenceCounts counts)
+    /// <summary>The counts as the state stores them, with how many lines of the list of continuations could not be read.</summary>
+    public static string CountsJson(SurveyEvidenceCounts counts, int drawnUnreadable = 0)
     {
         ArgumentNullException.ThrowIfNull(counts);
         return JsonSerializer.Serialize(
-            new { surveys = counts.Surveys, people = counts.People, sessions = counts.Sessions, leftOut = counts.LeftOut, mayIncludeOtherSurveys = counts.MayIncludeOtherSurveys },
+            new { surveys = counts.Surveys, people = counts.People, sessions = counts.Sessions, leftOut = counts.LeftOut, mayIncludeOtherSurveys = counts.MayIncludeOtherSurveys, drawnUnreadable },
             Json);
     }
 }

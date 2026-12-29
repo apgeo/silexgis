@@ -33,6 +33,9 @@ function station(id: string, name: string, extra: Row = {}): Row {
     id,
     targetId: 'main',
     kind: 'entrance',
+    source: 'station',
+    text: null,
+    exploredM: null,
     stationName: name,
     surveyPath: 'invented.main',
     present: true,
@@ -71,6 +74,9 @@ function target(extra: Row = {}): Row {
     georeferenced: true,
     mayIncludeOtherSurveys: false,
     leftOut: 0,
+    drawnLeads: 'read',
+    drawnLeadsError: null,
+    drawnLeadsUnreadable: 0,
     ...extra,
   };
 }
@@ -194,6 +200,57 @@ describe("the survey's stations on a repository's card", () => {
     show(false, 'lead');
     await screen.findByText('lead.1');
     expect(screen.queryByRole('button', { name: 'Ignore' })).toBeNull();
+  });
+
+  it('lists a way on drawn on a map by its text, and adds it at its nearest station after saying the place is approximate', async () => {
+    answer([station('d1', 'main.7', { kind: 'lead', source: 'drawing', text: 'Invented low crawl', exploredM: 12, verdict: 'new' })]);
+    put.mockResolvedValue(ok(station('d1', 'main.7', { kind: 'lead', source: 'drawing', state: 'bound' })));
+    show(true, 'lead');
+
+    const row = (await screen.findByText('Invented low crawl')).closest('tr')!;
+    expect(row.textContent).toContain('Drawn on a map, near station main.7: the place is approximate');
+    expect(row.textContent).toContain('Explored for 12 m, not surveyed');
+    fireEvent.click(within(row).getByRole('button', { name: 'Add as a lead…' }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.textContent).toContain('It will be placed at station main.7, the nearest one');
+    expect((within(dialog).getByLabelText('Name') as HTMLInputElement).value).toBe('Invented low crawl');
+    expect(put).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add and bind' }));
+
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+    expect((put.mock.calls[0] as [string, { body: unknown }])[1].body).toEqual({
+      action: 'create',
+      name: 'Invented low crawl',
+      confirmFar: false,
+      featureId: null,
+    });
+  });
+
+  it('offers no adding for a drawn way on with no station near it', async () => {
+    answer([station('d2', '', { kind: 'lead', source: 'drawing', text: 'Invented pit', verdict: null, caveDistanceM: null })]);
+    show(true, 'lead');
+
+    const row = (await screen.findByText('Invented pit')).closest('tr')!;
+    expect(row.textContent).toContain('no station of the survey is known near it');
+    expect(within(row).queryByRole('button', { name: 'Add as a lead…' })).toBeNull();
+    expect(within(row).getByRole('button', { name: 'Ignore' })).toBeTruthy();
+  });
+
+  it.each([
+    [{ drawnLeads: 'none' }, /add the output “List of continuations \(HTML\)” to the pipeline file/],
+    [{ drawnLeads: 'waiting' }, /are read once the survey's model has been read/],
+    [{ drawnLeads: 'failed', drawnLeadsError: 'pipeline_data.drawn_too_large' }, /could not be read, so the ones from before are shown. The list is too large to read./],
+    [{ drawnLeadsUnreadable: 1 }, /1 line of the list of ways on could not be read/],
+  ])('says above the leads where the drawn ones stand: %j', async (state, said) => {
+    answer([], target(state));
+    show(true, 'lead');
+    expect(await screen.findByText(said)).toBeTruthy();
+    cleanup();
+
+    // The entrances' list has nothing to say about them.
+    show(true, 'entrance');
+    await screen.findByRole('table');
+    expect(screen.queryByText(said)).toBeNull();
   });
 
   it('speaks Romanian, to the person as tu', async () => {

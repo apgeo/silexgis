@@ -86,6 +86,8 @@ internal static class PipelineDataMapping
             var counts = Counts(state?.Counts);
             var allowed = state?.AllowedAt is not null;
             var stations = await StationBindings.StateAsync(db, project.Id, targetId, state, ct);
+            var list = await StationBindings.LiveListAsync(db, project.Id, targetId, ct);
+            var listRead = list is not null && state is not null && DrawnLeadEvidence.IsRead(state, list);
             answer.Add(new TargetDataDto(
                 targetId,
                 Asked: !allowed && (output is not null || state?.Status == PipelineDataStatus.Asked),
@@ -107,7 +109,10 @@ internal static class PipelineDataMapping
                 Refreshing: false,
                 Georeferenced: figures.TryGetValue(targetId, out var targetFigures) && StationBindings.Georeferenced(targetFigures, targetId),
                 MayIncludeOtherSurveys: counts.MayIncludeOtherSurveys,
-                LeftOut: counts.LeftOut));
+                LeftOut: counts.LeftOut,
+                DrawnLeads: list is null ? "none" : !listRead ? "waiting" : state!.DrawnError is null ? "read" : "failed",
+                DrawnLeadsError: listRead ? state!.DrawnError : null,
+                DrawnLeadsUnreadable: listRead ? counts.DrawnUnreadable : 0));
         }
 
         return new PipelineDataDto(answer);
@@ -124,7 +129,7 @@ internal static class PipelineDataMapping
         _ => "never",
     };
 
-    private readonly record struct ReadCounts(int Surveys, int Sessions, int People, bool MayIncludeOtherSurveys, int LeftOut);
+    private readonly record struct ReadCounts(int Surveys, int Sessions, int People, bool MayIncludeOtherSurveys, int LeftOut, int DrawnUnreadable);
 
     private static ReadCounts Counts(string? json)
     {
@@ -139,7 +144,8 @@ internal static class PipelineDataMapping
             ? default
             : new ReadCounts(Whole(root, "surveys"), Whole(root, "sessions"), Whole(root, "people"),
                 root.TryGetProperty("mayIncludeOtherSurveys", out var flag) && flag.ValueKind == JsonValueKind.True,
-                Whole(root, "leftOut"));
+                Whole(root, "leftOut"),
+                Whole(root, "drawnUnreadable"));
     }
 
     private static int Whole(JsonElement root, string name) =>

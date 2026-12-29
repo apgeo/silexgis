@@ -11320,7 +11320,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A page of the survey's entrance or lead stations, with the nearest thing of the register the caller may place and the distances in whole metres — never a coordinate. */
+        /** A page of the survey's entrance or lead stations and of the leads drawn on its maps, with the nearest thing of the register the caller may place and the distances in whole metres — never a coordinate. */
         get: operations["listPipelineDataStations"];
         put?: never;
         post?: never;
@@ -21005,7 +21005,11 @@ export interface components {
             id: string;
             targetId: string;
             kind: string;
+            source: string;
             stationName: string;
+            text: null | string;
+            /** Format: double */
+            exploredM: null | number;
             surveyPath: null | string;
             present: boolean;
             state: string;
@@ -22859,6 +22863,10 @@ export interface components {
             mayIncludeOtherSurveys: boolean;
             /** Format: int32 */
             leftOut: number;
+            drawnLeads: string;
+            drawnLeadsError: null | string;
+            /** Format: int32 */
+            drawnLeadsUnreadable: number;
         };
         TargetLiveDto: {
             targetId: string;

@@ -76,6 +76,9 @@ public static class DataOutCodes
         public const string PositionImplausible = "pipeline_data.position_implausible";
         public const string StationGone = "pipeline_data.station_gone";
         public const string WrongCave = "pipeline_data.wrong_cave";
+
+        /// <summary>The drawing names no station of the model near the continuation, so it has no place to be added at.</summary>
+        public const string NoStation = "pipeline_data.no_station";
         public const string NameNotAPerson = "pipeline_data.name_not_a_person";
 
         // Why a reading of the export failed.
@@ -85,5 +88,9 @@ public static class DataOutCodes
         public const string ExportEmpty = "pipeline_data.export_empty";
         public const string FilesGone = "pipeline_data.files_gone";
         public const string ReadFailed = "pipeline_data.read_failed";
+
+        // Why the list of continuations drawn on the maps was not read; the export's reading stands.
+        public const string DrawnTooLarge = "pipeline_data.drawn_too_large";
+        public const string DrawnUnreadable = "pipeline_data.drawn_unreadable";
     }
 }

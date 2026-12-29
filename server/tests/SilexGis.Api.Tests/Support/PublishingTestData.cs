@@ -14,7 +14,7 @@ namespace SilexGis.Api.Tests.Support;
 /// <param name="Content">The file's bytes, put into the build store by their hash.</param>
 /// <param name="Path">The path the compile named; the output's id with a <c>.bin</c> ending when left out.</param>
 /// <param name="Current">For a model: whether the definition asks it to be made the cave's current one.</param>
-public sealed record MadeUpOutput(string TargetId, string OutputId, string To, byte[] Content, string? Path = null, bool Current = false);
+public sealed record MadeUpOutput(string TargetId, string OutputId, string To, byte[] Content, string? Path = null, bool Current = false, string? Export = null);
 
 /// <summary>
 /// Rows of releases and publishing written straight into the tables, as no build and no publication
@@ -75,6 +75,7 @@ public static class PublishingTestData
                 PipelineReleaseId = release.Id,
                 TargetId = output.TargetId,
                 OutputId = output.OutputId,
+                Export = output.Export,
                 Path = output.Path ?? output.OutputId + ".bin",
                 Sha256 = blob.Sha256,
                 SizeBytes = blob.SizeBytes,

@@ -43,7 +43,8 @@ public sealed record StationRow(
     PipelineStationBinding Binding, string? SurveyPath, bool Present, StationVerdict? Verdict, Guid? NearestId, int? DistanceM, int? CaveDistanceM);
 
 /// <summary>
-/// The entrance and lead stations of a linked repository's survey: taking them from a target's
+/// The entrance and lead stations of a linked repository's survey, and the leads drawn on its maps:
+/// taking the stations from a target's
 /// published model, comparing them with what the register holds, and the acts that bind one to an
 /// entrance or a continuation point, or make one there.
 /// </summary>
@@ -137,6 +138,9 @@ public static class StationBindings
         {
             if (!(await LiveModelsAsync(db, projectId, targetId, ct)).ContainsKey(kept))
             {
+                // The drawn leads are marked with the rest, so their list is read again when the model is back.
+                state.DrawnModelId = null;
+                await db.SaveChangesAsync(ct);
                 await db.PipelineStationBindings
                     .Where(b => b.PipelineProjectId == projectId && b.TargetId == targetId && b.Present)
                     .ExecuteUpdateAsync(set => set.SetProperty(b => b.Present, false).SetProperty(b => b.UpdatedAt, now), ct);
@@ -155,6 +159,22 @@ public static class StationBindings
         state.StationsReadAt = modelReadAt;
         await db.SaveChangesAsync(ct);
         return true;
+    }
+
+    /// <summary>Whether the drawn leads of the target's live release were read against the stations' model as last read; true when it makes no list of them.</summary>
+    public static async Task<bool> DrawnLeadsReadAsync(SilexGisDbContext db, PipelineDataState state, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(state);
+        return await LiveListAsync(db, state.PipelineProjectId, state.TargetId, ct) is not { } list || DrawnLeadEvidence.IsRead(state, list);
+    }
+
+    /// <summary>The list of continuations of the target's live release; null when it makes none.</summary>
+    public static async Task<PipelineReleaseOutput?> LiveListAsync(SilexGisDbContext db, Guid projectId, string targetId, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        var live = (await PipelineReleases.LiveAsync(db, projectId, ct)).FirstOrDefault(l => l.TargetId == targetId);
+        return live is null ? null : await PipelineDataReads.ContinuationListAsync(db, live.ReleaseId, targetId, ct);
     }
 
     /// <summary>Where the target's station evidence stands, for the data panel's line.</summary>
@@ -205,10 +225,17 @@ public static class StationBindings
 
         var kinds = await AskedAsync(db, projectId, targetId, ct) ?? new StationKindsAsked(false, false);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await PipelineStationBindingsSql.LockStateAsync(db, projectId, targetId, ct);
         var state = await db.PipelineDataStates.FirstAsync(s => s.PipelineProjectId == projectId && s.TargetId == targetId, ct);
         await PipelineStationBindingsSql.RefreshAsync(db, projectId, targetId, model.Id, kinds.Entrances, kinds.Leads, now, ct);
         state.StationsModelId = model.Id;
         state.StationsReadAt = model.UpdatedAt;
+        if (kinds.Leads && !await DrawnLeadsReadAsync(db, state, ct))
+        {
+            // The drawn leads name stations of the model before; their list is read again against this one.
+            await PipelineDataReads.QueueLiveAsync(db, projectId, [targetId], again: false, ct);
+        }
+
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return missing;
@@ -319,6 +346,11 @@ public static class StationBindings
             && (!row.Present || evidence.ModelGone || evidence.ModelId is null || caveId is null))
         {
             return new SurveyActRefusal(409, DataOutCodes.Data.StationGone);
+        }
+
+        if (act is SurveyAct.Bind or SurveyAct.Create && row.StationName.Length == 0)
+        {
+            return new SurveyActRefusal(409, DataOutCodes.Data.NoStation);
         }
 
         switch (act)
@@ -488,6 +520,7 @@ public static class StationBindings
                 var feature = new Feature
                 {
                     Name = label,
+                    Description = row.LeadText,
                     FeatureTypeId = continuationType,
                     Geom = point,
                     Properties = """{"state":"open"}""",
@@ -555,15 +588,26 @@ public static class StationBindings
             : await db.Features.AsNoTracking().VisibleTo(ctx, db.Features, db.FeatureSetMembers)
                 .Where(f => seen.Contains(f.Id)).Select(f => f.Id).ToListAsync(ct);
         var placeable = readable.Count == 0 ? [] : await protection.ExactViewIdsAsync(ctx, readable, ct);
+
+        // Several drawn continuations stand at one station, so a point already bound to one of them is
+        // near all the others and is none of them.
+        var taken = rows.Any(r => r.Source == PipelineStationSource.Drawing)
+            ? (await db.PipelineStationBindings.AsNoTracking()
+                .Where(b => b.PipelineProjectId == rows[0].PipelineProjectId && b.FeatureId != null && seen.Contains(b.FeatureId.Value))
+                .Select(b => b.FeatureId!.Value).ToListAsync(ct)).ToHashSet()
+            : [];
         var answer = new Dictionary<Guid, Near>();
         foreach (var row in rows)
         {
-            var mine = candidates.Where(c => c.BindingId == row.Id && placeable.Contains(c.FeatureId)).ToList();
+            var mine = candidates.Where(c => c.BindingId == row.Id && placeable.Contains(c.FeatureId)
+                && (row.Source == PipelineStationSource.Station || c.IsEntrance || !taken.Contains(c.FeatureId))).ToList();
             var ofKind = mine.Where(c => c.IsEntrance == (row.Kind == PipelineStationKind.Entrance)).MinBy(c => c.Distance);
             var entrance = mine.Where(c => c.IsEntrance).MinBy(c => c.Distance);
             var cave = caves.GetValueOrDefault(row.Id);
             var caveM = georeferenced ? cave?.CaveDistance : null;
-            var verdict = StationBindingRules.Classify(row.Kind, ofKind?.Distance, caveM, entrance?.Distance, georeferenced);
+            var verdict = row.StationName.Length == 0
+                ? null
+                : StationBindingRules.Classify(row.Kind, ofKind?.Distance, caveM, entrance?.Distance, georeferenced);
             var boundPlaced = row.FeatureId is { } boundId && placeable.Contains(boundId);
             int? boundM = null;
             if (georeferenced && row.FeatureId is { } feature && placeable.Contains(feature))

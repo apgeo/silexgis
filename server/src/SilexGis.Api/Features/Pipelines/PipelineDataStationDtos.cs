@@ -8,13 +8,17 @@ namespace SilexGis.Api.Features.Pipelines;
 public sealed record FeatureRefDto(Guid Id, string? Name);
 
 /// <summary>
-/// A station of the survey flagged as an entrance or a lead, with what the register holds near it.
+/// A station of the survey flagged as an entrance or a lead, or a lead drawn on one of its maps, with
+/// what the register holds near it.
 /// Names and whole metres only: no coordinate of the station, of the cave or of anything near it.
 /// </summary>
 /// <param name="Id">The row.</param>
 /// <param name="TargetId">The target whose model the station is of.</param>
 /// <param name="Kind"><c>entrance</c> or <c>lead</c>.</param>
-/// <param name="StationName">The station's name as the model has it.</param>
+/// <param name="Source"><c>station</c>, or <c>drawing</c> for a continuation drawn on a map: its place is its nearest station's, so approximate.</param>
+/// <param name="StationName">The station's name as the model has it; for a drawn lead the station near it, empty when that is not known.</param>
+/// <param name="Text">What the surveyor wrote beside it, as plain text.</param>
+/// <param name="ExploredM">How far a drawn lead was explored without being surveyed, in metres.</param>
 /// <param name="SurveyPath">The survey the station belongs to, as the model spells it.</param>
 /// <param name="Present">The station still carries its flag in the model the evidence is taken from, and that model is published.</param>
 /// <param name="State"><c>open</c>, <c>bound</c> or <c>ignored</c>.</param>
@@ -29,7 +33,10 @@ public sealed record StationEvidenceDto(
     Guid Id,
     string TargetId,
     string Kind,
+    string Source,
     string StationName,
+    string? Text,
+    decimal? ExploredM,
     string? SurveyPath,
     bool Present,
     string State,

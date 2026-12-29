@@ -9,7 +9,8 @@ import { test } from './consoleGuard.ts';
 import { gotoRoute, login } from './helpers.ts';
 
 /**
- * What a person makes of a repository's survey data beyond binding it: a trip from its sessions.
+ * What a person makes of a repository's survey data beyond binding it: a trip from its sessions, and
+ * a lead from a way on drawn on one of its maps.
  *
  * The cave, the people and what the acts make are the whole server's. The installation the suite
  * runs against has no Therion compiler, so no build of it writes the survey data itself: the
@@ -58,6 +59,10 @@ const TARGET = {
   refreshing: false,
   georeferenced: true,
   mayIncludeOtherSurveys: false,
+  leftOut: 0,
+  drawnLeads: 'read',
+  drawnLeadsError: null,
+  drawnLeadsUnreadable: 0,
 };
 
 function listOf(items: unknown[]) {
@@ -222,4 +227,74 @@ test('a trip is made from the sessions of one day', async ({ page }, testInfo) =
     })),
   );
   await expect(form).toBeHidden();
+});
+
+/** A station row as the server answers it. */
+function stationRow(id: string, extra: Record<string, unknown>) {
+  return {
+    id,
+    targetId: 'main',
+    source: 'station',
+    text: null,
+    exploredM: null,
+    surveyPath: 'invented_cave',
+    present: true,
+    state: 'open',
+    verdict: 'new',
+    nearest: null,
+    distanceM: null,
+    caveDistanceM: 40,
+    bound: null,
+    boundGone: false,
+    updatedAt: '2026-01-01T00:00:00Z',
+    ...extra,
+  };
+}
+
+/**
+ * A way on drawn on a map, listed beside the marked stations with what the drawing says of it, and
+ * added only after the dialog said that its place is the nearest station's.
+ */
+test('a way on drawn on a map is added as a lead at its nearest station', async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
+  const drawn = stationRow('00000000-0000-4000-8000-0000000000b1', {
+    kind: 'lead',
+    source: 'drawing',
+    stationName: 'upper.7',
+    text: 'Invented low crawl',
+    exploredM: 12,
+  });
+  const marked = stationRow('00000000-0000-4000-8000-0000000000b2', { kind: 'lead', stationName: 'upper.3' });
+  let added = false;
+  const { panel, acts } = await openData(page, testInfo, () =>
+    Promise.resolve((rest: string, _query: URLSearchParams, method: string) => {
+      if (rest === '/sessions' || rest === '/people') return listOf([]);
+      const row = added || method === 'PUT' ? { ...drawn, state: 'bound', bound: { id: drawn.id, name: 'Invented low crawl' } } : drawn;
+      if (method === 'PUT') {
+        added = true;
+        return row;
+      }
+      return rest === '/stations' ? listOf([row, marked]) : undefined;
+    }),
+  );
+
+  await panel.getByRole('tab', { name: 'Leads' }).click();
+  const row = panel.getByRole('row').filter({ hasText: 'Invented low crawl' });
+  await expect(row).toContainText('near station upper.7: the place is approximate', { timeout: 15_000 });
+  await expect(panel.getByRole('row').filter({ hasText: 'upper.3' })).not.toContainText('approximate');
+  await row.getByRole('button', { name: 'Add as a lead…' }).click();
+  const dialog = page.getByRole('dialog').filter({ hasText: 'It will be placed at station upper.7' });
+  await expect(dialog.getByLabel('Name')).toHaveValue('Invented low crawl');
+  expect(acts).toHaveLength(0);
+  await dialog.getByRole('button', { name: 'Add and bind' }).click();
+
+  await expect(dialog).toBeHidden();
+  expect(acts).toEqual([
+    {
+      method: 'PUT',
+      path: `/stations/${drawn.id}`,
+      body: { action: 'create', name: 'Invented low crawl', confirmFar: false, featureId: null },
+    },
+  ]);
+  await expect(row.getByRole('button', { name: 'Unbind' })).toBeVisible();
 });

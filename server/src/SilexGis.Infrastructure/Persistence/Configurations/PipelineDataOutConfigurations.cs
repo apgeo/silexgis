@@ -217,12 +217,15 @@ public sealed class PipelineDataStateConfiguration : IEntityTypeConfiguration<Pi
         builder.Property(x => x.ErrorCode).HasMaxLength(CodeLength);
         builder.Property(x => x.Sha256).HasMaxLength(PipelineStepRunConfiguration.HashLength).IsFixedLength();
         builder.Property(x => x.Counts).HasColumnType("jsonb").HasDefaultValueSql("'{}'::jsonb");
+        builder.Property(x => x.DrawnSha256).HasMaxLength(PipelineStepRunConfiguration.HashLength).IsFixedLength();
+        builder.Property(x => x.DrawnError).HasMaxLength(CodeLength);
 
         builder.HasOne<PipelineProject>().WithMany().HasForeignKey(x => x.PipelineProjectId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<SilexGisUser>().WithMany().HasForeignKey(x => x.AllowedBy).OnDelete(DeleteBehavior.SetNull);
         builder.HasOne<PipelinePublication>().WithMany().HasForeignKey(x => x.PipelinePublicationId).OnDelete(DeleteBehavior.SetNull);
         builder.HasOne<SurveyModel>().WithMany().HasForeignKey(x => x.FilterModelId).OnDelete(DeleteBehavior.SetNull);
         builder.HasOne<SurveyModel>().WithMany().HasForeignKey(x => x.StationsModelId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne<SurveyModel>().WithMany().HasForeignKey(x => x.DrawnModelId).OnDelete(DeleteBehavior.SetNull);
 
         builder.HasIndex(x => x.AllowedBy, "ix_pipeline_data_states_allowed_by")
             .HasDatabaseName("ix_pipeline_data_states_allowed_by");
@@ -232,6 +235,8 @@ public sealed class PipelineDataStateConfiguration : IEntityTypeConfiguration<Pi
             .HasDatabaseName("ix_pipeline_data_states_filter_model_id");
         builder.HasIndex(x => x.StationsModelId, "ix_pipeline_data_states_stations_model_id")
             .HasDatabaseName("ix_pipeline_data_states_stations_model_id");
+        builder.HasIndex(x => x.DrawnModelId, "ix_pipeline_data_states_drawn_model_id")
+            .HasDatabaseName("ix_pipeline_data_states_drawn_model_id");
     }
 }
 
@@ -322,13 +327,20 @@ public sealed class PipelineSurveySessionPersonConfiguration : IEntityTypeConfig
 
 public sealed class PipelineStationBindingConfiguration : IEntityTypeConfiguration<PipelineStationBinding>
 {
+    /// <summary>The longest text kept of what a surveyor wrote; the reader of the list cuts at it.</summary>
+    public const int LeadTextLength = 500;
+
     public void Configure(EntityTypeBuilder<PipelineStationBinding> builder)
     {
         builder.ToTable("pipeline_station_bindings");
         builder.Property(x => x.Id).ValueGeneratedNever();
         builder.Property(x => x.TargetId).HasMaxLength(PipelineStepRunConfiguration.TargetLength);
         builder.Property(x => x.Kind).HasConversion<short>();
+        builder.Property(x => x.Source).HasConversion<short>().HasDefaultValue(PipelineStationSource.Station);
         builder.Property(x => x.StationName).HasMaxLength(PipelineSurveySessionConfiguration.SurveyLength);
+        builder.Property(x => x.LeadText).HasMaxLength(LeadTextLength);
+        builder.Property(x => x.ExploredM).HasPrecision(12, 2);
+        builder.Property(x => x.SurveyLabel).HasMaxLength(PipelineSurveySessionConfiguration.SurveyLength);
         builder.Property(x => x.State).HasConversion<short>();
 
         builder.HasOne<PipelineProject>().WithMany().HasForeignKey(x => x.PipelineProjectId).OnDelete(DeleteBehavior.Cascade);
@@ -337,9 +349,15 @@ public sealed class PipelineStationBindingConfiguration : IEntityTypeConfigurati
         builder.HasOne<Feature>().WithMany().HasForeignKey(x => x.FeatureId).OnDelete(DeleteBehavior.SetNull);
         builder.HasOne<SilexGisUser>().WithMany().HasForeignKey(x => x.DecidedBy).OnDelete(DeleteBehavior.SetNull);
 
+        // A flagged station is one row by its name. Drawn continuations are not: several stand at one
+        // station, and what tells two of them apart is decided when their list is read. That index then
+        // no longer answers for a whole link's rows, so a plain one does.
         builder.HasIndex(x => new { x.PipelineProjectId, x.TargetId, x.Kind, x.StationName }, "ux_pipeline_station_bindings_station")
             .HasDatabaseName("ux_pipeline_station_bindings_station")
+            .HasFilter("source = 0")
             .IsUnique();
+        builder.HasIndex(x => new { x.PipelineProjectId, x.TargetId }, "ix_pipeline_station_bindings_target")
+            .HasDatabaseName("ix_pipeline_station_bindings_target");
         builder.HasIndex(x => x.FeatureId, "ix_pipeline_station_bindings_feature_id")
             .HasDatabaseName("ix_pipeline_station_bindings_feature_id");
         builder.HasIndex(x => x.DecidedBy, "ix_pipeline_station_bindings_decided_by")

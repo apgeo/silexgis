@@ -35,6 +35,9 @@ public sealed record PipelineDataDto(IReadOnlyList<TargetDataDto> Targets);
 /// its reading had not ended — so some may be of surveys outside this target.
 /// </param>
 /// <param name="LeftOut">Sessions of the export not kept: their surveys are not in this target's model, and the link has other targets.</param>
+/// <param name="DrawnLeads">The leads drawn on the maps: <c>none</c> when the published release has no list of them, <c>waiting</c> until it is read, <c>read</c> or <c>failed</c>.</param>
+/// <param name="DrawnLeadsError">Why that list could not be read; the leads of the one before it are kept.</param>
+/// <param name="DrawnLeadsUnreadable">Lines of that list that could not be read and were left out.</param>
 public sealed record TargetDataDto(
     string TargetId,
     bool Asked,
@@ -56,7 +59,10 @@ public sealed record TargetDataDto(
     bool Refreshing,
     bool Georeferenced,
     bool MayIncludeOtherSurveys,
-    int LeftOut);
+    int LeftOut,
+    string DrawnLeads,
+    string? DrawnLeadsError,
+    int DrawnLeadsUnreadable);
 
 /// <summary>What a link's card shows of its survey data: counts, for its badge.</summary>
 /// <param name="Asked">Targets whose reading the repository's file asks for and nobody allowed.</param>

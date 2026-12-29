@@ -14,14 +14,15 @@ import {
   type SurveyStation,
   type TargetData,
 } from '../../../api/hooks/pipelineData.ts';
-import { pipelineDataRequestErrorText } from '../pipelineDataProblems.ts';
+import { pipelineDataCodeText, pipelineDataRequestErrorText } from '../pipelineDataProblems.ts';
 import { EVIDENCE_FILTERS } from './pipelineDataValues.ts';
 
 /**
- * The entrance or the continuation stations of a repository's survey, for a person to bind each to
- * an entrance or a lead of the cave, or to add it as a new one at the survey's place. Nothing is
- * moved from here: an entrance keeps the place the register gives it, and no position is shown —
- * only distances.
+ * The entrance or the continuation stations of a repository's survey — and, beside the latter, the
+ * continuations drawn on its maps — for a person to bind each to an entrance or a lead of the cave,
+ * or to add it as a new one at the survey's place. A drawn one has its nearest station's place, and
+ * is said to be approximate. Nothing is moved from here: an entrance keeps the place the register
+ * gives it, and no position is shown — only distances.
  */
 export default function StationsTab({ projectId, kind, canBind }: { projectId: string; kind: StationKind; canBind: boolean }) {
   const { t } = useTranslation();
@@ -63,7 +64,7 @@ export default function StationsTab({ projectId, kind, canBind }: { projectId: s
   return (
     <div data-testid={`pipeline-data-${kind}s`}>
       {targets.map((target) => (
-        <TargetLine key={target.targetId} projectId={projectId} target={target} canBind={canBind} />
+        <TargetLine key={target.targetId} projectId={projectId} kind={kind} target={target} canBind={canBind} />
       ))}
       <Segmented
         value={filter}
@@ -82,12 +83,33 @@ export default function StationsTab({ projectId, kind, canBind }: { projectId: s
         columns={[
           {
             key: 'station',
-            title: t('pipelineData.stations.station'),
+            title: kind === 'entrance' ? t('pipelineData.stations.station') : t('pipelineData.stations.lead'),
             render: (_, row) => (
               <Space orientation="vertical" size={0}>
-                <span>{row.stationName}</span>
+                {row.source === 'drawing' ? (
+                  <>
+                    <span>{row.text}</span>
+                    <Typography.Text type="secondary">
+                      {row.stationName
+                        ? t('pipelineData.stations.drawnNear', { station: row.stationName })
+                        : t('pipelineData.stations.drawnNowhere')}
+                    </Typography.Text>
+                  </>
+                ) : (
+                  <>
+                    <span>{row.stationName}</span>
+                    {row.text && <span>{row.text}</span>}
+                  </>
+                )}
+                {row.exploredM != null && (
+                  <Typography.Text type="secondary">{t('pipelineData.stations.explored', { metres: Number(row.exploredM) })}</Typography.Text>
+                )}
                 {row.surveyPath && <Typography.Text type="secondary">{row.surveyPath}</Typography.Text>}
-                {!row.present && <Typography.Text type="secondary">{t('pipelineData.stations.notMarked')}</Typography.Text>}
+                {!row.present && (
+                  <Typography.Text type="secondary">
+                    {row.source === 'drawing' ? t('pipelineData.stations.notDrawn') : t('pipelineData.stations.notMarked')}
+                  </Typography.Text>
+                )}
               </Space>
             ),
           },
@@ -153,8 +175,21 @@ export default function StationsTab({ projectId, kind, canBind }: { projectId: s
   );
 }
 
-/** A target's line above the table: unnamed stations left out, no coordinate system, a model no longer published. */
-function TargetLine({ projectId, target, canBind }: { projectId: string; target: TargetData; canBind: boolean }) {
+/**
+ * A target's line above the table: unnamed stations left out, no coordinate system, a model no longer
+ * published; and above the leads, where the ones drawn on the maps stand.
+ */
+function TargetLine({
+  projectId,
+  kind,
+  target,
+  canBind,
+}: {
+  projectId: string;
+  kind: StationKind;
+  target: TargetData;
+  canBind: boolean;
+}) {
   const { t } = useTranslation();
   const { message, modal } = App.useApp();
   const take = useTakePipelineDataStationsFrom(projectId);
@@ -182,6 +217,7 @@ function TargetLine({ projectId, target, canBind }: { projectId: string; target:
         <Typography.Text type="secondary">{t('pipelineData.stations.unnamed', { count: target.unnamedStations })}</Typography.Text>
       )}
       {!target.georeferenced && <Typography.Text type="secondary">{t('pipelineData.stations.notGeoreferenced')}</Typography.Text>}
+      {kind === 'lead' && target.kinds.includes('leads') && <DrawnLeadsLine target={target} />}
       {target.stationsModelGone && (
         <Space wrap>
           <Typography.Text type="warning">{t('pipelineData.stations.modelGone')}</Typography.Text>
@@ -197,6 +233,29 @@ function TargetLine({ projectId, target, canBind }: { projectId: string; target:
   );
 }
 
+/** Where the leads drawn on a target's maps stand: no list of them, not read yet, not readable, or lines left out. */
+function DrawnLeadsLine({ target }: { target: TargetData }) {
+  const { t } = useTranslation();
+  switch (target.drawnLeads) {
+    case 'none':
+      return <Typography.Text type="secondary">{t('pipelineData.stations.drawnNone')}</Typography.Text>;
+    case 'waiting':
+      return <Typography.Text type="secondary">{t('pipelineData.stations.drawnWaiting')}</Typography.Text>;
+    case 'failed':
+      return (
+        <Typography.Text type="warning">
+          {t('pipelineData.stations.drawnFailed', { reason: pipelineDataCodeText(target.drawnLeadsError ?? '', null, t) })}
+        </Typography.Text>
+      );
+    default:
+      return target.drawnLeadsUnreadable > 0 ? (
+        <Typography.Text type="secondary">
+          {t('pipelineData.stations.drawnUnreadable', { count: target.drawnLeadsUnreadable })}
+        </Typography.Text>
+      ) : null;
+  }
+}
+
 function CreateDialog({
   kind,
   station,
@@ -209,7 +268,8 @@ function CreateDialog({
   onCreate: (name: string) => Promise<unknown>;
 }) {
   const { t } = useTranslation();
-  const [name, setName] = useState(station.stationName);
+  const drawn = station.source === 'drawing';
+  const [name, setName] = useState(drawn ? (station.text ?? '').slice(0, 200) : station.stationName);
   const [busy, setBusy] = useState(false);
   const title = kind === 'entrance' ? t('pipelineData.stations.createEntranceTitle') : t('pipelineData.stations.createLeadTitle');
   return (
@@ -230,6 +290,11 @@ function CreateDialog({
         </Form.Item>
       </Form>
       <Typography.Paragraph>{t('pipelineData.stations.createHelp')}</Typography.Paragraph>
+      {drawn && (
+        <Typography.Paragraph type="warning">
+          {t('pipelineData.stations.createDrawn', { station: station.stationName })}
+        </Typography.Paragraph>
+      )}
       {station.caveDistanceM != null && (
         <Typography.Paragraph type={station.verdict === 'far' ? 'warning' : undefined}>
           {t('pipelineData.stations.caveDistance', { distance: station.caveDistanceM })}

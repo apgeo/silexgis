@@ -71,12 +71,24 @@ public static class PipelineStationBindingsSql
     }
 
     /// <summary>
+    /// Takes a target's data state for the rest of the transaction, so two readings of one target
+    /// write its drawn leads one after the other.
+    /// </summary>
+    public static Task LockStateAsync(SilexGisDbContext db, Guid projectId, string targetId, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        return db.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT 1 FROM pipeline_data_states WHERE pipeline_project_id = {projectId} AND target_id = {targetId} FOR UPDATE", ct);
+    }
+
+    /// <summary>
     /// Takes the station evidence of a target from <paramref name="modelId"/>: a row per named station
     /// that carries the entrance flag (when <paramref name="entrances"/>) and one per named station
     /// that carries the continuation flag (when <paramref name="leads"/>), by the station's name. A
     /// row whose station lost its flag or is gone is marked not present, and an open one of those is
-    /// removed; a decided one stays, with what it was bound to. Answers how many flagged stations had
-    /// no name of their own and were left out.
+    /// removed; a decided one stays, with what it was bound to. The rows of drawn continuations are
+    /// not touched: their own reading settles them. Answers how many flagged stations had no name of
+    /// their own and were left out.
     /// </summary>
     public static async Task<int> RefreshAsync(
         SilexGisDbContext db,
@@ -112,7 +124,7 @@ public static class PipelineStationBindingsSql
                     (id, pipeline_project_id, target_id, kind, station_name, state, present, created_at, updated_at)
                 SELECT gen_random_uuid(), {projectId}, {targetId}, f.kind, f.name, {open}, TRUE, {now}, {now}
                 FROM flagged f
-                ON CONFLICT (pipeline_project_id, target_id, kind, station_name) DO UPDATE
+                ON CONFLICT (pipeline_project_id, target_id, kind, station_name) WHERE source = 0 DO UPDATE
                     SET present = TRUE,
                         updated_at = CASE WHEN pipeline_station_bindings.present
                             THEN pipeline_station_bindings.updated_at ELSE EXCLUDED.updated_at END
@@ -120,14 +132,14 @@ public static class PipelineStationBindingsSql
             )
             UPDATE pipeline_station_bindings b
             SET present = FALSE, updated_at = {now}
-            WHERE b.pipeline_project_id = {projectId} AND b.target_id = {targetId} AND b.present
+            WHERE b.pipeline_project_id = {projectId} AND b.target_id = {targetId} AND b.source = 0 AND b.present
               AND b.id NOT IN (SELECT id FROM kept)
             """,
             ct);
         await db.Database.ExecuteSqlInterpolatedAsync(
             $"""
             DELETE FROM pipeline_station_bindings
-            WHERE pipeline_project_id = {projectId} AND target_id = {targetId} AND state = {open} AND NOT present
+            WHERE pipeline_project_id = {projectId} AND target_id = {targetId} AND source = 0 AND state = {open} AND NOT present
             """,
             ct);
         return await UnnamedAsync(db, modelId, entrances, leads, ct);
@@ -163,7 +175,7 @@ public static class PipelineStationBindingsSql
         return await db.Database.SqlQuery<int>(
                 $"""
                 SELECT count(*)::int AS "Value" FROM pipeline_station_bindings b
-                WHERE b.pipeline_project_id = {projectId} AND b.target_id = {targetId} AND b.state = {bound}
+                WHERE b.pipeline_project_id = {projectId} AND b.target_id = {targetId} AND b.source = 0 AND b.state = {bound}
                   AND NOT EXISTS (
                       SELECT 1 FROM survey_stations s
                       WHERE s.survey_model_id = {modelId} AND s.name = b.station_name

@@ -43,7 +43,7 @@ internal static class PipelineDataStationEndpoints
             .WithValidation<PipelineDataStationsQuery>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .WithSummary("A page of the survey's entrance or lead stations, with the nearest thing of the register the caller may place and the distances in whole metres — never a coordinate.");
+            .WithSummary("A page of the survey's entrance or lead stations and of the leads drawn on its maps, with the nearest thing of the register the caller may place and the distances in whole metres — never a coordinate.");
         data.MapPut("/stations/{bindingId:guid}", StationActAsync)
             .WithName("actOnPipelineDataStation")
             .WithValidation<PipelineDataStationActRequest>()
@@ -258,8 +258,11 @@ internal static class PipelineDataStationEndpoints
                 r.Binding.Id,
                 r.Binding.TargetId,
                 KindName(r.Binding.Kind),
+                r.Binding.Source == PipelineStationSource.Drawing ? "drawing" : "station",
                 r.Binding.StationName,
-                r.SurveyPath,
+                r.Binding.LeadText,
+                r.Binding.ExploredM,
+                r.SurveyPath ?? r.Binding.SurveyLabel,
                 r.Present,
                 StateName(r.Binding.State),
                 r.Verdict is { } verdict ? StationBindingRules.Name(verdict) : null,
