@@ -74,51 +74,152 @@ public static class RegistryStatisticsSql
         RegistryMeasure.OrientationEntropy3D => "net.orientation_entropy3d",
         RegistryMeasure.FractalDimension => "net.fractal_dimension",
         RegistryMeasure.ConductanceExponent => "net.conductance_exponent",
+        RegistryMeasure.IndependentLoops => "net.cyclomatic_number",
+        RegistryMeasure.PassageJunctions => "net.junction_count",
+        RegistryMeasure.DeadEnds => "net.extremity_count",
+        RegistryMeasure.Loopiness => "net.alpha",
+        RegistryMeasure.Connectedness => "net.gamma",
+        RegistryMeasure.MeanDegree => "net.mean_degree",
+        RegistryMeasure.JunctionCorrelation => "net.correlation_of_vertex_degree",
+        RegistryMeasure.MeanBranchLength => "net.mean_branch_length_m",
+        RegistryMeasure.BranchLengthVariation => "net.branch_length_coefficient_of_variation",
+        RegistryMeasure.LengthEntropy => "net.length_entropy",
+        RegistryMeasure.OrientationEntropy => "net.orientation_entropy",
+        RegistryMeasure.MeanTortuosity => "net.mean_tortuosity",
+        RegistryMeasure.AverageShortestPath => "net.average_shortest_path_length",
+        RegistryMeasure.CentralPointDominance => "net.central_point_dominance",
+        RegistryMeasure.MeasuredLength => "legs.measured_length",
+        RegistryMeasure.MeasuredVerticalExtent => "legs.vertical_extent",
+        RegistryMeasure.Verticality => "legs.verticality",
+        RegistryMeasure.Horizontality => "legs.horizontality",
+        RegistryMeasure.Linearity => "legs.linearity",
+        RegistryMeasure.MedianPassageWidth => "size.median_width",
+        RegistryMeasure.MedianPassageHeight => "size.median_height",
+        RegistryMeasure.MedianPassageArea => "size.median_area",
+        RegistryMeasure.MedianWidthHeightRatio => "size.median_ratio",
         _ => throw new ArgumentOutOfRangeException(
             nameof(measure), measure, "no cave column is declared for this measure."),
     };
 
     /// <summary>
-    /// The caves, and beside each of them the passage network of its survey where a measure is read
-    /// from that: null for a cave without one.
+    /// The caves, and beside each of them what its survey gives where a measure is read from that:
+    /// null for a cave without one.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// The survey is the one that answers for the cave everywhere else. A figure of the karstnet
     /// worker depends on what it was run with, so only results of the values every cave is first
-    /// offered with are taken: a dimension read off other boxes is not comparable with it. These are
-    /// single figures about the whole network, which every reader of the cave may see, and say
-    /// nothing of where it is.
+    /// offered with are taken: a dimension read off other boxes is not comparable with it. The
+    /// network figures are single figures about the whole network, which every reader of the cave
+    /// may see, and say nothing of where it is.
+    /// </para>
+    /// <para>
+    /// <b>What the legs and the wall distances add up to is joined on the exact-placement
+    /// fragment.</b> The cave's own page withholds those figures from a reader who may not place the
+    /// cave, and answers as though it had no survey; joined this way the cave is here on the same
+    /// terms — counted, and not measured. The cave is not dropped, because a total one smaller than
+    /// the list would say how many are being kept back.
+    /// </para>
+    /// <para>
+    /// Only parsed surveys are measured. The cave's page falls back on the shape of a drawn
+    /// centerline and says so beside the figure; here two kinds of measurement would share one axis
+    /// with nothing to tell them apart.
+    /// </para>
     /// </remarks>
-    private static string From(params IEnumerable<RegistryMeasure> measures)
+    private static string From(string exactSql, params IEnumerable<RegistryMeasure> measures)
     {
-        const string caves = "FROM features f\n            JOIN caves c ON c.id = f.id";
-        if (!measures.Any(m => ColumnOf(m).StartsWith("net.", StringComparison.Ordinal)))
+        var from = "FROM features f\n            JOIN caves c ON c.id = f.id";
+        var columns = measures.Select(ColumnOf).ToList();
+        bool Reads(string alias) => columns.Any(c => c.StartsWith(alias, StringComparison.Ordinal));
+
+        if (Reads("net."))
         {
-            return caves;
+            from += $"""
+
+                LEFT JOIN LATERAL (
+                    {NetworkFigures}
+                ) net ON TRUE
+                """;
         }
 
-        static string Analysis(string kind) => $"""
-            (SELECT (a.result->>'value')::double precision
-                     FROM karst_analyses a
-                     WHERE a.survey_model_id = t.survey_model_id
-                       AND a.kind = '{kind}'
-                       AND a.status = {(short)KarstAnalysisStatus.Ready}
-                       AND a.parameters = '{KarstAnalysisRules.Complete(kind, null).Serialize()}'::jsonb)
-            """;
-        return $"""
-            {caves}
-            LEFT JOIN LATERAL (
-                WITH chosen AS (
-                    {SurveySegmentSql.ChosenModel("f.id")}
-                )
-                SELECT t.orientation_entropy3d,
-                       {Analysis(KarstAnalysisKinds.FractalDimension)} AS fractal_dimension,
-                       {Analysis(KarstAnalysisKinds.ConductanceExponent)} AS conductance_exponent
-                FROM survey_topology t
-                JOIN chosen ON chosen.model_id = t.survey_model_id
-            ) net ON TRUE
-            """;
+        if (Reads("legs."))
+        {
+            from += $"""
+
+                LEFT JOIN LATERAL (
+                    {LegFigures}
+                ) legs ON {exactSql}
+                """;
+        }
+
+        if (Reads("size."))
+        {
+            from += $"""
+
+                LEFT JOIN LATERAL (
+                    {SizeFigures}
+                ) size ON {exactSql}
+                """;
+        }
+
+        return from;
     }
+
+    private static readonly string NetworkFigures = $"""
+        WITH chosen AS (
+            {SurveySegmentSql.ChosenModel("f.id")}
+        )
+        SELECT t.*,
+               {Analysis(KarstAnalysisKinds.FractalDimension)} AS fractal_dimension,
+               {Analysis(KarstAnalysisKinds.ConductanceExponent)} AS conductance_exponent
+        FROM survey_topology t
+        JOIN chosen ON chosen.model_id = t.survey_model_id
+        """;
+
+    private static string Analysis(string kind) => $"""
+        (SELECT (a.result->>'value')::double precision
+                 FROM karst_analyses a
+                 WHERE a.survey_model_id = t.survey_model_id
+                   AND a.kind = '{kind}'
+                   AND a.status = {(short)KarstAnalysisStatus.Ready}
+                   AND a.parameters = '{KarstAnalysisRules.Complete(kind, null).Serialize()}'::jsonb)
+        """;
+
+    /// <summary>
+    /// What <c>CaveSurveyIndices</c> measures for one cave, over the same legs: a leg surveyed twice
+    /// adds no length and still widens the extents, and every ratio is one of these lengths over
+    /// another. The furthest two points are found among the corners of the outline around them all,
+    /// which always holds that pair.
+    /// </summary>
+    private static readonly string LegFigures = $"""
+        SELECT sums.measured_length,
+               sums.vertical_extent,
+               sums.vertical_extent / NULLIF(sums.measured_length, 0) AS verticality,
+               sums.plan_length / NULLIF(sums.measured_length, 0) AS horizontality,
+               (SELECT MAX(ST_DistanceSphere(a.geom, b.geom))
+                FROM ST_DumpPoints(sums.outline) a, ST_DumpPoints(sums.outline) b)
+                   / NULLIF(sums.measured_length, 0) AS linearity
+        FROM (
+            SELECT SUM(COALESCE(p."SlopeLengthM", p."PlanLengthM"))
+                       FILTER (WHERE NOT p."IsDuplicate") AS measured_length,
+                   SUM(p."PlanLengthM") FILTER (WHERE NOT p."IsDuplicate") AS plan_length,
+                   MAX(p."MidZM" + abs(p."DeltaZM") / 2)
+                       - MIN(p."MidZM" - abs(p."DeltaZM") / 2) AS vertical_extent,
+                   ST_ConvexHull(ST_Collect(ST_MakeLine(
+                       ST_Point(p."FromLongitude", p."FromLatitude", 4326),
+                       ST_Point(p."ToLongitude", p."ToLatitude", 4326)))) AS outline
+            FROM ({SurveySegmentSql.PassageOf("f.id")}) p
+        ) sums
+        """;
+
+    /// <summary>What the cave's cross-section panel gives as the middle of each size.</summary>
+    private static readonly string SizeFigures = $"""
+        SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY s.width_m) AS median_width,
+               percentile_cont(0.5) WITHIN GROUP (ORDER BY s.height_m) AS median_height,
+               percentile_cont(0.5) WITHIN GROUP (ORDER BY pi() / 4 * s.width_m * s.height_m) AS median_area,
+               percentile_cont(0.5) WITHIN GROUP (ORDER BY s.width_m / NULLIF(s.height_m, 0)) AS median_ratio
+        FROM ({SurveyLrudSql.PassageSizesOf("f.id")}) s
+        """;
 
     /// <summary>
     /// The scope as a <c>WHERE</c> body, with the caller's walk inside it, and the parameters it
@@ -132,6 +233,21 @@ public static class RegistryStatisticsSql
     /// </param>
     public static (string Where, DynamicParameters Parameters) BuildScope(
         AccessContext ctx, RegistryStatisticsScope scope, bool spatial)
+    {
+        var (_, where, parameters) = Over(ctx, scope, spatial);
+        return (where, parameters);
+    }
+
+    /// <summary>
+    /// The caves in scope: what to read them from, given the measures a statement takes, and which
+    /// of them it may. Built together because both halves carry the caller's walk, and the walk is
+    /// taken once so they share one set of parameters.
+    /// </summary>
+    private static (string From, string Where, DynamicParameters Parameters) Over(
+        AccessContext ctx,
+        RegistryStatisticsScope scope,
+        bool spatial,
+        params IEnumerable<RegistryMeasure> measures)
     {
         ArgumentNullException.ThrowIfNull(scope);
 
@@ -178,7 +294,7 @@ public static class RegistryStatisticsSql
             clauses.Add("c.region = @rs_region");
         }
 
-        return (string.Join("\n  AND ", clauses), parameters);
+        return (From(exactSql, measures), string.Join("\n  AND ", clauses), parameters);
     }
 
     /// <summary>
@@ -194,14 +310,14 @@ public static class RegistryStatisticsSql
         AccessContext ctx, RegistryStatisticsScope scope, RegistryMeasure measure)
     {
         var column = ColumnOf(measure);
-        var (where, parameters) = BuildScope(ctx, scope, scope.IsSpatiallyScoped);
+        var (from, where, parameters) = Over(ctx, scope, scope.IsSpatiallyScoped, measure);
 
         var sql = $"""
             SELECT COUNT(*)::int AS "CaveCount",
                    COUNT({column})::int AS "MeasuredCount",
                    MIN({column})::double precision AS "Minimum",
                    MAX({column})::double precision AS "Maximum"
-            {From(measure)}
+            {from}
             WHERE {where}
             """;
 
@@ -238,7 +354,7 @@ public static class RegistryStatisticsSql
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(lowerBound, upperBound);
 
         var column = ColumnOf(measure);
-        var (where, parameters) = BuildScope(ctx, scope, scope.IsSpatiallyScoped);
+        var (from, where, parameters) = Over(ctx, scope, scope.IsSpatiallyScoped, measure);
         parameters.Add("rs_lower", lowerBound);
         parameters.Add("rs_upper", upperBound);
         parameters.Add("rs_bins", binCount);
@@ -251,7 +367,7 @@ public static class RegistryStatisticsSql
                            1),
                        @rs_bins) AS "Bucket",
                    COUNT(*)::int AS "Count"
-            {From(measure)}
+            {from}
             WHERE {where}
               AND {column} IS NOT NULL
             GROUP BY 1
@@ -286,13 +402,13 @@ public static class RegistryStatisticsSql
         }
 
         var column = ColumnOf(measure);
-        var (where, parameters) = BuildScope(ctx, scope, scope.IsSpatiallyScoped);
+        var (from, where, parameters) = Over(ctx, scope, scope.IsSpatiallyScoped, measure);
         parameters.Add("rs_fractions", fractions.ToArray());
 
         var sql = $"""
             SELECT percentile_cont(@rs_fractions::double precision[])
                        WITHIN GROUP (ORDER BY {column}::double precision)
-            {From(measure)}
+            {from}
             WHERE {where}
               AND {column} IS NOT NULL
             """;
@@ -320,7 +436,7 @@ public static class RegistryStatisticsSql
     {
         var xColumn = ColumnOf(x);
         var yColumn = ColumnOf(y);
-        var (where, parameters) = BuildScope(ctx, scope, scope.IsSpatiallyScoped);
+        var (from, where, parameters) = Over(ctx, scope, scope.IsSpatiallyScoped, x, y);
 
         var xExpression = logarithmic
             ? $"ln({xColumn}::double precision)"
@@ -338,7 +454,7 @@ public static class RegistryStatisticsSql
                    regr_intercept({yExpression}, {xExpression}) AS "Intercept",
                    regr_r2({yExpression}, {xExpression}) AS "RSquared",
                    corr({yExpression}, {xExpression}) AS "Correlation"
-            {From(x, y)}
+            {from}
             WHERE {where}
               AND {RecordsBoth(xColumn, yColumn, logarithmic)}
             """;
@@ -383,7 +499,7 @@ public static class RegistryStatisticsSql
 
         var xColumn = ColumnOf(x);
         var yColumn = ColumnOf(y);
-        var (where, parameters) = BuildScope(ctx, scope, scope.IsSpatiallyScoped);
+        var (from, where, parameters) = Over(ctx, scope, scope.IsSpatiallyScoped, x, y);
         parameters.Add("rs_limit", limit);
 
         var sql = $"""
@@ -394,7 +510,7 @@ public static class RegistryStatisticsSql
                    (COUNT(*) OVER ())::int AS "Total",
                    (MIN({xColumn}) OVER ())::double precision AS "XMinimum",
                    (MAX({xColumn}) OVER ())::double precision AS "XMaximum"
-            {From(x, y)}
+            {from}
             WHERE {where}
               AND {RecordsBoth(xColumn, yColumn, logarithmic)}
             ORDER BY {SampleOrder}
@@ -561,7 +677,7 @@ public static class RegistryStatisticsSql
             RegistryCategory.RockType => "rock_type_id",
             _ => throw new ArgumentOutOfRangeException(nameof(category), category, "not a category"),
         };
-        var (where, parameters) = BuildScope(ctx, scope, scope.IsSpatiallyScoped);
+        var (from, where, parameters) = Over(ctx, scope, scope.IsSpatiallyScoped, measure);
 
         var sql = $"""
             SELECT c.{categoryColumn} AS "CategoryId",
@@ -572,7 +688,7 @@ public static class RegistryStatisticsSql
                    percentile_cont(0.5) WITHIN GROUP (ORDER BY {column}::double precision) AS "Median",
                    percentile_cont(0.75) WITHIN GROUP (ORDER BY {column}::double precision) AS "UpperQuartile",
                    percentile_cont(0.9) WITHIN GROUP (ORDER BY {column}::double precision) AS "UpperDecile"
-            {From(measure)}
+            {from}
             WHERE {where}
             GROUP BY c.{categoryColumn}
             ORDER BY c.{categoryColumn} NULLS LAST
@@ -606,11 +722,11 @@ public static class RegistryStatisticsSql
         AccessContext ctx, RegistryStatisticsScope scope, RegistryMeasure measure)
     {
         var column = ColumnOf(measure);
-        var (where, parameters) = BuildScope(ctx, scope, scope.IsSpatiallyScoped);
+        var (from, where, parameters) = Over(ctx, scope, scope.IsSpatiallyScoped, measure);
 
         var sql = $"""
             SELECT {column}::double precision
-            {From(measure)}
+            {from}
             WHERE {where}
               AND {column} IS NOT NULL
             ORDER BY 1
@@ -660,19 +776,13 @@ public static class RegistryStatisticsSql
         ArgumentOutOfRangeException.ThrowIfLessThan(measures.Count, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
 
-        var (where, parameters) = BuildScope(ctx, scope, scope.IsSpatiallyScoped);
+        var (from, where, parameters) = Over(ctx, scope, scope.IsSpatiallyScoped, measures);
         parameters.Add("rs_limit", limit);
-
-        var readings = string.Join(
-            ",\n                       ",
-            measures.Select(m => $"{ColumnOf(m)}::double precision"));
 
         var sql = $"""
             SELECT f.id AS "Id",
-                   ARRAY[
-                       {readings}
-                   ] AS "Values"
-            {From(measures)}
+                   {Readings(measures)} AS "Values"
+            {from}
             WHERE {where}
             ORDER BY f.id
             LIMIT @rs_limit
@@ -680,4 +790,35 @@ public static class RegistryStatisticsSql
 
         return (sql, parameters);
     }
+
+    /// <summary>
+    /// The named caves with their readings, for setting them side by side. A cave the caller may
+    /// not read is not among the rows, exactly like one that does not exist.
+    /// </summary>
+    public static (string Sql, DynamicParameters Parameters) BuildComparedCaves(
+        AccessContext ctx, IReadOnlyList<Guid> caveIds, IReadOnlyList<RegistryMeasure> measures)
+    {
+        ArgumentNullException.ThrowIfNull(caveIds);
+        ArgumentNullException.ThrowIfNull(measures);
+        ArgumentOutOfRangeException.ThrowIfLessThan(measures.Count, 1);
+
+        var (from, where, parameters) =
+            Over(ctx, new RegistryStatisticsScope(), spatial: false, measures);
+        parameters.Add("rs_cave_ids", caveIds.ToArray());
+
+        var sql = $"""
+            SELECT f.id AS "Id",
+                   f.name AS "Name",
+                   {Readings(measures)} AS "Values"
+            {from}
+            WHERE {where}
+              AND f.id = ANY(@rs_cave_ids)
+            """;
+
+        return (sql, parameters);
+    }
+
+    /// <summary>One array per cave, in the order the measures were named.</summary>
+    private static string Readings(IEnumerable<RegistryMeasure> measures) =>
+        $"ARRAY[{string.Join(", ", measures.Select(m => $"{ColumnOf(m)}::double precision"))}]";
 }

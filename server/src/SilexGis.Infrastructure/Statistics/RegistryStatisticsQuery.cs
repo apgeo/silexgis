@@ -62,14 +62,27 @@ public static class RegistryStatisticsQuery
         + "included, because a count inside a named area would say it is there.";
 
     /// <summary>
-    /// The basis sentence for an answer about measurements over the given scope: the readable
-    /// caves, or the readable and placeable ones inside the area the scope names.
+    /// What the figures were computed over when one of the measures is summed from the survey's legs
+    /// or wall distances, which a cave's own page shows only to a reader who may place the cave.
     /// </summary>
-    public static string MeasurementBasis(RegistryStatisticsScope scope)
-    {
-        ArgumentNullException.ThrowIfNull(scope);
-        return scope.IsSpatiallyScoped ? AreaBasis : ReadableBasis;
-    }
+    public const string SurveyedBasis =
+        "Computed over the caves you may read. This measurement is worked out from a cave's survey, "
+        + "which is shown only to somebody who may see where the cave is, so a cave whose position "
+        + "is closed to you is counted here as one without the measurement.";
+
+    /// <summary>
+    /// The basis sentence for an answer about measurements over the given scope: the readable
+    /// caves, or the readable and placeable ones inside the area the scope names — and, for a
+    /// measure only a reader who may place the cave sees, what becomes of the other caves.
+    /// </summary>
+    public static string MeasurementBasis(
+        RegistryStatisticsScope scope, params IEnumerable<RegistryMeasure> measures) =>
+        MeasurementBasisKind(scope, measures) switch
+        {
+            "area" => AreaBasis,
+            "surveyed" => SurveyedBasis,
+            _ => ReadableBasis,
+        };
 
     /// <summary>
     /// The basis sentence for an answer broken down by place over the given scope. Narrowing to an
@@ -84,13 +97,17 @@ public static class RegistryStatisticsQuery
 
     /// <summary>
     /// The language-neutral name of the sentence <see cref="MeasurementBasis"/> returns, so a client
-    /// can show that sentence in the reader's own language instead of the English text: "readable"
-    /// or "area".
+    /// can show that sentence in the reader's own language instead of the English text: "readable",
+    /// "area" or "surveyed". Inside an area every cave counted is one the caller may place, so there
+    /// the area's sentence covers the survey's measures too.
     /// </summary>
-    public static string MeasurementBasisKind(RegistryStatisticsScope scope)
+    public static string MeasurementBasisKind(
+        RegistryStatisticsScope scope, params IEnumerable<RegistryMeasure> measures)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        return scope.IsSpatiallyScoped ? "area" : "readable";
+        return scope.IsSpatiallyScoped ? "area"
+            : measures.Any(m => m.NeedsPlacement()) ? "surveyed"
+            : "readable";
     }
 
     /// <summary>
@@ -123,7 +140,7 @@ public static class RegistryStatisticsQuery
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(scope);
 
-        var basis = MeasurementBasis(scope);
+        var basis = MeasurementBasis(scope, measure);
 
         // The extent, the histogram, the quantiles and the sample are four statements, and a cave
         // written between two of them would make the sectors add up to a different count from the
@@ -156,7 +173,7 @@ public static class RegistryStatisticsQuery
                 null,
                 null,
                 basis,
-                MeasurementBasisKind(scope));
+                MeasurementBasisKind(scope, measure));
         }
 
         var bins = await HistogramAsync(
@@ -190,7 +207,7 @@ public static class RegistryStatisticsQuery
             DistributionFits.FitLognormal(sample),
             DistributionFits.FitParetoTail(sample),
             basis,
-            MeasurementBasisKind(scope));
+            MeasurementBasisKind(scope, measure));
     }
 
     /// <summary>
@@ -249,8 +266,8 @@ public static class RegistryStatisticsQuery
             first?.XMaximum,
             first is not null && first.Total > rows.Count,
             [.. rows.Select(r => new RegistryCavePair(r.CaveId, r.Name, r.X, r.Y))],
-            MeasurementBasis(scope),
-            MeasurementBasisKind(scope));
+            MeasurementBasis(scope, x, y),
+            MeasurementBasisKind(scope, x, y));
     }
 
     private sealed record CorrelationPairRow(
@@ -328,7 +345,8 @@ public static class RegistryStatisticsQuery
             .ToList();
 
         return new RegistryCategoryComparison(
-            measure, category, floor, groups, MeasurementBasis(scope), MeasurementBasisKind(scope));
+            measure, category, floor, groups,
+            MeasurementBasis(scope, measure), MeasurementBasisKind(scope, measure));
     }
 
     /// <summary>One group as the statement returns it, before the floor is applied.</summary>
@@ -436,7 +454,7 @@ public static class RegistryStatisticsQuery
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(measures);
 
-        var basis = MeasurementBasis(scope);
+        var basis = MeasurementBasis(scope, measures);
         var connection = db.Database.GetDbConnection();
 
         // One more than the cap, so a scope that is merely at the cap is answered and one past it
@@ -475,6 +493,36 @@ public static class RegistryStatisticsQuery
 
         return new RegistryClustering(
             measures, MetricClustering.Compute(names, subjects, clusterCount), basis,
-            MeasurementBasisKind(scope));
+            MeasurementBasisKind(scope, measures));
+    }
+
+    /// <summary>
+    /// The named caves with their readings of every measure asked for, in the order the caves were
+    /// named. One the caller may not read is absent, exactly like one that does not exist.
+    /// </summary>
+    public static async Task<IReadOnlyList<RegistryComparedCaveRow>> ComparedCavesAsync(
+        SilexGisDbContext db,
+        AccessContext ctx,
+        IReadOnlyList<Guid> caveIds,
+        IReadOnlyList<RegistryMeasure> measures,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(caveIds);
+
+        var (sql, parameters) = RegistryStatisticsSql.BuildComparedCaves(ctx, caveIds, measures);
+        var byId = new Dictionary<Guid, RegistryComparedCaveRow>();
+        await using var reader = await db.Database.GetDbConnection().ExecuteReaderAsync(
+            new CommandDefinition(sql, parameters, cancellationToken: ct));
+        while (await reader.ReadAsync(ct))
+        {
+            var id = reader.GetFieldValue<Guid>(0);
+            byId[id] = new RegistryComparedCaveRow(
+                id,
+                await reader.IsDBNullAsync(1, ct) ? null : reader.GetString(1),
+                reader.GetFieldValue<double?[]>(2));
+        }
+
+        return [.. caveIds.Where(byId.ContainsKey).Select(id => byId[id])];
     }
 }

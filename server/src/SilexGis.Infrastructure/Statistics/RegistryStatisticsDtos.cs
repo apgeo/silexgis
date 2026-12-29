@@ -13,6 +13,12 @@ namespace SilexGis.Infrastructure.Statistics;
 /// level is a coordinate: asked one range at a time it narrows to a value, and a value plus the
 /// little else a registry gives away places a cave whose position is closed to the caller. Every
 /// measure below is a measurement of the cave itself, or of its survey's passage network, and locates nothing.
+/// <para>
+/// <b>A figure is open here to whoever its own panel on the cave's page is open to.</b> The network
+/// figures are shown to every reader of the cave; what the legs and the wall distances add up to is
+/// shown only to a reader who may place the cave exactly, so for anybody else that cave stands here
+/// as one that was never measured. <see cref="RegistryMeasureRights"/> says which is which.
+/// </para>
 /// </remarks>
 public enum RegistryMeasure
 {
@@ -54,6 +60,131 @@ public enum RegistryMeasure
 
     /// <summary>The conductance exponent of the passage network, on the same terms.</summary>
     ConductanceExponent = 12,
+
+    /// <summary>Loops of the surveyed network that do not follow from one another.</summary>
+    IndependentLoops = 13,
+
+    /// <summary>Places where three or more passages meet.</summary>
+    PassageJunctions = 14,
+
+    /// <summary>Places where the survey stops.</summary>
+    DeadEnds = 15,
+
+    /// <summary>Loops against the most a network of this size could hold.</summary>
+    Loopiness = 16,
+
+    /// <summary>Connections against the most a network of this size could hold.</summary>
+    Connectedness = 17,
+
+    /// <summary>Passages at an average junction or dead end.</summary>
+    MeanDegree = 18,
+
+    /// <summary>Whether junctions tend to join junctions (above nought) or dead ends (below it).</summary>
+    JunctionCorrelation = 19,
+
+    /// <summary>Average length of a passage between two junctions or dead ends, in metres.</summary>
+    MeanBranchLength = 20,
+
+    /// <summary>Spread of those lengths against their average.</summary>
+    BranchLengthVariation = 21,
+
+    /// <summary>How evenly those lengths are spread, from 0 to 1.</summary>
+    LengthEntropy = 22,
+
+    /// <summary>How evenly the passages run in every compass direction, from 0 to 1.</summary>
+    OrientationEntropy = 23,
+
+    /// <summary>Passage length over the straight line between its ends, averaged over the branches.</summary>
+    MeanTortuosity = 24,
+
+    /// <summary>Branches between two places of the network, on average.</summary>
+    AverageShortestPath = 25,
+
+    /// <summary>How far one junction dominates the routes through the network, from 0 to 1.</summary>
+    CentralPointDominance = 26,
+
+    /// <summary>Length of the surveyed passage as its legs add up, in metres; not the figure on the record.</summary>
+    MeasuredLength = 27,
+
+    /// <summary>Highest surveyed point less the lowest, in metres. A difference, never a height above sea level.</summary>
+    MeasuredVerticalExtent = 28,
+
+    /// <summary>Vertical extent over length, from 0 to 1.</summary>
+    Verticality = 29,
+
+    /// <summary>Length on the map over length along the passage, from 0 to 1.</summary>
+    Horizontality = 30,
+
+    /// <summary>The greatest distance across the cave over its length, from 0 to 1.</summary>
+    Linearity = 31,
+
+    /// <summary>The middle passage width over the stations where one was measured, in metres.</summary>
+    MedianPassageWidth = 32,
+
+    /// <summary>The middle passage height, in metres.</summary>
+    MedianPassageHeight = 33,
+
+    /// <summary>The middle cross-section area, in square metres.</summary>
+    MedianPassageArea = 34,
+
+    /// <summary>The middle width over height: above one is wider than it is tall.</summary>
+    MedianWidthHeightRatio = 35,
+}
+
+/// <summary>Whose eyes a measure is open to, beyond the right to read the cave.</summary>
+public static class RegistryMeasureRights
+{
+    /// <summary>
+    /// Whether a cave's reading of this measure is open only to a caller who may place the cave
+    /// exactly. True for what is summed from the survey's legs and wall distances, whose panels on
+    /// the cave's page are withheld on those terms; false for what the record holds and for the
+    /// figures of the network as a whole.
+    /// </summary>
+    /// <remarks>
+    /// Exhaustive on purpose: a new measure does not compile into an answer until somebody has said
+    /// which panel it comes from.
+    /// </remarks>
+    public static bool NeedsPlacement(this RegistryMeasure measure) => measure switch
+    {
+        RegistryMeasure.SurveyedLength
+            or RegistryMeasure.EstimatedLength
+            or RegistryMeasure.Depth
+            or RegistryMeasure.PositiveDepth
+            or RegistryMeasure.NegativeDepth
+            or RegistryMeasure.RealExtension
+            or RegistryMeasure.ProjectedExtension
+            or RegistryMeasure.Volume
+            or RegistryMeasure.Area
+            or RegistryMeasure.RamificationIndex => false,
+        RegistryMeasure.OrientationEntropy3D
+            or RegistryMeasure.FractalDimension
+            or RegistryMeasure.ConductanceExponent
+            or RegistryMeasure.IndependentLoops
+            or RegistryMeasure.PassageJunctions
+            or RegistryMeasure.DeadEnds
+            or RegistryMeasure.Loopiness
+            or RegistryMeasure.Connectedness
+            or RegistryMeasure.MeanDegree
+            or RegistryMeasure.JunctionCorrelation
+            or RegistryMeasure.MeanBranchLength
+            or RegistryMeasure.BranchLengthVariation
+            or RegistryMeasure.LengthEntropy
+            or RegistryMeasure.OrientationEntropy
+            or RegistryMeasure.MeanTortuosity
+            or RegistryMeasure.AverageShortestPath
+            or RegistryMeasure.CentralPointDominance => false,
+        RegistryMeasure.MeasuredLength
+            or RegistryMeasure.MeasuredVerticalExtent
+            or RegistryMeasure.Verticality
+            or RegistryMeasure.Horizontality
+            or RegistryMeasure.Linearity
+            or RegistryMeasure.MedianPassageWidth
+            or RegistryMeasure.MedianPassageHeight
+            or RegistryMeasure.MedianPassageArea
+            or RegistryMeasure.MedianWidthHeightRatio => true,
+        _ => throw new ArgumentOutOfRangeException(
+            nameof(measure), measure, "nobody has said who may see this measure."),
+    };
 }
 
 /// <summary>
@@ -163,6 +294,11 @@ public sealed record RegistryCorrelationRow(
 /// than dropped: how much of a registry is unrecorded is part of what a breakdown says.</param>
 public sealed record RegistryRegionRow(string? Region, int CaveCount);
 
+/// <summary>One cave of a comparison, straight off the statement.</summary>
+/// <param name="Values">One entry per measure asked for, in that order; null where the cave has no
+/// reading, or none this caller may see.</param>
+public sealed record RegistryComparedCaveRow(Guid Id, string? Name, double?[] Values);
+
 /// <summary>How many caves in scope one entry of a vocabulary would leave, were it chosen.</summary>
 public sealed record RegistryFacetCount(long Id, int CaveCount);
 
@@ -255,7 +391,8 @@ public sealed record RegistryCategoryComparison(
 /// <param name="Basis">What the figures were computed over, in words, so a reader who compares two
 /// people's copies of the same answer can see why they differ.</param>
 /// <param name="BasisKind">Which sentence <paramref name="Basis"/> is, by name ("readable" or
-/// "area"), so a client can show it in the reader's own language.</param>
+/// "area", or "surveyed" for a measure only a reader who may place the cave sees), so a client can
+/// show it in the reader's own language.</param>
 public sealed record RegistryDistribution(
     RegistryMeasure Measure,
     int CaveCount,

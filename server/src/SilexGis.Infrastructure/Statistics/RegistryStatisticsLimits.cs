@@ -84,6 +84,12 @@ public static class RegistryStatisticsLimits
     public const int MaximumClusteredCaveCount = 20_000;
 
     /// <summary>
+    /// Most caves set side by side in one comparison. Each has its survey read leg by leg, and more
+    /// small diagrams than this no longer fit one screen.
+    /// </summary>
+    public const int MaximumComparedCaveCount = 12;
+
+    /// <summary>
     /// Most caves a relationship lists behind its line. Past it the answer carries an even sample
     /// and says so: a chart of more points than this is a solid patch, and the fit itself is always
     /// taken over every cave.

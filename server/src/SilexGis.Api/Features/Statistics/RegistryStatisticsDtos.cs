@@ -2,6 +2,7 @@
 using System.Globalization;
 using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
+using SilexGis.Domain.Geo;
 using SilexGis.Domain.Statistics;
 using SilexGis.Infrastructure.Statistics;
 
@@ -322,7 +323,8 @@ public sealed class RegistryRegionsRequestValidator : AbstractValidator<Registry
 /// truth and somebody else's copy for a contradiction.
 /// </param>
 /// <param name="BasisKind">Which sentence <paramref name="Basis"/> is, by name ("readable" or
-/// "area"), so a client can show it in the reader's own language.</param>
+/// "area", or "surveyed" for a measure only a reader who may place the cave sees), so a client can
+/// show it in the reader's own language.</param>
 public sealed record RegistryCorrelationDto(
     RegistryMeasure X,
     RegistryMeasure Y,
@@ -624,6 +626,84 @@ public sealed record RegistryClusterProjectionDto(
     RegistryProjectionAxisDto First,
     RegistryProjectionAxisDto Second,
     IReadOnlyList<RegistryProjectionPositionDto> Positions);
+
+/// <param name="Caves">
+/// The caves to set side by side, by id, comma-separated. They are chosen one by one, so there is
+/// no scope here: a comparison is about these caves and not about a set they were found in.
+/// </param>
+public sealed record RegistryCaveComparisonRequest(
+    [property: FromQuery(Name = "caves")] string? Caves);
+
+/// <summary>Reading the chosen caves off a request, once for the rule and for the answer.</summary>
+public static class RegistryCaveList
+{
+    /// <summary>At least one cave, none twice, and no more than one comparison holds.</summary>
+    public static bool TryParse(string? text, out IReadOnlyList<Guid> caves)
+    {
+        caves = [];
+        var parsed = new List<Guid>();
+        foreach (var part in (text ?? string.Empty).Split(
+            ',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!Guid.TryParse(part, out var id) || id == Guid.Empty || parsed.Contains(id))
+            {
+                return false;
+            }
+
+            parsed.Add(id);
+        }
+
+        if (parsed.Count is 0 or > RegistryStatisticsLimits.MaximumComparedCaveCount)
+        {
+            return false;
+        }
+
+        caves = parsed;
+        return true;
+    }
+}
+
+public sealed class RegistryCaveComparisonRequestValidator : AbstractValidator<RegistryCaveComparisonRequest>
+{
+    public RegistryCaveComparisonRequestValidator() =>
+        RuleFor(x => x.Caves)
+            .Must(text => RegistryCaveList.TryParse(text, out _))
+            .WithMessage(
+                "caves must be a comma-separated list of one to "
+                + $"{RegistryStatisticsLimits.MaximumComparedCaveCount} different cave ids.");
+}
+
+/// <summary>Which way one compared cave's passages run.</summary>
+/// <param name="IsApproximation">True when the cave has no parsed survey and the trend was read off
+/// the shape of its drawn centerline, as its own page says beside its rose.</param>
+/// <param name="SegmentCount">Pieces of passage the rose was built from.</param>
+/// <param name="TotalLengthM">Metres they add up to.</param>
+/// <param name="MeanAxisDegrees">The mean trend with every metre counting once, 0 to 180, or null
+/// where no direction survives the average.</param>
+/// <param name="Bins">The rose, eighteen ten-degree sectors, always all of them and in order.</param>
+public sealed record RegistryCaveRoseDto(
+    bool IsApproximation,
+    int SegmentCount,
+    double TotalLengthM,
+    double? MeanAxisDegrees,
+    IReadOnlyList<OrientationBin> Bins);
+
+/// <summary>One cave of a comparison.</summary>
+/// <param name="Values">One reading per measure of <see cref="RegistryCaveComparisonDto.Measures"/>,
+/// in that order. Null where the cave has none, or none this caller may see.</param>
+/// <param name="Rose">Null for a cave with no line work and for one whose position is closed to the
+/// caller, alike: its own page answers both the same way.</param>
+public sealed record RegistryComparedCaveDto(
+    Guid CaveId, string? Name, IReadOnlyList<double?> Values, RegistryCaveRoseDto? Rose);
+
+/// <summary>A few chosen caves side by side.</summary>
+/// <param name="Caves">In the order they were named. A cave the caller may not read is absent, and
+/// nothing says whether it exists.</param>
+/// <param name="MaximumCaveCount">Most caves one comparison holds.</param>
+public sealed record RegistryCaveComparisonDto(
+    IReadOnlyList<RegistryMeasure> Measures,
+    IReadOnlyList<RegistryComparedCaveDto> Caves,
+    int MaximumCaveCount);
 
 /// <summary>
 /// The rules every registry statistic shares for its scope, written once so that a new statistic

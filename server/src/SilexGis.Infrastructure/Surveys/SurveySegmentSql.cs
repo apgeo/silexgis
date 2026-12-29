@@ -147,16 +147,7 @@ public static class SurveySegmentSql
                 {ChosenModel("@seg_cave_id")}
             ),
             leg AS (
-                SELECT s.id,
-                       s.survey_model_id,
-                       s.from_station_name,
-                       s.to_station_name,
-                       s.length_m,
-                       s.surveyed_on,
-                       (s.flags & {(int)SurveyShotFlags.Duplicate}) <> 0 AS is_duplicate,
-                       {SpatialSql.HasAltitudes("s.geom")} AS has_z,
-                       ST_StartPoint(s.geom) AS a,
-                       ST_EndPoint(s.geom) AS b
+                {LegColumns}
                 FROM survey_shots s
                 JOIN chosen ON chosen.model_id = s.survey_model_id
                 JOIN survey_models m ON m.id = s.survey_model_id
@@ -194,16 +185,7 @@ public static class SurveySegmentSql
         parameters.Add("seg_model_id", surveyModelId);
         var sql = $"""
             WITH leg AS (
-                SELECT s.id,
-                       s.survey_model_id,
-                       s.from_station_name,
-                       s.to_station_name,
-                       s.length_m,
-                       s.surveyed_on,
-                       (s.flags & {(int)SurveyShotFlags.Duplicate}) <> 0 AS is_duplicate,
-                       {SpatialSql.HasAltitudes("s.geom")} AS has_z,
-                       ST_StartPoint(s.geom) AS a,
-                       ST_EndPoint(s.geom) AS b
+                {LegColumns}
                 FROM survey_shots s
                 JOIN survey_models m ON m.id = s.survey_model_id
                 WHERE s.survey_model_id = @seg_model_id
@@ -255,7 +237,48 @@ public static class SurveySegmentSql
     }
 
     /// <summary>
-    /// The measuring both reads share, over a CTE named <c>leg</c>: the true plan distance, bearing
+    /// The measured legs of the one survey model that answers for a cave, as a statement to read
+    /// from inside another one: the same columns <see cref="ForCaveAsync"/> maps, under the same
+    /// names, with wall shots and surface legs left out.
+    ///
+    /// <para>
+    /// <b>No access walk.</b> It is for a statement over many caves whose own <c>WHERE</c> already
+    /// decided which of them the caller may read, and that statement has to join this on the
+    /// exact-placement fragment unless what it takes from the legs is a figure about the network as
+    /// a whole.
+    /// </para>
+    /// </summary>
+    /// <param name="caveExpression">The cave's id in the statement around this one — a column of it
+    /// or a parameter's name, never a value from outside.</param>
+    public static string PassageOf(string caveExpression) => $"""
+        WITH chosen AS (
+            {ChosenModel(caveExpression)}
+        ),
+        leg AS (
+            {LegColumns}
+            FROM survey_shots s
+            JOIN chosen ON chosen.model_id = s.survey_model_id
+            WHERE (s.flags & {(int)NotPassage}) = 0
+        ),
+        {MeasuredLegs}
+        """;
+
+    /// <summary>What every read takes from a leg before it is measured.</summary>
+    private static readonly string LegColumns = $"""
+        SELECT s.id,
+               s.survey_model_id,
+               s.from_station_name,
+               s.to_station_name,
+               s.length_m,
+               s.surveyed_on,
+               (s.flags & {(int)SurveyShotFlags.Duplicate}) <> 0 AS is_duplicate,
+               {SpatialSql.HasAltitudes("s.geom")} AS has_z,
+               ST_StartPoint(s.geom) AS a,
+               ST_EndPoint(s.geom) AS b
+        """;
+
+    /// <summary>
+    /// The measuring every read shares, over a CTE named <c>leg</c>: the true plan distance, bearing
     /// and rise of each leg on the geography type, and the columns a <see cref="SurveySegmentRow"/>
     /// is read from. One copy, because two would be two definitions of a leg's length.
     ///

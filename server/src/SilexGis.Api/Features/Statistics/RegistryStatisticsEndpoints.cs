@@ -3,11 +3,13 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using SilexGis.Api.Common;
 using SilexGis.Domain.Access;
+using SilexGis.Domain.Geo;
 using SilexGis.Domain.Statistics;
 using SilexGis.Infrastructure.Documents;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Statistics;
+using SilexGis.Infrastructure.Surveys;
 
 namespace SilexGis.Api.Features.Statistics;
 
@@ -89,6 +91,13 @@ public static class RegistryStatisticsEndpoints
             .WithValidation<RegistryClusteringRequest>()
             .WithSummary(
                 "Which caves the caller may read resemble each other over the measures they named.");
+
+        registry.MapGet("/caves", CompareCavesAsync)
+            .WithValidation<RegistryCaveComparisonRequest>()
+            .WithSummary(
+                "A few chosen caves side by side: every measure of each, and the rose of its passages. "
+                + "A cave the caller may not read is absent; what its survey measures is left blank for "
+                + "one the caller may not place exactly.");
 
         // No export sibling yet: the page draws the boxes, and a spreadsheet of five numbers per
         // group is a later want rather than a missing piece of this one.
@@ -213,6 +222,62 @@ public static class RegistryStatisticsEndpoints
         return Seen(answer);
     }
 
+    /// <summary>
+    /// The chosen caves, their figures and their roses.
+    /// </summary>
+    /// <remarks>
+    /// A rose is read through the same source as the cave page's own, on its default terms, so a
+    /// cave the caller may read and may not place comes back with no line work — the same answer as
+    /// a cave that was never surveyed.
+    /// </remarks>
+    private static async Task<Results<Ok<RegistryCaveComparisonDto>, UnauthorizedHttpResult, ProblemHttpResult>>
+        CompareCavesAsync(
+            [AsParameters] RegistryCaveComparisonRequest request,
+            SilexGisDbContext db,
+            IAccessContextAccessor accessAccessor,
+            CancellationToken ct)
+    {
+        var ctx = await accessAccessor.GetAsync(ct);
+        if (ctx is null)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        if (!RegistryCaveList.TryParse(request.Caves, out var caveIds))
+        {
+            return Malformed();
+        }
+
+        var measures = Enum.GetValues<RegistryMeasure>();
+        var rows = await RegistryStatisticsQuery.ComparedCavesAsync(db, ctx, caveIds, measures, ct);
+
+        var caves = new List<RegistryComparedCaveDto>(rows.Count);
+        foreach (var row in rows)
+        {
+            var set = await SurveySegmentSource.ForCaveAsync(db, ctx, row.Id, ct);
+            caves.Add(new RegistryComparedCaveDto(row.Id, row.Name, row.Values, RoseOf(set)));
+        }
+
+        return TypedResults.Ok(new RegistryCaveComparisonDto(
+            measures, caves, RegistryStatisticsLimits.MaximumComparedCaveCount));
+    }
+
+    private static RegistryCaveRoseDto? RoseOf(SurveySegmentSet set)
+    {
+        if (set.Basis == SurveySegmentBasis.Unavailable)
+        {
+            return null;
+        }
+
+        var (orientation, _) = SurveySegments.Orientation(set);
+        return new RegistryCaveRoseDto(
+            set.Basis == SurveySegmentBasis.SkeletonHeuristic,
+            orientation.SampleCount,
+            orientation.TotalLengthM,
+            orientation.ByLength.MeanAxisDegrees,
+            orientation.Bins);
+    }
+
     private static async Task<Results<Ok<RegistryCategoryComparison>, UnauthorizedHttpResult, ProblemHttpResult>>
         CategoriesAsync(
             [AsParameters] RegistryCategoriesRequest request,
@@ -331,7 +396,7 @@ public static class RegistryStatisticsEndpoints
         var fit = await RegistryStatisticsQuery.CorrelationAsync(
             db, ctx, scope, x, y, logarithmic, ct);
 
-        var basis = RegistryStatisticsQuery.MeasurementBasis(scope);
+        var basis = RegistryStatisticsQuery.MeasurementBasis(scope, x, y);
 
         return new Answer<RegistryCorrelationDto>(
             false,
@@ -346,7 +411,7 @@ public static class RegistryStatisticsEndpoints
                 fit.Correlation,
                 fit.Logarithmic,
                 basis,
-                RegistryStatisticsQuery.MeasurementBasisKind(scope)));
+                RegistryStatisticsQuery.MeasurementBasisKind(scope, x, y)));
     }
 
     /// <summary>
