@@ -231,7 +231,7 @@ public static class SurveyModelComparisonEndpoints
             return ApiProblems.NotFound("survey_model.not_found");
         }
 
-        var rows = await RowsOf(db, scan).OrderByDescending(c => c.CreatedAt).Select(WithoutStations).ToListAsync(ct);
+        var rows = await RowsOf(db, scan).AsNoTracking().OrderByDescending(c => c.CreatedAt).Select(WithoutStations).ToListAsync(ct);
         var ids = rows.Select(r => r.LineModelId!.Value).ToList();
         var lines = await db.SurveyModels.AsNoTracking().Where(m => ids.Contains(m.Id)).ToDictionaryAsync(m => m.Id, ct);
         var outline = rows.Count == 0 ? null : (await ScanComparisons.OutlineAsync(db, scan, ct))?.Id;
@@ -263,7 +263,7 @@ public static class SurveyModelComparisonEndpoints
             return ApiProblems.NotFound("survey_model.not_found");
         }
 
-        var row = await RowsOf(db, scan).FirstOrDefaultAsync(c => c.Id == comparisonId, ct);
+        var row = await RowsOf(db, scan).AsNoTracking().FirstOrDefaultAsync(c => c.Id == comparisonId, ct);
         var line = row is null ? null : await db.SurveyModels.AsNoTracking().FirstOrDefaultAsync(m => m.Id == row.LineModelId, ct);
         if (row is null || line is null)
         {
@@ -281,9 +281,8 @@ public static class SurveyModelComparisonEndpoints
 
     /// <summary>The scan's comparisons with line plots of its cave.</summary>
     private static IQueryable<ScanComparisonRow> RowsOf(SilexGisDbContext db, SurveyModel scan) =>
-        db.ScanComparisons.AsNoTracking()
-            .Where(c => c.ScanModelId == scan.Id
-                && db.SurveyModels.Any(m => m.Id == c.LineModelId && m.CaveFeatureId == scan.CaveFeatureId));
+        db.ScanComparisons.Where(c => c.ScanModelId == scan.Id
+            && db.SurveyModels.Any(m => m.Id == c.LineModelId && m.CaveFeatureId == scan.CaveFeatureId));
 
     /// <summary>A row without its stations, which can be a megabyte and are in no list.</summary>
     private static readonly Expression<Func<ScanComparisonRow, ScanComparisonRow>> WithoutStations = c => new ScanComparisonRow
