@@ -11,6 +11,12 @@ export function searchFailureText(t: TFunction, errorCode: string | null | undef
   return t(`terrainSearch.failures.${bare(errorCode ?? 'failed')}`, { defaultValue: t('terrainSearch.failures.failed') });
 }
 
+/** Why a search was not taken: in the reader's language where the reason has words, else as the server says it. */
+export function askRefusalText(t: TFunction, code: string | null | undefined, detail: string | null | undefined): string {
+  const said = detail ? detail : t('terrainSearch.form.failed');
+  return t(`terrainSearch.form.refusals.${bare(code ?? '')}`, { defaultValue: said });
+}
+
 /** The words for a decision that was refused; anything unforeseen is said plainly. */
 export function decisionFailureText(t: TFunction, code: string | null | undefined): string {
   return t(`terrainSearch.refusals.${bare(code ?? '').replaceAll('.', '_')}`, {

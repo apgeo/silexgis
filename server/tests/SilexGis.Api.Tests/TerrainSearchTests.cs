@@ -535,6 +535,44 @@ public sealed class TerrainSearchTests : IAsyncLifetime, IDisposable
 
     // ---------- how many, and what is left of one whose area is gone ----------
 
+    [Fact]
+    public async Task An_account_has_so_many_searches_waiting_and_kept_and_two_requests_at_once_count_each_other()
+    {
+        var search = Depressions(await AreaAsync());
+        await AskAsync(reviewer, search);
+        await AskAsync(reviewer, search);
+
+        var both = await Task.WhenAll(reviewer.PostAsJsonAsync(Url, search), reviewer.PostAsJsonAsync(Url, search));
+        both.Select(r => r.StatusCode).Order().ShouldBe([HttpStatusCode.Accepted, HttpStatusCode.Conflict]);
+        Code(await both.Single(r => r.StatusCode == HttpStatusCode.Conflict).Content.ReadAsStringAsync())
+            .ShouldBe("terrain_search.too_many_waiting");
+        await AskAsync(reader, search);
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            var one = await db.TerrainSearches.AsNoTracking().FirstAsync(s => s.RequestedByUserId == reviewerId);
+            await db.TerrainSearches.Where(s => s.RequestedByUserId == reviewerId).ExecuteDeleteAsync();
+            db.TerrainSearches.AddRange(Enumerable.Range(0, TerrainRunLimits.MaxKept).Select(_ => new TerrainSearch
+            {
+                Kind = one.Kind,
+                AreaFeatureId = one.AreaFeatureId,
+                CellMeters = one.CellMeters,
+                Parameters = one.Parameters,
+                RequestedByUserId = reviewerId,
+                Status = TerrainSearchStatus.Failed,
+            }));
+            await db.SaveChangesAsync();
+        }
+
+        var full = await reviewer.PostAsJsonAsync(Url, search);
+        full.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        Code(await full.Content.ReadAsStringAsync()).ShouldBe("terrain_search.too_many_kept");
+        var oldest = (await reviewer.GetFromJsonAsync<JsonElement>(Url)).EnumerateArray().Last().GetProperty("id").GetGuid();
+        (await reviewer.DeleteAsync($"{Url}/{oldest}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await AskAsync(reviewer, search);
+    }
+
     // ---------- entrances ----------
 
     [Fact]

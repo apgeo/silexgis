@@ -40,6 +40,9 @@ Rularea își așteaptă rândul după celelalte lucrări de relief și apare î
 rulare acoperă cel mult 4 milioane de celule, cu tot cu terenul din jur, și cel mult un grad de la
 sud la nord. Una mai mare este refuzată imediat.
 
+Un cont poate avea **3 rulări în așteptare** și poate **păstra 50**. Peste oricare dintre ele,
+formularul o spune: așteaptă să se termine una sau șterge una de care nu mai ai nevoie.
+
 **Alegerea celulei.** O celulă mai fină decât datele de altitudine nu adaugă nimic: forma dintre
 două altitudini măsurate este doar ghicită. Lista avertizează când este așa.
 

@@ -160,6 +160,43 @@ public sealed class TerrainFlowResultTests(PostgresFixture postgres) : IAsyncLif
         await FlowGround.OkAsync(ground.Owner.GetAsync($"{Url}/{id}"));
     }
 
+    [Fact]
+    public async Task An_account_has_so_many_runs_waiting_and_kept_and_two_requests_at_once_count_each_other()
+    {
+        var run = new { areaFeatureId = await ground.AreaAsync(), cellMeters = 50 };
+        await ground.AskAsync(ground.Owner, run);
+        var second = await ground.AskAsync(ground.Owner, run);
+
+        // Room for one more, asked for twice at the same moment.
+        var both = await Task.WhenAll(ground.Owner.PostAsJsonAsync(Url, run), ground.Owner.PostAsJsonAsync(Url, run));
+        both.Select(r => r.StatusCode).Order().ShouldBe([HttpStatusCode.Accepted, HttpStatusCode.Conflict]);
+        (await FlowGround.CodeAsync(both.Single(r => r.StatusCode == HttpStatusCode.Conflict)))
+            .ShouldBe("terrain_flow.too_many_waiting");
+
+        // Somebody else has room of their own, and deleting one makes room.
+        await ground.AskAsync(ground.Viewer, run);
+        (await ground.Owner.DeleteAsync($"{Url}/{second}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await ground.AskAsync(ground.Owner, run);
+
+        await ground.InDatabaseAsync(async db =>
+        {
+            await db.TerrainFlowResults.Where(r => r.RequestedByUserId == ground.OwnerId).ExecuteDeleteAsync();
+            db.TerrainFlowResults.AddRange(Enumerable.Range(0, TerrainRunLimits.MaxKept).Select(_ => new TerrainFlowResult
+            {
+                AreaFeatureId = run.areaFeatureId,
+                CellMeters = 50,
+                RequestedByUserId = ground.OwnerId,
+                Status = TerrainFlowResultStatus.Failed,
+            }));
+            await db.SaveChangesAsync();
+        });
+        var full = await ground.Owner.PostAsJsonAsync(Url, run);
+        full.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await FlowGround.CodeAsync(full)).ShouldBe("terrain_flow.too_many_kept");
+        await ground.InDatabaseAsync(async db =>
+            (await db.TerrainFlowResults.CountAsync(r => r.RequestedByUserId == ground.OwnerId)).ShouldBe(TerrainRunLimits.MaxKept));
+    }
+
     [Theory]
     [InlineData("""{"cellMeters": 0.5}""")]
     [InlineData("""{"cellMeters": 5000}""")]

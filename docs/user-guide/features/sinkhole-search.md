@@ -37,6 +37,9 @@ set it up.
 
 The search runs on the server. You can leave the page; the list shows when it is **Ready**.
 
+One account may have **3 searches waiting** and **keep 50**. Past either, the form says so: wait for
+one to finish, or delete one you no longer need.
+
 | Elevation measured every | Closed depressions | Possible entrances |
 |---|---|---|
 | 2 m or finer | Yes | Yes |

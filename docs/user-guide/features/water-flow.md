@@ -40,6 +40,9 @@ The run waits its turn behind other terrain work, and appears in the list with i
 covers at most 4 million cells, the ground around it included, and at most one degree from south
 to north. One that would be larger is refused at once.
 
+One account may have **3 runs waiting** and **keep 50**. Past either, the form says so: wait for one to
+finish, or delete one you no longer need.
+
 **Choosing the cell.** A cell finer than the elevation itself adds nothing: the shape between two
 measured heights is only guessed. The list warns when that is so.
 

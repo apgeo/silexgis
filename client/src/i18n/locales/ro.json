@@ -14670,7 +14670,11 @@
       "resolution": "Elevația de aici este măsurată la fiecare {{meters}} m.",
       "resolutionUnstated": "Elevația de aici pare măsurată cam la fiecare {{meters}} m, dar sursa ei nu o spune.",
       "startingPoints": "Cifrele de mai jos sunt puncte de pornire, nu praguri publicate. Schimbă-le dacă lista iese prea lungă sau prea scurtă.",
-      "cell": "Mărimea celulei (m)"
+      "cell": "Mărimea celulei (m)",
+      "refusals": {
+        "too_many_waiting": "Ai deja în așteptare atâtea căutări câte poate avea un cont. Așteaptă să se termine una sau șterge una.",
+        "too_many_kept": "Păstrezi deja atâtea căutări câte poate avea un cont. Șterge una de care nu mai ai nevoie, apoi cere din nou."
+      }
     },
     "cannot": {
       "no_elevation": "Nu există elevație pentru această zonă.",
@@ -14744,7 +14748,11 @@
       "shallowHint": "Depresiunile mici sunt adesea greșeli ale modelului de altitudine. Lasă 0 pentru a le păstra pe toate.",
       "start": "Rulează",
       "queued": "Pusă în așteptare. Rularea apare în listă când este gata.",
-      "failed": "Rularea nu a putut fi pusă în așteptare."
+      "failed": "Rularea nu a putut fi pusă în așteptare.",
+      "refusals": {
+        "too_many_waiting": "Ai deja în așteptare atâtea rulări câte poate avea un cont. Așteaptă să se termine una sau șterge una.",
+        "too_many_kept": "Păstrezi deja atâtea rulări câte poate avea un cont. Șterge una de care nu mai ai nevoie, apoi cere din nou."
+      }
     },
     "hollows": {
       "kept": "depresiuni păstrate",

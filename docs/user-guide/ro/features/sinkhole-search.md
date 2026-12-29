@@ -37,6 +37,9 @@ configurează.
 
 Căutarea rulează pe server. Poți părăsi pagina; lista arată când este **Gata**.
 
+Un cont poate avea **3 căutări în așteptare** și poate **păstra 50**. Peste oricare dintre ele,
+formularul o spune: așteaptă să se termine una sau șterge una de care nu mai ai nevoie.
+
 | Elevație măsurată la fiecare | Depresiuni închise | Posibile intrări |
 |---|---|---|
 | 2 m sau mai fin | Da | Da |

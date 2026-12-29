@@ -122,5 +122,11 @@ describe('the water-flow page', () => {
     expect(state.run).toHaveBeenCalledWith({
       areaFeatureId: 'area-1', cellMeters: 25, marginMeters: 1000, depressions: 'keep', shallowMeters: 0,
     });
+
+    state.run.mockRejectedValue(new ApiError(409, 'terrain_flow.too_many_waiting', 'server words'));
+    fireEvent.click(screen.getByTestId('terrain-flow-run-start'));
+    await waitFor(() =>
+      expect(screen.getByTestId('terrain-flow-run-refusal').textContent).toBe(i18n.t('terrainFlow.run.refusals.too_many_waiting')),
+    );
   });
 });

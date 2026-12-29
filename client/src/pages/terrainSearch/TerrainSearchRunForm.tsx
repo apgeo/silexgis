@@ -13,7 +13,7 @@ import {
 import { featureListToken } from '../../filters/featureList.ts';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue.ts';
 import { formatFigure } from '../../i18n/numberFormat.ts';
-import { searchFailureText } from './terrainSearchWords.ts';
+import { askRefusalText, searchFailureText } from './terrainSearchWords.ts';
 
 /** Areas only, narrowed on the server: narrowing a page that has come back would lose the areas beyond it. */
 const AREAS = featureListToken({ controls: { category: 'area' }, extra: [] });
@@ -78,7 +78,11 @@ export default function TerrainSearchRunForm({ onClose, onStarted }: Props) {
       message.success(t('terrainSearch.form.queued'));
       onStarted(queued.id);
     } catch (error) {
-      setRefusal(error instanceof ApiError && error.detail ? error.detail : t('terrainSearch.form.failed'));
+      setRefusal(
+        error instanceof ApiError
+          ? askRefusalText(t, error.code, error.detail)
+          : t('terrainSearch.form.failed'),
+      );
     }
   };
 

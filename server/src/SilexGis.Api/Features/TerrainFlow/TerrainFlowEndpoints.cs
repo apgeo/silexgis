@@ -325,6 +325,19 @@ public static class TerrainFlowEndpoints
             return ApiProblems.Conflict(NoTerrainCode, "This installation has no elevation built.");
         }
 
+        // Counted and added in one turn, so that two requests at once cannot both find room for one.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await TerrainRunLimitSql.TakeTurnAsync(db, TerrainRunKind.WaterFlow, ctx.UserId, ct);
+        var own = db.TerrainFlowResults.Where(r => r.RequestedByUserId == ctx.UserId);
+        if (TerrainRunGate.Refusal(
+            RoutePrefix,
+            await own.CountAsync(
+                r => r.Status == TerrainFlowResultStatus.Queued || r.Status == TerrainFlowResultStatus.Computing, ct),
+            await own.CountAsync(ct)) is { } full)
+        {
+            return full;
+        }
+
         var row = new TerrainFlowResult
         {
             AreaFeatureId = request.AreaFeatureId,
@@ -343,6 +356,7 @@ public static class TerrainFlowEndpoints
             RequestedBy = ctx.UserId,
         });
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
 
         return TypedResults.Accepted(
             $"/api/v1/terrain/flow/results/{row.Id}",

@@ -14668,7 +14668,11 @@
       "resolution": "The elevation here is measured every {{meters}} m.",
       "resolutionUnstated": "The elevation here seems to be measured about every {{meters}} m, but its source does not say so.",
       "startingPoints": "The figures below are starting points, not published thresholds. Change them if the list comes back too long or too short.",
-      "cell": "Cell size (m)"
+      "cell": "Cell size (m)",
+      "refusals": {
+        "too_many_waiting": "You already have as many searches waiting as one account may. Wait for one to finish, or delete one.",
+        "too_many_kept": "You already keep as many searches as one account may. Delete one you no longer need, then ask again."
+      }
     },
     "cannot": {
       "no_elevation": "There is no elevation over this area.",
@@ -14742,7 +14746,11 @@
       "shallowHint": "Small hollows are often flaws of the elevation. Leave 0 to keep every hollow.",
       "start": "Run",
       "queued": "Queued. The run appears in the list when it is ready.",
-      "failed": "The run could not be queued."
+      "failed": "The run could not be queued.",
+      "refusals": {
+        "too_many_waiting": "You already have as many runs waiting as one account may. Wait for one to finish, or delete one.",
+        "too_many_kept": "You already keep as many runs as one account may. Delete one you no longer need, then ask again."
+      }
     },
     "hollows": {
       "kept": "hollows kept",

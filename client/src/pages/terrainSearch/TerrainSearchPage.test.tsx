@@ -137,5 +137,12 @@ describe('asking for a search', () => {
     await chooseArea();
     fireEvent.click(await screen.findByTestId('terrain-search-start'));
     expect(await screen.findByTestId('terrain-search-refusal')).toHaveTextContent('The cell is too coarse.');
+
+    // The limits have words in the reader's language.
+    state.run.mockRejectedValue(new ApiError(409, 'terrain_search.too_many_kept', 'server words'));
+    fireEvent.click(screen.getByTestId('terrain-search-start'));
+    await waitFor(() =>
+      expect(screen.getByTestId('terrain-search-refusal')).toHaveTextContent(i18n.t('terrainSearch.form.refusals.too_many_kept')),
+    );
   });
 });
