@@ -629,6 +629,8 @@ export const groups = {
     'PipelineShareProtectedCaveTests', 'PipelineShareFixedVersionTests', 'PipelineShareArchiveTests',
     // Two people acting on one share at once, and a share of a repository on the installation's own git server.
     'PipelineShareRaceTests', 'PipelineShareHostedRepositoryTests',
+    // An older version stays out once a person changed the document it wrote, whatever is published next.
+    'PipelineShareLaterPublicationTests',
     // A repository's survey data: the update that holds the outbox, the addresses, the shares and it, its export read once allowed, the
     // names and sessions it gives bound to the roster and to trips, and its model's entrance and
     // continuation stations bound to the cave's entrances and leads, with no position leaving.

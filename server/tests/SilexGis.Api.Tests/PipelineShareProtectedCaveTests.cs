@@ -5,14 +5,17 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Shouldly;
 using SilexGis.Api.Features.Pipelines;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain;
+using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines;
 using SilexGis.Domain.Pipelines.Sharing;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Pipelines;
 using SilexGis.Infrastructure.Pipelines.Sharing;
 using SilexGis.Infrastructure.Pipelines.Store;
 
@@ -198,6 +201,80 @@ public sealed class PipelineShareProtectedCaveTests(PostgresFixture postgres) : 
 
         await ClosedAsync(token, $"found by {found}");
         (await RowAsync(shareId)).ProtectedLapsedAt.ShouldNotBeNull();
+    }
+
+    /// <summary>
+    /// What closes the share for a while and by itself does not hide a right lost in the meantime: the
+    /// look asks it all the same, and the share stays closed when the other cause has passed.
+    /// </summary>
+    [Theory]
+    [InlineData("the account locked")]
+    [InlineData("the cave in the bin")]
+    [InlineData("the longest life of a share")]
+    public async Task A_right_lost_and_given_back_while_something_that_passes_keeps_the_share_closed_is_found(string cause)
+    {
+        var (shareId, token) = await OpenedAsync(linkId, [caveId], [caveId]);
+        await world.DbAsync(db => db.PipelineShares.Where(s => s.Id == shareId)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.CreatedAt, DateTimeOffset.UtcNow.AddDays(-10))));
+        Task CauseAsync(bool on) => cause switch
+        {
+            "the account locked" => LockAsync("publisher", on ? DateTimeOffset.UtcNow.AddDays(1) : null),
+            "the cave in the bin" => BinAsync(caveId, on ? DateTimeOffset.UtcNow : null),
+            _ => LongestLifeAsync(on ? 5 : 0),
+        };
+
+        await CauseAsync(true);
+        await ReviewAsync();
+        await ClosedAsync(token, cause);
+        (await RowAsync(shareId)).ProtectedLapsedAt.ShouldBeNull($"{cause} alone ends no confirmation");
+        await CauseAsync(false);
+        await OpenToTheWorldAsync(token);
+
+        await CauseAsync(true);
+        await RuleAsync(AccessAction.Read | AccessAction.Share);
+        await ReviewAsync();
+        await RuleAsync(AccessAction.Read | AccessAction.Share | AccessAction.ViewExactLocation);
+        await CauseAsync(false);
+
+        await ClosedAsync(token, $"the exact location was withheld for a while, with {cause}");
+        (await RowAsync(shareId)).ProtectedLapsedAt.ShouldNotBeNull();
+    }
+
+    /// <summary>
+    /// An area put in the bin takes its caves with it, and a cave there has no audience from the area:
+    /// that says nothing about the person who reads the cave by it. The other rights are asked.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_cave_in_the_bin_with_its_area_is_judged_by_the_rights_that_can_be_judged(bool shareLost)
+    {
+        var area = await world.CreateCaveAsync();
+        await world.DbAsync(db => db.Features.Where(f => f.Id == caveId).ExecuteUpdateAsync(s => s
+            .SetProperty(f => f.AncestorIds, new[] { caveId, area }).SetProperty(f => f.Visibility, Visibility.Private)));
+        const AccessAction WithoutRead = AccessAction.Share | AccessAction.ViewExactLocation;
+        await RuleAsync(WithoutRead);
+        var (shareId, token) = await OpenedAsync(linkId, [caveId], [caveId]);
+        await OpenToTheWorldAsync(token);
+
+        var at = DateTimeOffset.UtcNow;
+        await BinAsync(caveId, at);
+        await BinAsync(area, at);
+        await RuleAsync(shareLost ? AccessAction.ViewExactLocation : WithoutRead);
+        await ReviewAsync();
+        await RuleAsync(WithoutRead);
+        await BinAsync(area, null);
+        await BinAsync(caveId, null);
+
+        if (shareLost)
+        {
+            await ClosedAsync(token, "the right to share was gone for a while");
+        }
+        else
+        {
+            (await RowAsync(shareId)).ProtectedLapsedAt.ShouldBeNull();
+            await OpenToTheWorldAsync(token);
+        }
     }
 
     [Fact]
@@ -664,6 +741,18 @@ public sealed class PipelineShareProtectedCaveTests(PostgresFixture postgres) : 
         return list.GetProperty("shares").EnumerateArray().Single(s => s.GetProperty("id").GetGuid() == shareId).GetProperty("state").GetString();
     }
 
+    /// <summary>What the publisher's rule on the cave gives, written in the table: nobody edits the rules of a cave in the bin.</summary>
+    private async Task RuleAsync(AccessAction actions) =>
+        (await world.DbAsync(db => db.AccessEntries.Where(e => e.ScopeFeatureId == caveId && e.SubjectId == world["publisher"].Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(e => e.Actions, actions)))).ShouldBe(1);
+
+    /// <summary>The installation's longest life of a share, in days; zero for none.</summary>
+    private Task LongestLifeAsync(int days)
+    {
+        world.Factory.Services.GetRequiredService<IOptionsMonitor<PipelineOptions>>().CurrentValue.PublicSharingMaxLifetimeDays = days;
+        return Task.CompletedTask;
+    }
+
     /// <summary>One look over every confirmed share, as the schedule makes it.</summary>
     private async Task ReviewAsync()
     {
@@ -729,7 +818,7 @@ public sealed class PipelineShareProtectedCaveTests(PostgresFixture postgres) : 
             Sha256 = sha,
             PipelineSlotId = s.Id,
         }));
-        await db.SaveChangesAsync();
+        await PublishingTestData.ResultAsync(db, publication.Id, slots);
         return map.Id;
     });
 

@@ -10196,7 +10196,7 @@
         "title": "The location of {{caves}} is protected",
         "where": "Anybody who has the address learns where this cave is: the drawings and models carry its coordinates. People pass addresses on.",
         "forever": "A download cannot be taken back. Withdrawing the share, or protecting the cave again, does not remove a copy somebody already has.",
-        "yours": "Your name and the time are recorded. The share closes once SilexGIS finds that you may no longer see exactly where the cave is, or no longer share it; it looks at every visit, and every few minutes without one. It also closes if your account closes, if another cave is linked or becomes protected, or if this cave stops being protected and is then protected again. Somebody then has to confirm it again.",
+        "yours": "Your name and the time are recorded. The share closes once SilexGIS finds that you may no longer see exactly where the cave is, or no longer share it; it looks at every visit, and every few minutes without one. It also closes if your account is deleted, if another cave is linked or becomes protected, or if this cave stops being protected and is then protected again. Somebody then has to confirm it again. While your account is locked the share is closed too; it opens again by itself with your account, if you still have both rights.",
         "confirm": "I want the files of {{caves}} to be public, although the location is protected.",
         "mark": "Protected cave",
         "markHint": "Files of a cave whose location is protected are shared: {{caves}}.",

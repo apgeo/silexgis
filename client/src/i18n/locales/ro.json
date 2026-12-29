@@ -10196,7 +10196,7 @@
         "title": "Poziția este protejată pentru: {{caves}}",
         "where": "Oricine are adresa află unde este această peșteră: desenele și modelele conțin coordonatele ei. Oamenii dau adresele mai departe.",
         "forever": "O descărcare nu poate fi luată înapoi. Retragerea partajării sau protejarea din nou a peșterii nu șterge o copie pe care o are deja cineva.",
-        "yours": "Numele tău și momentul se înregistrează. Partajarea se închide când SilexGIS constată că nu mai poți vedea exact unde este peștera sau nu o mai poți partaja; verifică la fiecare vizită și, fără vizite, la fiecare câteva minute. Se închide și dacă îți este închis contul, dacă se leagă altă peșteră sau alta devine protejată ori dacă această peșteră nu mai este protejată și apoi este protejată din nou. Cineva trebuie atunci să o confirme din nou.",
+        "yours": "Numele tău și momentul se înregistrează. Partajarea se închide când SilexGIS constată că nu mai poți vedea exact unde este peștera sau nu o mai poți partaja; verifică la fiecare vizită și, fără vizite, la fiecare câteva minute. Se închide și dacă îți este șters contul, dacă se leagă altă peșteră sau alta devine protejată ori dacă această peșteră nu mai este protejată și apoi este protejată din nou. Cineva trebuie atunci să o confirme din nou. Cât timp contul tău este blocat, partajarea este închisă și ea; se redeschide singură odată cu contul, dacă mai ai ambele drepturi.",
         "confirm": "Vreau ca fișierele pentru {{caves}} să fie publice, deși poziția este protejată.",
         "mark": "Peșteră protejată",
         "markHint": "Se partajează fișierele unei peșteri cu poziția protejată: {{caves}}.",

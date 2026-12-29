@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Pipelines.Publishing;
 using SilexGis.Domain.Pipelines.Sharing;
 using SilexGis.Infrastructure.Geodata;
 using SilexGis.Infrastructure.Permissions;
@@ -231,15 +233,21 @@ public sealed class PipelineShareGate(
 
     /// <summary>
     /// Whether <paramref name="ctx"/> may answer for sharing the files of <paramref name="caveIds"/>:
-    /// the one definition the act of confirming and every public read ask.
+    /// the one definition the act of confirming and every public read ask. A cave in the bin is
+    /// nobody's to answer for.
     /// </summary>
-    public async Task<ProtectedCaveStanding> StandingAsync(AccessContext? ctx, IReadOnlyCollection<Guid> caveIds, CancellationToken ct)
+    public Task<ProtectedCaveStanding> StandingAsync(AccessContext? ctx, IReadOnlyCollection<Guid> caveIds, CancellationToken ct) =>
+        StandingAsync(ctx, db.Features.AsNoTracking(), caveIds, ct);
+
+    private async Task<ProtectedCaveStanding> StandingAsync(
+        AccessContext? ctx, IQueryable<Feature> features, IReadOnlyCollection<Guid> caveIds, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(caveIds);
         foreach (var caveId in caveIds)
         {
-            var cave = await db.Features.AsNoTracking().FirstOrDefaultAsync(f => f.Id == caveId && f.Kind == FeatureKind.Cave, ct);
-            if (cave is null || !await SurveyModelVisibility.VisibleAsync(access, protection, ctx, cave, ct))
+            var cave = await features.FirstOrDefaultAsync(f => f.Id == caveId && f.Kind == FeatureKind.Cave, ct);
+            if (cave is null
+                || (!await SurveyModelVisibility.VisibleAsync(access, protection, ctx, cave, ct) && !await OnlyAudienceUnknownAsync(ctx, cave, ct)))
             {
                 return ProtectedCaveStanding.CannotPlace;
             }
@@ -252,6 +260,18 @@ public sealed class PipelineShareGate(
 
         return ProtectedCaveStanding.Holds;
     }
+
+    /// <summary>
+    /// Whether all that is missing to place a cave in the bin is an audience nobody can judge: a cave
+    /// put in the bin with what contains it takes no audience from there while it is in the bin, so an
+    /// account that reads it by that audience alone reads it again when both come back. No rule and no
+    /// ownership is unknown this way, nor is the exact location.
+    /// </summary>
+    private async Task<bool> OnlyAudienceUnknownAsync(AccessContext? ctx, Feature cave, CancellationToken ct) =>
+        cave.DeletedAt is not null
+        && (await access.DecideAsync(ctx, AccessAction.Read, cave, ct)).Source == AccessDecisionSource.DefaultDeny
+        && await SurveyModelVisibility.LocationOpenAsync(protection, ctx, cave.Id, ct)
+        && await db.Features.IgnoreQueryFilters().AnyAsync(f => cave.AncestorIds.Contains(f.Id) && f.Id != cave.Id && f.DeletedAt != null, ct);
 
     /// <summary>
     /// Looks again at the confirmation of every share of the installation that is neither withdrawn
@@ -280,9 +300,14 @@ public sealed class PipelineShareGate(
     /// <summary>
     /// The share's confirmation as it stands now, with what this look found written down: a cave it
     /// named that is not protected any more is taken out of it, and one of the rights it needs gone
-    /// makes it lapse. A cave in the bin is left as it was — nobody sees one, and it closes the share
-    /// by itself.
+    /// makes it lapse.
     /// </summary>
+    /// <remarks>
+    /// What closes the share by itself and may pass — the account locked, a cave in the bin, the
+    /// installation's longest life — makes nothing lapse, and hides nothing either: the rights are
+    /// asked all the same, or one taken away and given back meanwhile would go unseen. Only a share
+    /// that cannot come back, withdrawn or past its own end, is passed by.
+    /// </remarks>
     private async Task<ShareConfirmation> ReviewAsync(PipelineShare share, CancellationToken ct)
     {
         if (share.ProtectedAcknowledgedAt is not { } at || share.ProtectedCaves.Length == 0)
@@ -293,17 +318,18 @@ public sealed class PipelineShareGate(
         var asWritten = new ShareConfirmation(share.ProtectedCaves, share.ProtectedAcknowledgedBy, at, share.ProtectedLapsedAt, null);
         var now = clock.GetUtcNow();
         if (share.ProtectedLapsedAt is not null
-            || !PipelineShareRules.Live(share.RevokedAt, share.ExpiresAt, share.CreatedAt, options.CurrentValue.EffectivePublicSharingMaxLifetimeDays, now))
+            || !PipelineShareRules.Live(share.RevokedAt, share.ExpiresAt, share.CreatedAt, maxLifetimeDays: 0, now))
         {
             return asWritten;
         }
 
-        var present = await db.Features.AsNoTracking()
+        var known = await db.Features.AsNoTracking().IgnoreQueryFilters()
             .Where(f => share.ProtectedCaves.Contains(f.Id) && f.Kind == FeatureKind.Cave)
-            .Select(f => f.Id)
+            .Select(f => new { f.Id, InBin = f.DeletedAt != null })
             .ToListAsync(ct);
-        var stillProtected = await ProtectedAsync(present, ct);
-        Guid[] named = [.. share.ProtectedCaves.Where(id => !present.Contains(id) || stillProtected.Contains(id))];
+        var stillProtected = await ProtectedAsync([.. known.Where(c => !c.InBin).Select(c => c.Id)], ct);
+        Guid[] unprotected = [.. known.Where(c => !c.InBin && !stillProtected.Contains(c.Id)).Select(c => c.Id)];
+        Guid[] named = [.. share.ProtectedCaves.Except(unprotected)];
         if (named.Length < share.ProtectedCaves.Length)
         {
             var by = named.Length > 0 ? share.ProtectedAcknowledgedBy : null;
@@ -320,15 +346,16 @@ public sealed class PipelineShareGate(
             asWritten = asWritten with { Caves = named };
         }
 
-        if (share.ProtectedAcknowledgedBy is not { } account || !await AccountStanding.IsOpenAsync(db, account, now, ct))
+        if (share.ProtectedAcknowledgedBy is not { } account)
         {
             return asWritten;
         }
 
         var holder = await AccessContextResolver.ResolveAsync(db, account, ct);
-        if (await StandingAsync(holder, stillProtected, ct) == ProtectedCaveStanding.Holds)
+        Guid[] asked = [.. known.Select(c => c.Id).Except(unprotected)];
+        if (await StandingAsync(holder, db.Features.AsNoTracking().IgnoreQueryFilters(), asked, ct) == ProtectedCaveStanding.Holds)
         {
-            return asWritten with { Holder = holder };
+            return await AccountStanding.IsOpenAsync(db, account, now, ct) ? asWritten with { Holder = holder } : asWritten;
         }
 
         await Judged(share).ExecuteUpdateAsync(set => set.SetProperty(s => s.ProtectedLapsedAt, now), ct);
@@ -585,8 +612,9 @@ public sealed class PipelineShareGate(
     /// The things are the ones the publication's own rows name, not the ones the target is written
     /// into now: a target bound to another cave since writes there, and the older version is still the
     /// first cave's document, whose people take it out by replacing or deleting it. Later publications
-    /// may have written into the same thing, so it need not hold this very file. For an item that
-    /// follows the newest, the things its output is written into now are asked too.
+    /// may have written into the same thing, so it need not hold this very file; but a replacing or
+    /// deleting that one of them wrote over still took this version out. For an item that follows the
+    /// newest, the things its output is written into now are asked too.
     /// </remarks>
     private async Task<bool> StillShownAsync(
         PipelineProject project, ShareConfirmation confirmation, PipelineShareItem item, Guid publicationId, CancellationToken ct)
@@ -594,9 +622,9 @@ public sealed class PipelineShareGate(
         var rows = await db.PipelinePublicationOutputs.AsNoTracking()
             .Where(o => o.PipelinePublicationId == publicationId && o.TargetId == item.TargetId && o.OutputId == item.OutputId
                 && o.Role != PipelineSlotRole.Download)
-            .Select(o => new { o.Outcome, o.PipelineSlotId })
             .ToListAsync(ct);
-        var written = rows.Where(o => PipelineShareRules.WasPublished(o.Outcome)).Select(o => o.PipelineSlotId).Distinct().ToList();
+        rows.RemoveAll(o => !PipelineShareRules.WasPublished(o.Outcome));
+        var written = rows.Select(o => o.PipelineSlotId).Distinct().ToList();
         if (written.Contains(null))
         {
             return false;
@@ -616,8 +644,70 @@ public sealed class PipelineShareGate(
             }
         }
 
+        return follows || await UntouchedSinceAsync(publicationId, rows, slots, ct);
+    }
+
+    /// <summary>
+    /// Whether the things a publication wrote are the ones their slots still name, and nobody changed
+    /// one by hand before a later publication wrote into it. A thing deleted, or its file replaced, is
+    /// a person taking the version out, and what somebody publishes afterwards is not that person's
+    /// word for the older version.
+    /// </summary>
+    private async Task<bool> UntouchedSinceAsync(
+        Guid publicationId, IReadOnlyList<PipelinePublicationOutput> rows, IReadOnlyList<PipelineSlot> slots, CancellationToken ct)
+    {
+        var publication = await db.PipelinePublications.AsNoTracking()
+            .Where(p => p.Id == publicationId)
+            .Select(p => new { p.PipelineProjectId, p.Number, p.Result })
+            .FirstAsync(ct);
+        var made = PublicationResult.Parse(publication.Result).Actions;
+        foreach (var row in rows)
+        {
+            var role = PublicationResult.RoleName(row.Role);
+            var slot = slots.FirstOrDefault(s => s.Id == row.PipelineSlotId);
+            var entity = made.FirstOrDefault(a => a.Target == row.TargetId && a.Output == row.OutputId && a.Role == role)?.EntityId;
+            if (entity is null || slot is null || SlotEntity(slot) != entity)
+            {
+                return false;
+            }
+
+            var byHand = JsonSerializer.Serialize(new { actions = new[] { new { target = row.TargetId, output = row.OutputId, role, changedByHand = true } } });
+            var later = await (
+                    from p in db.PipelinePublications.AsNoTracking()
+                    where p.PipelineProjectId == publication.PipelineProjectId && p.Stage == PipelineStageNames.Live
+                        && p.Number > publication.Number && p.Status == PipelinePublicationStatus.Applied
+                    join o in db.PipelinePublicationOutputs.AsNoTracking() on p.Id equals o.PipelinePublicationId
+                    where o.PipelineSlotId == slot.Id
+                    orderby p.Number
+                    select new { o.Outcome, o.Sha256, ByHand = EF.Functions.JsonContains(p.Result, byHand) })
+                .ToListAsync(ct);
+            var holds = row.Sha256;
+            foreach (var next in later.Where(n => PipelineShareRules.WasPublished(n.Outcome)))
+            {
+                // A thing found holding the new file already, when the last publication had left another
+                // in it: a person put it there, and the result says "unchanged" and no more.
+                var putThere = next.Outcome == PipelinePublishOutcome.Unchanged
+                    && !string.Equals(next.Sha256, holds, StringComparison.OrdinalIgnoreCase);
+                if (next.ByHand || putThere)
+                {
+                    return false;
+                }
+
+                holds = next.Sha256;
+            }
+        }
+
         return true;
     }
+
+    private static Guid? SlotEntity(PipelineSlot slot) => slot.Role switch
+    {
+        PipelineSlotRole.Model => slot.SurveyModelId,
+        PipelineSlotRole.Document => slot.DocumentId,
+        PipelineSlotRole.MapSheet => slot.GeoreferencedMapId,
+        PipelineSlotRole.VectorLayer => slot.GeofileId,
+        _ => null,
+    };
 
     /// <summary>Whether one thing of a cave is there, holds the file last published into it, and may be read by the public.</summary>
     private async Task<bool> ShowsAsync(PipelineSlot slot, ShareConfirmation confirmation, CancellationToken ct)

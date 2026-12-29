@@ -365,7 +365,7 @@ public sealed class PipelineShareGateTests(PostgresFixture postgres) : IAsyncLif
                 Sha256 = slot.LastSha256,
                 PipelineSlotId = slot.Id,
             });
-            return db.SaveChangesAsync();
+            return PublishingTestData.ResultAsync(db, pass.Publication.Id, slot);
         });
         var (share, token) = await world.Kit.DbAsync(db => DataOutTestData.ShareAsync(
             db, pass.Publication, world.Kit.OwnerId, [("main", "plan")], openedBy: world.Kit.OwnerId, coveredCaves: [caveId], pinned: true));
