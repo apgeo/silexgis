@@ -2351,6 +2351,67 @@ twenty times the recording), not a memory-backed temporary directory. It needs t
 (`--build` builds it) and a recording of your own, takes about 1.5 times the recording's length,
 and is not part of the hosted build.
 
+## Commands of a repository's pipeline file (optional)
+
+A linked repository's pipeline file can add steps to its builds: a ZIP of a target's files, a table of
+the survey's loops. Where those are not enough, it can run commands of its own (`run.shell`) — a
+club's own converter, a report, a check. **None run until all three of these have happened:**
+
+1. **You**, the operator, choose the image the commands run in and start this overlay with it, named by
+   its digest;
+2. **a full administrator** allows them for the one repository, on its card on the cave page, after a
+   warning that says what it means. The change history and the activity log keep who did. Changing the
+   repository's address or branch takes it back;
+3. **somebody who may start that repository's builds** starts the build by hand. A build a new commit
+   started by itself fails instead and says why, because nobody here knows who pushed; press *Build
+   now* to run it.
+
+Whoever can change the repository's files then decides what runs in the sandbox, so allow it only for
+repositories whose writers you would trust with that.
+
+```bash
+cd deploy
+docker pull debian:bookworm-slim          # or an image of your own, with the tools your commands need
+docker image inspect debian:bookworm-slim --format '{{index .RepoDigests 0}}'
+# put what that prints into .env:
+#   SILEXGIS_SHELL_IMAGE=debian@sha256:…
+docker compose -f docker-compose.yml -f docker-compose.therion.yml -f docker-compose.shell.yml up -d --build
+```
+
+A step in the pipeline file then reads:
+
+```yaml
+steps:
+  - id: report
+    uses: run.shell
+    with:
+      image: tools                 # SILEXGIS_SHELL_NAME
+      outputs: [plan]              # the target's outputs it is given; left out, every one
+      script: |
+        ls -l "$SILEXGIS_IN" > "$SILEXGIS_OUT/list.txt"
+```
+
+The commands are run by `/bin/sh` and stop at the first that fails. They read copies of the build's
+outputs in `$SILEXGIS_IN` and write to `$SILEXGIS_OUT`; what is there at the end is kept as one ZIP with
+the build, downloaded by the people who may download the build's other files, and never published.
+What they print is in the step's log.
+
+**What holds them.** A container of its own with **no network at all**, not even to the application,
+which leaves a job on a shared volume (`silexgis-shell-work`) and reads the answer there; a read-only
+filesystem; no Linux capabilities; no setting and no password of the application; limits on time
+(`SILEXGIS_SHELL_TIMEOUT_SECONDS`, 600), memory (`SILEXGIS_SHELL_MEMORY_BYTES` for one process, 1 GB;
+`SILEXGIS_SHELL_MEMORY` for the container, 2 GB), file size (`SILEXGIS_SHELL_FILE_BYTES`, 256 MB),
+processes (`SILEXGIS_SHELL_TASKS`, 64) and processors (`SILEXGIS_SHELL_CPUS`, 1); and half a gigabyte of
+output. Inside the container each step's commands are confined with Landlock to their own folder; a
+kernel without it (before Linux 6.2) runs none. Links, odd file names and anything that is not an
+ordinary file make the step fail rather than being kept. Commands are never sent to a build worker on
+another machine. `node scripts/shell-runner-check.mjs` builds a runner and tries to break out of it.
+
+To update the image, put the new digest into `.env` and run `up -d --build` again: the application uses
+a runner only when it was built from the image the settings name. To stop offering commands, stop the
+`shell` service and leave the file out of the `-f` list. A build with commands then fails and says that
+this server offers no such image.
+
 ## karstnet worker (optional)
 
 The figures of a cave's **Passage network** card (loops, junctions, branch lengths, tortuosity and the
@@ -3775,6 +3836,7 @@ the reasoning beside each one.
 | `SILEXGIS__Pipeline__StepWorkers` | `2` | how many build steps the API runs at once, each worker one step at a time; held to 1 to 8. One linked repository still builds one commit at a time, so two workers are two repositories building side by side. A step another worker is already running — a job handed on from a worker thought lost — waits for it rather than running beside it. Compiles are bounded apart from this, by `SILEXGIS__SurveyCompiler__MaxConcurrentCompiles`: a worker whose compile waits for a turn is busy meanwhile. A step that waits for a build worker, or runs on one, keeps none of these busy, up to sixteen such steps |
 | `SILEXGIS__Pipeline__CompileQueueWait` | `00:10:00` | how long a build's compile, and an upload's, waits for a free compiler before giving up for now (hours:minutes:seconds). A build's step is then tried again by the queue, and fails as `pipeline.compiler_busy` when it has no attempt left; an upload fails as `survey_pipeline.compiler_unavailable`, which *Rerun* recovers. Each such wait spends one of a step's three attempts, which is why it is minutes and not hours |
 | `SILEXGIS__Pipeline__MaxTargets` | `8` | the most targets one linked repository's definition may name, held to 1 to 16. A definition with more is refused when it is saved and when it is read from the repository's file |
+| `SILEXGIS__Pipeline__ShellImages__0__Name`, `SILEXGIS__Pipeline__ShellImages__0__Image`, `SILEXGIS__Pipeline__ShellImages__0__WorkDir` | none | an image the commands of a repository's pipeline file may run in: what the file calls it, the image by its digest (`name@sha256:…`; a tag is not accepted), and the folder shared with its runner. More under `__1__` and so on. Set by `docker-compose.shell.yml`; see *Commands of a repository's pipeline file*. With none, no repository runs a command |
 | `SILEXGIS__Pipeline__PublishEveryBuildOffered` | `false` | whether a linked repository may be set to publish every successful build to its caves with nobody looking. Off, the choice is not offered and a link already set so waits at its next release, paused, until somebody publishes it by hand or chooses another mode. Off by default because it publishes commits nobody approved |
 | `SILEXGIS__Pipeline__PublicSharing` | `false` | whether published build files of linked repositories may be shared through public addresses at all — a page of a repository's chosen files, each following its newest publication, downloadable by anybody who has the address. Off, every such address answers not found, no share can be made, changed or opened, and the repository card shows nothing of sharing; shares already made are kept and open again when it is switched back on, unless they were withdrawn. **Off by default because a disclosure cannot be undone.** Only this setting switches it on: nobody inside the application can. Even on, a share opens only after a full administrator has looked at it, and never for a repository bound to a cave whose location is protected |
 | `SILEXGIS__Pipeline__PublicSharingRateLimitPerMinute` | `120` | requests a minute from one client address to a share's page. Zero or less stops the application at start |
