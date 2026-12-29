@@ -108,7 +108,7 @@ public sealed class JoinChecker
         try
         {
             var raw = input.Survey.Tree.Read(input.Survey.Entry)!;
-            var drawn = JoinCopy.Drawn(input.Survey, surveyRoot);
+            var drawn = JoinCopy.Drawn(input.Survey, surveyRoot, limits);
             var added = JoinSide.Read(drawn.Tree, drawn.Entry, surveyRoot, limits, ct);
             CheckStations(project, added);
 

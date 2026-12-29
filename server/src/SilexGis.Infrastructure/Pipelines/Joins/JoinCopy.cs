@@ -36,11 +36,12 @@ internal static class JoinCopy
 {
     /// <summary>The survey with the lines about its drawings live, as every reading for a join takes it.</summary>
     /// <exception cref="JoinStopped">The file cannot be written in its own encoding.</exception>
-    public static JoinUploadFiles Drawn(JoinUploadFiles survey, string root)
+    /// <exception cref="JoinRefusal">The file is too large, or holds too long a line, to be looked at.</exception>
+    public static JoinUploadFiles Drawn(JoinUploadFiles survey, string root, JoinLimits limits)
     {
         ArgumentNullException.ThrowIfNull(survey);
         var bytes = survey.Tree.Read(survey.Entry)!;
-        var source = SourceFileIo.Read(JoinScan.FullOf(root, survey.Entry), bytes);
+        var source = JoinScan.ReadText(JoinScan.FullOf(root, survey.Entry), survey.Entry, bytes, limits);
         var text = TherionCompileCopy.WithSketches(source.Text, [.. survey.Tree.Paths.Where(JoinScan.IsDrawing)]);
         return text == source.Text
             ? survey

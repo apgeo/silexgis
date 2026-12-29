@@ -35,6 +35,12 @@ public static class JoinCodes
     public const string EntryMissing = "join.entry_missing";
     public const string DefinitionUnreadable = "join.definition_unreadable";
     public const string TimedOut = "join.timed_out";
+
+    /// <summary>Another survey is still being read, one that was given up for its time included.</summary>
+    public const string Busy = "join.reader_busy";
+
+    /// <summary>The application ended while it read this join's files, and does not read them again.</summary>
+    public const string Interrupted = "join.interrupted";
     public const string Unexpected = "join.unexpected";
 
     // Findings of a check that stop it.
@@ -78,7 +84,7 @@ public static class JoinCodes
     public static IReadOnlyList<string> Failures { get; } =
     [
         NoTherionSource, SeveralSources, SourceMissing, NoLongerAllowed, TooLarge, TooDeep, TooManyReads, TooManyStations,
-        LineTooLong, NoStations, EntryMissing, DefinitionUnreadable, Circle, OutsideReference, TimedOut, Unexpected,
+        LineTooLong, NoStations, EntryMissing, DefinitionUnreadable, Circle, OutsideReference, TimedOut, Busy, Interrupted, Unexpected,
     ];
 
     /// <summary>Every finding a check can make, with how much it stands in the way.</summary>

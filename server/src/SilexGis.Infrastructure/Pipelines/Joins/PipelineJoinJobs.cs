@@ -30,6 +30,35 @@ internal static class PipelineJoinJobs
         return found is null ? null : new OwnJoin(found.Join, found.Project, found.Upload);
     }
 
+    /// <summary>
+    /// Runs a reading of the join's files with a mark on its row that one is under way, which is taken
+    /// off whatever becomes of it — unless the process ends with it. A join found to carry the mark
+    /// before a reading was being read when the process ended; it may be the reason, and is not read again.
+    /// </summary>
+    /// <exception cref="JoinRefusal">The join carries the mark, or what the reading was refused with.</exception>
+    public static async Task<T> ReadAsync<T>(
+        SilexGisDbContext db, PipelineJoin join, JoinWork reader, TimeProvider clock, Func<CancellationToken, T> work, TimeSpan limit, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        if (join.ReadingSince is not null)
+        {
+            throw new JoinRefusal(JoinCodes.Interrupted);
+        }
+
+        try
+        {
+            return await reader.RunAsync(work, () => MarkAsync(clock.GetUtcNow(), ct), limit, ct);
+        }
+        finally
+        {
+            // Also when the application is told to stop: that is an end the process itself saw.
+            await MarkAsync(null, CancellationToken.None);
+        }
+
+        Task MarkAsync(DateTimeOffset? since, CancellationToken stop) =>
+            db.PipelineJoins.Where(j => j.Id == join.Id).ExecuteUpdateAsync(u => u.SetProperty(j => j.ReadingSince, since), stop);
+    }
+
     /// <summary>The join behind its row's lock, in the caller's transaction; null when it was removed or changed since it was read.</summary>
     public static async Task<PipelineJoin?> LockedAsync(SilexGisDbContext db, PipelineJoin read, CancellationToken ct) =>
         await PipelineJoinSql.LockJoinAsync(db, read.Id, ct)

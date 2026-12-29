@@ -30,6 +30,7 @@ public sealed class PipelineJoinPrepareHandler(
     PipelineJoinFiles files,
     PipelineJoinFolders folders,
     PipelineJoinRights rights,
+    JoinWork reader,
     FeatureProtection protection,
     IOptions<PipelineJoinOptions> options,
     TimeProvider clock,
@@ -78,7 +79,8 @@ public sealed class PipelineJoinPrepareHandler(
 
             var isProtected = !(await protection.UnprotectedByAncestryIdsAsync([upload.CaveFeatureId], ct)).Contains(upload.CaveFeatureId);
             var empty = Directory.CreateDirectory(Path.Combine(work, "root")).FullName;
-            var (reading, stations) = await JoinWork.RunAsync(
+            var (reading, stations) = await PipelineJoinJobs.ReadAsync(
+                db, join, reader, clock,
                 stop => Read(join.Id, survey, tree, targets, target, empty, limits, isProtected, upload.Declination, stop),
                 options.Value.PrepareTimeout,
                 ct);
@@ -98,7 +100,7 @@ public sealed class PipelineJoinPrepareHandler(
         // Read as it would go into the project, its maps drawn from the drawings that came with it.
         try
         {
-            survey = JoinCopy.Drawn(survey, root);
+            survey = JoinCopy.Drawn(survey, root, limits);
         }
         catch (JoinStopped)
         {

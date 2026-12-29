@@ -181,7 +181,7 @@ public sealed class PipelineJoinTests(PostgresFixture postgres) : IAsyncLifetime
         var soon = await joins.Owner.PostAsJsonAsync($"{JoinWorld.Route}/{id}/refresh", new { });
         soon.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         (await PipelineRightsWorld.CodeAsync(soon)).ShouldBe("pipeline_join.too_soon");
-        await joins.Rights.DbAsync(db => db.PipelineJoins.Where(j => j.Id == id).ExecuteUpdateAsync(s => s.SetProperty(j => j.PreparedAt, j => j.PreparedAt.AddMinutes(-2))));
+        await joins.AMinuteLaterAsync(id);
         (await joins.Owner.PostAsJsonAsync($"{JoinWorld.Route}/{id}/refresh", new { })).StatusCode.ShouldBe(HttpStatusCode.OK);
         await joins.RunJobsAsync();
 
@@ -208,6 +208,41 @@ public sealed class PipelineJoinTests(PostgresFixture postgres) : IAsyncLifetime
         (await FailedAsync(JoinSurveys.New.Replace("  # map branch-plan", "  input /etc/hostname\n  # map branch-plan", StringComparison.Ordinal)))
             .ShouldBe(JoinCodes.OutsideReference);
         (await FailedAsync("survey a\nendsurvey\n")).ShouldBe(JoinCodes.NoStations);
+    }
+
+    [Fact]
+    public async Task A_join_whose_reading_ended_the_application_is_not_read_again()
+    {
+        async Task<string?> SinceAsync(Guid id) =>
+            (await joins.Rights.DbAsync(db => db.PipelineJoins.Where(j => j.Id == id).Select(j => j.ReadingSince).SingleAsync()))?.ToString("O");
+        Task LostAsync(Guid id) =>
+            joins.Rights.DbAsync(db => db.PipelineJoins.Where(j => j.Id == id).ExecuteUpdateAsync(s => s.SetProperty(j => j.ReadingSince, DateTimeOffset.UtcNow)));
+
+        // One that was read leaves no mark, nor does one that was refused.
+        var id = await joins.PreparedAsync();
+        (await SinceAsync(id)).ShouldBeNull();
+        var refused = await joins.PreparedAsync(uploadId: await joins.UploadAsync(joins.CaveId, string.Concat(Enumerable.Repeat("survey a\n", 10_000))));
+        (await SinceAsync(refused)).ShouldBeNull();
+
+        // As the row is left when the process goes in the middle of the check.
+        (await joins.PutAsync(id, 1, JoinSurveys.Request())).StatusCode.ShouldBe(HttpStatusCode.OK);
+        await LostAsync(id);
+        await joins.RunJobsAsync();
+        var read = await joins.GetAsync(id);
+        read.GetProperty("state").GetString().ShouldBe("failed");
+        read.GetProperty("errorCode").GetString().ShouldBe(JoinCodes.Interrupted);
+
+        // And of the first reading; asking for it once more changes nothing of it.
+        var started = await joins.PostAsync(uploadId: await joins.UploadAsync(joins.CaveId, JoinSurveys.New + "# other\n"));
+        var other = (await started.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        await LostAsync(other);
+        await joins.RunJobsAsync();
+        (await joins.GetAsync(other)).GetProperty("errorCode").GetString().ShouldBe(JoinCodes.Interrupted);
+        await joins.AMinuteLaterAsync(other);
+        (await joins.Owner.PostAsJsonAsync($"{JoinWorld.Route}/{other}/refresh", new { })).StatusCode.ShouldBe(HttpStatusCode.OK);
+        await joins.RunJobsAsync();
+        (await joins.GetAsync(other)).GetProperty("errorCode").GetString().ShouldBe(JoinCodes.Interrupted);
+        (await joins.Rights.DbAsync(db => db.PipelineJoinStations.AnyAsync(s => s.JoinId == other))).ShouldBeFalse();
     }
 
     [Fact]

@@ -24,6 +24,7 @@ public sealed class PipelineJoinCheckHandler(
     PipelineJoinFiles files,
     PipelineJoinFolders folders,
     PipelineJoinRights rights,
+    JoinWork reader,
     FeatureProtection protection,
     IOptions<PipelineJoinOptions> options,
     TimeProvider clock,
@@ -74,7 +75,8 @@ public sealed class PipelineJoinCheckHandler(
             var tree = await files.UnpackAsync(folders.BasePath(join.Id), Path.Combine(work, "tree"), ct);
             var isProtected = !(await protection.UnprotectedByAncestryIdsAsync([upload.CaveFeatureId], ct)).Contains(upload.CaveFeatureId);
             var root = Directory.CreateDirectory(Path.Combine(work, "root")).FullName;
-            var result = await JoinWork.RunAsync(
+            var result = await PipelineJoinJobs.ReadAsync(
+                db, join, reader, clock,
                 stop => JoinChecker.Check(new JoinCheckInput(join.Revision, request, survey, tree, target.Thconfig, root, isProtected), limits, stop),
                 options.Value.CheckTimeout,
                 ct);

@@ -149,21 +149,21 @@ public sealed class JoinScan
             ct.ThrowIfCancellationRequested();
             var content = tree.Read(path)!;
             bytes += content.Length;
-            if (content.Length > limits.FileBytes || bytes > limits.SideBytes || seen.Count > limits.Reads)
+            if (bytes > limits.SideBytes || seen.Count > limits.Reads)
             {
                 throw new JoinRefusal(JoinCodes.TooLarge, path);
             }
 
             if (IsDrawing(path))
             {
+                CheckSize(content, path, limits);
                 drawings.Add(path);
                 weights[path] = new Weight(content.Length, 0, 0, 0);
                 continue;
             }
 
             var full = FullOf(root, path);
-            var text = SourceFileIo.Read(full, content);
-            var words = CheckText(text.Text, path, limits);
+            var text = ReadText(full, path, content, limits, out var words);
             var depth = CheckBlocks(full, text.Text, path, limits);
             var parse = Parse(full, text.Text);
             if (parse.Value is not { } ast)
@@ -222,6 +222,14 @@ public sealed class JoinScan
         return new JoinScan(tree, root, entry, sources, drawings, [.. missing.Order(StringComparer.Ordinal)], openings);
     }
 
+    /// <summary>
+    /// A file as text, once its size, its lines and its words were found to be within the limits:
+    /// before anything else is done with a file, by whoever does it.
+    /// </summary>
+    /// <exception cref="JoinRefusal">It is too large, or has too long a line.</exception>
+    public static SourceFile ReadText(string fullPath, string path, byte[] content, JoinLimits limits) =>
+        ReadText(fullPath, path, content, limits, out _);
+
     /// <summary>The parser each kind of file is read with: by its name's ending, as every reader of the library chooses it.</summary>
     public static ParseResult<TherionFile> Parse(string fullPath, string text) =>
         Path.GetExtension(fullPath).Equals(".th", StringComparison.OrdinalIgnoreCase) ? ParseSurvey(fullPath, text) : new ThconfigParser().Parse(fullPath, text);
@@ -238,6 +246,22 @@ public sealed class JoinScan
     {
         var relative = Path.GetRelativePath(root, fullPath).Replace(Path.DirectorySeparatorChar, '/');
         return relative is "." or ".." || relative.StartsWith("../", StringComparison.Ordinal) || Path.IsPathRooted(relative) ? null : relative;
+    }
+
+    private static SourceFile ReadText(string fullPath, string path, byte[] content, JoinLimits limits, out int words)
+    {
+        CheckSize(content, path, limits);
+        var text = SourceFileIo.Read(fullPath, content);
+        words = CheckText(text.Text, path, limits);
+        return text;
+    }
+
+    private static void CheckSize(byte[] content, string path, JoinLimits limits)
+    {
+        if (content.Length > limits.FileBytes)
+        {
+            throw new JoinRefusal(JoinCodes.TooLarge, path);
+        }
     }
 
     private static ParseResult<TherionFile> ParseSurvey(string fullPath, string text) => new ThParser().Parse(fullPath, text);

@@ -278,6 +278,15 @@ public sealed class PipelineJoinScanTests : IDisposable
     }
 
     [Fact]
+    public void The_lines_of_a_survey_are_measured_before_anything_looks_for_its_drawings_in_them()
+    {
+        var survey = JoinSurveys.Survey(JoinSurveys.New + "# map " + new string('a', JoinLimits.Default.LineCharacters) + "\n");
+
+        Should.Throw<JoinRefusal>(() => JoinCopy.Drawn(survey, root, JoinLimits.Default)).Code.ShouldBe(JoinCodes.LineTooLong);
+        Should.Throw<JoinRefusal>(() => JoinCopy.Drawn(JoinSurveys.Survey(), root, new JoinLimits { FileBytes = 100 })).Code.ShouldBe(JoinCodes.TooLarge);
+    }
+
+    [Fact]
     public void Four_megabytes_of_opening_words_without_an_end_are_answered_in_seconds()
     {
         var watch = Stopwatch.StartNew();

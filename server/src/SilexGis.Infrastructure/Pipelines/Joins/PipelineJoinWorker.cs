@@ -14,7 +14,8 @@ namespace SilexGis.Infrastructure.Pipelines.Joins;
 /// <remarks>
 /// A lane of its own because somebody sits in front of a join waiting for the list of its stations,
 /// and an import on the general lane can take an hour. And because it is one at a time: what a hostile
-/// survey can make the reading cost, however far under its limits, it costs once.
+/// survey can make the reading cost, however far under its limits, it costs once
+/// (<see cref="JoinWork"/> holds to it even for a reading that was given up).
 /// </remarks>
 public sealed class PipelineJoinWorker(
     IServiceScopeFactory scopeFactory,
