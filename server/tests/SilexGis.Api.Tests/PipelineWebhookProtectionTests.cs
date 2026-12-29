@@ -92,6 +92,34 @@ public sealed class PipelineWebhookProtectionTests(PostgresFixture postgres) : I
         row.ErrorCode.ShouldBe(DataOutCodes.Webhook.CaveProtected);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_cave_another_link_brought_into_a_hosted_repository_counts_as_the_links_own_do(bool locationProtected)
+    {
+        var (id, _) = await w.EndpointAsync("club-site");
+        await w.WireAsync("club-site");
+        await FinishedBuildAsync(coveredBesides: null);
+        var other = await w.World.CreateCaveAsync(locationProtected: locationProtected);
+        var name = $"shared-{Guid.NewGuid():N}";
+        await w.World.DbAsync(async db =>
+        {
+            db.GitHostedRepositories.Add(new GitHostedRepository { Name = name });
+            db.GitHostedRepositoryCaves.Add(new GitHostedRepositoryCave { RepositoryName = name, CaveFeatureId = w.Publishing.CaveId });
+            db.GitHostedRepositoryCaves.Add(new GitHostedRepositoryCave { RepositoryName = name, CaveFeatureId = other });
+            await db.SaveChangesAsync();
+        });
+        await w.Publishing.UpdateLinkAsync(p => p.HostedRepository = name);
+
+        await w.RouteAsync();
+        await w.DeliverDueAsync();
+
+        w.Receiver.Received.Count.ShouldBe(locationProtected ? 0 : 1);
+        var row = (await w.DeliveriesAsync(id)).ShouldHaveSingleItem();
+        row.Status.ShouldBe(locationProtected ? PipelineWebhookDeliveryStatus.Withheld : PipelineWebhookDeliveryStatus.Delivered);
+        row.ErrorCode.ShouldBe(locationProtected ? DataOutCodes.Webhook.CaveProtected : null);
+    }
+
     [Fact]
     public async Task A_build_whose_list_names_a_cave_that_is_gone_is_withheld()
     {
