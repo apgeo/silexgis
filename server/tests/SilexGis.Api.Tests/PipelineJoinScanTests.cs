@@ -274,6 +274,16 @@ public sealed class PipelineJoinScanTests : IDisposable
         RefusedWith(One(new string('a', 2000) + "\n"), new JoinLimits { FileBytes = 1000 }).ShouldBe(JoinCodes.TooLarge);
         RefusedWith(new Dictionary<string, string> { ["main.th"] = "input a.th\n", ["a.th"] = new string('#', 900) }, new JoinLimits { SideBytes = 800 })
             .ShouldBe(JoinCodes.TooLarge);
+
+        // Words are counted, and so are the ends of lines with nothing on them, once each however they are written.
+        foreach (var end in (string[])["\n", "\r", "\r\n"])
+        {
+            var blank = string.Concat(Enumerable.Repeat(end, 900));
+            RefusedWith(One(blank), new JoinLimits { FileWords = 899 }).ShouldBe(JoinCodes.TooLarge);
+            Read(One(blank), limits: new JoinLimits { FileWords = 900, ReadWords = 900 }).Sources.Count.ShouldBe(1);
+            RefusedWith(One(blank), new JoinLimits { ReadWords = 899 }).ShouldBe(JoinCodes.TooLarge);
+        }
+
         RefusedWith(One(new string('a', JoinLimits.Default.LineCharacters + 1) + "\n")).ShouldBe(JoinCodes.LineTooLong);
         RefusedWith(One("survey a\n"), entry: "other.th").ShouldBe(JoinCodes.EntryMissing);
     }
