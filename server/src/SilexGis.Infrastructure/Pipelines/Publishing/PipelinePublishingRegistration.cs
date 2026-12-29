@@ -20,6 +20,8 @@ public static class PipelinePublishingRegistration
         services.AddScoped<PublishFactsReader>();
         services.AddScoped<PublishStaging>();
         services.AddScoped<PublishApply>();
+        services.AddScoped<CaveDocumentMaker>();
+        services.AddScoped<OutputDocuments>();
         services.AddScoped<PublicationCleanup>();
         services.AddScoped<IProcessingJobHandler, PipelinePublishHandler>();
         services.AddHostedService<PipelinePublishWorker>();

@@ -19,10 +19,10 @@ namespace SilexGis.Infrastructure.Pipelines.Publishing;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A new document follows the rule a survey upload's drawings follow: of a protected cave it is
-/// private and bound to no club, otherwise it takes the cave's audience and club where the publisher
-/// may bind to it. It is owned by the publisher, typed as a map when it is a drawing, carries the tag
-/// a survey upload's outputs carry, and arrived with the publication's survey version.
+/// A new document is made by the rule every document of a build's file is made by
+/// (<see cref="CaveDocumentMaker"/>): of a protected cave private and bound to no club, otherwise the
+/// cave's audience and club where the publisher may bind to it. It is owned by the publisher and
+/// arrived with the publication's survey version.
 /// </para>
 /// <para>
 /// A document of a protected cave is never attached to the cave: an attachment would list the cave's
@@ -36,14 +36,8 @@ namespace SilexGis.Infrastructure.Pipelines.Publishing;
 /// a person may have renamed it.
 /// </para>
 /// </remarks>
-public sealed class DocumentSlotWriter(SilexGisDbContext db, DocumentWriteService documents) : ISlotWriter
+public sealed class DocumentSlotWriter(SilexGisDbContext db, CaveDocumentMaker maker) : ISlotWriter
 {
-    /// <summary>The document kind a drawing is filed under.</summary>
-    public const string DrawingType = "map";
-
-    private const int MaxTitleLength = 300;
-    private const string TagSavepoint = "pipeline_document_tag";
-
     public PipelineSlotRole Role => PipelineSlotRole.Document;
 
     public async Task<SlotFacts> FactsAsync(PipelineSlot slot, bool forUpdate, CancellationToken ct)
@@ -104,115 +98,30 @@ public sealed class DocumentSlotWriter(SilexGisDbContext db, DocumentWriteServic
 
     private async Task<SlotWritten> CreateAsync(SlotWrite write, StoredContent content, CancellationToken ct)
     {
-        var cave = write.Cave;
-        var audience = SurveyDocumentAudience.Resolve(
-            write.Publisher, cave.IsProtectedEffective, cave.Visibility, cave.CavingGroupId, requested: null);
-        if (audience.RefusalCode == CreateRules.ForbiddenCode)
-        {
-            throw new SlotRefused(PublishCodes.CreateForbidden);
-        }
-
-        // Only asked-for audiences are refused otherwise, and a publication asks for none: a club
-        // audience the publisher may not bind to falls back to private, as for an upload's drawings.
-        var (visibility, clubId) = audience.RefusalCode is null
-            ? (audience.Visibility, audience.CavingGroupId)
-            : (Visibility.Private, (Guid?)null);
-        var tagId = await OutputTagAsync(ct);
-        var drawing = IsDrawing(write.Output);
-        var stored = documents.Create(
-            content,
-            TitleOf(write),
-            write.Publisher.UserId,
-            write.Publisher.UserId,
-            CommitDay(write.Release),
-            clubId);
-        var document = db.Documents.Local.First(d => d.Id == stored.Version.DocumentId);
-        document.Visibility = visibility;
-        document.UploadBatchId = write.Version.UploadBatchId;
-        if (drawing)
-        {
-            document.DocumentTypeId = await db.DocumentTypes.AsNoTracking()
-                .Where(t => t.Code == DrawingType)
-                .Select(t => (long?)t.Id)
-                .FirstOrDefaultAsync(ct);
-        }
-
-        stored.Version.ChangeNote = NoteOf(write.Release);
-        if (!cave.IsProtectedEffective)
-        {
-            db.Attachments.Add(new Attachment
-            {
-                FileId = stored.File.Id,
-                FeatureId = cave.Id,
-                Role = drawing ? AttachmentRole.Map2d : AttachmentRole.Other,
-                AddedBy = write.Publisher.UserId,
-            });
-        }
-
-        db.Taggings.Add(new Tagging
-        {
-            TagId = tagId,
-            EntityType = AttachedEntityType.StoredFile,
-            EntityId = stored.File.Id,
-            AddedBy = write.Publisher.UserId,
-        });
-        return new SlotWritten(document.Id, stored.File.Id, new SlotNotes());
+        var made = await maker.CreateAsync(
+            new NewCaveDocument(
+                content,
+                TitleOf(write),
+                write.Cave,
+                Protected: write.Cave.IsProtectedEffective,
+                Drawing: IsDrawing(write.Output),
+                write.Publisher,
+                CommitDay(write.Release),
+                NoteOf(write.Release),
+                write.Version.UploadBatchId),
+            ct) ?? throw new SlotRefused(PublishCodes.CreateForbidden);
+        return new SlotWritten(made.DocumentId, made.FileId, new SlotNotes());
     }
 
     private async Task<SlotWritten> UpdateAsync(SlotWrite write, StoredContent content, CancellationToken ct)
     {
         if (write.Slot?.DocumentId is not { } id
-            || await HeadVersionAsync(id, ct) is not { } head)
+            || await maker.ReviseAsync(id, content, write.Publisher.UserId, CommitDay(write.Release), NoteOf(write.Release), ct) is not { } fileId)
         {
             throw new SlotRefused(PublishCodes.ChangedMeanwhile);
         }
 
-        // The attachments and the tags of the head move onto the new revision with it.
-        var revision = await documents.AddVersionAsync(head, content, write.Publisher.UserId, ct);
-        revision.Version.ChangeNote = NoteOf(write.Release);
-        revision.Version.DocumentDate = CommitDay(write.Release);
-        return new SlotWritten(id, revision.File.Id, new SlotNotes());
-    }
-
-    private async Task<Guid?> HeadVersionAsync(Guid documentId, CancellationToken ct) =>
-        await (
-                from document in db.Documents.AsNoTracking()
-                where document.Id == documentId
-                join version in db.DocumentVersions.AsNoTracking() on document.Id equals version.DocumentId
-                where version.IsCurrent
-                select (Guid?)version.Id)
-            .FirstOrDefaultAsync(ct);
-
-    /// <summary>
-    /// The tag a survey upload's outputs carry, made the first time anything needs it. Made under a
-    /// savepoint of its own: tags are installation-wide, so when another writer made it first, the
-    /// attempt is rolled back alone and theirs is taken — the rest of the publication is untouched.
-    /// </summary>
-    private async Task<long> OutputTagAsync(CancellationToken ct)
-    {
-        var slug = Tag.Slugify(SurveyUploadArtefactStore.OutputTagName);
-        if (await db.Tags.AsNoTracking().Where(t => t.Slug == slug).Select(t => (long?)t.Id).FirstOrDefaultAsync(ct) is { } id)
-        {
-            return id;
-        }
-
-        var transaction = db.Database.CurrentTransaction
-            ?? throw new InvalidOperationException("A publication writes inside its transaction.");
-        var tag = new Tag { Name = SurveyUploadArtefactStore.OutputTagName, Slug = slug };
-        await transaction.CreateSavepointAsync(TagSavepoint, ct);
-        db.Tags.Add(tag);
-        try
-        {
-            await db.SaveChangesAsync(ct);
-            await transaction.ReleaseSavepointAsync(TagSavepoint, ct);
-            return tag.Id;
-        }
-        catch (DbUpdateException)
-        {
-            await transaction.RollbackToSavepointAsync(TagSavepoint, ct);
-            db.Entry(tag).State = EntityState.Detached;
-            return await db.Tags.AsNoTracking().Where(t => t.Slug == slug).Select(t => t.Id).FirstAsync(ct);
-        }
+        return new SlotWritten(id, fileId, new SlotNotes());
     }
 
     private SlotFacts Gone(PipelineSlot slot) =>
@@ -225,10 +134,13 @@ public sealed class DocumentSlotWriter(SilexGisDbContext db, DocumentWriteServic
     public static bool IsDrawing(PipelineReleaseOutput output)
     {
         ArgumentNullException.ThrowIfNull(output);
-        return output.Export is { } export
-            ? export is "plan-pdf" or "extended-pdf" or "plan-svg" or "extended-svg"
-            : PublishDefaults.Extension(output.Path) is ".pdf" or ".svg";
+        return IsDrawing(output.Export, output.Path);
     }
+
+    /// <summary>The same of an output known by its export, or null for a taken file, and its file's path.</summary>
+    public static bool IsDrawing(string? export, string path) => export is null
+        ? PublishDefaults.Extension(path) is ".pdf" or ".svg"
+        : export is "plan-pdf" or "extended-pdf" or "plan-svg" or "extended-svg";
 
     /// <summary>What a published revision says of itself: the release, and the commit it was built from.</summary>
     public static string NoteOf(PipelineRelease release)
@@ -252,7 +164,6 @@ public sealed class DocumentSlotWriter(SilexGisDbContext db, DocumentWriteServic
             }
         }
 
-        var name = string.IsNullOrWhiteSpace(title) ? write.Output.OutputId : title.Trim();
-        return name.Length <= MaxTitleLength ? name : name[..MaxTitleLength];
+        return string.IsNullOrWhiteSpace(title) ? write.Output.OutputId : title.Trim();
     }
 }

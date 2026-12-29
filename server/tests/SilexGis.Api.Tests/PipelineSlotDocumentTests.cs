@@ -46,7 +46,7 @@ public sealed class PipelineSlotDocumentTests(PostgresFixture postgres) : IAsync
             document.CavingGroupId.ShouldBeNull();
             document.Title.ShouldBe("plan");
             document.UploadBatchId.ShouldBe(plan.Version.UploadBatchId, "it arrived with the publication's survey version");
-            var map = await db.DocumentTypes.AsNoTracking().SingleAsync(t => t.Code == DocumentSlotWriter.DrawingType);
+            var map = await db.DocumentTypes.AsNoTracking().SingleAsync(t => t.Code == CaveDocumentMaker.DrawingType);
             document.DocumentTypeId.ShouldBe(map.Id);
             var version = await db.DocumentVersions.AsNoTracking().SingleAsync(v => v.DocumentId == document.Id);
             version.ChangeNote.ShouldBe("Release 1 · cdef01234567");

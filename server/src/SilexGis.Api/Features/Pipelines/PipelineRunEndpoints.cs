@@ -110,6 +110,7 @@ public static class PipelineRunEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithSummary("Stops keeping a build: it is removed again like any other once it is old enough, or when the space it takes is needed.");
 
+        runs.MapPipelineOutputDocuments();
         runs.MapGet("/artefacts", ArtefactsAsync)
             .WithName("listPipelineArtefacts")
             .ProducesProblem(StatusCodes.Status404NotFound)
@@ -505,6 +506,8 @@ public static class PipelineRunEndpoints
             .Where(a => a.PipelineRunId == runId)
             .Join(db.PipelineStepRuns, a => a.PipelineStepRunId, s => s.Id, (a, s) => new { Artefact = a, s.StepId, s.Position })
             .ToListAsync(ct);
+        var savable = await PipelineOutputDocumentEndpoints.SavableTargetsAsync(
+            db, access, ctx, found.Value!, rows.Where(r => Savable(r.Artefact)).Select(r => r.Artefact.TargetId), ct);
         return TypedResults.Ok(rows
             .Where(r => mayReadLogs || PipelineArtefactAccess.ForReaders(r.Artefact.Kind))
             .OrderBy(r => r.Position)
@@ -521,8 +524,12 @@ public static class PipelineRunEndpoints
                 r.Artefact.Sha256,
                 r.Artefact.OutputId,
                 r.Artefact.TargetId,
-                store.Holds(r.Artefact.Sha256, r.Artefact.SizeBytes)))
+                store.Holds(r.Artefact.Sha256, r.Artefact.SizeBytes),
+                Savable(r.Artefact) && savable.Contains(r.Artefact.TargetId ?? string.Empty)))
             .ToList());
+
+        static bool Savable(PipelineArtefact artefact) =>
+            PipelineArtefactAccess.ForReaders(artefact.Kind) && artefact.OutputId is not null;
     }
 
     /// <summary>
