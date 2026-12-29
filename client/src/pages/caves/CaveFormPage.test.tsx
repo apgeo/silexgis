@@ -256,6 +256,24 @@ describe('what a cave save sends', () => {
     expect(await screen.findByTestId('cave-sheet')).toBeInTheDocument();
   });
 
+  it('sends back what is stored in the sections nobody opened', async () => {
+    const stored = {
+      rockAge: 'Jurassic',
+      depth: 42,
+      isShowCave: true,
+      showCaveLength: 120,
+      discoverer: 'An invented caver',
+    };
+    caveOnScreen = aCave(stored);
+    const view = render(page());
+    await waitFor(() => expect(nameInput(view.container)).toHaveValue('Peștera de Test'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(updateCave).toHaveBeenCalledTimes(1));
+    const { body } = updateCave.mock.calls[0][0] as { body: CaveWrite };
+    expect(body).toMatchObject(stored);
+  });
+
   it.each([
     ['refused for want of the right', new ApiError(403, 'forbidden'), FORBIDDEN],
     ['cut off by a lost connection', new TypeError('Failed to fetch'), SAVE_FAILED],

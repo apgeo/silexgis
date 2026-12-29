@@ -439,6 +439,10 @@ export default function CaveFormPage() {
                   : []),
               ].map((section) => ({
                 ...section,
+                // Drawn while folded too. A save writes every field of the cave, and antd submits
+                // only the fields that are on the page: a section nobody opened would be sent
+                // empty and wipe what is stored.
+                forceRender: true,
                 // Marks which section a field lives in, for the refused save to open it.
                 children: <div data-cave-section={section.key}>{section.children}</div>,
               }))}
