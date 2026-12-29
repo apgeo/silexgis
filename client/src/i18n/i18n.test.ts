@@ -41,6 +41,9 @@ import type {
 import type { components } from '../api/schema';
 import { FEATURE_TYPE_GROUP_ORDER } from '../components/map/featureTypeGroups.ts';
 import { COMPASS_POINTS } from '../components/map/hillshadeDirections.ts';
+import type { RegistryTileName } from '../pages/dashboard/RegistryTiles.tsx';
+import type { RegistryMeasureSource } from '../pages/statistics/registryStatisticsFilter.ts';
+import { TimelineScopeKinds } from '../pages/statistics/registryTimelineFilter.ts';
 import { MOVIE_PRESETS } from '../caveview/movie/moviePresets.ts';
 import { MOVIE_VIEW_DIRECTIONS, MOVIE_VIEW_LAYERS } from '../caveview/movie/movieSettings.ts';
 import type { MovieProgress } from '../caveview/movie/movieRecorder.ts';
@@ -530,6 +533,22 @@ const terrainFlowProducts: Record<TerrainFlowProduct, true> = {
   profileCurvature: true,
 };
 
+/** The registry's charts on the dashboard; each tile's title is looked up from its name. */
+const registryTiles: Record<RegistryTileName, true> = {
+  lengths: true,
+  lengthDepth: true,
+  boxes: true,
+  discoveries: true,
+  trips: true,
+};
+
+/** Where a measurement comes from; the heading over it is looked up from that. */
+const registryMeasureSources: Record<RegistryMeasureSource, true> = {
+  record: true,
+  network: true,
+  survey: true,
+};
+
 /** How a cave-potential model comes by its weights; the method's name is looked up from the value sent. */
 const cavePotentialMethods: Record<CavePotentialModelInfo['method'], true> = {
   directWeights: true,
@@ -860,6 +879,23 @@ describe('i18n locales', () => {
       for (const product of products as TerrainFlowProduct[]) {
         expect(Object.keys(locale.terrainFlow.legend[product]).sort()).toEqual(['high', 'hint', 'low']);
       }
+    }
+  });
+
+  it('every chart of the registry on the dashboard is titled in both locales', () => {
+    const names = Object.keys(registryTiles);
+    for (const locale of [en, ro]) {
+      const titles: Record<string, string> = locale.dashboard.registry;
+      expect(names.filter((name) => !titles[name])).toEqual([]);
+    }
+  });
+
+  it('every heading of the measurements and every subject of a timeline is named in both locales', () => {
+    for (const locale of [en, ro]) {
+      expect(Object.keys(locale.registryStats.measureSources).sort()).toEqual(
+        Object.keys(registryMeasureSources).sort(),
+      );
+      expect(Object.keys(locale.registryTimeline.scope).sort()).toEqual([...TimelineScopeKinds].sort());
     }
   });
 
