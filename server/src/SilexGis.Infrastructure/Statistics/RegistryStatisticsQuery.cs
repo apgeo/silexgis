@@ -153,6 +153,10 @@ public static class RegistryStatisticsQuery
             ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct)
             : null;
         var connection = db.Database.GetDbConnection();
+        if (snapshot is not null && measure.NeedsPlacement())
+        {
+            await db.Database.ExecuteSqlRawAsync(PlannerSql.WithoutJit, ct);
+        }
 
         var (boundsSql, boundsParameters) = RegistryStatisticsSql.BuildBounds(ctx, scope, measure);
         var bounds = await connection.QuerySingleAsync<RegistryMeasureBoundsRow>(
@@ -231,6 +235,7 @@ public static class RegistryStatisticsQuery
     {
         ArgumentNullException.ThrowIfNull(db);
 
+        await using var settled = await WithoutJitAsync(db, ct, x, y);
         var (sql, parameters) = RegistryStatisticsSql.BuildCorrelation(ctx, scope, x, y, logarithmic);
 
         // Which axes were asked for is the caller's own choice, not something the database knows,
@@ -257,6 +262,7 @@ public static class RegistryStatisticsQuery
     {
         ArgumentNullException.ThrowIfNull(db);
 
+        await using var settled = await WithoutJitAsync(db, ct, x, y);
         var (sql, parameters) =
             RegistryStatisticsSql.BuildCorrelationPairs(ctx, scope, x, y, logarithmic, limit);
         var rows = (await db.Database.GetDbConnection().QueryAsync<CorrelationPairRow>(
@@ -276,6 +282,15 @@ public static class RegistryStatisticsQuery
             MeasurementBasis(scope, x, y),
             MeasurementBasisKind(scope, x, y));
     }
+
+    /// <summary>
+    /// Leaves the JIT compiler out of a statement that measures caves from their surveys. The planner
+    /// prices the legs of every cave it might visit and compiles for that; for twelve caves the
+    /// compiling took over two seconds and the statement a few hundredths of one.
+    /// </summary>
+    private static async Task<IAsyncDisposable?> WithoutJitAsync(
+        SilexGisDbContext db, CancellationToken ct, params RegistryMeasure[] measures) =>
+        measures.Any(m => m.NeedsPlacement()) ? await PlannerSql.WithoutJitAsync(db.Database, ct) : null;
 
     private sealed record CorrelationPairRow(
         Guid CaveId, string? Name, double X, double Y, int Total, double? XMinimum, double? XMaximum);
@@ -337,6 +352,7 @@ public static class RegistryStatisticsQuery
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(scope);
 
+        await using var settled = await WithoutJitAsync(db, ct, measure);
         var (sql, parameters) = RegistryStatisticsSql.BuildCategoryGroups(ctx, scope, measure, category);
         var rows = await db.Database.GetDbConnection().QueryAsync<RegistryCategoryGroupRow>(
             new CommandDefinition(sql, parameters, cancellationToken: ct));
@@ -467,6 +483,7 @@ public static class RegistryStatisticsQuery
         // One more than the cap, so a scope that is merely at the cap is answered and one past it
         // is refused — asking for exactly the cap could not tell the two apart.
         var limit = RegistryStatisticsLimits.MaximumClusteredCaveCount + 1;
+        await using var settled = await WithoutJitAsync(db, ct, [.. measures]);
         var (sql, parameters) = RegistryStatisticsSql.BuildMetricVectors(ctx, scope, measures, limit);
 
         // Read through the reader rather than by mapping onto a row type, because the readings come
@@ -517,6 +534,7 @@ public static class RegistryStatisticsQuery
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(caveIds);
 
+        await using var settled = await WithoutJitAsync(db, ct, [.. measures]);
         var (sql, parameters) = RegistryStatisticsSql.BuildComparedCaves(ctx, caveIds, measures);
         var byId = new Dictionary<Guid, RegistryComparedCaveRow>();
         await using var reader = await db.Database.GetDbConnection().ExecuteReaderAsync(
