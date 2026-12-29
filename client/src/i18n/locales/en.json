@@ -9697,7 +9697,7 @@
       "privateReadByFewer": "This repository also covers a cave that fewer people may read, and the file may draw it too. So the document is private to its owner and is not listed on the cave's page.",
       "narrowed": "The document is now private to its owner and is no longer listed on the cave's page, because of a cave this repository covers.",
       "attachedElsewhere_one": "It is still attached to {{count}} other thing, and whoever reads that reaches the document there.",
-      "attachedElsewhere_other": "It is still attached to {{count}} other things, and whoever reads those reaches the document there.",
+      "attachedElsewhere": "It is still attached to {{count}} other things, and whoever reads those reaches the document there.",
       "create": "Save",
       "addRevision": "Add the revision",
       "outcome": {

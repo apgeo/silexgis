@@ -287,7 +287,7 @@ describe('GeodataPage', () => {
     expect((await screen.findByTestId('geodata-replacement-geo-1')).textContent).toBe(i18n.t('geodata.replacement.pending'));
     expect(screen.getByTestId('geodata-replacement-geo-2').textContent).toBe(i18n.t('geodata.replacement.failed'));
     expect(screen.queryByTestId('geodata-replacement-geo-3')).toBeNull();
-    for (const button of screen.getAllByRole('button', { name: i18n.t('geodata.showOnMap') })) {
+    for (const button of screen.getAllByLabelText(i18n.t('geodata.showOnMap'))) {
       expect(button).toBeEnabled();
     }
     // One reading at a time; a file that was not taken may be followed by another at once.

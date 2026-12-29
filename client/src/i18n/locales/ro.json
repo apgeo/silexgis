@@ -9697,8 +9697,7 @@
       "privateReadByFewer": "Depozitul cuprinde și o peșteră pe care o pot citi mai puține persoane, iar fișierul o poate desena și pe ea. De aceea documentul îl vede doar proprietarul lui și nu apare pe pagina peșterii.",
       "narrowed": "Documentul îl vede acum doar proprietarul lui și nu mai apare pe pagina peșterii, din cauza unei peșteri cuprinse în acest depozit.",
       "attachedElsewhere_one": "Este atașat în continuare la încă un element, iar cine îl citește pe acela ajunge și la document.",
-      "attachedElsewhere_few": "Este atașat în continuare la alte {{count}} elemente, iar cine le citește pe acelea ajunge și la document.",
-      "attachedElsewhere_other": "Este atașat în continuare la alte {{count}} de elemente, iar cine le citește pe acelea ajunge și la document.",
+      "attachedElsewhere": "Este atașat în continuare la alte elemente ({{count}}), iar cine le citește pe acelea ajunge și la document.",
       "create": "Salvează",
       "addRevision": "Adaugă revizia",
       "outcome": {
