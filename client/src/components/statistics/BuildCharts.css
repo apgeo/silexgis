@@ -1,0 +1,57 @@
+.build-charts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 16px;
+}
+
+.build-charts-figure {
+  margin: 0;
+  min-width: 0;
+}
+
+.build-charts-plot {
+  position: relative;
+}
+
+.build-charts-canvas {
+  width: 100%;
+  height: 200px;
+}
+
+.build-charts-nothing {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.build-charts-scroll {
+  overflow-x: auto;
+}
+
+.build-charts-table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.build-charts-table caption {
+  text-align: start;
+  padding-bottom: 8px;
+}
+
+.build-charts-table th,
+.build-charts-table td {
+  padding: 4px 12px 4px 0;
+  text-align: end;
+  font-weight: normal;
+  border-bottom: 1px solid var(--ant-color-border-secondary, currentColor);
+}
+
+.build-charts-table th:first-child {
+  text-align: start;
+}
+
+.build-charts-table thead th {
+  vertical-align: bottom;
+}

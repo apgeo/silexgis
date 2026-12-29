@@ -6607,6 +6607,20 @@
     },
     "importSection": "Import vectorial",
     "pipelines": {
+      "charts": {
+        "machine": "Unde a rulat",
+        "everything": "Toate compilările",
+        "machines": "Unde au rulat pașii",
+        "steps": "Pași",
+        "busy": "Timp ocupat",
+        "machineNote": "Un pas încercat de două ori se numără de două ori. Timpul de așteptare al unui pas cuprinde și timpul până când îl preia un nod de construire.",
+        "place": {
+          "application": "Acest server",
+          "compiler": "Compilatorul acestui server",
+          "service": "Serviciul de compilare",
+          "worker": "Un nod de construire, fără nume"
+        }
+      },
       "trace": "Urmă (trace)",
       "title": "Construiri și coadă",
       "intro": "Cum stau acum culoarele cozii, construirile depozitelor, compilatorul de topografii și depozitul construirilor. Pagina se reîmprospătează la fiecare cinci secunde cât timp e deschisă.",
@@ -6855,6 +6869,7 @@
         "failures": "{{count}} livrări abandonate la rând"
       },
       "tabs": {
+        "charts": "Grafice",
         "queue": "Construiri și coadă",
         "webhooks": "Adrese externe"
       }
@@ -9178,6 +9193,44 @@
     }
   },
   "pipelines": {
+    "charts": {
+      "title": "Compilările în timp",
+      "period": "Perioada",
+      "periods": {
+        "7": "7 zile",
+        "30": "30 de zile",
+        "90": "90 de zile",
+        "364": "Un an"
+      },
+      "asTable": "Arată ca tabel",
+      "buildsByResult": "Compilări după rezultat",
+      "stepsByResult": "Pași după rezultat",
+      "waiting": "Timp de așteptare",
+      "duration": "Durată",
+      "cpu": "Timp de procesor",
+      "memory": "Cea mai multă memorie într-un proces",
+      "stored": "Fișiere rezultate",
+      "succeeded": "Reușite",
+      "failed": "Eșuate",
+      "cancelled": "Anulate",
+      "median": "mediana",
+      "longest": "maximul",
+      "notMeasured": "Nimic măsurat",
+      "noBuilds": "Nicio compilare nu s-a încheiat în această perioadă.",
+      "noSteps": "Niciun pas nu a rulat aici în această perioadă.",
+      "total_one": "O compilare, reușite: {{well}} ({{share}} %)",
+      "total": "Compilări: {{count}}, reușite: {{well}} ({{share}} %)",
+      "stepTotal_one": "Un pas, reușiți: {{well}} ({{share}} %)",
+      "stepTotal": "Pași: {{count}}, reușiți: {{well}} ({{share}} %)",
+      "imageLabel": "Grafic: {{title}}. Cifrele sunt în tabelul de mai jos.",
+      "tableCaption": "Aceleași cifre pe zile. Zilele fără nimic lipsesc.",
+      "tableCaptionWeeks": "Aceleași cifre pe săptămâni. Săptămânile fără nimic lipsesc.",
+      "day": "Ziua",
+      "weekFrom": "Săptămâna din",
+      "keptSince": "Cea mai veche compilare păstrată s-a încheiat pe {{day}}. Cele mai vechi au fost șterse, împreună cu cifrele lor.",
+      "note": "O compilare se numără în ziua în care s-a încheiat (UTC). Mediana: jumătate nu au durat mai mult.",
+      "loadFailed": "Cifrele nu au putut fi citite."
+    },
     "title": "Depozite",
     "experimental": "Experimental",
     "add": "Leagă un depozit",

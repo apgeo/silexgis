@@ -36,3 +36,19 @@ test('an administrator sees the queue, the compiler and the build store, and que
   await expect(page.getByText(/A clean-up of the builds is (queued|already queued or running)\./)).toBeVisible();
   await expect(page.getByTestId('pipeline-last-retention')).toContainText(/Queued|Running|Finished/);
 });
+
+// The second tab: builds over time. Every administrator's installation of the suite may or may not
+// have built something by now, so what is held to is the page and not a number: the period and the
+// machine can be chosen, and what comes is either the drawings with their table or a plain sentence.
+test('an administrator opens the charts of the builds and chooses a period', async ({ page }) => {
+  await login(page);
+  await page.goto('/admin/pipelines');
+  await page.getByRole('tab', { name: 'Charts' }).click();
+  await expect(page).toHaveURL(/tab=charts/);
+  const answered = page.waitForResponse((r) => r.url().includes('/admin/pipelines/charts?Days=90') && r.ok());
+  await page.getByRole('radiogroup', { name: 'Period' }).getByText('90 days').click();
+  await answered;
+  const drawn = page.getByTestId('build-charts');
+  await expect(drawn.or(page.getByText('No build ended in this period.'))).toBeVisible();
+  await expect(page.getByTestId('build-charts-machines')).toBeVisible();
+});

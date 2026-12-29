@@ -26,6 +26,14 @@ export const ARTEFACT_KINDS = [
   'pipeline.file',
 ] as const;
 
+/** The places on the server itself where a step runs, by the names its attempts keep; any other is a build machine's own name. */
+export const SERVER_PLACES = { 'in-process': 'application', 'therion-local': 'compiler', 'therion-service': 'service', 'remote-worker': 'worker' } as const;
+
+/** Where steps ran, in words: a place on the server, or a build machine by its name. */
+export function machineText(name: string, t: Translate): string {
+  return Object.hasOwn(SERVER_PLACES, name) ? t(`admin.pipelines.charts.place.${SERVER_PLACES[name as keyof typeof SERVER_PLACES]}`) : name;
+}
+
 /** The queue's lanes the administrators' page names. */
 export const JOB_LANES = ['general', 'heavy', 'scans', 'render-node', 'pipeline', 'publish', 'git-server', 'karstnet'] as const;
 

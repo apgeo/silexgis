@@ -2054,6 +2054,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/pipelines/charts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Builds a day over a period, by result, with their waits, times, memory, processor time and stored bytes; with a machine, the steps it ran. Requires Read on the Jobs domain. Names no cave, repository or person. */
+        get: operations["getPipelineCharts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipelines/{id}/charts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The same for one linked repository, over the builds the caller may see. */
+        get: operations["getPipelineProjectCharts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/karstnet": {
         parameters: {
             query?: never;
@@ -18400,6 +18434,10 @@ export interface components {
             recent: components["schemas"]["PipelineAdminBuildDto"][];
             largest: components["schemas"]["PipelineAdminProjectDto"][];
         };
+        PipelineAdminChartsDto: {
+            charts: components["schemas"]["PipelineChartsDto"];
+            machines: components["schemas"]["PipelineChartMachine"][];
+        };
         PipelineAdminProjectDto: {
             /** Format: uuid */
             projectId: string;
@@ -18449,6 +18487,57 @@ export interface components {
             id: string;
             name: string;
         };
+        PipelineChartDay: {
+            /** Format: date */
+            day: string;
+            /** Format: int32 */
+            succeeded: number;
+            /** Format: int32 */
+            failed: number;
+            /** Format: int32 */
+            cancelled: number;
+            /** Format: double */
+            waitMedianSeconds: null | number;
+            /** Format: double */
+            waitLongestSeconds: null | number;
+            /** Format: double */
+            durationMedianSeconds: null | number;
+            /** Format: double */
+            durationLongestSeconds: null | number;
+            /** Format: double */
+            cpuSeconds: null | number;
+            /** Format: int64 */
+            peakMemoryBytes: null | number;
+            /** Format: int64 */
+            storedBytes: number;
+        };
+        PipelineChartMachine: {
+            name: string;
+            /** Format: int32 */
+            steps: number;
+            /** Format: int32 */
+            failed: number;
+            /** Format: double */
+            busySeconds: null | number;
+            /** Format: double */
+            cpuSeconds: null | number;
+            /** Format: int64 */
+            peakMemoryBytes: null | number;
+        };
+        PipelineChartsDto: {
+            unit: components["schemas"]["PipelineChartUnit"];
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /** Format: date-time */
+            oldestBuild: null | string;
+            /** Format: int32 */
+            daysPerRow: number;
+            rows: components["schemas"]["PipelineChartDay"][];
+        };
+        /** @enum {unknown} */
+        PipelineChartUnit: "builds" | "steps";
         PipelineCompilerDto: {
             mode: string;
             available: boolean;
@@ -30298,6 +30387,116 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getPipelineCharts: {
+        parameters: {
+            query?: {
+                Days?: number;
+                Machine?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineAdminChartsDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getPipelineProjectCharts: {
+        parameters: {
+            query?: {
+                Days?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineChartsDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

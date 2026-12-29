@@ -18,6 +18,7 @@ import ReadFailedAlert from '../../components/ReadFailedAlert.tsx';
 import { formatSize } from '../../components/attachments/fileFormat.ts';
 import { useIsFullAdmin } from '../../components/reslinks/permissions.ts';
 import { pipelineErrorText } from '../../components/pipelines/pipelineProblems.ts';
+import InstallationCharts from '../../components/pipelines/charts/InstallationCharts.tsx';
 import PublicSharesAdmin from '../../components/pipelines/admin/PublicSharesAdmin.tsx';
 import WebhookEndpointsAdmin from '../../components/pipelines/admin/WebhookEndpointsAdmin.tsx';
 import { callingState, WORKER_STATE_COLOURS } from '../../components/pipelines/admin/pipelineWorkerWords.ts';
@@ -72,8 +73,9 @@ function formatWait(seconds: number): string {
  * jobs. The queue is asked again every five seconds while the page is shown, and not after a
  * refusal.
  *
- * Its second tab, the outside addresses repositories tell about their builds, is for readers of the
- * settings; `?tab=webhooks` opens it. Its third, the public shares of build outputs — those waiting
+ * Its second tab, `?tab=charts`, draws the builds of a period and what they used. Its third, the
+ * outside addresses repositories tell about their builds, is for readers of the
+ * settings; `?tab=webhooks` opens it. Its fourth, the public shares of build outputs — those waiting
  * to be opened, and withdrawing them all — is for full administrators only; `?tab=shares` opens it.
  */
 export default function PipelineQueuePage() {
@@ -90,7 +92,7 @@ export default function PipelineQueuePage() {
   }
 
   // The tabs this caller may open, in their order; an address naming another opens the first.
-  const tabs = [canRead && 'queue', canReadSettings && 'webhooks', isFullAdmin && 'shares'].filter(
+  const tabs = [canRead && 'queue', canRead && 'charts', canReadSettings && 'webhooks', isFullAdmin && 'shares'].filter(
     (key): key is string => typeof key === 'string',
   );
   if (tabs.length === 0) {
@@ -110,7 +112,10 @@ export default function PipelineQueuePage() {
         destroyOnHidden
         items={[
           ...(canRead
-            ? [{ key: 'queue', label: t('admin.pipelines.tabs.queue'), children: <QueueView canRun={canRun} isFullAdmin={isFullAdmin} /> }]
+            ? [
+                { key: 'queue', label: t('admin.pipelines.tabs.queue'), children: <QueueView canRun={canRun} isFullAdmin={isFullAdmin} /> },
+                { key: 'charts', label: t('admin.pipelines.tabs.charts'), children: <InstallationCharts /> },
+              ]
             : []),
           ...(canReadSettings
             ? [

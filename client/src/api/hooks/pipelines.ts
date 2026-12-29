@@ -462,6 +462,30 @@ export function usePipelineQueue() {
   });
 }
 
+export type PipelineCharts = components['schemas']['PipelineChartsDto'];
+
+/** The installation's builds over a period, or the steps one of its machines ran. */
+export function usePipelineAdminCharts(days: 7 | 30 | 90 | 364, machine: string | null) {
+  return useQuery({
+    queryKey: queryKeys.pipelineAdminCharts(days, machine),
+    queryFn: () =>
+      unwrap(api.GET('/api/v1/admin/pipelines/charts', { params: { query: { Days: days, Machine: machine ?? undefined } } })),
+    // The period or the machine changes under the reader's eyes; the old figures stay until the new ones come.
+    placeholderData: keepPreviousData,
+    retry: retryUnlessRefused,
+  });
+}
+
+/** One repository's builds over a period, as many as the reader may see. */
+export function usePipelineProjectCharts(projectId: string, days: 7 | 30 | 90 | 364) {
+  return useQuery({
+    queryKey: queryKeys.pipelineProjectCharts(projectId, days),
+    queryFn: () => unwrap(api.GET('/api/v1/pipelines/{id}/charts', { params: { path: { id: projectId }, query: { Days: days } } })),
+    placeholderData: keepPreviousData,
+    retry: retryUnlessRefused,
+  });
+}
+
 /** Repository builds across every cave, for a full administrator; asked only where the page may show them. */
 export function usePipelineAdminBuilds(enabled: boolean) {
   return useQuery({

@@ -5,6 +5,7 @@ import {
   App,
   Card,
   Checkbox,
+  Collapse,
   Drawer,
   Empty,
   Flex,
@@ -53,6 +54,7 @@ import { pipelineErrorText, pipelineRequestErrorText, pipelineWarningText, stepN
 import PermissionsModal from '../../components/permissions/PermissionsModal.tsx';
 import CaveWatchButton from '../../components/caves/CaveWatchButton.tsx';
 import PublishDialog from '../../components/pipelines/PublishDialog.tsx';
+import RepositoryCharts from '../../components/pipelines/charts/RepositoryCharts.tsx';
 import PipelineDataPanel from '../../components/pipelines/data/PipelineDataPanel.tsx';
 import PipelineSharesPanel from '../../components/pipelines/share/PipelineSharesPanel.tsx';
 import PublishModeDialog from '../../components/pipelines/PublishModeDialog.tsx';
@@ -198,6 +200,13 @@ export default function CaveRepositoriesSection({ caveId, caveProtected = false 
               )}
               <PipelineSharesPanel caveId={caveId} project={project} />
               <RunList caveId={caveId} project={project} />
+              {/* Read only once it is opened: a cave page with several repositories asks for none of them. */}
+              <Collapse
+                size="small"
+                ghost
+                destroyOnHidden
+                items={[{ key: 'charts', label: t('pipelines.charts.title'), children: <RepositoryCharts projectId={project.id} /> }]}
+              />
             </Flex>
           ),
           expandedRowKeys: expanded,

@@ -98,8 +98,10 @@ import {
   JOB_LANES,
   KILLED_BY_REASONS,
   SERVICE_STATES,
+  SERVER_PLACES,
   STEP_TYPES,
 } from '../components/pipelines/pipelineResources.ts';
+import { CHART_PERIODS } from '../components/statistics/buildChartOption.ts';
 import {
   COMPARE_STATES,
   PUBLICATION_MODES,
@@ -1034,6 +1036,8 @@ describe('i18n locales', () => {
         [CONFINEMENTS, locale.admin.pipelines.confinement],
         [CONFINEMENT_SCOPES, locale.admin.pipelines.scope],
         [SERVICE_STATES, locale.admin.pipelines.serviceState],
+        [Object.values(SERVER_PLACES), locale.admin.pipelines.charts.place],
+        [CHART_PERIODS.map(String), locale.pipelines.charts.periods],
       ] as const) {
         expect(leaves(branch).sort()).toEqual([...values].sort());
       }

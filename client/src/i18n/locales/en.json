@@ -6607,6 +6607,20 @@
     },
     "importSection": "Vector import",
     "pipelines": {
+      "charts": {
+        "machine": "Where it ran",
+        "everything": "All builds",
+        "machines": "Where steps ran",
+        "steps": "Steps",
+        "busy": "Time busy",
+        "machineNote": "A step tried twice counts twice. Waiting time of a step includes the time until a build worker fetches it.",
+        "place": {
+          "application": "This server",
+          "compiler": "This server's compiler",
+          "service": "Compile service",
+          "worker": "A build worker, unnamed"
+        }
+      },
       "trace": "Trace",
       "title": "Builds and queue",
       "intro": "How the queue's lanes, the repository builds, the survey compiler and the build store stand now. Looked at again every five seconds while this page is open.",
@@ -6855,6 +6869,7 @@
         "failures": "{{count}} deliveries given up in a row"
       },
       "tabs": {
+        "charts": "Charts",
         "queue": "Builds and queue",
         "webhooks": "Outside addresses"
       }
@@ -9178,6 +9193,44 @@
     }
   },
   "pipelines": {
+    "charts": {
+      "title": "Builds over time",
+      "period": "Period",
+      "periods": {
+        "7": "7 days",
+        "30": "30 days",
+        "90": "90 days",
+        "364": "A year"
+      },
+      "asTable": "Show as a table",
+      "buildsByResult": "Builds by result",
+      "stepsByResult": "Steps by result",
+      "waiting": "Waiting time",
+      "duration": "Duration",
+      "cpu": "Processor time",
+      "memory": "Most memory in one process",
+      "stored": "Output files",
+      "succeeded": "Succeeded",
+      "failed": "Failed",
+      "cancelled": "Cancelled",
+      "median": "median",
+      "longest": "longest",
+      "notMeasured": "Nothing measured",
+      "noBuilds": "No build ended in this period.",
+      "noSteps": "No step ran here in this period.",
+      "total_one": "{{count}} build, {{well}} succeeded ({{share}} %)",
+      "total": "{{count}} builds, {{well}} succeeded ({{share}} %)",
+      "stepTotal_one": "{{count}} step, {{well}} succeeded ({{share}} %)",
+      "stepTotal": "{{count}} steps, {{well}} succeeded ({{share}} %)",
+      "imageLabel": "Chart: {{title}}. The figures are in the table below.",
+      "tableCaption": "The same figures by day. Days with nothing are left out.",
+      "tableCaptionWeeks": "The same figures by week. Weeks with nothing are left out.",
+      "day": "Day",
+      "weekFrom": "Week from",
+      "keptSince": "The oldest build still kept ended on {{day}}. Older builds have been removed, and their figures with them.",
+      "note": "A build counts on the day it ended (UTC). Median: half took no longer.",
+      "loadFailed": "The figures could not be read."
+    },
     "title": "Repositories",
     "experimental": "Experimental",
     "add": "Link a repository",
