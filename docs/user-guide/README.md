@@ -94,6 +94,7 @@ linking out to the reference pages for detail.
 [Uploading surveys from TopoDroid](features/topodroid-uploads.md) ·
 [The pipeline file of a linked repository](features/pipeline-file.md) ·
 [Pipeline templates](features/pipeline-templates.md) ·
+[Joining a survey to a repository's project](features/joining-a-survey.md) ·
 [Checking a pipeline file in your own CI](features/pipeline-file-ci.md) ·
 [Survey data, other systems and public shares of a linked repository](features/repository-data-and-sharing.md)
 

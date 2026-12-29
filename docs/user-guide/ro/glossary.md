@@ -87,8 +87,8 @@ Rezumată de *AUC*. → [Potențial speologic](features/cave-potential.md#cele-d
 
 **Datele topografiei** — Ce spune o ediție publicată a proiectului Therion al unui depozit legat
 despre topografia însăși: topografiile, sesiunile, datele și oamenii numiți de fiecare sesiune,
-citite din exportul SQL al proiectului, și stațiile marcate ca intrări și continuări, citite din
-modelul 3D publicat. Nimic din ce se
+citite din exportul SQL al proiectului, stațiile marcate ca intrări și continuări, citite din
+modelul 3D publicat, și continuările desenate pe hărțile lui. Nimic din ce se
 citește nu se scrie în fișele peșterii până nu acceptă o persoană.
 → [Datele topografiei](features/repository-data-and-sharing.md#datele-topografiei)
 
@@ -116,12 +116,15 @@ sau pentru toți cei autentificați. Partajarea lui dă doar întrebarea și nu 
 loc de la care se măsoară.
 → [Căutare și filtre](features/search-and-filters.md#filtre-salvate)
 
+**Etapă** — Un nume dat de fișierul de pipeline al unui depozit unui punct dintre construire și peșteră, cum ar fi *De
+verificat*. O persoană mută acolo o ediție; la peșteră nu se schimbă nimic. → [Etape](features/pipeline-file.md#etape)
+
 **Fișier de geodate** — Un fișier vectorial încărcat (GPX, KML, shapefile…). Devine un strat de
 hartă și apoi poate fi verificat spre înregistrări din registru.
 → [Geodate](features/geodata.md)
 
 **Fișier de pipeline** — `silexgis.pipeline.yaml` la rădăcina unui depozit legat de o peșteră: spune
-cum se construiește depozitul (configurație, scară, rezultate), în locul setărilor din cardul
+cum se construiește depozitul (configurație, scară, rezultate, verificări, etape, pași suplimentari), în locul setărilor din cardul
 **Depozite** al peșterii. → [Fișierul de pipeline](features/pipeline-file.md)
 
 **Formă măsurată** — Cifrele calculate din conturul unui obiect de tip zonă (suprafață,
@@ -236,6 +239,10 @@ regiuni pe care a descărcat-o un administrator, servite numai de instalare.
 
 **Calitatea poziției** — Cum au fost obținute coordonatele unei intrări: necunoscută, GPS, de pe
 hartă, estimată. Diferența dintre „mergi aici" și „caută pe versantul ăsta".
+
+**Racordare** — Aducerea unei topografii încărcate în proiectul Therion al unui depozit legat, printr-o stație pe care o au
+amândouă. SilexGIS pregătește rândurile, le încearcă printr-o construire și dă fișierele modificate de descărcat; nu scrie
+nimic în depozit. → [Racordarea unei topografii](features/joining-a-survey.md)
 
 **Raport de consistență** — La un model cântărit prin comparații pe perechi: cât de mult se
 contrazic comparațiile între ele. 0 înseamnă deloc; peste 0,1 se avertizează, nu se refuză

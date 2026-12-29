@@ -465,6 +465,21 @@ deosebirea.
 | Stop reusing its results… | Oprește refolosirea rezultatelor… |
 | Sent to a build worker (a history entry) | Trimis unui nod de construire |
 
+## Depozite legate
+
+| Engleză | Română |
+|---|---|
+| Checks (of a pipeline file) | Verificări |
+| Stage · Stages · Move here | Etapă · Etape · Mută aici |
+| Extra step | Pas suplimentar |
+| Commands… · Allow commands | Comenzi… · Permite comenzile |
+| Join (a survey to a project) · Join to a project… | Racordare · Racordează la un proiect… |
+| Trial (of a join, or at another scale) | Probă |
+| Tie (between two stations) | Legătură |
+| Release (of a repository) | Ediție; pe partajarea publică, unde o citesc și cei din afară, versiune |
+| Always the newest published / One published version, which stays the same | Mereu cea mai nouă publicată / O versiune publicată, care rămâne aceeași |
+| Way on, lead (a continuation) | Continuare |
+
 ## Geologie
 
 | Engleză | Română |

@@ -81,8 +81,9 @@ detail those walkthroughs link into.
 | [Uploading surveys from TopoDroid](topodroid-uploads.md) | Access keys, a cave's surveys and their versions, the status page of an upload, the public result link, building a survey from a linked git repository |
 | [The pipeline file of a linked repository](pipeline-file.md) | `silexgis.pipeline.yaml`: every key, two examples, `local/…` templates, what is refused and why |
 | [Pipeline templates](pipeline-templates.md) | The shipped templates and the installation's own: reading, copying, publishing, retiring; who may |
+| [Joining a survey to a repository's project](joining-a-survey.md) | Tying a new survey to the Therion project of a linked repository: choosing the station, the trial, the figures before and after, the files to download |
 | [Checking a pipeline file in your own CI](pipeline-file-ci.md) | The `silexgis-pipeline-lint` checker, and ready jobs for GitHub Actions, GitLab CI and Forgejo Actions |
-| [Survey data, other systems and public shares of a linked repository](repository-data-and-sharing.md) | Surveyors' names, sessions, entrances and leads read from a published survey and bound by a person; telling a club's website after a build or a publication; a public page of the newest published files |
+| [Survey data, other systems and public shares of a linked repository](repository-data-and-sharing.md) | Surveyors' names, sessions, entrances and leads read from a published survey and bound by a person, a trip made from a session, an entrance moved to the survey's place; telling a club's website after a build or a publication; a public page of published files |
 
 ## Keeping the record honest
 
