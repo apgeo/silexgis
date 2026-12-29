@@ -53,6 +53,7 @@ import { readWorldFilter, worldToken, writeWorldFilter, type WorldFilter } from 
 import GeofileEncodingDialog from './GeofileEncodingDialog.tsx';
 import ImportBatchesTab from './ImportBatchesTab.tsx';
 import RasterMapsTab from './RasterMapsTab.tsx';
+import WithheldLayers from './WithheldLayers.tsx';
 import HiddenTitle from '../../components/a11y/HiddenTitle.tsx';
 import { EntityWrittenBy } from '../../components/pipelines/WrittenByRepository.tsx';
 
@@ -482,6 +483,7 @@ export default function GeodataPage() {
           {t('photoImport.openFromGeodata')}
         </Button>
       </Flex>
+      <WithheldLayers />
       <Tabs
         // The tab is in the address so a confirmation can send the importer straight to the
         // list of what it did — and so that list is a place somebody can link to.

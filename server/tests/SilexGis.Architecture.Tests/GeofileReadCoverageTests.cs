@@ -33,7 +33,7 @@ public class GeofileReadCoverageTests
     /// <summary>The files that read the sets themselves, each with how often and why that is safe.</summary>
     private static readonly IReadOnlyDictionary<string, Listed> ReadsTheSets = new Dictionary<string, Listed>
     {
-        [Reads] = new(7, "the rule itself"),
+        [Reads] = new(9, "the rule itself"),
         [Ties] = new(1, "the purge's clean-up: removes the layers a repository wrote for caves being purged; answers nobody"),
         ["server/src/SilexGis.Infrastructure/Geodata/GeofileSources.cs"] =
             new(1, "adds a new layer, or reads again the one row its caller already holds; answers nothing"),
@@ -130,7 +130,7 @@ public class GeofileReadCoverageTests
             ["server/src/SilexGis.Api/Common/Graph/GraphContract.cs"] = "the graph's vocabulary; reads no row",
             ["server/src/SilexGis.Api/Common/Targets/ResLinkTargetResolvers.cs"] = "resolves a link's layer through the rule",
             ["server/src/SilexGis.Api/Features/ResLinks/ResLinkProjection.cs"] = "counts a layer member only when the resolver above showed it",
-            ["server/src/SilexGis.Api/Features/Geofiles/GeofileEndpoints.cs"] = "removes what points at a layer it deleted through the rule",
+            ["server/src/SilexGis.Infrastructure/Geodata/LayerRemoval.cs"] = "removes what points at a layer its caller chose through the rule",
             ["server/src/SilexGis.Api/Features/Map/MapEndpoints.cs"] = "photographs on layers the rule showed",
             ["server/src/SilexGis.Api/Features/Permissions/ObjectAccessEndpoints.cs"] = "the rules of a layer resolved through the rule",
             ["server/src/SilexGis.Infrastructure/Documents/FileAccessRules.cs"] = "reach through a layer, decided through the rule",

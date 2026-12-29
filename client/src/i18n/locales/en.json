@@ -1867,6 +1867,15 @@
     "sharePrivateWarning": "Anyone with this link can see these photographs without an account, even though the album is marked Private."
   },
   "geodata": {
+    "withheld": {
+      "title": "A layer of yours is tied to a cave you may not see",
+      "explain": "It is not shown on the map or in the lists. You can delete it. To have it untied from the cave instead, ask an administrator.",
+      "line": {
+        "vectorLayer": "Vector layer, uploaded on {{day}}",
+        "map": "Map, uploaded on {{day}}"
+      },
+      "deleteConfirm": "Delete it for good? You cannot see what it is from here."
+    },
     "refusals": {
       "connection": "The server could not be reached. Check the connection and try again.",
       "signedOut": "You are signed out. Sign in again and repeat this.",

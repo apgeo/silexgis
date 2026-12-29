@@ -79,6 +79,7 @@ vi.mock('../../components/filters/FilterEditor.tsx', () => ({
 }));
 
 vi.mock('./ImportBatchesTab.tsx', () => ({ default: () => null }));
+vi.mock('./WithheldLayers.tsx', () => ({ default: () => null }));
 vi.mock('./GeofileEncodingDialog.tsx', () => ({ default: () => null }));
 vi.mock('../../components/geodata/UploadDropzone.tsx', () => ({ default: () => null }));
 vi.mock('../../components/geodata/placement/PlacementEditorModal.tsx', () => ({ default: () => null }));

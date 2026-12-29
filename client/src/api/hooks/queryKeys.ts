@@ -78,6 +78,7 @@ export const queryKeys = {
   geofiles: (params: GeofileListParams) => ['geofiles', 'list', params] as const,
   /** Every drawable vector file, for the layer lists; under the prefix the geofile writes refresh. */
   geofileLayers: ['geofiles', 'layers'] as const,
+  withheldLayers: ['me', 'withheld-layers'] as const,
   geofile: (id: string) => ['geofiles', 'detail', id] as const,
   geofileColumns: (id: string) => ['geofile-columns', id] as const,
   termRuleSets: ['term-rule-sets', 'list'] as const,

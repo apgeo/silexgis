@@ -79,6 +79,7 @@ vi.mock('../../components/cavingGroups/CavingGroupPicker.tsx', () => ({
 // The neighbours of the list are covered by their own tests; this file is about the list.
 vi.mock('../../components/filters/WorldFilterBar.tsx', () => ({ default: () => null }));
 vi.mock('./ImportBatchesTab.tsx', () => ({ default: () => null }));
+vi.mock('./WithheldLayers.tsx', () => ({ default: () => null }));
 vi.mock('./RasterMapsTab.tsx', () => ({ default: () => null }));
 vi.mock('./GeofileEncodingDialog.tsx', () => ({ default: () => null }));
 vi.mock('../../components/geodata/UploadDropzone.tsx', () => ({ default: () => null }));

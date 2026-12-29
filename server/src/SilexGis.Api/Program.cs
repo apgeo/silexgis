@@ -677,6 +677,7 @@ builder.Services.AddScoped<GroupAnnouncementThrottle>();
     api.MapMeCapabilityEndpoints();
     api.MapMeCalendarFeedEndpoints();
     api.MapMeAccessKeyEndpoints();
+    api.MapMeWithheldLayerEndpoints();
     api.MapGitAccessEndpoints();
     api.MapGitServerAdminEndpoints();
     api.MapMeSurveyUploadPreferenceEndpoints();

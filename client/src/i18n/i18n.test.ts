@@ -997,6 +997,13 @@ describe('i18n locales', () => {
     }
   });
 
+  it('every kind of layer tied to a cave its owner may not see is named in both locales, and nothing else', () => {
+    const kinds: Record<components['schemas']['WithheldLayerKind'], true> = { vectorLayer: true, map: true };
+    for (const locale of [en, ro]) {
+      expect(Object.keys(locale.geodata.withheld.line).sort()).toEqual(Object.keys(kinds).sort());
+    }
+  });
+
   it('every repository build state and trigger is named in both locales, and nothing else', () => {
     for (const [values, enNames, roNames] of [
       [Object.keys(pipelineStatuses), en.pipelines.statuses, ro.pipelines.statuses],

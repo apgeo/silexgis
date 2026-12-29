@@ -1867,6 +1867,15 @@
     "sharePrivateWarning": "Oricine are acest link poate vedea aceste fotografii fără cont, chiar dacă albumul este marcat ca privat."
   },
   "geodata": {
+    "withheld": {
+      "title": "Un strat al tău este legat de o peșteră pe care nu o poți vedea",
+      "explain": "Nu apare pe hartă și nici în liste. Îl poți șterge. Dacă vrei în schimb să fie dezlegat de peșteră, cere-i unui administrator.",
+      "line": {
+        "vectorLayer": "Strat vectorial, încărcat pe {{day}}",
+        "map": "Hartă, încărcată pe {{day}}"
+      },
+      "deleteConfirm": "Îl ștergi definitiv? De aici nu poți vedea ce este."
+    },
     "refusals": {
       "connection": "Serverul nu a putut fi contactat. Verifică conexiunea și încearcă din nou.",
       "signedOut": "Ai fost deconectat. Autentifică-te din nou și repetă operația.",

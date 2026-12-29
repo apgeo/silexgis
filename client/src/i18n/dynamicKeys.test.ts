@@ -148,6 +148,7 @@ const DYNAMIC_KEY_FAMILIES: readonly string[] = [
   'geodata.placement.errors.',
   'geodata.rasterStatusValues.',
   'geodata.statusValues.',
+  'geodata.withheld.line.',
   'geology.lithology.',
   'graph.relations.',
   'history.action.',

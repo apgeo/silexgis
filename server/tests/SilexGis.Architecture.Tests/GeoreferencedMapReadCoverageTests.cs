@@ -25,7 +25,7 @@ public class GeoreferencedMapReadCoverageTests
     /// <summary>The files that read the set themselves, each with how often and why that is safe.</summary>
     private static readonly IReadOnlyDictionary<string, Listed> ReadsTheSet = new Dictionary<string, Listed>
     {
-        [Reads] = new(5, "the rule itself"),
+        [Reads] = new(7, "the rule itself"),
         ["server/src/SilexGis.Infrastructure/Geodata/CaveTies.cs"] =
             new(1, "the purge's clean-up: removes the sheets a repository wrote for caves being purged; answers nobody"),
         ["server/src/SilexGis.Infrastructure/Geodata/GeoreferencedMapSources.cs"] =
@@ -106,7 +106,7 @@ public class GeoreferencedMapReadCoverageTests
         {
             ["server/src/SilexGis.Domain/Entities/Attachment.cs"] = "the vocabulary: the kind's name and the entity it stands for",
             ["server/src/SilexGis.Api/Common/AttachmentTargets.cs"] = "which kinds may be attached to; reads no row",
-            ["server/src/SilexGis.Api/Features/GeoreferencedMaps/GeoreferencedMapEndpoints.cs"] = "removes what points at a map it deleted through the rule",
+            ["server/src/SilexGis.Infrastructure/Geodata/LayerRemoval.cs"] = "removes what points at a map its caller chose through the rule",
             ["server/src/SilexGis.Api/Features/Permissions/ObjectAccessEndpoints.cs"] = "the rules of a map resolved through the rule",
             ["server/src/SilexGis.Infrastructure/Documents/FileAccessRules.cs"] = "reach through a map, decided through the rule",
             ["server/src/SilexGis.Infrastructure/Geodata/CaveTies.cs"] = "removes what points at a sheet the purge removes",

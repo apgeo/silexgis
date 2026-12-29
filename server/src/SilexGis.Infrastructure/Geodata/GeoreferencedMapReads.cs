@@ -115,6 +115,33 @@ public static class GeoreferencedMapReads
     }
 
     /// <summary>
+    /// The caller's own maps that are withheld from them by the tie, for the one route that tells an owner
+    /// that such a row is still there. What the rows hold — title, extent, tie — is the cave's, and is
+    /// not to be answered.
+    /// </summary>
+    public static async Task<List<GeoreferencedMap>> WithheldFromOwnerAsync(
+        SilexGisDbContext db, FeatureProtection protection, AccessContext caller, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(caller);
+        var tied = await db.GeoreferencedMaps.AsNoTracking()
+            .Where(r => r.OwnerUserId == caller.UserId && r.CaveFeatureId != null)
+            .ToListAsync(ct);
+        var placeable = await CaveTies.PlaceableAsync(protection, caller, [.. tied.Select(r => r.CaveFeatureId!.Value)], ct);
+        return [.. tied.Where(r => !placeable.Contains(r.CaveFeatureId!.Value))];
+    }
+
+    /// <summary>One of the rows <see cref="WithheldFromOwnerAsync"/> names, tracked, for its owner to delete; null for any other.</summary>
+    public static async Task<GeoreferencedMap?> FindWithheldFromOwnerAsync(
+        SilexGisDbContext db, FeatureProtection protection, AccessContext caller, Guid id, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(caller);
+        var row = await db.GeoreferencedMaps.FirstOrDefaultAsync(r => r.Id == id && r.OwnerUserId == caller.UserId, ct);
+        return row is not null && await WithheldAsync(protection, caller, row, ct) ? row : null;
+    }
+
+    /// <summary>
     /// The batch form of <see cref="FindAsync"/>: of <paramref name="ids"/>, the maps that are there and
     /// not withheld from the caller, untracked, for a caller that then decides its own right on each. The
     /// rows are read first and the exact-view rule asked of the caves they carry.

@@ -369,15 +369,7 @@ public static class GeoreferencedMapEndpoints
                 : ApiProblems.NotFound("georeferenced_map.not_found");
         }
 
-        // Stored files (upload + COG) are immutable and stay; only the catalog entry goes, with
-        // the rows that point at it by kind and id — files attached to it, tags on it, and its
-        // place in a relation. Those have no foreign key, so nothing else removes them, and they
-        // go in one transaction with the map so a failed save leaves the map whole.
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await PolymorphicRowCleanup.RemoveRowsPointingAtAsync(db, AttachedEntityType.GeoreferencedMap, [map.Id], ct);
-        db.Remove(map);
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
+        await LayerRemoval.RemoveMapAsync(db, map, ct);
         return TypedResults.NoContent();
     }
 

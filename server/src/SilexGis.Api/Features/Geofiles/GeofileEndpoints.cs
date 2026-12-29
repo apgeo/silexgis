@@ -425,27 +425,7 @@ public static class GeofileEndpoints
                 : ApiProblems.NotFound("geofile.not_found");
         }
 
-        // The rows that point at the geofile by kind and id — files attached to it, tags on it,
-        // and its place in a relation — have no foreign key, so nothing removes them unless this
-        // does; a dead target must not linger in links as a permanent restricted-looking member.
-        // They go in one transaction with the geofile, so a save that fails leaves it whole.
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await PolymorphicRowCleanup.RemoveRowsPointingAtAsync(db, AttachedEntityType.Geofile, [geofile.Id], ct);
-
-        // Imported features cascade with the geofile row; the upload goes explicitly. The
-        // geofile owns its upload outright, so the whole document goes — an imported file has
-        // no life of its own once the geofile it produced is gone.
-        db.Remove(geofile);
-        var removed = await documents.DeleteDocumentOfFileAsync(geofile.FileId, ct);
-
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
-
-        foreach (var storedFile in removed)
-        {
-            await fileStore.DeleteAsync(storedFile.StoragePath, CancellationToken.None);
-        }
-
+        await LayerRemoval.RemoveGeofileAsync(db, documents, fileStore, geofile, ct);
         return TypedResults.NoContent();
     }
 

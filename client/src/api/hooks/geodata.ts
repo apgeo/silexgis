@@ -120,6 +120,26 @@ export function useDeleteGeofile() {
   });
 }
 
+export type WithheldLayer = components['schemas']['WithheldLayerDto'];
+
+/** The signed-in account's own layers and maps that are tied to a cave it may not see. */
+export function useWithheldLayers() {
+  return useQuery({
+    queryKey: queryKeys.withheldLayers,
+    queryFn: () => unwrap(api.GET('/api/v1/me/withheld-layers')),
+  });
+}
+
+export function useDeleteWithheldLayer() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      unwrapVoid(api.DELETE('/api/v1/me/withheld-layers/{id}', { params: { path: { id } } })),
+    // Refused or done, the list is read again: a line whose cave was opened meanwhile is no longer here.
+    onSettled: () => refreshAfterWrite(queryClient, queryKeys.withheldLayers),
+  });
+}
+
 /** Imperative fetch used by the OpenLayers geofile-layer loader (not a hook). */
 export async function fetchGeofileFeatureCollection(id: string, bbox: string): Promise<EntranceFeatureCollection> {
   return unwrap(api.GET('/api/v1/map/geofiles/{id}/features', { params: { path: { id }, query: { bbox } } }));
