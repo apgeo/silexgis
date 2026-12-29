@@ -15,7 +15,7 @@ import {
 import Button from '../../Button.tsx';
 import { DOWNLOAD_BUTTON } from '../../../theme.ts';
 import { pipelineRequestErrorText } from '../pipelineProblems.ts';
-import ShareMarks, { ProtectedCaveMark } from '../share/ShareMarks.tsx';
+import ShareMarks, { HeldCavesMark, ProtectedCaveMark } from '../share/ShareMarks.tsx';
 
 /**
  * Public sharing for a full administrator: whether this server shares at all — the operator's
@@ -71,22 +71,23 @@ export default function PublicSharesAdmin() {
     const help = t(again ? 'admin.pipelines.shares.lookAgainHelp' : 'admin.pipelines.shares.openHelp');
     return modal.confirm({
       title: t(again ? 'admin.pipelines.shares.lookAgainTitle' : 'admin.pipelines.shares.openTitle'),
-      content: protection ? (
+      content: (
         <Flex vertical gap={8}>
-          <Alert
-            type="error"
-            showIcon
-            data-testid="public-share-open-protected"
-            title={t('admin.pipelines.shares.openProtected', {
-              caves: protection.caves.join(', '),
-              name: protection.confirmedBy?.name ?? t('admin.pipelines.shares.openProtectedNobody'),
-              interpolation: { escapeValue: false },
-            })}
-          />
+          {protection && (
+            <Alert
+              type="error"
+              showIcon
+              data-testid="public-share-open-protected"
+              title={t('admin.pipelines.shares.openProtected', {
+                caves: protection.caves.join(', '),
+                name: protection.confirmedBy?.name ?? t('admin.pipelines.shares.openProtectedNobody'),
+                interpolation: { escapeValue: false },
+              })}
+            />
+          )}
+          {item.share && <HeldCavesMark share={item.share} />}
           <span>{help}</span>
         </Flex>
-      ) : (
-        help
       ),
       okText: t(again ? 'admin.pipelines.shares.lookAgainConfirm' : 'admin.pipelines.shares.openConfirm'),
       onOk: async () => {
@@ -132,6 +133,7 @@ export default function PublicSharesAdmin() {
               <Flex vertical gap={4}>
                 <Typography.Text strong>{item.share?.title ?? repository(item)}</Typography.Text>
                 {item.share && <ShareMarks share={item.share} />}
+                {item.share && <HeldCavesMark share={item.share} />}
                 {item.share && <ProtectedCaveMark share={item.share} />}
                 {item.share?.version && (
                   <Typography.Text type="secondary">
@@ -197,6 +199,7 @@ export default function PublicSharesAdmin() {
                       {t('pipelines.share.protected.mark')}
                     </Tag>
                   )}
+                  {item.share && <HeldCavesMark share={item.share} />}
                   {item.share && item.state === 'open' && <ShareMarks share={item.share} />}
                 </Flex>
               ),

@@ -72,6 +72,8 @@ beforeEach(async () => {
           state: 'waitingForAdministrator',
           address: null,
           confirmedCaves: ['Invented cave'],
+          heldCaves: [],
+          caveWithheld: false,
           items: [
             {
               slug: 'main-plan',
@@ -188,6 +190,16 @@ describe('public shares for a full administrator', () => {
     expect(warning.textContent).toContain('Invented cave');
     expect(warning.textContent).toContain('Invented Person');
     expect(screen.getByText(i18n.t('admin.pipelines.shares.openHelp'))).toBeTruthy();
+  });
+
+  it('names, in the list and before it is opened, a cave the files were made over and the repository left since', async () => {
+    list.items[0]!.share!.heldCaves = ['Invented older cave'];
+    show();
+    const listed = screen.getAllByTestId('pipeline-share-held-s1').length;
+    expect(listed).toBeGreaterThan(0);
+    fireEvent.click(screen.getByTestId('public-share-open-s1'));
+    await waitFor(() => expect(screen.getAllByTestId('pipeline-share-held-s1')).toHaveLength(listed + 1));
+    expect(screen.getAllByTestId('pipeline-share-held-s1').at(-1)!.textContent).toContain('Invented older cave');
   });
 
   it('gives the administrator the file the share would serve: of the version it keeps, or the newest', () => {

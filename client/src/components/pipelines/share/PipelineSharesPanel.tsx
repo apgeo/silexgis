@@ -13,7 +13,7 @@ import {
 import Button from '../../Button.tsx';
 import { pipelineRequestErrorText, PIPELINE_REQUEST_ERROR_KEYS } from '../pipelineProblems.ts';
 import MakeShareDialog from './MakeShareDialog.tsx';
-import ShareMarks, { ProtectedCaveMark } from './ShareMarks.tsx';
+import ShareMarks, { HeldCavesMark, ProtectedCaveMark } from './ShareMarks.tsx';
 
 interface PipelineSharesPanelProps {
   caveId: string;
@@ -33,6 +33,7 @@ const STATE_COLOUR: Record<PipelineShareState, string> = {
   closedCaveGone: 'orange',
   closedCavesChanged: 'orange',
   closedAutomatic: 'orange',
+  closed: 'orange',
 };
 
 /** States that are over: nothing brings the share back, so only a new one can be made. */
@@ -130,6 +131,7 @@ export default function PipelineSharesPanel({ caveId, project }: PipelineSharesP
               render: (_, share) => (
                 <Flex vertical gap={2}>
                   <span>{share.confirmedCaves.join(', ')}</span>
+                  <HeldCavesMark share={share} />
                   <ProtectedCaveMark share={share} />
                 </Flex>
               ),

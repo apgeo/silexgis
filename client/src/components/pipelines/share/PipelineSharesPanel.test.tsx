@@ -46,6 +46,8 @@ function share(over: Partial<PipelineShare>): PipelineShare {
     state: 'open',
     address: null,
     confirmedCaves: ['Invented cave'],
+    heldCaves: [],
+    caveWithheld: false,
     items: [
       {
         slug: 'main-plan',
@@ -139,6 +141,23 @@ describe("a repository's public shares", () => {
     expect(screen.getByTestId('pipeline-share-version-s2').textContent).toContain(i18n.t('pipelines.share.versionNewer'));
   });
 
+  it('names the caves its files were made over beside its own, and says of one that cannot be seen only that there is one', () => {
+    list = {
+      count: 3,
+      cannotShare: null,
+      shares: [
+        share({ id: 's1', heldCaves: ['Invented older cave'] }),
+        share({ id: 's2', caveWithheld: true, state: 'closed' }),
+        share({ id: 's3' }),
+      ],
+    };
+    show(project({ share: true, manageShares: true }, { live: 3, waiting: 0 }));
+    expect(screen.getByTestId('pipeline-share-held-s1').textContent).toBe(i18n.t('pipelines.share.heldMark', { caves: 'Invented older cave' }));
+    expect(screen.getByTestId('pipeline-share-held-s2').textContent).toBe(i18n.t('pipelines.share.withheldMark'));
+    expect(screen.getByTestId('pipeline-share-state-s2').textContent).toBe(i18n.t('pipelines.share.state.closed'));
+    expect(screen.queryByTestId('pipeline-share-held-s3')).toBeNull();
+  });
+
   it('says why somebody who manages the shares may not make one, in the refusal’s own sentence', () => {
     list = { count: 0, cannotShare: 'pipeline_share.cave_protected', shares: [] };
     show(project({ share: false, manageShares: true }, { live: 0, waiting: 0 }));
@@ -185,9 +204,9 @@ describe("a repository's public shares", () => {
   });
 
   it('names every state and item state the server answers, and every remedy it shows, in both locales', () => {
-    const states = ['open', 'waitingForAdministrator', 'withdrawn', 'ended', 'closedProtected', 'closedConfirmationLapsed', 'closedCaveGone', 'closedCavesChanged', 'closedAutomatic', 'switchedOff', 'empty'];
+    const states = ['open', 'waitingForAdministrator', 'withdrawn', 'ended', 'closedProtected', 'closedConfirmationLapsed', 'closedCaveGone', 'closedCavesChanged', 'closedAutomatic', 'closed', 'switchedOff', 'empty'];
     const items = ['resolves', 'notPublished', 'notShareable', 'changedByHand'];
-    const remedies = ['waitingForAdministrator', 'empty', 'closedProtected', 'closedConfirmationLapsed', 'closedCaveGone', 'closedCavesChanged', 'closedAutomatic'];
+    const remedies = ['waitingForAdministrator', 'empty', 'closedProtected', 'closedConfirmationLapsed', 'closedCaveGone', 'closedCavesChanged', 'closedAutomatic', 'closed'];
     for (const locale of [en, ro]) {
       expect(Object.keys(locale.pipelines.share.state).sort()).toEqual([...states].sort());
       expect(Object.keys(locale.pipelines.share.item).filter((key) => key !== 'latest').sort()).toEqual([...items].sort());

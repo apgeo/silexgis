@@ -30,6 +30,7 @@ export type PipelineShareState =
   | 'closedCaveGone'
   | 'closedCavesChanged'
   | 'closedAutomatic'
+  | 'closed'
   | 'switchedOff'
   | 'empty';
 
@@ -39,6 +40,7 @@ export const CONFIRMABLE_SHARE_STATES: ReadonlySet<string> = new Set([
   'closedCaveGone',
   'closedProtected',
   'closedConfirmationLapsed',
+  'closed',
 ]);
 
 /** The shares' own keys; under the pipelines' head so that a sweep of every pipeline answer reaches them too. */
@@ -63,7 +65,8 @@ export function usePipelineShares(projectId: string | undefined, enabled = true)
 /**
  * What the share dialog offers: the files that may be shared, of the newest version or of one
  * publication, the versions a share can be fixed to, the caves the link covers now, those of the
- * files' caves whose location is protected, the longest life. While another version is asked for,
+ * files' caves whose location is protected, those the files were made over and the link covers no more,
+ * the longest life. While another version is asked for,
  * the last answer stays on the screen, marked as a placeholder: nothing may be confirmed over it.
  */
 export function usePipelineShareOptions(projectId: string, enabled: boolean, publication: number | null = null) {

@@ -10123,6 +10123,9 @@
       "checked": "These files show only: {{caves}}. I have checked that they show no other cave whose location is protected.",
       "waits": "It opens when a full administrator has looked at it.",
       "severalCaves": "This repository covers several caves, and the files may show any of them.",
+      "heldCaves": "These files were made while the repository was also linked to {{caves}}, and may show it. Sharing them makes that public too.",
+      "heldMark": "Made over as well: {{caves}}",
+      "withheldMark": "Made over a cave you cannot see as well",
       "state": {
         "open": "Open",
         "waitingForAdministrator": "Waiting for a full administrator",
@@ -10133,6 +10136,7 @@
         "closedProtected": "Closed: a cave's location is protected",
         "closedCaveGone": "Closed: a cave of this repository no longer exists",
         "closedCavesChanged": "Closed: the caves of this repository changed",
+        "closed": "Closed: something about its caves changed",
         "closedAutomatic": "Closed: the repository publishes by itself",
         "closedConfirmationLapsed": "Closed: nobody answers any more for sharing its protected cave"
       },
@@ -10142,6 +10146,7 @@
         "closedProtected": "Confirm it again, naming the protected cave, if its files should be public all the same. Otherwise it opens again when the location is no longer protected.",
         "closedCaveGone": "Confirm it again for the caves this repository has now. If the published release still names the cave that is gone, publish again first.",
         "closedCavesChanged": "Confirm it again for the caves this repository has now.",
+        "closed": "Somebody who may see every cave of its files can confirm it again.",
         "closedAutomatic": "It opens again when the repository stops publishing every build by itself.",
         "closedConfirmationLapsed": "Confirm it again. Whoever does must see exactly where the cave is and may share it."
       },
@@ -10156,7 +10161,7 @@
         "not_found": "This address does not lead anywhere.",
         "switched_off": "This server does not share build files publicly.",
         "cave_protected": "A cave of this repository has a protected location. Its files are shared publicly only when you confirm that cave in the share.",
-        "cave_share_required": "You may not share this cave.",
+        "cave_share_required": "You may not share one of the caves these files belong to.",
         "automatic_publishing": "This repository publishes every build by itself. Its files cannot be shared publicly while it does.",
         "caves_changed": "The caves of this repository changed while you were reading. Look again.",
         "item_not_published": "That file is not published.",
@@ -10165,11 +10170,11 @@
         "acknowledgement_required": "Tick both boxes to confirm you have read what sharing means and have checked the files.",
         "closed": "This share is withdrawn or has ended. Make a new one.",
         "not_openable": "This share cannot be opened now: {{state}}.",
-        "changed_since_seen": "This share changed since the page showed it. The list was loaded again: look at it again before opening it.",
+        "changed_since_seen": "This share changed since the page showed it. The list was loaded again: look at it again before you go on.",
         "cave_gone": "A cave of this repository is in the bin or no longer exists. Its files cannot be shared publicly.",
         "protected_caves_changed": "The protected caves of these files changed while you were reading. Look again.",
         "version_fixed": "Whether a share follows the newest version or keeps one is chosen when it is made. Make a new share instead.",
-        "version_not_available": "That version cannot be shared: its files are gone, or it published none that may be public."
+        "version_not_available": "You cannot share that version: its files are gone, it published none that may be public, or it was made over a cave you may not share."
       },
       "marks": {
         "published": "Published since it was opened: {{date}}",
@@ -10191,7 +10196,7 @@
         "title": "The location of {{caves}} is protected",
         "where": "Anybody who has the address learns where this cave is: the drawings and models carry its coordinates. People pass addresses on.",
         "forever": "A download cannot be taken back. Withdrawing the share, or protecting the cave again, does not remove a copy somebody already has.",
-        "yours": "Your name and the time are recorded. The share closes if you lose the right to see exactly where the cave is or to share it, if your account closes, or if another cave is linked or becomes protected; somebody then has to confirm it again.",
+        "yours": "Your name and the time are recorded. The share closes once SilexGIS finds that you may no longer see exactly where the cave is, or no longer share it; it looks at every visit, and every few minutes without one. It also closes if your account closes, if another cave is linked or becomes protected, or if this cave stops being protected and is then protected again. Somebody then has to confirm it again.",
         "confirm": "I want the files of {{caves}} to be public, although the location is protected.",
         "mark": "Protected cave",
         "markHint": "Files of a cave whose location is protected are shared: {{caves}}.",

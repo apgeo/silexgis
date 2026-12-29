@@ -48,6 +48,9 @@ const optionKey = (targetId: string, outputId: string) => `${targetId}/${outputI
  * A tick given for one set of caves does not count for another, so choosing another version, or a
  * cave becoming protected while the dialog is open, asks again.
  *
+ * Files made while the repository was linked to a cave it is not linked to now may show that cave: it
+ * is named above the boxes and in the second one, and goes back with the request like the others.
+ *
  * Whether the share follows the newest version or keeps one is chosen when it is made and only shown
  * afterwards.
  */
@@ -65,13 +68,18 @@ export default function MakeShareDialog({ caveId, project, share, onMade, onClos
   const [expiresAt, setExpiresAt] = useState<Dayjs | null>(share?.expiresAt ? dayjs(share.expiresAt) : null);
   const [picked, setPicked] = useState<string[]>(share ? share.items.map((i) => optionKey(i.targetId, i.outputId)) : []);
   const [understood, setUnderstood] = useState(false);
-  const [checked, setChecked] = useState(false);
+  /** The caves the second box was ticked for, as one key; null while it is not ticked. */
+  const [checkedFor, setCheckedFor] = useState<string | null>(null);
   /** The protected caves the third box was ticked for, as one key; null while it is not ticked. */
   const [confirmed, setConfirmed] = useState<string | null>(null);
   const pending = make.isPending || change.isPending;
 
   const outputs = options.data?.outputs ?? [];
   const caves = options.data?.coveredCaves ?? [];
+  const heldCaves = options.data?.heldCaves ?? [];
+  const shown = [...caves, ...heldCaves];
+  const shownKey = shown.map((c) => c.id).join();
+  const checked = checkedFor === shownKey;
   const protectedCaves = options.data?.protectedCaves ?? [];
   const protectedKey = protectedCaves.map((c) => c.id).join();
   const protectedNames = protectedCaves.map((c) => c.name).join(', ');
@@ -106,6 +114,7 @@ export default function MakeShareDialog({ caveId, project, share, onMade, onClos
       coveredCaves: caves.map((c) => c.id),
       publication,
       ...(protectedCaves.length > 0 && { protectedCaves: protectedCaves.map((c) => c.id) }),
+      ...(heldCaves.length > 0 && { heldCaves: heldCaves.map((c) => c.id) }),
     };
     try {
       if (share) {
@@ -121,13 +130,19 @@ export default function MakeShareDialog({ caveId, project, share, onMade, onClos
       // The caves changed while the dialog was open: what the second box named is no longer true,
       // so the box is cleared and asked again over the caves as they are now.
       if (error instanceof ApiError && error.code === 'pipeline_share.caves_changed') {
-        setChecked(false);
+        setCheckedFor(null);
         void options.refetch();
       } else if (error instanceof ApiError && PROTECTION_MOVED.has(error.code)) {
         setConfirmed(null);
         void options.refetch();
       }
       message.error(pipelineRequestErrorText(error, t));
+
+      // Somebody else changed or opened it meanwhile: what this dialog was opened with is no longer
+      // the share, and the list behind it is read again.
+      if (error instanceof ApiError && error.code === 'pipeline_share.changed_since_seen') {
+        onClose();
+      }
     }
   };
 
@@ -235,6 +250,17 @@ export default function MakeShareDialog({ caveId, project, share, onMade, onClos
               </Typography.Paragraph>
             ))}
             {caves.length > 1 && <Alert type="warning" showIcon title={t('pipelines.share.severalCaves')} />}
+            {heldCaves.length > 0 && (
+              <Alert
+                type="warning"
+                showIcon
+                data-testid="make-share-held"
+                title={t('pipelines.share.heldCaves', {
+                  caves: heldCaves.map((c) => c.name).join(', '),
+                  interpolation: { escapeValue: false },
+                })}
+              />
+            )}
           </Flex>
           <span data-testid="make-share-understood">
             <Checkbox checked={understood} onChange={(e) => setUnderstood(e.target.checked)}>
@@ -242,9 +268,9 @@ export default function MakeShareDialog({ caveId, project, share, onMade, onClos
             </Checkbox>
           </span>
           <span data-testid="make-share-checked">
-            <Checkbox checked={checked} onChange={(e) => setChecked(e.target.checked)}>
+            <Checkbox checked={checked} onChange={(e) => setCheckedFor(e.target.checked ? shownKey : null)}>
               {t('pipelines.share.checked', {
-                caves: caves.map((c) => c.name).join(', '),
+                caves: shown.map((c) => c.name).join(', '),
                 interpolation: { escapeValue: false },
               })}
             </Checkbox>

@@ -38,6 +38,28 @@ export function ProtectedCaveMark({ share }: { share: PipelineShare }) {
 }
 
 /**
+ * The caves a share's files were made over and its repository is not linked to any more. One the
+ * reader may not see is not named, only said to be there.
+ */
+export function HeldCavesMark({ share }: { share: PipelineShare }) {
+  const { t } = useTranslation();
+  if (share.heldCaves.length === 0 && !share.caveWithheld) {
+    return null;
+  }
+
+  return (
+    <Flex vertical gap={2} data-testid={`pipeline-share-held-${share.id}`}>
+      {share.heldCaves.length > 0 && (
+        <Typography.Text type="warning">
+          {t('pipelines.share.heldMark', { caves: share.heldCaves.join(', '), interpolation: { escapeValue: false } })}
+        </Typography.Text>
+      )}
+      {share.caveWithheld && <Typography.Text type="warning">{t('pipelines.share.withheldMark')}</Typography.Text>}
+    </Flex>
+  );
+}
+
+/**
  * The marks of a share that is public already but changed after a full administrator last looked at
  * it — a file published since, or its title, text or end date — each with its date. They stay until a
  * full administrator looks again; they never close the share.

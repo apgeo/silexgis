@@ -69,6 +69,7 @@ beforeEach(async () => {
     ],
     maxLifetimeDays: null,
     protectedCaves: [],
+    heldCaves: [],
     versions: [
       { publication: 7, releaseNumber: 3, publishedAt: '2026-12-20T10:00:00Z' },
       { publication: 4, releaseNumber: 2, publishedAt: '2026-11-20T10:00:00Z' },
@@ -210,6 +211,47 @@ describe('the share dialog', () => {
     fireEvent.click(save());
     await waitFor(() => expect(change).toHaveBeenCalledTimes(1));
     expect(change.mock.calls[0]![0]).toMatchObject({ shareId: 's1', body: { publication: 4 } });
+  });
+
+  it('names a cave the files were made over and the repository is not linked to now, and sends it', async () => {
+    options = { ...options, heldCaves: [{ id: 'cave-c', name: 'Invented cave C' }] };
+    show();
+    fill();
+    expect(screen.getByTestId('make-share-held').textContent).toContain('Invented cave C');
+    expect(screen.getByTestId('make-share-checked').textContent).toContain('Invented cave A, Invented cave B, Invented cave C');
+    tick('make-share-understood');
+    tick('make-share-checked');
+    fireEvent.click(save());
+    await waitFor(() => expect(make).toHaveBeenCalledTimes(1));
+    expect(make.mock.calls[0]![0]).toMatchObject({ coveredCaves: ['cave-a', 'cave-b'], heldCaves: ['cave-c'] });
+  });
+
+  it('does not let the second box, ticked for some caves, stand when the files are of one more', () => {
+    const { rerender } = show();
+    fill();
+    tick('make-share-understood');
+    tick('make-share-checked');
+    expect(save().disabled).toBe(false);
+    options = { ...options, heldCaves: [{ id: 'cave-c', name: 'Invented cave C' }] };
+    rerender(
+      <App>
+        <MakeShareDialog caveId="c1" project={project} onClose={onClose} />
+      </App>,
+    );
+    expect(save().disabled).toBe(true);
+  });
+
+  it('closes when somebody else changed the share meanwhile: it is no longer the one being edited', async () => {
+    change.mockRejectedValue(new ApiError(409, 'pipeline_share.changed_since_seen'));
+    show({
+      id: 's1', title: 'Invented share', state: 'open', version: null,
+      items: [{ slug: 'main-plan', label: null, targetId: 'main', outputId: 'plan' }],
+    } as unknown as PipelineShare);
+    tick('make-share-understood');
+    tick('make-share-checked');
+    fireEvent.click(save());
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(await screen.findByText(i18n.t('pipelines.share.refusals.changed_since_seen'))).toBeTruthy();
   });
 
   it('asks for the protected caves again when they changed meanwhile', async () => {

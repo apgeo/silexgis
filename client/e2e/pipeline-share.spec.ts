@@ -141,7 +141,14 @@ test('a shared model is drawn when a visitor asks for it, from the share alone, 
   try {
     const page = await visitor.newPage();
     const asked: string[] = [];
-    page.on('request', (request) => asked.push(new URL(request.url()).pathname));
+    const elsewhere: string[] = [];
+    page.on('request', (request) => {
+      const address = new URL(request.url());
+      asked.push(address.pathname);
+      if (/^(https?|wss?):$/.test(address.protocol) && address.origin !== new URL(page.url()).origin) {
+        elsewhere.push(address.origin);
+      }
+    });
     const api = () => asked.filter((address) => address.startsWith('/api/'));
     const viewerCode = () => asked.filter((address) => /caveview|PublicShareModelViewer/i.test(address));
     await shareWithModel(page);
@@ -159,6 +166,7 @@ test('a shared model is drawn when a visitor asks for it, from the share alone, 
     expect(api().filter((address) => address.includes('/files/'))).toEqual([]);
 
     asked.length = 0;
+    elsewhere.length = 0;
     await page.getByTestId('public-build-share-view-main-model').click();
     const viewer = page.getByTestId('public-build-share-viewer-main-model');
     await caveViewShown(viewer);
@@ -177,6 +185,7 @@ test('a shared model is drawn when a visitor asks for it, from the share alone, 
     expect(viewerCode().length, 'the check above looks for the names the viewer really has').toBeGreaterThan(0);
     expect([...new Set(api())], 'the share\'s own file, and nothing else of the installation')
       .toEqual(['/api/v1/public/builds/stub-token/files/main-model']);
+    expect(elsewhere, 'nothing is asked of any other server: no map, no height, no font').toEqual([]);
 
     await page.getByTestId('public-build-share-view-main-model').click();
     await expect(viewer).toHaveCount(0);
@@ -242,6 +251,7 @@ test('a share is made from the repository card and opened from the administrator
 
   // The share as the server would answer it, kept as the requests change it.
   const SHARE_ID = '00000000-0000-4000-8000-0000000000a1';
+  const HELD_ID = '00000000-0000-4000-8000-0000000000c1';
   let made: Record<string, unknown> | null = null;
   const sent: unknown[] = [];
   const share = (state: string) => ({
@@ -259,6 +269,8 @@ test('a share is made from the repository card and opened from the administrator
     publishedSinceOpenedAt: null,
     changedSinceOpenedAt: null,
     confirmedCaves: [caveName],
+    heldCaves: ['Invented older cave'],
+    caveWithheld: false,
     items: [
       { slug: 'main-plan', label: null, targetId: 'main', outputId: 'plan', state: 'resolves', fileName: 'plan.pdf', sizeBytes: 2048, releaseNumber: 1, sha256: 'a'.repeat(64) },
     ],
@@ -308,6 +320,7 @@ test('a share is made from the repository card and opened from the administrator
             coveredCaves: [{ id: cave.id, name: caveName }],
             maxLifetimeDays: null,
             protectedCaves: [{ id: cave.id, name: caveName }],
+            heldCaves: [{ id: HELD_ID, name: 'Invented older cave' }],
             versions: [{ publication: 1, releaseNumber: 1, publishedAt: '2026-12-20T09:00:00Z' }],
           },
         });
@@ -330,6 +343,9 @@ test('a share is made from the repository card and opened from the administrator
   await makeDialog.getByRole('checkbox', { name: /main \/ plan/ }).check();
   await expect(makeDialog.getByTestId('make-share-save')).toBeDisabled();
   await makeDialog.getByTestId('make-share-understood').getByRole('checkbox').check();
+  // The version was made while the repository was linked to a cave it is not linked to now.
+  await expect(makeDialog.getByTestId('make-share-held')).toContainText('Invented older cave');
+  await expect(makeDialog.getByTestId('make-share-checked')).toContainText('Invented older cave');
   await makeDialog.getByTestId('make-share-checked').getByRole('checkbox').check();
   // The two boxes every share needs are not enough for a cave whose location is protected.
   await expect(makeDialog.getByTestId('make-share-protected')).toContainText('A download cannot be taken back.');
@@ -347,6 +363,7 @@ test('a share is made from the repository card and opened from the administrator
     coveredCaves: [cave.id],
     publication: 1,
     protectedCaves: [cave.id],
+    heldCaves: [HELD_ID],
   });
   await expect(panel.getByTestId(`pipeline-share-state-${SHARE_ID}`)).toHaveText('Waiting for a full administrator');
   await expect(panel.getByTestId(`pipeline-share-protected-${SHARE_ID}`)).toContainText('Confirmed by Invented person');
@@ -390,6 +407,7 @@ test('a share is made from the repository card and opened from the administrator
   await expect(admin).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('tab', { name: 'Public shares', selected: true })).toBeVisible();
   await expect(admin.getByTestId(`public-share-protected-${SHARE_ID}`)).toBeVisible();
+  await expect(admin.getByTestId(`public-share-waiting-${SHARE_ID}`).getByTestId(`pipeline-share-held-${SHARE_ID}`)).toContainText('Invented older cave');
   await admin.getByTestId(`public-share-open-${SHARE_ID}`).click();
   await expect(page.getByTestId('public-share-open-protected')).toContainText(caveName);
   await page.getByRole('dialog').getByRole('button', { name: 'Open to the public' }).click();
