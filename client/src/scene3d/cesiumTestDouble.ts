@@ -1209,6 +1209,8 @@ export class LabelCollection {
   modelMatrix: FakeMatrix4 | undefined;
   /** Set when the scene takes the collection out of the primitives list. */
   destroyed = false;
+  /** Whether the letters have been made, which the engine does some frames after it is asked. */
+  ready = false;
 
   constructor(options?: { modelMatrix?: FakeMatrix4 }) {
     this.modelMatrix = options?.modelMatrix;

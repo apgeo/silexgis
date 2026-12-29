@@ -444,6 +444,8 @@ const SURVEY_STATION_PIXELS = 6;
 const SURVEY_PICK_PIXELS = 12;
 /** From how far a station is looked at when somebody asks to be taken to it. */
 const SURVEY_STATION_RANGE_M = 6;
+/** How many frames are drawn at most while the letters of the stations' names are being made. */
+const NAME_FRAMES = 120;
 
 /**
  * A scan's centreline as a line collection under the given transform, its vertices in the tiles'
@@ -4014,6 +4016,34 @@ class CesiumLocalScan3D implements Scene3DLocalScan {
       });
     }
     this.surveyNames = primitives.add(names);
+    this.drawUntilNamed(names);
+  }
+
+  /**
+   * Keeps the scene drawing until the letters of the names are there to be drawn.
+   *
+   * The engine makes the picture of each letter after the first frame that wants it and asks for no
+   * frame when it has: in a scene that draws only when asked, the names would stay away until
+   * something else moved. It ends with the names it was started for, and after a number of frames
+   * whatever they say, so that a letter that never comes does not keep the machine drawing.
+   */
+  private drawUntilNamed(names: LabelCollection): void {
+    const { scene } = this.widget;
+    // The engine's own account of it, which its type declarations leave out.
+    const letters = names as unknown as { readonly ready: boolean };
+    let framesLeft = NAME_FRAMES;
+    const onDrawn = () => {
+      framesLeft -= 1;
+      const replaced = this.surveyNames !== names;
+      if (replaced || framesLeft <= 0 || letters.ready) {
+        scene.postRender.removeEventListener(onDrawn);
+      }
+      if (!replaced) {
+        // Once more when they are ready too: that frame is the first that has them all.
+        this.requestRender();
+      }
+    };
+    scene.postRender.addEventListener(onDrawn);
   }
 
   subscribeSurveyPick(listener: (station: string) => void): () => void {

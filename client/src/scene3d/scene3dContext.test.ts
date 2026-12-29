@@ -4250,6 +4250,50 @@ describe('a scan on its own', () => {
     local.destroy();
   });
 
+  it('keeps drawing until the letters of the names are there, and no longer', async () => {
+    const local = createLocalScan3D(container());
+    const scene = engine.engineState.widgets.at(-1)!.scene;
+    const loading = local.load({ url: TILES_URL, detail });
+    engine.Cesium3DTileset.deliver(TILES_URL);
+    await loading;
+    const listenersBefore = scene.postRender.listeners.size;
+    const survey = { stations: [{ name: 'a', x: 0, y: 0, z: 0 }], legs: [] };
+    const names = () =>
+      scene.primitives.items.find(
+        (item): item is InstanceType<typeof engine.LabelCollection> => item instanceof engine.LabelCollection,
+      )!;
+    /** How many more frames a drawn frame asked for. */
+    const askedBy = () => {
+      const before = scene.renderRequests;
+      scene.render();
+      return scene.renderRequests - before;
+    };
+    local.setSurveyLabels(['a']);
+    local.setSurvey(survey);
+
+    expect([askedBy(), askedBy()]).toEqual([1, 1]);
+    names().ready = true;
+    expect(askedBy()).toBe(1); // the one that shows them
+    expect(askedBy()).toBe(0);
+    expect(scene.postRender.listeners.size).toBe(listenersBefore);
+
+    // Names taken away are waited for no longer.
+    local.setSurvey(survey);
+    local.setSurvey(null);
+    expect(askedBy()).toBe(0);
+    expect(scene.postRender.listeners.size).toBe(listenersBefore);
+
+    // Letters that never come do not keep it drawing for ever.
+    local.setSurvey(survey);
+    for (let frame = 0; frame < 200; frame += 1) {
+      scene.render();
+    }
+    expect(names().ready).toBe(false);
+    expect(askedBy()).toBe(0);
+    expect(scene.postRender.listeners.size).toBe(listenersBefore);
+    local.destroy();
+  });
+
   it('reports a tileset that could not be read, and drops one that lands after teardown', async () => {
     const local = createLocalScan3D(container());
     const failing = local.load({ url: TILES_URL, detail });
