@@ -61,6 +61,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/file.h>
+#include <sys/random.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <sys/syscall.h>
@@ -230,12 +231,71 @@ struct tally {
     int hand_over; // nothing runs any more: open everything to the group, and go on whatever was found
     int top;       // the folder the walk began in
     unsigned moved;
+    unsigned char key[16]; // makes the names of what is moved up: the commands cannot have taken them
+    int have_key;
 };
+
+enum { UP_ROOM = 64 };
+
+static void name_up(char *out, const struct tally *t, unsigned number) {
+    int length = snprintf(out, UP_ROOM, ".deep-");
+    for (size_t i = 0; i < sizeof t->key; i++) length += snprintf(out + length, UP_ROOM - (size_t)length, "%02x", t->key[i]);
+    snprintf(out + length, UP_ROOM - (size_t)length, "-%u", number);
+}
 
 // Gives a file or folder this account made its group's rights; nothing for one of the application's.
 // Where it fails, the application finds what it cannot read or remove, and says so.
 static void share(int at, const char *name, const struct stat *s, mode_t mode) {
     if (s->st_uid == geteuid() && (s->st_mode & 07777) != mode) (void)!fchmodat(at, name, mode, 0);
+}
+
+// Removes a folder of this account with all that is in it, however deep, with nothing running any more:
+// for one that cannot be handed over, since only this account could remove it later. One folder is
+// open at a time; the way back up is "..". Gives up at the first thing that cannot be removed.
+static int remove_whole(int at, const char *name) {
+    int here = openat(at, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    unsigned long long depth = 0;
+    while (here >= 0) {
+        int copy = fcntl(here, F_DUPFD_CLOEXEC, 0), down = -1, stuck = 0;
+        DIR *listing = copy < 0 ? NULL : fdopendir(copy);
+        if (listing == NULL) {
+            if (copy >= 0) close(copy);
+            break;
+        }
+        rewinddir(listing);
+        struct dirent *entry;
+        while (down < 0 && !stuck && (entry = readdir(listing)) != NULL) {
+            const char *inner = entry->d_name;
+            if (strcmp(inner, ".") == 0 || strcmp(inner, "..") == 0) continue;
+            struct stat s;
+            if (fstatat(here, inner, &s, AT_SYMLINK_NOFOLLOW) != 0) stuck = 1;
+            else if (!S_ISDIR(s.st_mode)) stuck = unlinkat(here, inner, 0) != 0;
+            else if (unlinkat(here, inner, AT_REMOVEDIR) != 0) {
+                share(here, inner, &s, SHARED_FOLDER);
+                down = openat(here, inner, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+                stuck = down < 0;
+            }
+        }
+        closedir(listing);
+        if (stuck) break;
+        if (down >= 0) depth++;
+        else if (depth == 0) {
+            close(here);
+            return unlinkat(at, name, AT_REMOVEDIR);
+        } else {
+            depth--;
+            down = openat(here, "..", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        }
+        close(here);
+        here = down;
+    }
+    if (here >= 0) close(here);
+    return -1;
+}
+
+static void remove_or_say(int at, const char *name) {
+    if (remove_whole(at, name) != 0)
+        fputs("a folder an earlier job left can be neither handed over nor removed: another account may have made it. It stays on the volume, under gone\n", stderr);
 }
 
 // Sums what is under an open folder, by handles and without following a link, since the commands may
@@ -269,16 +329,20 @@ static void walk(int folder, int depth, struct tally *t) {
             t->too_much = 1;
             // Handed over all the same, so that the application can remove it: from the top, one
             // after the other, so that no number of open folders is needed.
-            char up[32];
-            for (int tries = 0; t->hand_over && tries < 1000; tries++) {
-                snprintf(up, sizeof up, ".deep-%u", t->moved++);
-                if (renameat2(folder, name, t->top, up, RENAME_NOREPLACE) == 0 || errno != EEXIST) break;
+            if (t->hand_over) {
+                char up[UP_ROOM];
+                name_up(up, t, t->moved);
+                if (t->have_key && renameat(folder, name, t->top, up) == 0) t->moved++;
+                else remove_or_say(folder, name);
             }
             continue;
         }
         int inner = openat(folder, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
         if (inner >= 0) walk(inner, depth + 1, t);
-        else if (errno != ENOENT && errno != ENOTDIR && errno != ELOOP) t->too_much = 1;
+        else if (errno != ENOENT && errno != ENOTDIR && errno != ELOOP) {
+            t->too_much = 1;
+            if (t->hand_over) remove_or_say(folder, name);
+        }
     }
     closedir(listing);
 }
@@ -303,13 +367,15 @@ static int look(const char *id, int hand_over) {
         if (t.top >= 0) close(t.top);
         return 1;
     }
+    t.have_key = hand_over && getrandom(t.key, sizeof t.key, 0) == (ssize_t)sizeof t.key;
     walk(folder, 0, &t);
     // Each may move further ones up, which take the numbers after it.
     for (unsigned i = 0; hand_over && i < t.moved; i++) {
-        char up[32];
-        snprintf(up, sizeof up, ".deep-%u", i);
+        char up[UP_ROOM];
+        name_up(up, &t, i);
         int deep = openat(t.top, up, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
         if (deep >= 0) walk(deep, 1, &t);
+        else if (errno != ENOENT) remove_or_say(t.top, up);
     }
     struct statvfs disk;
     if (!hand_over && fstatvfs(t.top, &disk) == 0 && (unsigned long long)disk.f_bavail * disk.f_frsize < FREE_FLOOR) t.too_much = 1;
@@ -480,6 +546,25 @@ __attribute__((noreturn)) static void end_life(void) {
     _exit(0);
 }
 
+// Whether this account may use what is on the volume. One an earlier version of the runner used is
+// closed to it, and Docker sets the rights of a volume only while that is empty.
+static int may_use_the_volume(void) {
+    static const char *const used[] = { "", "jobs", "life.lock", "beat" };
+    for (size_t i = 0; i < sizeof used / sizeof *used; i++) {
+        char path[PATH_ROOM];
+        struct stat s = { 0 };
+        if (joined(path, "%s/%s%s", used[i], "") != 0) return 0;
+        if (stat(path, &s) != 0 && errno == ENOENT) continue;
+        if (access(path, S_ISDIR(s.st_mode) ? R_OK | W_OK | X_OK : R_OK | W_OK) == 0) continue;
+        fprintf(stderr, "this account (%u, group %u) may not use %s: the volume is from an earlier version of the runner, or was made for "
+                "another account. Stop the application and this runner, remove the runner's volume (docker volume rm "
+                "silexgis_silexgis-shell-work) and start both again; it holds only the files of steps that have not ended\n",
+                (unsigned)geteuid(), (unsigned)getegid(), path);
+        return 0;
+    }
+    return 1;
+}
+
 int main(int argc, char **argv) {
     if (argc != 2 || argv[1][0] != '/' || strlen(argv[1]) >= sizeof work) return fputs("usage: silexgis-shell-serve WORK\n", stderr), 2;
     // Nothing here holds unless the end of this process is the end of every other.
@@ -496,6 +581,7 @@ int main(int argc, char **argv) {
     sigaction(SIGINT, &stop, NULL);
     umask(007);
     char path[PATH_ROOM], id[ID_LENGTH + 1];
+    if (!may_use_the_volume()) return 1;
     if (joined(path, "%s/%s%s", "jobs", "") != 0 || (mkdir(path, SHARED_FOLDER) != 0 && errno != EEXIST))
         return fprintf(stderr, "cannot make %s: %s\n", path, strerror(errno)), 1;
     if (have_the_volume() != 0) return 1;

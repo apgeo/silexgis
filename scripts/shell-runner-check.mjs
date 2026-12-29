@@ -61,9 +61,9 @@ const RUNNER = 61655;
 const NEIGHBOUR = 61654;
 
 /** A runner as the overlay starts it, on a folder of its own unless one is given. */
-function runner(label, { work = join(root, label), extra = [], restart = 'unless-stopped', account = RUNNER } = {}) {
+function runner(label, { work = join(root, label), extra = [], restart = 'unless-stopped', account = RUNNER, mode = 0o770 } = {}) {
   mkdirSync(work, { recursive: true });
-  chmodSync(work, 0o770);
+  chmodSync(work, mode);
   const name = `slx-shell-check-${process.pid}-${label}`;
   containers.push(name);
   const started = docker(
@@ -236,6 +236,11 @@ echo python; fi; echo all`);
   let deepGone = true;
   try { rmSync(deep.job, { recursive: true }); } catch { deepGone = false; }
   check('folders nested without end are too much, and can be removed', deep.tooMuch && deepGone, deep.log);
+  // The same behind every name a runner could count through, and kept to their own account on the way down.
+  const hidden = await run('umask 077; cd "$TMPDIR/.."; mkdir $(seq -f .deep-%g 0 1099); cd tmp; i=0; while [ $i -lt 200 ]; do mkdir d; cd d; i=$((i+1)); done; echo x > f');
+  let hiddenGone = '';
+  try { rmSync(hidden.job, { recursive: true }); } catch (e) { hiddenGone = e.message; }
+  check('names taken beforehand keep nothing from the application', hidden.over && hidden.tooMuch && hiddenGone === '', `${hiddenGone.slice(0, 200)}${hidden.log}`);
   const loud = await run('yes | head -c 40000000; echo THE-END', { seconds: 30 });
   check('of what they print a bounded part is kept', loud.report.exitCode === 0 && loud.log.length > 16e6 && loud.log.length < 17e6
     && loud.log.includes('left out here') && !loud.log.includes('THE-END'), `${loud.log.length}`);
@@ -396,6 +401,21 @@ perl "$TMPDIR/fill.pl"`, { seconds: 150 });
   await sleep(1500);
   check('a runner with the application\'s own account takes no job',
     docker('logs', same.name).stderr.includes('one of its own') && !existsSync(join(same.work, 'ready.json')));
+
+  const old = runner('old', { restart: 'no', mode: 0o700 });
+  await sleep(1500);
+  check('a runner whose volume is closed to it says what to do',
+    docker('logs', old.name).stderr.includes('remove the runner\'s volume') && !existsSync(join(old.work, 'ready.json')));
+  // Another account takes over in the middle: what the first kept to itself stays closed to both, and
+  // that keeps neither the word nor the next job back.
+  const before = runner('before', { restart: 'no' });
+  const left = hand(before.work, 'umask 077; mkdir "$SILEXGIS_OUT/closed"; echo x > "$SILEXGIS_OUT/closed/f"; echo made; sleep 60', { seconds: 50 });
+  await until(20, () => text(join(left, 'log')).includes('made'));
+  docker('rm', '-f', '-v', before.name);
+  const taking = runner('taking', { work: before.work, account: RUNNER + 1 });
+  const taken = await end(left, { patience: 20 });
+  check('a runner of another account ends the job of the former and serves on', taken.over && taken.tooMuch
+    && docker('logs', taking.name).stderr.includes('another account may have made it') && (await run('echo on', { on: taking })).log.includes('on'), docker('logs', taking.name).stderr);
 
   // Docker waits longer each time before it starts a container anew that lived for a short while. It
   // starts counting again after a life of ten seconds, as after the usual pause between two builds.
