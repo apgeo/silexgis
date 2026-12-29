@@ -16,7 +16,7 @@ using SilexGis.Infrastructure.Persistence;
 namespace SilexGis.Infrastructure.Migrations
 {
     [DbContext(typeof(SilexGisDbContext))]
-    [Migration("20261229134326_PipelineSavedDocumentsAndPublicationTags")]
+    [Migration("20261229210320_PipelineSavedDocumentsAndPublicationTags")]
     partial class PipelineSavedDocumentsAndPublicationTags
     {
         /// <inheritdoc />
@@ -2732,6 +2732,10 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.PrimitiveCollection<Guid[]>("BuildCaves")
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("build_caves");
+
                     b.Property<Guid?>("CavingGroupId")
                         .HasColumnType("uuid")
                         .HasColumnName("caving_group_id");
@@ -2800,6 +2804,12 @@ namespace SilexGis.Infrastructure.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_documents");
+
+                    b.HasIndex("BuildCaves")
+                        .HasDatabaseName("ix_documents_build_caves")
+                        .HasFilter("build_caves is not null");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("BuildCaves"), "gin");
 
                     b.HasIndex("CavingGroupId")
                         .HasDatabaseName("ix_documents_caving_group_id");
@@ -4370,6 +4380,16 @@ namespace SilexGis.Infrastructure.Migrations
                     b.Property<Guid>("OwnerUserId")
                         .HasColumnType("uuid")
                         .HasColumnName("owner_user_id");
+
+                    b.Property<string>("ReplacementError")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("replacement_error");
+
+                    b.Property<string>("ReplacementSha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("replacement_sha256");
 
                     b.Property<string>("SourceOptions")
                         .HasColumnType("jsonb")

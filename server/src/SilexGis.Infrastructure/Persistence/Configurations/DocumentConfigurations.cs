@@ -60,6 +60,10 @@ public sealed class DocumentConfiguration : IEntityTypeConfiguration<Document>
         // row is null.
         builder.HasIndex(x => x.WriteUpOfId).HasFilter("write_up_of_id is not null");
 
+        // The drawings saved out of a repository's builds, asked by a cave they cover when it becomes
+        // protected and when it is denied to somebody: almost every row is null.
+        builder.HasIndex(x => x.BuildCaves).HasMethod("gin").HasFilter("build_caves is not null");
+
         // The purge sweep reads by this and nothing else, and almost every row is null: a
         // filtered index over the deleted ones is small however large the archive is.
         builder.HasIndex(x => x.DeletedAt).HasFilter("deleted_at is not null");

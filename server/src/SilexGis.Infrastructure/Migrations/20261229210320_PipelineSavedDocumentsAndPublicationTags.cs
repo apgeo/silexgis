@@ -38,6 +38,26 @@ namespace SilexGis.Infrastructure.Migrations
                 nullable: false,
                 defaultValue: true);
 
+            migrationBuilder.AddColumn<string>(
+                name: "replacement_error",
+                table: "geofiles",
+                type: "character varying(2000)",
+                maxLength: 2000,
+                nullable: true);
+
+            migrationBuilder.AddColumn<string>(
+                name: "replacement_sha256",
+                table: "geofiles",
+                type: "character varying(64)",
+                maxLength: 64,
+                nullable: true);
+
+            migrationBuilder.AddColumn<Guid[]>(
+                name: "build_caves",
+                table: "documents",
+                type: "uuid[]",
+                nullable: true);
+
             migrationBuilder.CreateTable(
                 name: "pipeline_saved_documents",
                 columns: table => new
@@ -82,6 +102,13 @@ namespace SilexGis.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateIndex(
+                name: "ix_documents_build_caves",
+                table: "documents",
+                column: "build_caves",
+                filter: "build_caves is not null")
+                .Annotation("Npgsql:IndexMethod", "gin");
+
+            migrationBuilder.CreateIndex(
                 name: "ix_pipeline_saved_documents_cave_feature_id",
                 table: "pipeline_saved_documents",
                 column: "cave_feature_id");
@@ -103,6 +130,10 @@ namespace SilexGis.Infrastructure.Migrations
             migrationBuilder.DropTable(
                 name: "pipeline_saved_documents");
 
+            migrationBuilder.DropIndex(
+                name: "ix_documents_build_caves",
+                table: "documents");
+
             migrationBuilder.DropColumn(
                 name: "tag_error_code",
                 table: "pipeline_publications");
@@ -118,6 +149,18 @@ namespace SilexGis.Infrastructure.Migrations
             migrationBuilder.DropColumn(
                 name: "tag_publications",
                 table: "pipeline_projects");
+
+            migrationBuilder.DropColumn(
+                name: "replacement_error",
+                table: "geofiles");
+
+            migrationBuilder.DropColumn(
+                name: "replacement_sha256",
+                table: "geofiles");
+
+            migrationBuilder.DropColumn(
+                name: "build_caves",
+                table: "documents");
         }
     }
 }
