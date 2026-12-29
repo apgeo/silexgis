@@ -139,6 +139,26 @@ internal sealed class FlowGround : IDisposable
         return JsonDocument.Parse(payload).RootElement.GetProperty("id").GetGuid();
     }
 
+    /// <summary>Protects or releases a feature's position the way its own form does, so that everything derived from it follows.</summary>
+    public async Task ProtectAsync(Guid featureId, bool locationProtected = true)
+    {
+        var envelope = await OkAsync(Owner.GetAsync($"/api/v1/features/{featureId}"));
+        var feature = envelope.GetProperty("feature");
+        var code = feature.GetProperty("featureTypeCode").GetString();
+        long typeId = 0;
+        await InDatabaseAsync(async db =>
+            typeId = await db.FeatureTypes.Where(t => t.Code == code).Select(t => t.Id).SingleAsync());
+        var saved = await Owner.PutWithIfMatchAsync($"/api/v1/features/{featureId}", new
+        {
+            name = feature.GetProperty("name").GetString(),
+            featureTypeId = typeId,
+            geometry = feature.GetProperty("geometry"),
+            visibility = feature.GetProperty("visibility").GetString(),
+            locationProtected,
+        });
+        saved.IsSuccessStatusCode.ShouldBeTrue(await saved.Content.ReadAsStringAsync());
+    }
+
     public async Task<Guid> AskAsync(HttpClient client, object request)
     {
         var asked = await client.PostAsJsonAsync(Results, request);
@@ -207,6 +227,9 @@ internal sealed class FlowGround : IDisposable
                 });
             }
 
+            // The tests of a class share a database and the ground lies always at the same place: a
+            // run an earlier test left would answer for it, from files that went with that test.
+            await db.TerrainFlowResults.ExecuteDeleteAsync();
             await db.TerrainBuilds.Where(b => b.IsActive)
                 .ExecuteUpdateAsync(s => s.SetProperty(b => b.IsActive, false));
             var build = new TerrainBuild

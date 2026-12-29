@@ -54,7 +54,10 @@ public sealed class TerrainFlowAnalysisTests : IDisposable
         var west = Raster("west.tif", 20d, 45.02, 10, 20, Pixel, (x, _) => 100f + x);
         var east = Raster("east.tif", 20.01, 45.02, 10, 20, Pixel, (x, _) => 110f + x);
         var fine = Raster("fine.tif", 20.008, 45.012, 8, 8, Pixel / 2, (_, _) => 200f);
-        var grid = EvidenceGrid.Over(20d, 45d, 20.02, 45.02, 60d)!;
+        // Whole cells are laid from the north-west corner, so the last ones reach past the box: it
+        // ends far enough inside the rasters that every cell's centre has ground under it.
+        var grid = EvidenceGrid.Over(20.0005, 45.0015, 20.0185, 45.0195, 60d)!;
+        grid.LongitudeOf(grid.Columns - 1).ShouldBeLessThan(20.0195);
 
         var ground = new TerrainAreaElevation().Read(Coverage(fine, west, east), grid, run);
 

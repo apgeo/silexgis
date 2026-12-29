@@ -6,7 +6,9 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Shouldly;
 using SilexGis.Api.Tests.Support;
+using SilexGis.Domain;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Terrain;
 
 namespace SilexGis.Api.Tests;
 
@@ -144,10 +146,18 @@ public sealed class TerrainFlowResultTests(PostgresFixture postgres) : IAsyncLif
         var id = await ground.RunAsync(ground.Owner, area);
         await FlowGround.OkAsync(ground.Viewer.GetAsync($"{Url}/{id}"));
 
-        await ground.InDatabaseAsync(db => db.Features.Where(f => f.Id == area)
-            .ExecuteUpdateAsync(s => s.SetProperty(f => f.LocationProtected, true)));
+        await ground.ProtectAsync(area);
 
-        (await ground.Viewer.GetAsync($"{Url}/{id}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        // The area itself may still be read, only not placed: that is what takes the run away.
+        await FlowGround.OkAsync(ground.Viewer.GetAsync($"/api/v1/features/{area}"));
+        (await FlowGround.ShapeAsync(await ground.Viewer.GetAsync($"{Url}/{id}")))
+            .ShouldBe(await FlowGround.ShapeAsync(await ground.Viewer.GetAsync($"{Url}/{Guid.NewGuid()}")));
+        (await FlowGround.OkAsync(ground.Viewer.GetAsync(Url))).EnumerateArray()
+            .ShouldNotContain(r => r.GetProperty("id").GetGuid() == id);
+        (await FlowGround.CodeAsync(await ground.Viewer.PostAsJsonAsync(
+                FlowGround.Catchment, new { longitude = FlowGround.Longitude, latitude = FlowGround.Latitude })))
+            .ShouldBe("terrain_flow.not_covered");
+        await FlowGround.OkAsync(ground.Owner.GetAsync($"{Url}/{id}"));
     }
 
     [Theory]
