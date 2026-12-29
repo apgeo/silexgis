@@ -73,6 +73,9 @@ its line and column: a misspelt key is never silently ignored.
 | `extends` | no | `owner/name@version`, such as `silexgis/default@1` | A template kept in SilexGIS. Left out, with no `targets`: `silexgis/default@1`. |
 | `inputs` | no | a mapping of up to 32 names to values | Values for the template's inputs. Which are allowed is the template's to say. |
 | `targets` | no | a list of 1 to 16 targets | What to build: each target one Therion configuration. A server may build fewer than sixteen from one repository. Given here, it replaces the template's. |
+| `checks` | no | a list of up to 16 checks (see [Checks](#checks)) | What each build is checked for. A failed check keeps the build from being published by itself. Given here, it replaces the template's. |
+| `steps` | no | a list of up to 8 steps (see [Extra steps](#extra-steps)) | Steps added after the compiles, each making one file. A step that fails fails the build. Given here, it replaces the template's. |
+| `stages` | no | a list of up to 8 stages (see [Stages](#stages)) | Named places a person can move a release to between its build and what the cave shows. Given here, it replaces the template's. |
 | `after-build` | no | a list of up to 8 steps (see [After a build, after a publication](#after-a-build-after-a-publication)) | Outside addresses told after every build of the repository's own branch, succeeded, failed or stopped. Given here, it replaces the template's. |
 | `after-publish` | no | the same | Outside addresses told after every publication of a release. Given here, it replaces the template's. |
 
@@ -107,7 +110,7 @@ An output is written in one of three ways.
 | `sql` | Survey data (SQL) |
 | `csv` | Survey data (CSV) |
 | `survey-list-html` | List of surveys (HTML) |
-| `continuation-list-html` | List of continuations (HTML) |
+| `continuation-list-html` | List of continuations (HTML). SilexGIS reads the ways on drawn on the maps from it when the target may read leads — see [Survey data](repository-data-and-sharing.md#entrances-and-leads) |
 | `shp` | GIS shapefile (SHP) |
 
 **As an export with an id of its own:**
@@ -191,6 +194,142 @@ different one under the same name, and refuses the file there. The check (**Chec
 settings, and the [checker](pipeline-file-ci.md)) warns `pipeline.template_local` for this reason. A file meant
 to be built on more than one installation names a shipped template, or gives its own `targets`.
 
+### Checks
+
+`checks` says what a build is held to:
+
+```yaml
+checks:
+  - uses: quality.therion-log
+    with:
+      fail-on: { errors: 0, loop-closure: 5 }
+      warn-on: { loop-closure: 2 }
+  - uses: quality.survey-model
+    with: { warn-on: { zero-length: 0, longest-leg: 60 } }
+```
+
+| Key | Required | Value | What it means |
+|---|---|---|---|
+| `uses` | yes | `quality.therion-log` or `quality.survey-model` | What is looked at: what Therion's own log says of the build, or the legs of the 3D model the build made. |
+| `target` | no | the id of a target | The target whose build is checked. Left out: every target. |
+| `with.fail-on` | one of the two | the figures below | The check fails when there is more than this. |
+| `with.warn-on` | one of the two | the same | The check warns when there is more than this. |
+
+Each figure is **the most that is allowed**:
+
+| Check | Figure | What is counted |
+|---|---|---|
+| `quality.therion-log` | `errors` | Errors in the log |
+| | `warnings` | Warnings in the log |
+| | `loop-closure` | The error of any one loop, in percent of its length |
+| | `separate-parts` | Parts of the survey that nothing joins; `1` for a survey that hangs together |
+| `quality.survey-model` | `zero-length` | Legs of no length |
+| | `longest-leg` | The longest leg, in metres |
+| | `no-dimensions` | Legs without passage dimensions at either end |
+
+**A failed check does not fail the build.** The build and its files are kept, but the build is not published by
+itself. A person who may publish it still can: the build, the release and the **Publish** dialog say in words
+what was found, such as *Worst loop closed with an error of 7.4 % (at most 5 % allowed)*. A check that could not
+be made — the model it reads was not built, say — is shown as *Not made* and holds the build back like a failed one
+when it has a `fail-on`.
+
+### Stages
+
+A stage is a name your club gives to a point between a build and the cave, such as *For review*:
+
+```yaml
+stages:
+  - id: review
+    title: For review
+    who: build
+  - id: live
+    needs: [review]
+    checks: passed
+```
+
+| Key | Required | Value | What it means |
+|---|---|---|---|
+| `id` | yes | a [name](#names) | A stable name for the stage. `live` stands for publishing itself and takes only `needs` and `checks`; `preview` cannot be used, because it always means the newest release. |
+| `title` | no | text, 1–80 characters | What people call it. Left out: its id. |
+| `who` | no | `publish` or `build` | Who may move a release here: those who may publish it, or those who may start builds. Left out: `publish`. |
+| `checks` | no | `passed` or `any` | Whether a release a check holds back may come here. Left out: `passed`; for `live`, `any`. |
+| `needs` | no | a list of stage ids | The stages the release must have been in. |
+
+On the cave page, open the repository's **Releases…**, press **Stages** beside a release and then **Move here**.
+
+> Moving a release to a stage changes nothing on the cave. Only publishing does.
+
+A move is kept in the repository's history, and it gives nobody a right they did not have. With a `live` stage as
+above, a release can be published only after it has been in *For review* and with every check passed; a release
+that was published before can always be published again. Automatic publishing waits for the same conditions and
+is tried again when a release is moved.
+
+The files of the release that is on a stage are at the address of the newest published file with the stage's name
+added: `…/latest/plan?stage=review`. It asks for the same rights as any other file of the repository.
+
+### Extra steps
+
+`steps` adds up to eight files to a build, made from what the build compiled:
+
+```yaml
+steps:
+  - id: loops
+    uses: survey.loops
+  - id: maps
+    uses: files.bundle
+    with: { outputs: [plan, extended], steps: [loops] }
+```
+
+| Step | What it makes | What `with` takes |
+|---|---|---|
+| `files.bundle` | One ZIP of the target's outputs | `outputs`: the ids of the outputs to put in it (left out, every one); `steps`: earlier steps whose files go in it too |
+| `survey.loops` | A CSV table of the survey's closed loops and their errors, from Therion's log | nothing |
+| `run.shell` | One ZIP of what your own commands wrote | `image`, `script`, `seconds`, `outputs`, `steps` — see [Commands](#commands) |
+
+Every step also has an `id`, a `target` (needed when the file has more than one) and, if you wish, `needs`: the
+steps it runs after. The file of a step is kept under the step's `id` beside the build's other files, to be
+downloaded by the people who may download those. It is never written into the cave and never handed out by a
+[public share](repository-data-and-sharing.md#public-sharing). **A step that fails fails the build.** Extra steps are left
+out of a trial at another scale.
+
+### Commands
+
+`run.shell` runs commands of your own: a converter, a report. It works only where the server's operator offers an image to
+run them in, and a full administrator has allowed it for this one repository.
+
+```yaml
+steps:
+  - id: report
+    uses: run.shell
+    with:
+      image: tools
+      outputs: [plan]
+      script: |
+        ls -l "$SILEXGIS_IN" > "$SILEXGIS_OUT/list.txt"
+```
+
+| Key in `with` | Required | Value | What it means |
+|---|---|---|---|
+| `image` | yes | a name | The name the server's operator gave the image. |
+| `script` | yes | text, up to 8,000 characters | The commands, for `/bin/sh`, which stops at the first that fails. They read `$SILEXGIS_IN` and write `$SILEXGIS_OUT`. |
+| `seconds` | no | 1 to 3600 | How long they may take. The server may allow less. |
+| `outputs` | no | a list of output ids | The outputs they are given. Left out: every one. |
+| `steps` | no | a list of step ids | The steps whose files they are given. |
+
+Everything the commands leave in `$SILEXGIS_OUT` is kept as one ZIP. They have to leave at least one ordinary file
+there. They have **no network and no password**, see only the files the build made, and what they print is in the step's log.
+
+**Allowing them.** A full administrator presses **Commands…** on the repository, ticks *I trust the people who can
+change this repository with that* and presses **Allow commands**. From then on, whoever can change the
+repository's files decides what runs on the server. The repository's card shows *Commands allowed*. Changing the
+repository's address or its branch takes the permission back; **Stop allowing commands** does it by hand.
+
+**Starting them.** Only a build that somebody starts by hand runs commands. A build that a new commit starts by itself
+fails and says so; press **Build now**.
+
+What the operator sets up, and what holds the commands and what does not, is in the
+[installation guide](../../INSTALL.md#commands-of-a-repositorys-pipeline-file-optional).
+
 ### After a build, after a publication
 
 `after-build` and `after-publish` each list up to eight steps, and `webhook` is the only step there is:
@@ -214,7 +353,7 @@ anything again or makes a new release. All of it is in
 
 ### Names
 
-A target's or an output's `id` starts with a lower-case letter and holds lower-case letters, digits and single
+The `id` of a target, an output, a step or a stage starts with a lower-case letter and holds lower-case letters, digits and single
 hyphens, ending in a letter or a digit, at most 40 characters: `main`, `plan-2` and `cave-a` are names;
 `1`, `2024-main`, `a--b`, `Main` and `main-` are not. The short names of outputs (`3d` among them) are the one
 exception, because they are their own ids.
@@ -257,13 +396,23 @@ What is refused, and why:
 | The pipeline file does not match the pipeline file's format. | A wrong type, an unknown or missing key, a value out of range, a name that is not a [name](#names). The problem says which. |
 | The pipeline file is of a version this server does not read. | Only version 1 is read. |
 | The pipeline file describes a kind of project this server does not build. | Only `therion-project`. |
-| The pipeline file uses something that is not in this version of SilexGIS. | A key planned for later — `checks`, `stages`, `steps` at the top; `publish`, `from-thconfig`, `needs` on a target; `needs` on an output; `visibility` in `publish`; `encoding` in an `export` — and, with sentences of their own: a step other than `webhook` (*"Watchers are always told; remove this step."* for `notify.watchers`); `bind` with `on` or `propose` (*"Binding without review is not in this version of SilexGIS."*); `bind` with `surveys` (*"Binding surveys is not in this version of SilexGIS."*). |
+| The pipeline file uses something that is not in this version of SilexGIS. | A key planned for later — `scans` at the top; `publish`, `from-thconfig`, `needs` on a target; `needs` on an output; `visibility` in `publish`; `encoding` in an `export` — and, with sentences of their own: the check `quality.survey-report`; a step other than `webhook` after a build or a publication (*"Watchers are always told; remove this step."* for `notify.watchers`); `bind` with `on` or `propose` (*"Binding without review is not in this version of SilexGIS."*); `bind` with `surveys` (*"Binding surveys is not in this version of SilexGIS."*). |
 | The pipeline file publishes an output as something it cannot be. | `survey-model` on anything but a model, `vector-layer` on anything but a KML, `data` on anything but an SQL export; `current`, `overlay` or `bind` with another `to`. |
 | The pipeline file takes a file its configuration's own exports write, but does not keep those exports (ownExports: true). | A `from-thconfig` output in a target without `ownExports: true`. |
 | The pipeline file asks two outputs of one target to be read as its survey's data. | Only one output of a target can be read as data. |
 | The pipeline file names one outside address twice after a build, or twice after a publication. | One address's id twice in `after-build`, or twice in `after-publish`. |
+| The pipeline file names a target it does not have. | The `target` of a check or of a step names no target of the file. |
+| The pipeline file asks for a check this server does not have. | `uses` names neither of the two [checks](#checks). |
+| The pipeline file asks for the same check of the same target twice. | One entry holds both `fail-on` and `warn-on`. |
+| The pipeline file asks for a step this server does not have. | `uses` names none of the three [steps](#extra-steps). |
+| The pipeline file asks for more steps than one file may have. | More than eight in `steps`. |
+| The pipeline file has several targets, so each step must say which one it belongs to. | A step without `target` in a file with two targets or more. |
+| A step in the pipeline file asks for an output its target does not make. | An id in `outputs` that is no output of the step's target. |
+| The pipeline file says that something needs a step or a stage that the file does not have. | An unknown id in `needs`, or in the `steps` of a step. |
+| The steps or stages in the pipeline file need one another in a circle, so none of them can be first. | `a` needs `b` and `b` needs `a`. |
+| The pipeline file gives a stage a name, or asks something of it, that SilexGIS keeps for itself. | A stage called `preview`, or `live` with a `title` or a `who`. |
 | The pipeline file names a path that is absolute, leaves the repository, or holds a character that is not accepted. | A path must stay inside the repository. Invisible and direction-changing characters are refused too, so two paths that print alike are never two different files. |
-| The pipeline file gives the same id to two things. | Two targets, or two outputs of one target, with one id. |
+| The pipeline file gives the same id to two things. | Two targets, two outputs of one target, two steps or two stages with one id, or a step with the id of an output of its target. |
 | The pipeline file asks for an output this server does not make. | An `export` combination not in the table above. |
 | The pipeline file asks for the same output twice. | Therion would write the same file twice. |
 | The pipeline file gives inputs but extends no template to give them to. | `inputs` beside `targets` with no `extends`. |
@@ -274,6 +423,17 @@ Whether the Therion configuration the file names exists in the commit, and wheth
 does not allow (Therion's `system` command, a file outside the repository), is found later, when the build
 compiles — exactly as without the file.
 
+A file that is in order can still ask for [commands](#commands) this server will not run. The build then fails and says why:
+
+| The build says | What to do |
+|---|---|
+| The pipeline file runs commands in an image this server does not offer. | Name an image the server offers; **Commands…** lists them. |
+| The pipeline file runs commands, and an administrator has not allowed this repository to. | Ask a full administrator. |
+| The pipeline file runs commands, so somebody who may start this repository's builds has to start the build by hand. A new commit alone does not. | Press **Build now**. |
+| The service that runs commands could not be reached. Try again later, or ask the administrator. | As it says. |
+| The commands ended with an error. The step's log has what they printed. | Read the log and correct the script. |
+| What the commands left was not used. They have to leave at least one ordinary file in $SILEXGIS_OUT: no links, plain file names, and no more than a step may write. | Correct the script. |
+
 ---
 
 ## Checking the file before you commit
@@ -281,7 +441,9 @@ compiles — exactly as without the file.
 Two ways, both with the rules a build uses:
 
 - In a repository's settings, **What is built** → **Text**: paste the file and press **Check**; it says what is
-  wrong, line by line, without a build.
+  wrong, line by line, without a build. The box is an editor: it colours the text, offers the names you can use
+  (Ctrl+Space), marks what is wrong as you write and jumps to the next problem with F8. Tab leaves the text. Tick
+  **Plain text box** if you prefer a simple box; your browser remembers it.
 - In the club's own CI, the `silexgis-pipeline-lint` checker does the same on every push — see
   [Checking a pipeline file in your own CI](pipeline-file-ci.md), with ready jobs for GitHub, GitLab and
   Forgejo.
@@ -290,7 +452,10 @@ Two ways, both with the rules a build uses:
 
 ## What the file never does
 
-- It never runs anything: no commands, no scripts, no hooks. It only chooses among what SilexGIS builds.
+- It never gives itself the right to run anything. It chooses among what SilexGIS builds; [commands](#commands) of
+  its own run only where the operator offers an image, a full administrator has allowed them for this repository, and
+  a person started the build.
+- It never gives anybody a right: who may build, publish or move a release to a stage is decided in SilexGIS.
 - It never asks for a Therion `export` of its own, only for the exports listed above — a target that keeps its
   configuration's own exports takes their files as they are written.
 - It never mixes with the card's settings: with the file, the card's configuration and scale are not used.

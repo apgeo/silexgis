@@ -74,6 +74,9 @@ refuzată, cu rândul și coloana ei: o cheie scrisă greșit nu este niciodată
 | `extends` | nu | `proprietar/nume@versiune`, de pildă `silexgis/default@1` | Un șablon păstrat în SilexGIS. Lipsind, fără `targets`: `silexgis/default@1`. |
 | `inputs` | nu | o listă de cel mult 32 de nume cu valori | Valorile de intrare ale șablonului. Care sunt permise spune șablonul. |
 | `targets` | nu | o listă de 1 până la 16 ținte | Ce se construiește: fiecare țintă, o configurație Therion. Un server poate construi mai puțin de șaisprezece dintr-un depozit. Dată aici, o înlocuiește pe a șablonului. |
+| `checks` | nu | o listă de cel mult 16 verificări (vezi [Verificări](#verificări)) | Ce se verifică la fiecare construire. O verificare eșuată face ca acea construire să nu fie publicată singură. Dată aici, o înlocuiește pe a șablonului. |
+| `steps` | nu | o listă de cel mult 8 pași (vezi [Pași suplimentari](#pași-suplimentari)) | Pași adăugați după compilări, fiecare cu un fișier al lui. Un pas care eșuează face construirea să eșueze. Dată aici, o înlocuiește pe a șablonului. |
+| `stages` | nu | o listă de cel mult 8 etape (vezi [Etape](#etape)) | Locuri cu nume în care cineva poate muta o ediție, între construirea ei și ce arată peștera. Dată aici, o înlocuiește pe a șablonului. |
 | `after-build` | nu | o listă de cel mult 8 pași (vezi [După o construire, după o publicare](#după-o-construire-după-o-publicare)) | Adresele externe anunțate după fiecare construire a ramurii proprii a depozitului, reușită, eșuată sau oprită. Dată aici, o înlocuiește pe a șablonului. |
 | `after-publish` | nu | la fel | Adresele externe anunțate după fiecare publicare a unei ediții. Dată aici, o înlocuiește pe a șablonului. |
 
@@ -108,7 +111,7 @@ Un rezultat se scrie în unul din trei feluri.
 | `sql` | Date de topografie (SQL) |
 | `csv` | Date de topografie (CSV) |
 | `survey-list-html` | Lista topografiilor (HTML) |
-| `continuation-list-html` | Lista continuărilor (HTML) |
+| `continuation-list-html` | Lista continuărilor (HTML). Din ea citește SilexGIS continuările desenate pe hărți, când ținta poate citi continuări — vezi [Datele topografiei](repository-data-and-sharing.md#intrări-și-continuări) |
 | `shp` | Shapefile GIS (SHP) |
 
 **Ca export cu un identificator propriu:**
@@ -192,6 +195,143 @@ altul cu același nume, și refuză fișierul acolo. Verificarea (**Verifică** 
 [verificatorul](pipeline-file-ci.md)) avertizează `pipeline.template_local` din acest motiv. Un fișier care
 trebuie construit pe mai multe instalări numește un șablon livrat sau își dă propriile `targets`.
 
+### Verificări
+
+`checks` spune ce i se cere unei construiri:
+
+```yaml
+checks:
+  - uses: quality.therion-log
+    with:
+      fail-on: { errors: 0, loop-closure: 5 }
+      warn-on: { loop-closure: 2 }
+  - uses: quality.survey-model
+    with: { warn-on: { zero-length: 0, longest-leg: 60 } }
+```
+
+| Cheie | Obligatorie | Valoare | Ce înseamnă |
+|---|---|---|---|
+| `uses` | da | `quality.therion-log` sau `quality.survey-model` | La ce se uită: la ce spune jurnalul Therion despre construire sau la vizele modelului 3D făcut de construire. |
+| `target` | nu | id-ul unei ținte | Ținta a cărei construire se verifică. Lipsind: fiecare țintă. |
+| `with.fail-on` | una din două | cifrele de mai jos | Verificarea eșuează când se găsește mai mult de atât. |
+| `with.warn-on` | una din două | la fel | Verificarea avertizează când se găsește mai mult de atât. |
+
+Fiecare cifră este **cel mult cât se admite**:
+
+| Verificare | Cifră | Ce se numără |
+|---|---|---|
+| `quality.therion-log` | `errors` | Erorile din jurnal |
+| | `warnings` | Avertismentele din jurnal |
+| | `loop-closure` | Eroarea oricărei bucle, în procente din lungimea ei |
+| | `separate-parts` | Părțile topografiei pe care nu le leagă nimic; `1` pentru o topografie legată toată |
+| `quality.survey-model` | `zero-length` | Vizele fără lungime |
+| | `longest-leg` | Cea mai lungă viză, în metri |
+| | `no-dimensions` | Vizele fără dimensiunile galeriei la niciun capăt |
+
+**O verificare eșuată nu face construirea să eșueze.** Construirea și fișierele ei se păstrează, dar nu se publică
+singură. Cine are dreptul să publice o poate publica totuși: construirea, ediția și dialogul **Publică** spun în
+cuvinte ce s-a găsit, de pildă *Cea mai proastă buclă se închide cu o eroare de 7,4 % (cel mult 5 % permis)*. O
+verificare care nu s-a putut face — nu s-a construit modelul pe care îl citește, de pildă — apare ca *Nefăcută* și ține
+construirea pe loc ca una eșuată, dacă are `fail-on`.
+
+### Etape
+
+O etapă este un nume dat de clubul tău unui punct dintre construire și peșteră, cum ar fi *De verificat*:
+
+```yaml
+stages:
+  - id: review
+    title: De verificat
+    who: build
+  - id: live
+    needs: [review]
+    checks: passed
+```
+
+| Cheie | Obligatorie | Valoare | Ce înseamnă |
+|---|---|---|---|
+| `id` | da | un [nume](#nume) | Un nume stabil pentru etapă. `live` înseamnă publicarea însăși și primește doar `needs` și `checks`; `preview` nu poate fi folosit, pentru că înseamnă mereu cea mai nouă ediție. |
+| `title` | nu | text, 1–80 de caractere | Cum îi spun oamenii. Lipsind: id-ul ei. |
+| `who` | nu | `publish` sau `build` | Cine poate muta aici o ediție: cei care o pot publica sau cei care pot porni construiri. Lipsind: `publish`. |
+| `checks` | nu | `passed` sau `any` | Dacă poate ajunge aici o ediție ținută pe loc de o verificare. Lipsind: `passed`; pentru `live`, `any`. |
+| `needs` | nu | o listă de id-uri de etape | Etapele prin care ediția trebuie să fi trecut. |
+
+Pe pagina peșterii, deschide **Ediții…** la depozit, apasă **Etape** lângă o ediție, apoi **Mută aici**.
+
+> Mutarea unei ediții la o etapă nu schimbă nimic la peșteră. Doar publicarea o face.
+
+O mutare rămâne în istoricul depozitului și nu dă nimănui un drept pe care nu îl avea. Cu o etapă `live` ca mai sus,
+o ediție poate fi publicată doar după ce a fost la *De verificat* și cu toate verificările trecute; o ediție care a
+mai fost publicată poate fi publicată oricând din nou. Publicarea automată așteaptă aceleași condiții și este
+încercată din nou când muți o ediție.
+
+Fișierele ediției aflate la o etapă sunt la adresa celui mai nou fișier publicat, cu numele etapei adăugat:
+`…/latest/plan?stage=review`. Cere aceleași drepturi ca orice alt fișier al depozitului.
+
+### Pași suplimentari
+
+`steps` adaugă unei construiri până la opt fișiere, făcute din ce a compilat:
+
+```yaml
+steps:
+  - id: loops
+    uses: survey.loops
+  - id: maps
+    uses: files.bundle
+    with: { outputs: [plan, extended], steps: [loops] }
+```
+
+| Pas | Ce face | Ce primește `with` |
+|---|---|---|
+| `files.bundle` | O arhivă ZIP cu rezultatele țintei | `outputs`: id-urile rezultatelor de pus în ea (lipsind, toate); `steps`: pașii anteriori ale căror fișiere intră și ele |
+| `survey.loops` | Un tabel CSV cu buclele închise ale topografiei și erorile lor, din jurnalul Therion | nimic |
+| `run.shell` | O arhivă ZIP cu ce au scris comenzile tale | `image`, `script`, `seconds`, `outputs`, `steps` — vezi [Comenzi](#comenzi) |
+
+Fiecare pas mai are un `id`, un `target` (necesar când fișierul are mai multe ținte) și, dacă vrei, `needs`: pașii
+după care rulează. Fișierul unui pas se păstrează sub `id`-ul pasului, lângă celelalte fișiere ale construirii, și îl
+descarcă cei care le pot descărca pe acelea. Nu este scris niciodată în peșteră și nu este dat niciodată de o
+[partajare publică](repository-data-and-sharing.md#partajarea-publică). **Un pas care eșuează face construirea să
+eșueze.** Pașii suplimentari nu rulează într-o probă la altă scară.
+
+### Comenzi
+
+`run.shell` rulează comenzi ale tale: un convertor, un raport. Merge doar unde operatorul serverului oferă o imagine în
+care să ruleze și unde un administrator deplin le-a permis pentru acest depozit.
+
+```yaml
+steps:
+  - id: report
+    uses: run.shell
+    with:
+      image: tools
+      outputs: [plan]
+      script: |
+        ls -l "$SILEXGIS_IN" > "$SILEXGIS_OUT/list.txt"
+```
+
+| Cheie în `with` | Obligatorie | Valoare | Ce înseamnă |
+|---|---|---|---|
+| `image` | da | un nume | Numele dat imaginii de operatorul serverului. |
+| `script` | da | text, cel mult 8.000 de caractere | Comenzile, pentru `/bin/sh`, care se oprește la prima care eșuează. Citesc din `$SILEXGIS_IN` și scriu în `$SILEXGIS_OUT`. |
+| `seconds` | nu | de la 1 la 3600 | Cât pot dura. Serverul poate permite mai puțin. |
+| `outputs` | nu | o listă de id-uri de rezultate | Rezultatele pe care le primesc. Lipsind: toate. |
+| `steps` | nu | o listă de id-uri de pași | Pașii ale căror fișiere le primesc. |
+
+Tot ce lasă comenzile în `$SILEXGIS_OUT` se păstrează ca o singură arhivă ZIP. Trebuie să lase acolo cel puțin un
+fișier obișnuit. **Nu au rețea și nicio parolă**, văd doar fișierele făcute de construire, iar ce afișează este în
+jurnalul pasului.
+
+**Cum le permiți.** Un administrator deplin apasă **Comenzi…** la depozit, bifează *Am încredere în cei care pot
+schimba acest depozit* și apasă **Permite comenzile**. De atunci, oricine poate schimba fișierele depozitului
+hotărăște ce rulează pe server. Cardul depozitului arată *Comenzi permise*. Dacă se schimbă adresa sau ramura
+depozitului, permisiunea se retrage; **Nu mai permite comenzile** o retrage de mână.
+
+**Cum le pornești.** Doar o construire pornită de mână de cineva rulează comenzi. O construire pornită singură de un
+commit nou eșuează și spune de ce; apasă **Construiește acum**.
+
+Ce pregătește operatorul, ce ține comenzile închise și ce nu, găsești în
+[ghidul de instalare](../../../INSTALL.md#commands-of-a-repositorys-pipeline-file-optional) (în engleză).
+
 ### După o construire, după o publicare
 
 `after-build` și `after-publish` au fiecare cel mult opt pași, iar `webhook` este singurul pas care există:
@@ -215,7 +355,7 @@ dintre liste nu compilează nimic din nou și nu face o ediție nouă. Totul est
 
 ### Nume
 
-`id`-ul unei ținte sau al unui rezultat începe cu o literă mică și conține litere mici, cifre și cratime simple,
+`id`-ul unei ținte, al unui rezultat, al unui pas sau al unei etape începe cu o literă mică și conține litere mici, cifre și cratime simple,
 se termină cu o literă sau o cifră și are cel mult 40 de caractere: `main`, `plan-2` și `pestera-a` sunt nume;
 `1`, `2024-main`, `a--b`, `Main` și `main-` nu sunt. Numele scurte ale rezultatelor (inclusiv `3d`) sunt singura
 excepție, pentru că sunt propriii lor identificatori.
@@ -259,13 +399,23 @@ Ce este refuzat și de ce:
 | Fișierul de pipeline nu respectă formatul unui fișier de pipeline. | Un tip greșit, o cheie necunoscută sau lipsă, o valoare în afara intervalului, un nume care nu este un [nume](#nume). Problema spune care. |
 | Fișierul de pipeline are o versiune pe care acest server nu o citește. | Se citește doar versiunea 1. |
 | Fișierul de pipeline descrie un tip de proiect pe care acest server nu îl construiește. | Doar `therion-project`. |
-| Fișierul de pipeline folosește ceva ce nu există în această versiune SilexGIS. | O cheie plănuită pentru mai târziu — `checks`, `stages`, `steps` la început; `publish`, `from-thconfig`, `needs` pe o țintă; `needs` pe un rezultat; `visibility` în `publish`; `encoding` într-un `export` — și, cu propoziții proprii (în engleză): un pas altul decât `webhook` (*„Watchers are always told; remove this step."* pentru `notify.watchers`); `bind` cu `on` sau `propose` (*„Binding without review is not in this version of SilexGIS."*); `bind` cu `surveys` (*„Binding surveys is not in this version of SilexGIS."*). |
+| Fișierul de pipeline folosește ceva ce nu există în această versiune SilexGIS. | O cheie plănuită pentru mai târziu — `scans` la început; `publish`, `from-thconfig`, `needs` pe o țintă; `needs` pe un rezultat; `visibility` în `publish`; `encoding` într-un `export` — și, cu propoziții proprii (în engleză): verificarea `quality.survey-report`; după o construire sau o publicare, un pas altul decât `webhook` (*„Watchers are always told; remove this step."* pentru `notify.watchers`); `bind` cu `on` sau `propose` (*„Binding without review is not in this version of SilexGIS."*); `bind` cu `surveys` (*„Binding surveys is not in this version of SilexGIS."*). |
 | Fișierul de pipeline publică un rezultat ca ceva ce acesta nu poate fi. | `survey-model` pe altceva decât un model, `vector-layer` pe altceva decât un KML, `data` pe altceva decât un export SQL; `current`, `overlay` sau `bind` cu alt `to`. |
 | Fișierul de pipeline preia un fișier scris de exporturile proprii ale configurației, dar nu păstrează acele exporturi (ownExports: true). | Un rezultat `from-thconfig` într-o țintă fără `ownExports: true`. |
 | Fișierul de pipeline cere ca două rezultate ale aceleiași ținte să fie citite ca datele topografiei ei. | Doar un singur rezultat al unei ținte poate fi citit ca date. |
 | Fișierul de pipeline numește o adresă externă de două ori după o construcție sau de două ori după o publicare. | Id-ul aceleiași adrese de două ori în `after-build` sau de două ori în `after-publish`. |
+| Fișierul de pipeline numește o țintă pe care nu o are. | `target` al unei verificări sau al unui pas nu numește nicio țintă a fișierului. |
+| Fișierul de pipeline cere o verificare pe care acest server nu o are. | `uses` nu numește niciuna dintre cele două [verificări](#verificări). |
+| Fișierul de pipeline cere aceeași verificare a aceleiași ținte de două ori. | O singură intrare ține și `fail-on`, și `warn-on`. |
+| Fișierul de pipeline cere un pas pe care acest server nu îl are. | `uses` nu numește niciunul dintre cei trei [pași](#pași-suplimentari). |
+| Fișierul de pipeline cere mai mulți pași decât poate avea un fișier. | Peste opt în `steps`. |
+| Fișierul de pipeline are mai multe ținte, așa că fiecare pas trebuie să spună de care ține. | Un pas fără `target` într-un fișier cu cel puțin două ținte. |
+| Un pas din fișierul de pipeline cere un rezultat pe care ținta lui nu îl produce. | Un id din `outputs` care nu este al niciunui rezultat al țintei pasului. |
+| Fișierul de pipeline spune că ceva are nevoie de un pas sau de o etapă pe care fișierul nu o are. | Un id necunoscut în `needs` sau în `steps` al unui pas. |
+| Pașii sau etapele din fișierul de pipeline au nevoie unele de altele în cerc, așa că niciuna nu poate fi prima. | `a` are nevoie de `b`, iar `b` de `a`. |
+| Fișierul de pipeline dă unei etape un nume, sau îi cere ceva, ce SilexGIS păstrează pentru sine. | O etapă numită `preview`, sau `live` cu `title` ori `who`. |
 | Fișierul de pipeline numește o cale absolută, care iese din depozit sau care conține un caracter neacceptat. | O cale trebuie să rămână în depozit. Caracterele invizibile și cele care schimbă direcția textului sunt refuzate și ele, ca două căi care arată la fel să nu fie niciodată două fișiere diferite. |
-| Fișierul de pipeline dă același identificator la două elemente. | Două ținte, sau două rezultate ale aceleiași ținte, cu același identificator. |
+| Fișierul de pipeline dă același identificator la două elemente. | Două ținte, două rezultate ale aceleiași ținte, doi pași sau două etape cu același identificator, ori un pas cu identificatorul unui rezultat al țintei lui. |
 | Fișierul de pipeline cere un rezultat pe care acest server nu îl produce. | O combinație `export` care nu e în tabelul de mai sus. |
 | Fișierul de pipeline cere același rezultat de două ori. | Therion ar scrie același fișier de două ori. |
 | Fișierul de pipeline dă valori de intrare, dar nu extinde niciun șablon căruia să i le dea. | `inputs` lângă `targets`, fără `extends`. |
@@ -275,6 +425,18 @@ Ce este refuzat și de ce:
 Dacă fișierul de configurație Therion numit există în commit și dacă cere ceva ce o construire nu permite (comanda
 `system` a Therion, un fișier din afara depozitului) se află mai târziu, la compilare — exact ca fără fișier.
 
+Un fișier în regulă poate cere totuși [comenzi](#comenzi) pe care acest server nu le rulează. Construirea eșuează
+atunci și spune de ce:
+
+| Construirea spune | Ce faci |
+|---|---|
+| Fișierul pipeline rulează comenzi într-o imagine pe care acest server nu o oferă. | Numește o imagine oferită de server; **Comenzi…** le arată. |
+| Fișierul pipeline rulează comenzi, iar un administrator nu a permis asta pentru acest depozit. | Cere-i unui administrator deplin. |
+| Fișierul pipeline rulează comenzi, așa că cineva care poate porni construirile acestui depozit trebuie să pornească de mână construirea. Un commit nou nu ajunge. | Apasă **Construiește acum**. |
+| Serviciul care rulează comenzi nu a putut fi contactat. Încearcă mai târziu sau întreabă administratorul. | Ce spune mesajul. |
+| Comenzile s-au terminat cu o eroare. Jurnalul pasului arată ce au afișat. | Citește jurnalul și corectează scriptul. |
+| Ce au lăsat comenzile nu a fost folosit. Trebuie să lase cel puțin un fișier obișnuit în $SILEXGIS_OUT: fără legături, cu nume simple și nu mai mult decât poate scrie un pas. | Corectează scriptul. |
+
 ---
 
 ## Verificarea fișierului înainte de commit
@@ -282,7 +444,9 @@ Dacă fișierul de configurație Therion numit există în commit și dacă cere
 Două căi, amândouă cu regulile unei construiri:
 
 - În setările unui depozit, **Ce se construiește** → **Text**: lipește fișierul și apasă **Verifică**; spune ce
-  este greșit, rând cu rând, fără nicio construire.
+  este greșit, rând cu rând, fără nicio construire. Caseta este un editor: colorează textul, îți oferă numele pe care
+  le poți folosi (Ctrl+Space), marchează ce este greșit pe măsură ce scrii și sare la problema următoare cu F8. Tab
+  iese din text. Bifează **Casetă de text simplă** dacă preferi o casetă obișnuită; browserul ține minte.
 - În CI-ul propriu al clubului, verificatorul `silexgis-pipeline-lint` face același lucru la fiecare push — vezi
   [Verificarea fișierului de pipeline în propriul CI](pipeline-file-ci.md), cu joburi gata făcute pentru GitHub,
   GitLab și Forgejo.
@@ -291,7 +455,10 @@ Două căi, amândouă cu regulile unei construiri:
 
 ## Ce nu face niciodată fișierul
 
-- Nu rulează nimic: nicio comandă, niciun script, niciun hook. Doar alege dintre ce construiește SilexGIS.
+- Nu își dă singur dreptul de a rula ceva. Alege dintre ce construiește SilexGIS; [comenzile](#comenzi) proprii
+  rulează doar unde operatorul oferă o imagine, un administrator deplin le-a permis pentru acest depozit și cineva a
+  pornit construirea de mână.
+- Nu dă nimănui niciun drept: cine poate construi, publica sau muta o ediție la o etapă se hotărăște în SilexGIS.
 - Nu cere un `export` Therion propriu, doar exporturile de mai sus — o țintă care păstrează exporturile proprii ale
   configurației ia fișierele lor așa cum sunt scrise.
 - Nu se amestecă cu setările cardului: cu fișierul, configurația și scara din card nu sunt folosite.
