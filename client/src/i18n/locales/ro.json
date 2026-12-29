@@ -10587,7 +10587,8 @@
       "readable": "Calculat pe peșterile pe care ai voie să le citești. Cineva cu alt acces vede alte cifre pentru același registru, iar ambele sunt corecte.",
       "placeable": "Calculat pe peșterile pe care ai voie să le citești și să le localizezi exact. O peșteră a cărei poziție îți este închisă este numărată în totalurile registrului și nu apare sub niciun loc, pentru că un număr sub un loc ar spune unde se află.",
       "area": "Calculat pe peșterile pe care ai voie să le citești și să le localizezi exact, în zona indicată de tine. O peșteră a cărei poziție îți este închisă lipsește cu totul din aceste cifre, totalurile incluse, pentru că un număr într-o zonă numită ar spune că ea se află acolo.",
-      "surveyed": "Calculat pe peșterile pe care ai voie să le citești, măsurat din cartările lor. O peșteră a cărei poziție îți este închisă este numărată ca una fără această măsurătoare, la fel cum nici pagina ei nu ți-o arată. Cineva cu alt acces vede alte cifre, iar ambele sunt corecte."
+      "surveyed": "Calculat pe peșterile pe care ai voie să le citești, măsurat din cartările lor. O peșteră a cărei poziție îți este închisă este numărată ca una fără această măsurătoare, la fel cum nici pagina ei nu ți-o arată. Cineva cu alt acces vede alte cifre, iar ambele sunt corecte.",
+      "facets": "Numerele pe tip de peșteră și pe rocă sunt calculate pe peșterile pe care ai voie să le citești. Cele pe regiune sunt calculate doar pe peșterile pe care ai voie și să le localizezi exact, pentru că un număr sub un loc ar spune unde se află o peșteră; de aceea cele două nu dau neapărat același total."
     },
     "distributionTitle": "Distribuție în registru",
     "asVisibleToYou": "Calculat pe peșterile pe care le poți citi. Cineva cu alte drepturi vede alte cifre pentru același registru, și amândoi au dreptate.",

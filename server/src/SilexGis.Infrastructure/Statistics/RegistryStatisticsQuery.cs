@@ -71,6 +71,16 @@ public static class RegistryStatisticsQuery
         + "is closed to you is counted here as one without the measurement.";
 
     /// <summary>
+    /// What the counts beside the scope controls were computed over when no area is named: those by
+    /// type and by rock over every cave in scope the caller may read, those by region only over the
+    /// ones they may also place.
+    /// </summary>
+    public const string FacetsBasis =
+        "The counts by cave type and by rock are over the caves you may read. The counts by region are "
+        + "only over those you may also place exactly, because a count under a place would say where a "
+        + "cave is; so the two need not add up to the same number.";
+
+    /// <summary>
     /// The basis sentence for an answer about measurements over the given scope: the readable
     /// caves, or the readable and placeable ones inside the area the scope names — and, for a
     /// measure only a reader who may place the cave sees, what becomes of the other caves.
@@ -118,6 +128,23 @@ public static class RegistryStatisticsQuery
     {
         ArgumentNullException.ThrowIfNull(scope);
         return scope.IsSpatiallyScoped ? "area" : "placeable";
+    }
+
+    /// <summary>The basis sentence for the counts beside the scope controls.</summary>
+    public static string ControlCountsBasis(RegistryStatisticsScope scope)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        return scope.IsSpatiallyScoped ? AreaBasis : FacetsBasis;
+    }
+
+    /// <summary>
+    /// The language-neutral name of the sentence <see cref="ControlCountsBasis"/> returns: "facets"
+    /// or "area".
+    /// </summary>
+    public static string ControlCountsBasisKind(RegistryStatisticsScope scope)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        return scope.IsSpatiallyScoped ? "area" : "facets";
     }
 
     /// <summary>
@@ -319,7 +346,7 @@ public static class RegistryStatisticsQuery
             new CommandDefinition(regionSql, regionParameters, cancellationToken: ct));
 
         return new RegistryFacets(
-            caveTypes, rockTypes, [.. regions], PlacementBasis(scope), PlacementBasisKind(scope));
+            caveTypes, rockTypes, [.. regions], ControlCountsBasis(scope), ControlCountsBasisKind(scope));
     }
 
     /// <summary>

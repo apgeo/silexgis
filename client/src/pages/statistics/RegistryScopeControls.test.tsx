@@ -40,7 +40,7 @@ const counts = {
   rockTypes: [{ id: 2, caveCount: 7 }],
   regions: [{ region: 'Apuseni', caveCount: 5 }, { region: 'Banat', caveCount: 2 }],
   basis: '',
-  basisKind: 'placeable',
+  basisKind: 'facets',
 };
 
 function show(scope: RegistryScope = {}) {

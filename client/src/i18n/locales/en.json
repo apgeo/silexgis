@@ -10587,7 +10587,8 @@
       "readable": "Computed over the caves you may read. Somebody with different access sees different figures for the same registry, and both are right.",
       "placeable": "Computed over the caves you may read and may place exactly. A cave whose position is closed to you is counted in the registry's totals and appears under no place, because a count under a place would say where it is.",
       "area": "Computed over the caves you may read and may place exactly, inside the area you named. A cave whose position is closed to you is absent from these figures altogether, totals included, because a count inside a named area would say it is there.",
-      "surveyed": "Computed over the caves you may read, measured from their surveys. A cave whose position is closed to you is counted as one without this measurement, as its own page shows you none of it either. Somebody with different access sees different figures, and both are right."
+      "surveyed": "Computed over the caves you may read, measured from their surveys. A cave whose position is closed to you is counted as one without this measurement, as its own page shows you none of it either. Somebody with different access sees different figures, and both are right.",
+      "facets": "The counts by cave type and by rock are over the caves you may read. The counts by region are only over those you may also place exactly, because a count under a place would say where a cave is; so the two need not add up to the same number."
     },
     "distributionTitle": "Distribution across the registry",
     "asVisibleToYou": "Counted over the caves you may read. Somebody with different access sees different figures for the same registry, and both are right.",
