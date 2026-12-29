@@ -717,6 +717,9 @@
       "legendAbove": "Se citește deasupra terenului",
       "legendBand": "{{from}} – {{to}} m de rocă",
       "legendOver": "Peste {{from}} m de rocă",
+      "hoverAbove": "Galeria se citește deasupra terenului",
+      "hoverBand": "{{from}} – {{to}} m de rocă deasupra galeriei",
+      "hoverOver": "Peste {{from}} m de rocă deasupra galeriei",
       "refused": {
         "window": "Pentru această vedere nu se poate cere un răspuns. Mută harta pentru a cere din nou.",
         "terrain": "Nu ai dreptul de a citi elevația, de care are nevoie acest strat.",

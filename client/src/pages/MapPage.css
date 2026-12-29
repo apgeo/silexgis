@@ -292,7 +292,8 @@ html[data-theme='dark'] .map-workspace-panel {
   color: #fff;
   font-size: 12px;
   border-radius: 4px;
-  white-space: nowrap;
+  /* One line per thing said: no wrapping, but a line break in the text is one on the screen. */
+  white-space: pre;
 }
 
 .map-photo-popup {

@@ -10,8 +10,12 @@ import { GEOFILE_LAYER_PREFIX } from './geofileLayers.ts';
 import { geofileLabel } from './geofileProperties.ts';
 import { isHitTestable } from './hitTesting.ts';
 import { KARST_INDEX_LAYER_ID, setKarstIndexHovered } from './karstIndexLayer.ts';
+import { passageDepthHoverLabel } from './passageDepthLayer.ts';
 
 const SUPPRESSED_KEY = 'hoverLabelsSuppressed';
+
+/** How far from the cursor a thing still counts as under it, in pixels. */
+const HOVER_TOLERANCE_PX = 6;
 
 /**
  * Holds the hover label back (and takes down one already showing) while something else owns the
@@ -22,7 +26,7 @@ export function setHoverLabelsSuppressed(map: Map, suppressed: boolean): void {
 }
 
 /**
- * Name/type tooltip near the cursor for entrances and features,
+ * Name/type tooltip near the cursor for entrances and features, the rock over a coloured passage,
  * plus a pointer cursor over any clickable feature. Returns a detach fn.
  */
 export function attachHoverTooltip(map: Map): () => void {
@@ -90,11 +94,21 @@ export function attachHoverTooltip(map: Map): () => void {
         }
         return false;
       },
-      { hitTolerance: 6, layerFilter: isHitTestable },
+      { hitTolerance: HOVER_TOLERANCE_PX, layerFilter: isHitTestable },
     );
     setKarstIndexHovered(indexAreaId);
 
     map.getTargetElement().style.cursor = clickable ? 'pointer' : '';
+    // The rock over a coloured passage, on a line of its own under whatever is named there: an
+    // outline the passage runs beneath would otherwise hide the reading everywhere inside it.
+    // Not a reason for the pointer cursor, since a click on the line opens nothing.
+    const cover = passageDepthHoverLabel(
+      event.coordinate,
+      HOVER_TOLERANCE_PX * (map.getView().getResolution() ?? 0),
+    );
+    if (cover) {
+      label = label ? `${label}\n${cover}` : cover;
+    }
     if (label) {
       element.textContent = label;
       overlay.setPosition(event.coordinate);

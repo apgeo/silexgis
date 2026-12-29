@@ -717,6 +717,9 @@
       "legendAbove": "Reads above its ground",
       "legendBand": "{{from}} – {{to}} m of rock",
       "legendOver": "More than {{from}} m of rock",
+      "hoverAbove": "This passage reads above its ground",
+      "hoverBand": "{{from}} – {{to}} m of rock over this passage",
+      "hoverOver": "More than {{from}} m of rock over this passage",
       "refused": {
         "window": "This view cannot be asked about. Move the map to ask again.",
         "terrain": "You do not have the right to read elevation, which this layer needs.",

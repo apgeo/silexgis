@@ -4,6 +4,7 @@ import type Map from 'ol/Map';
 import type { MultiLineString } from 'ol/geom';
 import { fromLonLat, toLonLat } from 'ol/proj';
 import { ApiError } from '../api/client.ts';
+import i18n from '../i18n';
 import type { PassageDepthWindow } from '../api/hooks.ts';
 import { isHitTestable } from './hitTesting.ts';
 import {
@@ -12,7 +13,9 @@ import {
   createPassageDepthLayer,
   getPassageDepthLoadState,
   getPassageDepthSource,
+  passageDepthClassAt,
   passageDepthFeatures,
+  passageDepthHoverLabel,
   setPassageDepthEnabled,
 } from './passageDepthLayer.ts';
 
@@ -50,7 +53,7 @@ describe('the depth-coloured passage features', () => {
     expect(line[1][1]).toBeCloseTo(45.001, 6);
   });
 
-  it('is skipped by the hit test, since a click on it answers nothing', () => {
+  it('is skipped by the hit test, which would replay a whole cave on every pointer move', () => {
     expect(createPassageDepthLayer().get('id')).toBe(PASSAGE_DEPTH_LAYER_ID);
     expect(isHitTestable(createPassageDepthLayer())).toBe(false);
   });
@@ -125,6 +128,46 @@ describe('loading the passage of a window', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(getPassageDepthLoadState()).toMatchObject({ status: 'ok', hasTerrain: false });
     expect(getPassageDepthSource().getFeatures()).toHaveLength(0);
+    detach();
+  });
+
+  it('says the band of rock over the passage under the cursor, and nothing beside it', async () => {
+    await i18n.changeLanguage('en');
+    const at = (cls: number, lon: number) => ({
+      caveId: '00000000-0000-0000-0000-000000000001',
+      depthClass: cls,
+      paths: [[[lon, 45], [lon, 45.001]]],
+    });
+    const detach = attachPassageDepthLoader(
+      map,
+      async () => answer({ lines: [at(0, 25), at(3, 25.01), at(6, 25.02)] }),
+    );
+    setPassageDepthEnabled(true);
+    await vi.advanceTimersByTimeAsync(0);
+
+    const over = (lon: number) => passageDepthHoverLabel(fromLonLat([lon, 45.0005]), 20);
+    expect(over(25)).toBe('This passage reads above its ground');
+    expect(over(25.01)).toBe('25 – 50 m of rock over this passage');
+    expect(over(25.02)).toBe('More than 200 m of rock over this passage');
+    expect(over(25.005)).toBeUndefined();
+
+    // Switched off, nothing is held and nothing is said.
+    setPassageDepthEnabled(false);
+    expect(over(25.01)).toBeUndefined();
+    detach();
+  });
+
+  it('takes the nearer of two passages in reach', async () => {
+    const line = (cls: number, lon: number) => ({
+      caveId: '00000000-0000-0000-0000-000000000001',
+      depthClass: cls,
+      paths: [[[lon, 45], [lon, 45.001]]],
+    });
+    const detach = attachPassageDepthLoader(map, async () => answer({ lines: [line(1, 25), line(4, 25.0004)] }));
+    setPassageDepthEnabled(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(passageDepthClassAt(fromLonLat([25.0001, 45.0005]), 100)).toBe(1);
+    expect(passageDepthClassAt(fromLonLat([25.0003, 45.0005]), 100)).toBe(4);
     detach();
   });
 });
