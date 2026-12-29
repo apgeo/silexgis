@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using SilexGis.Domain.Pipelines;
@@ -7,92 +8,126 @@ using SilexGis.Infrastructure.Surveys;
 
 namespace SilexGis.Infrastructure.Pipelines.Shell;
 
-/// <summary>How a command ended, as the launcher that ran it wrote.</summary>
-/// <param name="ExitCode">The command's exit code.</param>
-/// <param name="KilledBy">Which limit ended it, or null.</param>
-/// <param name="Settled">Nothing it started can still be running: only then may what it left be read or removed.</param>
-public sealed record ShellOutcome(int ExitCode, string? KilledBy, bool Settled);
+/// <summary>How a job's commands ended. There is one only once nothing of the job can still be running.</summary>
+/// <param name="ExitCode">The commands' exit code, as the launcher that ran them wrote it.</param>
+/// <param name="KilledBy">Which limit ended them, or null.</param>
+/// <param name="Reported">Whether the launcher left a report: without one the runner's life ended before the commands did.</param>
+public sealed record ShellOutcome(int ExitCode, string? KilledBy, bool Reported = true);
+
+/// <summary>How long a <see cref="ShellRunner"/> waits; a test shortens it.</summary>
+/// <param name="Away">
+/// How long a runner that shows no life is waited for. Docker waits up to a minute before it starts a
+/// container anew that keeps ending early.
+/// </param>
+/// <param name="Stop">
+/// How long commands that were asked to stop are waited for, while the runner lives: the launcher's
+/// own time for it, the runner's behind that, and the runner's start.
+/// </param>
+/// <param name="Quiet">How long the runner's beat may stay the same before it counts as showing no life.</param>
+/// <param name="Tick">The time between two looks.</param>
+public sealed record ShellWaits(TimeSpan Away, TimeSpan Stop, TimeSpan Quiet, TimeSpan Tick)
+{
+    public static readonly ShellWaits Default = new(
+        TimeSpan.FromSeconds(90), TimeSpan.FromMinutes(2), TimeSpan.FromSeconds(10), TimeSpan.FromMilliseconds(250));
+}
 
 /// <summary>
-/// One image's command runner: a container of the operator's with no network, reached only through a
-/// folder it shares with the application.
+/// One step's turn at an image's command runner: a container of the operator's with no network,
+/// reached only through a folder it shares with the application.
 /// </summary>
 /// <remarks>
 /// <para>
 /// The application writes a job into the folder and reads what the runner leaves there; nothing is
 /// sent to it and no secret is in the folder. The runner says in <c>ready.json</c> which image it
-/// was built from and that the kernel can confine a command, and touches that file while it lives.
-/// A runner built from another image than the operator configured is not used.
+/// was built from and how well the kernel can confine a command. A runner built from another image
+/// than the operator configured is not used.
 /// </para>
 /// <para>
-/// A command writes only its own job's <c>run/</c>, and reads its job's <c>in/</c> and the image's
-/// own folders. What it leaves is untrusted all the same, and is read through
-/// <see cref="ShellOutputs"/>, once the launcher has said that nothing of it runs.
+/// A job is over when a later life of the runner says so (<c>over</c> in the job's folder). The runner
+/// is the first process of its container and ends after every job, with it everything the job
+/// started, and Docker starts it anew: so the word rests on the kernel, and on nothing the job's
+/// commands could have reached — not on the launcher's report, which is read only then and believed
+/// only for the exit code and the limit. Until that word nothing of the job is read, moved or
+/// removed, however long ago it was handed over.
+/// </para>
+/// <para>
+/// No date is asked anywhere: a command can set the date of any file and folder of the account it
+/// shares with the application, whatever confines it. The runner lives when its beat is seen to
+/// change, by the clock here; and whether a folder is abandoned follows from who holds the turn and
+/// from the words in the folder (<see cref="MayRemove"/>).
+/// </para>
+/// <para>
+/// One step at a time holds the turn, from before its job's folder is made until that is gone, so no
+/// job lies in the folder beside another's running commands. The turn is a lock on an open file: the
+/// kernel gives it back when the application ends, however it ends.
 /// </para>
 /// </remarks>
-public sealed class ShellRunner(ShellImageOptions image, TimeProvider clock)
+public sealed class ShellRunner : IDisposable
 {
-    public const string ReadySchema = "silexgis/shell-runner@1";
+    public const string ReadySchema = "silexgis/shell-runner@2";
 
-    /// <summary>The oldest Landlock that holds a file to its size and its place: truncation is confined from the third on.</summary>
-    public const int LeastLandlock = 3;
-
-    /// <summary>A runner that has not touched its file for this long is not there.</summary>
-    public static readonly TimeSpan Alive = TimeSpan.FromSeconds(30);
-
-    /// <summary>How long a job's folder stays when nobody could remove it at the job's end.</summary>
-    public static readonly TimeSpan KeepAbandoned = TimeSpan.FromDays(1);
+    /// <summary>
+    /// The oldest Landlock used: from this one on (Linux 6.12) a command can signal nothing outside its
+    /// own confinement, so it cannot take its launcher, and with it the launcher's limits, out of the way.
+    /// </summary>
+    public const int LeastLandlock = 6;
 
     private const int SmallFile = 16 * 1024;
 
-    private static readonly TimeSpan Tick = TimeSpan.FromMilliseconds(250);
-
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
-    /// <summary>
-    /// The runner's word for this start, when it is there, is of the configured image and can confine
-    /// a command; null otherwise.
-    /// </summary>
-    public async Task<string?> StartedAsync(CancellationToken ct)
-    {
-        var path = Path.Combine(image.WorkDir, "ready.json");
-        if (await UntrustedFiles.ReadHeadAsync(image.WorkDir, path, SmallFile, ct) is not { } text
-            || clock.GetUtcNow() - File.GetLastWriteTimeUtc(path) > Alive)
-        {
-            return null;
-        }
+    private readonly ShellImageOptions image;
+    private readonly TimeProvider clock;
+    private readonly ShellWaits waits;
+    private readonly FileStream turn;
+    private string? beat;
+    private long? beaten;
 
+    private ShellRunner(ShellImageOptions image, TimeProvider clock, ShellWaits waits, FileStream turn)
+    {
+        this.image = image;
+        this.clock = clock;
+        this.waits = waits;
+        this.turn = turn;
+    }
+
+    private string Jobs => Path.Combine(image.WorkDir, "jobs");
+
+    private string Gone => Path.Combine(image.WorkDir, "gone");
+
+    /// <summary>
+    /// Waits for the turn at the runner of <paramref name="image"/>, then for the runner to show that it
+    /// lives and can be used, and clears away what earlier jobs left. Disposing gives the turn back.
+    /// </summary>
+    /// <exception cref="StepTransientException">
+    /// The runner is not there or cannot be used, or an earlier job may still be running in it. The
+    /// message says which, for whoever runs this server.
+    /// </exception>
+    public static async Task<ShellRunner> OpenAsync(ShellImageOptions image, TimeProvider clock, CancellationToken ct, ShellWaits? waits = null)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        ArgumentNullException.ThrowIfNull(clock);
+        waits ??= ShellWaits.Default;
+        var runner = new ShellRunner(image, clock, waits, await TurnAsync(Path.Combine(image.WorkDir, "turn.lock"), waits.Tick, ct));
         try
         {
-            using var ready = JsonDocument.Parse(text);
-            var root = ready.RootElement;
-            return root.ValueKind == JsonValueKind.Object
-                && Text(root, "schema") == ReadySchema
-                && Text(root, "image") == image.Image
-                && Whole(root, "landlockAbi") >= LeastLandlock
-                ? Text(root, "start")
-                : null;
+            await runner.FindAsync(ct);
+            await runner.ClearAsync(ct);
+            return runner;
         }
-        catch (JsonException)
+        catch
         {
-            return null;
+            runner.Dispose();
+            throw;
         }
     }
 
-    /// <summary>
-    /// Makes a job's folder, with everything but the word that it is whole. Null when the shared
-    /// folder is not as this application and the runner make it.
-    /// </summary>
-    public string? MakeJob()
-    {
-        var jobs = Path.Combine(image.WorkDir, "jobs");
-        if (UntrustedFiles.IsLink(jobs) || !Directory.Exists(jobs))
-        {
-            return null;
-        }
+    public void Dispose() => turn.Dispose();
 
-        RemoveAbandoned(jobs);
-        var job = Path.Combine(jobs, Guid.NewGuid().ToString("N"));
+    /// <summary>Makes a job's folder, with everything but the word that it is whole.</summary>
+    public string MakeJob()
+    {
+        var job = Path.Combine(Jobs, Guid.NewGuid().ToString("N"));
         foreach (var folder in (string[])["in", "run/out", "run/tmp"])
         {
             Directory.CreateDirectory(Path.Combine([job, .. folder.Split('/')]));
@@ -102,70 +137,234 @@ public sealed class ShellRunner(ShellImageOptions image, TimeProvider clock)
     }
 
     /// <summary>
-    /// Hands <paramref name="job"/> to the runner and waits for its end, passing what the commands
-    /// print to <paramref name="print"/>. Stopping is asked of the runner and waited for, so that the
-    /// answer is about commands that have ended.
+    /// Hands <paramref name="job"/> to the runner and waits until it is over, passing what the commands
+    /// print to <paramref name="print"/>. Stopping is asked of the runner and waited for.
     /// </summary>
-    /// <param name="started">The runner's word when it was looked at last.</param>
     /// <param name="stop">Cancelled to stop the commands.</param>
     /// <param name="print">Takes what they print, in pieces.</param>
-    /// <returns>How they ended; null when the runner went away with them.</returns>
-    public async Task<ShellOutcome?> RunAsync(string job, string started, string script, int? seconds, Action<string> print, CancellationToken stop)
+    /// <returns>How they ended; null when nobody said that they have, and they may still be running.</returns>
+    public async Task<ShellOutcome?> RunAsync(string job, string script, int? seconds, Action<string> print, CancellationToken stop)
     {
         ArgumentNullException.ThrowIfNull(print);
         await File.WriteAllTextAsync(Path.Combine(job, "script"), script, Utf8, CancellationToken.None);
         if (seconds is { } most)
         {
-            await File.WriteAllTextAsync(Path.Combine(job, "seconds"), most.ToString(System.Globalization.CultureInfo.InvariantCulture), Utf8, CancellationToken.None);
+            await File.WriteAllTextAsync(Path.Combine(job, "seconds"), most.ToString(CultureInfo.InvariantCulture), Utf8, CancellationToken.None);
         }
 
         await File.WriteAllTextAsync(Path.Combine(job, "go"), string.Empty, CancellationToken.None);
 
         var decoder = Encoding.UTF8.GetDecoder();
         long printed = 0;
-        var asked = false;
-        var gone = 0;
+        long? asked = null;
         while (true)
         {
-            // The report first and the log after it: once there is a report the log grows no more.
-            var report = await UntrustedFiles.ReadHeadAsync(image.WorkDir, Path.Combine(job, "report"), SmallFile, CancellationToken.None);
+            // Looked at before the log is read: once it is there, the log grows no more.
+            var over = IsOver(job);
             printed = await PrintAsync(Path.Combine(job, "log"), printed, decoder, print);
-            if (report is not null)
+            if (over)
             {
-                return Read(report);
+                return Read(await UntrustedFiles.ReadHeadAsync(image.WorkDir, Path.Combine(job, "report"), SmallFile, CancellationToken.None));
             }
 
-            // Taken back a moment ago and still not begun: the runner takes a job right after it finds
-            // the word that it is whole, so by now it never will.
-            if (asked && !File.Exists(Path.Combine(job, "taken")))
+            if (stop.IsCancellationRequested && asked is null)
             {
-                return new ShellOutcome(0, StepResourceSummary.KilledByCancel, Settled: true);
-            }
-
-            if (stop.IsCancellationRequested && !asked)
-            {
-                await File.WriteAllTextAsync(Path.Combine(job, "stop"), string.Empty, CancellationToken.None);
-                asked = true;
-                File.Delete(Path.Combine(job, "go"));
-            }
-
-            // A runner that started anew has forgotten the job it had; one it had not taken is still
-            // waiting for it. Looked at twice, because a runner that is starting touches nothing yet.
-            var now = await StartedAsync(CancellationToken.None);
-            var taken = File.Exists(Path.Combine(job, "taken"));
-            if (now is null || (taken && now != started))
-            {
-                if (++gone * Tick >= Alive)
+                if (Withdraw(job))
                 {
-                    return null;
+                    return new ShellOutcome(0, StepResourceSummary.KilledByCancel);
+                }
+
+                await AskToStopAsync(job);
+                asked = clock.GetTimestamp();
+            }
+
+            if (!await LivesAsync(waits.Away) || (asked is { } since && clock.GetElapsedTime(since) > waits.Stop))
+            {
+                return null;
+            }
+
+            await Task.Delay(waits.Tick, clock, CancellationToken.None);
+        }
+    }
+
+    /// <summary>Removes a job's folder, unless something of the job may still be running: then the next turn that can does.</summary>
+    public void End(string job)
+    {
+        if (MayRemove(job))
+        {
+            Remove(job);
+        }
+    }
+
+    /// <summary>
+    /// Whether nothing can be running in a job's folder: it is over, or it was taken back before the
+    /// runner took it, or it was never handed over whole. Asked only by whoever holds the turn, so no
+    /// other step is about to hand it over.
+    /// </summary>
+    /// <remarks>
+    /// A job is taken by renaming its <c>go</c> to <c>taken</c> and taken back by renaming the same
+    /// file, so exactly one of the two happens; and a command cannot write or remove either.
+    /// </remarks>
+    private static bool MayRemove(string job) =>
+        IsOver(job) || Withdraw(job) || (!File.Exists(Path.Combine(job, "go")) && !File.Exists(Path.Combine(job, "taken")));
+
+    private static bool IsOver(string job) => File.Exists(Path.Combine(job, "over"));
+
+    private static bool Withdraw(string job)
+    {
+        try
+        {
+            File.Move(Path.Combine(job, "go"), Path.Combine(job, "back"), overwrite: true);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static Task AskToStopAsync(string job) => File.WriteAllTextAsync(Path.Combine(job, "stop"), string.Empty, CancellationToken.None);
+
+    /// <summary>
+    /// Out of the runner's sight in one step first, so that no folder is ever met there with only
+    /// some of its words left; what cannot be removed from there now is tried again at the next turn.
+    /// </summary>
+    private void Remove(string job)
+    {
+        Directory.CreateDirectory(Gone);
+        var gone = Path.Combine(Gone, Path.GetFileName(job));
+        try
+        {
+            Directory.Move(job, gone);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return;
+        }
+
+        UntrustedFiles.DeleteTree(gone);
+    }
+
+    private static async Task<FileStream> TurnAsync(string path, TimeSpan tick, CancellationToken ct)
+    {
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException) when (File.Exists(path))
+            {
+                // Another step's turn.
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                throw Unavailable("The folder shared with the command runner is not there, or this application cannot write to it.", e);
+            }
+
+            await Task.Delay(tick, ct);
+        }
+    }
+
+    private async Task FindAsync(CancellationToken ct)
+    {
+        var since = clock.GetTimestamp();
+        while (await WhyNotAsync(ct) is { } reason)
+        {
+            if (clock.GetElapsedTime(since) > waits.Away)
+            {
+                throw Unavailable(reason);
+            }
+
+            await Task.Delay(waits.Tick, clock, ct);
+        }
+    }
+
+    /// <summary>Why the runner cannot be used as it is now, or null when it can.</summary>
+    private async Task<string?> WhyNotAsync(CancellationToken ct)
+    {
+        if (!await LivesAsync(waits.Quiet))
+        {
+            return "The command runner is not there: its container shows no life.";
+        }
+
+        if (UntrustedFiles.IsLink(Jobs) || !Directory.Exists(Jobs))
+        {
+            return "The command runner's folder is not as it makes it.";
+        }
+
+        var ready = await UntrustedFiles.ReadHeadAsync(image.WorkDir, Path.Combine(image.WorkDir, "ready.json"), SmallFile, ct);
+        try
+        {
+            using var document = JsonDocument.Parse(ready ?? "null");
+            var root = document.RootElement;
+            return root.ValueKind != JsonValueKind.Object || Text(root, "schema") != ReadySchema
+                    ? "The command runner is of another version than this application: build it again."
+                : Text(root, "image") != image.Image
+                    ? "The command runner was built from another image than the one configured: build it again."
+                : Whole(root, "landlockAbi") is not >= LeastLandlock
+                    ? "This server's kernel is too old to confine a repository's commands: they need Linux 6.12 or later, with Landlock switched on."
+                : null;
+        }
+        catch (JsonException)
+        {
+            return "The command runner does not say what it is.";
+        }
+    }
+
+    /// <summary>
+    /// Whether the runner's beat has been seen to change within <paramref name="within"/>. The first
+    /// look tells nothing: the file is there after the runner has gone.
+    /// </summary>
+    private async Task<bool> LivesAsync(TimeSpan within)
+    {
+        var now = await UntrustedFiles.ReadHeadAsync(image.WorkDir, Path.Combine(image.WorkDir, "beat"), 64, CancellationToken.None);
+        if (now is not null && now != beat)
+        {
+            beaten = beat is null ? beaten : clock.GetTimestamp();
+            beat = now;
+        }
+
+        return beaten is { } at && clock.GetElapsedTime(at) <= within;
+    }
+
+    /// <summary>
+    /// Clears away what earlier turns left. With the turn held, every folder is one whose step has
+    /// ended, or whose application did. One whose commands may still run is asked to stop, since
+    /// nobody waits for it, and is waited for: this step's files are not to lie beside them.
+    /// </summary>
+    private async Task ClearAsync(CancellationToken ct)
+    {
+        if (Directory.Exists(Gone))
+        {
+            foreach (var entry in Directory.EnumerateFileSystemEntries(Gone))
+            {
+                UntrustedFiles.DeleteTree(entry);
+            }
+        }
+
+        foreach (var entry in Directory.GetFileSystemEntries(Jobs))
+        {
+            if (UntrustedFiles.IsLink(entry) || !Directory.Exists(entry))
+            {
+                UntrustedFiles.DeleteTree(entry);
+                continue;
+            }
+
+            if (!MayRemove(entry))
+            {
+                await AskToStopAsync(entry);
+                for (var since = clock.GetTimestamp(); !MayRemove(entry); await Task.Delay(waits.Tick, clock, ct))
+                {
+                    if (clock.GetElapsedTime(since) > waits.Stop)
+                    {
+                        throw Unavailable("Commands of an earlier build may still be running in the command runner; nothing of theirs was removed, and nothing new is started beside them.");
+                    }
                 }
             }
-            else
-            {
-                gone = 0;
-            }
 
-            await Task.Delay(Tick, CancellationToken.None);
+            Remove(entry);
         }
     }
 
@@ -177,7 +376,8 @@ public sealed class ShellRunner(ShellImageOptions image, TimeProvider clock)
         }
 
         await using var stream = UntrustedFiles.OpenRegularFile(log);
-        if (stream is null || stream.Length <= from)
+        // No further than it goes now: commands that never stop printing are not to keep this here.
+        if (stream is null || stream.Length is var end && end <= from)
         {
             return from;
         }
@@ -185,8 +385,8 @@ public sealed class ShellRunner(ShellImageOptions image, TimeProvider clock)
         stream.Position = from;
         var bytes = new byte[64 * 1024];
         var characters = new char[Encoding.UTF8.GetMaxCharCount(bytes.Length)];
-        var read = await stream.ReadAsync(bytes, CancellationToken.None);
-        while (read > 0)
+        while (from < end
+            && await stream.ReadAsync(bytes.AsMemory(0, (int)Math.Min(bytes.Length, end - from)), CancellationToken.None) is var read and > 0)
         {
             var count = decoder.GetChars(bytes, 0, read, characters, 0, flush: false);
             if (count > 0)
@@ -195,26 +395,29 @@ public sealed class ShellRunner(ShellImageOptions image, TimeProvider clock)
             }
 
             from += read;
-            read = await stream.ReadAsync(bytes, CancellationToken.None);
         }
 
         return from;
     }
 
-    private static ShellOutcome Read(string report)
+    /// <summary>What the launcher wrote. Anything but its plain word that the commands ended with no error is read as one.</summary>
+    private static ShellOutcome Read(string? report)
     {
+        if (report is null)
+        {
+            return new ShellOutcome(1, null, Reported: false);
+        }
+
         try
         {
             using var document = JsonDocument.Parse(report);
             var root = document.RootElement;
-            if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("started", out var started))
+            if (root.ValueKind == JsonValueKind.Object)
             {
-                return new ShellOutcome(
-                    started.ValueKind == JsonValueKind.True && Text(root, "killedBy") is null && Whole(root, "exitCode") is { } code
-                        ? code
-                        : Math.Max(Whole(root, "exitCode") ?? 1, 1),
-                    Text(root, "killedBy"),
-                    started.ValueKind == JsonValueKind.False || (started.ValueKind == JsonValueKind.True && Whole(root, "leftoversRemaining") == 0));
+                var clean = root.TryGetProperty("started", out var started) && started.ValueKind == JsonValueKind.True
+                    && Whole(root, "leftoversRemaining") == 0;
+                var code = Whole(root, "exitCode") ?? 1;
+                return new ShellOutcome(clean ? code : Math.Max(code, 1), Text(root, "killedBy"));
             }
         }
         catch (JsonException)
@@ -222,20 +425,11 @@ public sealed class ShellRunner(ShellImageOptions image, TimeProvider clock)
             // Answered below: nothing is known of how it ended.
         }
 
-        return new ShellOutcome(1, null, Settled: false);
+        return new ShellOutcome(1, null);
     }
 
-    /// <summary>Folders of jobs whose application or runner went away under them. No job is this old: a step's own time is hours.</summary>
-    private void RemoveAbandoned(string jobs)
-    {
-        foreach (var folder in Directory.EnumerateFileSystemEntries(jobs))
-        {
-            if (clock.GetUtcNow() - Directory.GetLastWriteTimeUtc(folder) > KeepAbandoned)
-            {
-                UntrustedFiles.DeleteTree(folder);
-            }
-        }
-    }
+    private static StepTransientException Unavailable(string message, Exception? inner = null) =>
+        new(PipelineFailureSentences.ShellUnavailable, message, inner);
 
     private static string? Text(JsonElement root, string name) =>
         root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;

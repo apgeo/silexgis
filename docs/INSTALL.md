@@ -2401,11 +2401,27 @@ which leaves a job on a shared volume (`silexgis-shell-work`) and reads the answ
 filesystem; no Linux capabilities; no setting and no password of the application; limits on time
 (`SILEXGIS_SHELL_TIMEOUT_SECONDS`, 600), memory (`SILEXGIS_SHELL_MEMORY_BYTES` for one process, 1 GB;
 `SILEXGIS_SHELL_MEMORY` for the container, 2 GB), file size (`SILEXGIS_SHELL_FILE_BYTES`, 256 MB),
-processes (`SILEXGIS_SHELL_TASKS`, 64) and processors (`SILEXGIS_SHELL_CPUS`, 1); and half a gigabyte of
-output. Inside the container each step's commands are confined with Landlock to their own folder; a
-kernel without it (before Linux 6.2) runs none. Links, odd file names and anything that is not an
-ordinary file make the step fail rather than being kept. Commands are never sent to a build worker on
-another machine. `node scripts/shell-runner-check.mjs` builds a runner and tries to break out of it.
+processes (`SILEXGIS_SHELL_TASKS`, 64) and processors (`SILEXGIS_SHELL_CPUS`, 1); and half a gigabyte or
+50,000 files written at any moment. Inside the container each step's commands are confined with
+Landlock to their own folder, and a filter of system calls keeps them from touching or watching any
+other process. That needs **Linux 6.12 or later** on the server (`uname -r`); on an older kernel no
+command runs, and the step's log says why. Links, odd file names and anything that is not an ordinary
+file make the step fail rather than being kept. Commands are never sent to a build worker on another
+machine. `node scripts/shell-runner-check.mjs` builds a runner and tries to break out of it.
+
+**The container restarts after every step that runs commands.** This is deliberate: when it ends, the
+kernel ends everything the commands started, however they hid it, and only once it has started again
+does the application read or remove what they left. A step therefore takes a second or two longer
+than its commands, and now and then a dozen seconds when many run one after another. If you stop the
+container while commands run, the build waits a minute and a half and then fails, saying that the runner went
+away; what the commands wrote stays on the volume until the runner has started again.
+
+**What does not hold them.** The commands run on the server's own kernel, not in a virtual machine: a
+flaw in the kernel is a flaw in this sandbox, so install kernel updates. They can use the processor,
+memory and disk you allow them for as long as you allow it, and they see everything in the image and
+every output of the build they are given. A change of a file's mode is accepted and not carried out,
+and programs the commands write themselves are not started, except through an interpreter of the image
+(`sh`, `python3`).
 
 To update the image, put the new digest into `.env` and run `up -d --build` again: the application uses
 a runner only when it was built from the image the settings name. To stop offering commands, stop the

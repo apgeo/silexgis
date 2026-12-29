@@ -192,6 +192,28 @@ public sealed class PipelineCommandTests(PostgresFixture postgres) : IAsyncLifet
     }
 
     [Fact]
+    public async Task Commands_that_make_files_without_end_are_stopped_though_the_files_are_empty()
+    {
+        runner.Endless = true;
+        runner.Report = FakeShellRunner.Ended(143, "cancelled");
+        runner.Does = job =>
+        {
+            for (var i = 0; i <= RunShellStep.MaxEntries; i++)
+            {
+                File.Create(Path.Combine(job, "run", "tmp", $"f{i}")).Dispose();
+            }
+
+            return string.Empty;
+        };
+        runner.Start();
+
+        var run = await BuiltAsync(await LinkAsync());
+
+        (run.Status, run.ErrorCode).ShouldBe((PipelineStatus.Failed, PipelineFailureSentences.OutputTooLarge));
+        Directory.GetFileSystemEntries(runner.Jobs).ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task Allowing_is_a_full_administrators_is_confirmed_and_is_in_the_history()
     {
         var link = await LinkAsync(allowed: false);

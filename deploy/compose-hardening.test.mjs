@@ -234,6 +234,15 @@ describe('the command runner overlay', () => {
     assert.deepEqual(shell.volumes.map((v) => [v.type, v.source, v.target]), [['volume', 'silexgis-shell-work', '/work']]);
   });
 
+  it('makes the runner the first process of its own container, which starts anew after every job', { skip }, () => {
+    const { shell } = resolve(files).services;
+    assert.equal(shell.init, false, 'said, because Docker can be set to add an init to every container');
+    assert.equal(shell.pid, undefined);
+    assert.equal(shell.ipc, undefined);
+    assert.equal(shell.restart, 'unless-stopped');
+    assert.equal(shell.deploy?.replicas ?? 1, 1);
+  });
+
   it('gives the runner none of the application\'s settings', { skip }, () => {
     const { shell } = resolve(files).services;
     assert.equal(shell.env_file, undefined);

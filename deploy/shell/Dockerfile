@@ -7,6 +7,8 @@
 #
 # The image needs /bin/sh and whatever the commands are to use; put no secret into it, because every
 # command can read all of it. It is named by its digest, so that what was looked at is what runs.
+# The runner has to be the container's first process and has to be started anew when it ends, which it
+# does after every job: run it as the overlay does, with a restart policy and without an init.
 ARG SILEXGIS_SHELL_IMAGE
 
 FROM ubuntu:26.04 AS launcher
