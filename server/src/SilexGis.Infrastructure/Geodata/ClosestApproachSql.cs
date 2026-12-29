@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Data;
 using System.Data.Common;
+using System.Globalization;
 using Dapper;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Geo;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 
@@ -73,6 +76,52 @@ public sealed record ClosestApproachRow(
     double? ToAltitude);
 
 /// <summary>
+/// The figures of one pair without the caves' names, in the form they are kept in: nothing here
+/// depends on who asked. The first cave is the one with the lower id.
+/// </summary>
+public sealed record ClosestApproachMeasurement(
+    bool HasAltitudes,
+    bool AltitudesRelative,
+    double? DistanceM,
+    double? HorizontalDistanceM,
+    double? VerticalDistanceM,
+    double? BearingDegrees,
+    double? FromLongitude,
+    double? FromLatitude,
+    double? FromAltitude,
+    double? ToLongitude,
+    double? ToLatitude,
+    double? ToAltitude)
+{
+    public static ClosestApproachMeasurement Of(ClosestApproachRow row) => new(
+        row.HasAltitudes,
+        row.AltitudesRelative,
+        row.DistanceM,
+        row.HorizontalDistanceM,
+        row.VerticalDistanceM,
+        row.BearingDegrees,
+        row.FromLongitude,
+        row.FromLatitude,
+        row.FromAltitude,
+        row.ToLongitude,
+        row.ToLatitude,
+        row.ToAltitude);
+}
+
+/// <summary>What one cave is measured by in a pair: its default line work.</summary>
+/// <param name="CaveId">The cave.</param>
+/// <param name="LineWorkName">The name of its line work.</param>
+/// <param name="FromSurvey">Whether the line was read out of an uploaded survey rather than drawn.</param>
+/// <param name="AltitudesRelative">Whether that survey's heights are about its own zero point only.</param>
+/// <param name="ShapeHash">A hash of the line itself, so any change to it is seen, however it was made.</param>
+public sealed record ClosestApproachInputRow(
+    Guid CaveId,
+    string? LineWorkName,
+    bool FromSurvey,
+    bool AltitudesRelative,
+    string ShapeHash);
+
+/// <summary>
 /// The closest-approach queries, built without a database so their access path can be pinned.
 ///
 /// <para>
@@ -138,6 +187,12 @@ public static class ClosestApproachSql
     private const string SridParameter = "workingSrid";
 
     /// <summary>
+    /// The revision of the way a pair is measured. Raise it with any change to the pair's statement
+    /// that can change a figure, or answers kept from the old one go on being given.
+    /// </summary>
+    public const int MethodRevision = 1;
+
+    /// <summary>
     /// How long one closest-approach statement may run, in milliseconds. The shortest line between
     /// two whole surveys is a traversal of both, and two neighbouring systems of tens of thousands
     /// of legs each can take longer than any reader will wait; past this the statement is stopped
@@ -151,13 +206,15 @@ public static class ClosestApproachSql
     /// after <paramref name="budgetMs"/>, and answers <c>TooCostly</c> when it did. A cancellation
     /// by the caller is not a budget being spent and is left to propagate as one.
     /// </summary>
+    /// <param name="isolation">Repeatable read when several statements have to see one state.</param>
     public static async Task<(bool TooCostly, T? Value)> WithinBudgetAsync<T>(
         SilexGisDbContext db,
         int budgetMs,
         Func<DbConnection, DbTransaction, Task<T>> run,
-        CancellationToken ct)
+        CancellationToken ct,
+        IsolationLevel isolation = IsolationLevel.ReadCommitted)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(isolation, ct);
         var connection = db.Database.GetDbConnection();
         var dbTransaction = transaction.GetDbTransaction();
 
@@ -198,6 +255,48 @@ public static class ClosestApproachSql
         return (
             Build(forArea: false, "AND c.cave_feature_id = ANY(@ca_cave_ids)", visibleSql, exactSql),
             parameters);
+    }
+
+    /// <summary>
+    /// What the two named caves would be measured by, lowest cave id first; a cave missing from the
+    /// pool has no row. Gated exactly as <see cref="BuildForPair"/> is and over the same pool, so a
+    /// reader the pair's statement would give nothing gets fewer than two rows here, and a kept
+    /// answer is looked for only after both came back.
+    /// </summary>
+    public static (string Sql, DynamicParameters Parameters) BuildPairInputs(
+        AccessContext ctx, Guid caveA, Guid caveB)
+    {
+        var (visibleSql, exactSql, parameters) = AccessSql.FeatureLayerFragments(ctx, "f");
+        parameters.Add("ca_cave_ids", AccessSql.UuidArray([caveA, caveB]));
+
+        return ($"""
+            SELECT c.cave_feature_id AS "CaveId",
+                   f.name AS "LineWorkName",
+                   c.survey_model_id IS NOT NULL AS "FromSurvey",
+                   COALESCE(m.altitudes_relative, false) AS "AltitudesRelative",
+                   encode(sha256(ST_AsEWKB(f.geom)), 'hex') AS "ShapeHash"
+            {Pool("AND c.cave_feature_id = ANY(@ca_cave_ids)", visibleSql, exactSql)}
+            ORDER BY c.cave_feature_id
+            """, parameters);
+    }
+
+    /// <summary>The mark of what a pair's answer is computed from.</summary>
+    public static string Fingerprint(IReadOnlyList<ClosestApproachInputRow> inputs, int workingSrid)
+    {
+        ArgumentNullException.ThrowIfNull(inputs);
+        var parts = new List<string>
+        {
+            MethodRevision.ToString(CultureInfo.InvariantCulture),
+            workingSrid.ToString(CultureInfo.InvariantCulture),
+        };
+        foreach (var input in inputs)
+        {
+            parts.Add(input.CaveId.ToString("N"));
+            parts.Add(input.AltitudesRelative ? "relative" : "absolute");
+            parts.Add(input.ShapeHash);
+        }
+
+        return AnalysisFingerprint.Of(parts);
     }
 
     /// <summary>

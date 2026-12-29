@@ -122,6 +122,12 @@ Refuză în trei cazuri, fiecare numit:
 - **Cel puțin una a fost desenată în plan, fără adâncimi înregistrate**, deci nu există o distanță
   onestă în trei dimensiuni.
 
+Compararea a două topografii mari poate dura câteva secunde, așa că rezultatul unei perechi se
+**păstrează**. Sub cifre vezi **când a fost calculat** și **după ce topografie sau linie** a fost
+măsurată fiecare peșteră. De îndată ce linia uneia dintre peșteri se schimbă, perechea este măsurată
+din nou la următoarea întrebare. Un rezultat păstrat se arată după aceeași regulă ca unul nou: doar
+unui cititor care poate localiza ambele peșteri.
+
 ---
 
 ## Roca de deasupra

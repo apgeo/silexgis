@@ -119,6 +119,11 @@ describe('CaveTopologyPanel', () => {
     expect(cell('Average branch length')).toContain('15.9 m');
   });
 
+  it('says when the figures were computed', () => {
+    show(branchwork);
+    expect(screen.getByTestId('cave-topology-computed').textContent).toMatch(/^Computed on .*2026/);
+  });
+
   it('says in words what each figure means, because the terms are out of a literature the reader has not read', () => {
     // The whole point of the panel. A caver told "cyclomatic number: 0" learns nothing; a caver
     // told what it counts learns what kind of cave they are looking at. A regression that dropped

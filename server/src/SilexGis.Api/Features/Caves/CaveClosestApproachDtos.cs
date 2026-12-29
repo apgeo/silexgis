@@ -45,6 +45,13 @@ public enum ClosestApproachAbsence
 /// <param name="AltitudeM">Metres, the same altitude the line work carries.</param>
 public sealed record ClosestApproachPointDto(double Longitude, double Latitude, double AltitudeM);
 
+/// <summary>What one cave of a pair was measured by.</summary>
+/// <param name="CaveId">The cave.</param>
+/// <param name="LineWorkName">The name of the cave's default line work.</param>
+/// <param name="FromSurvey">True when that line was read out of an uploaded survey, false when it was
+/// drawn or uploaded as a line.</param>
+public sealed record ClosestApproachInputDto(Guid CaveId, string? LineWorkName, bool FromSurvey);
+
 /// <summary>
 /// How close two caves come to each other.
 /// </summary>
@@ -72,6 +79,11 @@ public sealed record ClosestApproachPointDto(double Longitude, double Latitude, 
 /// clockwise from north. Null when the two ends coincide.</param>
 /// <param name="From">The first cave's end of the line.</param>
 /// <param name="To">The second cave's end of the line.</param>
+/// <param name="ComputedAt">When these figures were computed. The answer for a pair is kept until
+/// either cave's line work changes, so this can be long before the request. Null in a table, which is
+/// measured as it is asked for, and where there is no line work.</param>
+/// <param name="Inputs">What the pair was measured by, one entry for each cave in the pair's order;
+/// null where <paramref name="ComputedAt"/> is.</param>
 public sealed record ClosestApproachDto(
     Guid CaveAId,
     string? CaveAName,
@@ -83,7 +95,9 @@ public sealed record ClosestApproachDto(
     double? VerticalDistanceM,
     double? BearingDegrees,
     ClosestApproachPointDto? From,
-    ClosestApproachPointDto? To);
+    ClosestApproachPointDto? To,
+    DateTimeOffset? ComputedAt = null,
+    IReadOnlyList<ClosestApproachInputDto>? Inputs = null);
 
 /// <summary>
 /// The nearest pairs of caves in a piece of country, nearest first.

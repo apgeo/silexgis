@@ -4149,6 +4149,7 @@
     },
     "topology": {
       "title": "Passage network",
+      "computed": "Computed on {{date}}.",
       "sizeTitle": "The network as surveyed",
       "nodes": "Stations in the network",
       "nodesGloss": "Survey stations that at least one passage leg reaches.",
@@ -10776,7 +10777,10 @@
       "noLineWork": "At least one of these two caves has no line work to measure from.",
       "noAltitudes": "At least one of these two caves was drawn in plan and recorded no depths, so there is no honest distance in three dimensions."
     },
-    "drawnOnMap": "The shortest line is drawn on the map and in the 3D view. On the map you see its plan only; in 3D it runs through the rock at the depths its two ends were surveyed at."
+    "drawnOnMap": "The shortest line is drawn on the map and in the 3D view. On the map you see its plan only; in 3D it runs through the rock at the depths its two ends were surveyed at.",
+    "computed": "Computed on {{date}} from {{first}} and {{second}}. The answer is kept until either line changes.",
+    "inputSurvey": "{{cave}}: survey “{{line}}”",
+    "inputLine": "{{cave}}: line “{{line}}”"
   },
   "viewLinks": {
     "revealGone": "What this link points at no longer exists, so the view stayed where it was.",

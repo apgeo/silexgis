@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Data;
+using System.Data.Common;
 using Dapper;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
@@ -6,6 +8,8 @@ using Microsoft.Extensions.Options;
 using SilexGis.Api.Common;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Geo;
+using SilexGis.Infrastructure.Analysis;
 using SilexGis.Infrastructure.Geodata;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
@@ -73,6 +77,8 @@ public static class CaveClosestApproachEndpoints
             IAccessService access,
             FeatureProtection protection,
             IOptions<SpatialOptions> spatial,
+            TimeProvider clock,
+            ILoggerFactory loggers,
             CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -92,17 +98,48 @@ public static class CaveClosestApproachEndpoints
             return ApiProblems.NotFound("cave.not_found");
         }
 
-        // Lowest id first, however the route was asked, so the same pair is the same answer.
-        var (a, b) = first.Id < second.Id ? (first, second) : (second, first);
+        // Lowest id first, however the route was asked, so the same pair is the same answer. In the
+        // database's own order, which is that of the hexadecimal text: the kept figures say "from" and
+        // "to" by it.
+        var (a, b) = string.CompareOrdinal(first.Id.ToString("N"), second.Id.ToString("N")) < 0
+            ? (first, second)
+            : (second, first);
 
-        var (sql, parameters) =
-            ClosestApproachSql.BuildForPair(ctx, a.Id, b.Id, spatial.Value.WorkingSrid);
-        var (tooCostly, row) = await ClosestApproachSql.WithinBudgetAsync(
+        // The kept answer is the same for every reader, so whether this one may have it is decided
+        // here, by the two caves above and by the line work of both, before it is looked for.
+        var srid = spatial.Value.WorkingSrid;
+        var (inputsSql, inputsParameters) = ClosestApproachSql.BuildPairInputs(ctx, a.Id, b.Id);
+        var inputs = (await db.Database.GetDbConnection().QueryAsync<ClosestApproachInputRow>(
+            new CommandDefinition(inputsSql, inputsParameters, cancellationToken: ct))).ToList();
+        if (inputs.Count < 2)
+        {
+            return TypedResults.Ok(WithoutLineWork(a, b));
+        }
+
+        var kept = await AnalysisResultSql.FindAsync<ClosestApproachMeasurement>(
+            db, AnalysisResultKinds.ClosestApproach, a.Id, b.Id,
+            ClosestApproachSql.Fingerprint(inputs, srid), ct);
+        if (kept is not null)
+        {
+            return TypedResults.Ok(ToDto(a, b, kept, inputs));
+        }
+
+        // One state of the database for both statements, so that the inputs named are the ones that
+        // were measured even if a survey is replaced meanwhile.
+        var (sql, parameters) = ClosestApproachSql.BuildForPair(ctx, a.Id, b.Id, srid);
+        var (tooCostly, measured) = await ClosestApproachSql.WithinBudgetAsync(
             db,
             ClosestApproachSql.StatementBudgetMs,
-            (connection, transaction) => connection.QuerySingleOrDefaultAsync<ClosestApproachRow>(
-                new CommandDefinition(sql, parameters, transaction, cancellationToken: ct)),
-            ct);
+            async (connection, transaction) =>
+            {
+                var of = await connection.QueryAsync<ClosestApproachInputRow>(
+                    new CommandDefinition(inputsSql, inputsParameters, transaction, cancellationToken: ct));
+                var row = await connection.QuerySingleOrDefaultAsync<ClosestApproachRow>(
+                    new CommandDefinition(sql, parameters, transaction, cancellationToken: ct));
+                return (Row: row, Inputs: of.ToList());
+            },
+            ct,
+            IsolationLevel.RepeatableRead);
         if (tooCostly)
         {
             return ApiProblems.UnprocessableContent(
@@ -110,12 +147,29 @@ public static class CaveClosestApproachEndpoints
                 "These two caves' surveys are too large to measure against each other in one request.");
         }
 
-        return TypedResults.Ok(row is null
-            ? new ClosestApproachDto(
-                a.Id, a.Name, b.Id, b.Name,
-                ClosestApproachAbsence.NoLineWork,
-                null, null, null, null, null, null)
-            : ToDto(row));
+        if (measured.Row is null)
+        {
+            return TypedResults.Ok(WithoutLineWork(a, b));
+        }
+
+        // To the second, which is what is shown, and what the database gives back unchanged.
+        var now = clock.GetUtcNow();
+        var result = new KeptAnalysis<ClosestApproachMeasurement>(
+            ClosestApproachMeasurement.Of(measured.Row), now.AddTicks(-(now.Ticks % TimeSpan.TicksPerSecond)));
+        try
+        {
+            await AnalysisResultSql.SaveAsync(
+                db, AnalysisResultKinds.ClosestApproach, a.Id, b.Id,
+                ClosestApproachSql.Fingerprint(measured.Inputs, srid), result, ct);
+        }
+        catch (DbException e) when (!ct.IsCancellationRequested)
+        {
+            // The answer is right whether or not it could be kept: a cave deleted meanwhile, say.
+            loggers.CreateLogger(typeof(CaveClosestApproachEndpoints))
+                .LogWarning(e, "A closest approach could not be kept and will be computed again.");
+        }
+
+        return TypedResults.Ok(ToDto(a, b, result, measured.Inputs));
     }
 
     private static async Task<Results<Ok<ClosestApproachTableDto>, UnauthorizedHttpResult, ProblemHttpResult>>
@@ -187,31 +241,51 @@ public static class CaveClosestApproachEndpoints
             admitted > ClosestApproachLimits.MaxCavesPaired));
     }
 
-    private static ClosestApproachDto ToDto(ClosestApproachRow row) => row.HasAltitudes && !row.AltitudesRelative
-        ? new ClosestApproachDto(
-            row.CaveAId,
-            row.CaveAName,
-            row.CaveBId,
-            row.CaveBName,
-            ClosestApproachAbsence.None,
-            row.DistanceM,
-            row.HorizontalDistanceM,
-            row.VerticalDistanceM,
-            row.BearingDegrees,
-            Point(row.FromLongitude, row.FromLatitude, row.FromAltitude),
-            Point(row.ToLongitude, row.ToLatitude, row.ToAltitude))
-        : new ClosestApproachDto(
-            row.CaveAId,
-            row.CaveAName,
-            row.CaveBId,
-            row.CaveBName,
-            // A drawing with no depth at all is the more basic gap, so it is the one named.
-            row.HasAltitudes ? ClosestApproachAbsence.AltitudesRelative : ClosestApproachAbsence.NoAltitudes,
-            null, null, null, null, null, null);
+    private static ClosestApproachDto WithoutLineWork(Feature a, Feature b) => new(
+        a.Id, a.Name, b.Id, b.Name,
+        ClosestApproachAbsence.NoLineWork,
+        null, null, null, null, null, null);
+
+    private static ClosestApproachDto ToDto(
+        Feature a,
+        Feature b,
+        KeptAnalysis<ClosestApproachMeasurement> result,
+        IReadOnlyList<ClosestApproachInputRow> inputs) =>
+        ToDto(a.Id, a.Name, b.Id, b.Name, result.Value) with
+        {
+            ComputedAt = result.ComputedAt,
+            Inputs = [.. inputs.Select(i => new ClosestApproachInputDto(i.CaveId, i.LineWorkName, i.FromSurvey))],
+        };
+
+    private static ClosestApproachDto ToDto(ClosestApproachRow row) =>
+        ToDto(row.CaveAId, row.CaveAName, row.CaveBId, row.CaveBName, ClosestApproachMeasurement.Of(row));
+
+    private static ClosestApproachDto ToDto(
+        Guid caveAId, string? caveAName, Guid caveBId, string? caveBName, ClosestApproachMeasurement m) =>
+        m.HasAltitudes && !m.AltitudesRelative
+            ? new ClosestApproachDto(
+                caveAId,
+                caveAName,
+                caveBId,
+                caveBName,
+                ClosestApproachAbsence.None,
+                m.DistanceM,
+                m.HorizontalDistanceM,
+                m.VerticalDistanceM,
+                m.BearingDegrees,
+                Point(m.FromLongitude, m.FromLatitude, m.FromAltitude),
+                Point(m.ToLongitude, m.ToLatitude, m.ToAltitude))
+            : new ClosestApproachDto(
+                caveAId,
+                caveAName,
+                caveBId,
+                caveBName,
+                // A drawing with no depth at all is the more basic gap, so it is the one named.
+                m.HasAltitudes ? ClosestApproachAbsence.AltitudesRelative : ClosestApproachAbsence.NoAltitudes,
+                null, null, null, null, null, null);
 
     private static ClosestApproachPointDto? Point(double? longitude, double? latitude, double? altitude) =>
         longitude is { } x && latitude is { } y && altitude is { } z
             ? new ClosestApproachPointDto(x, y, z)
             : null;
-
 }

@@ -13,6 +13,7 @@ using SilexGis.Api.Features.Caves;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain;
 using SilexGis.Domain.Access;
+using SilexGis.Domain.Entities;
 using SilexGis.Infrastructure.Geodata;
 using SilexGis.Infrastructure.Persistence;
 
@@ -72,6 +73,7 @@ public sealed class ClosestApproachTests : IAsyncLifetime, IDisposable, IClassFi
     private HttpClient viewer = null!;
     private HttpClient anonymous = null!;
     private Guid ownerId;
+    private Guid viewerId;
     private long caveTypeId;
 
     public ClosestApproachTests(PostgresFixture postgres)
@@ -96,7 +98,7 @@ public sealed class ClosestApproachTests : IAsyncLifetime, IDisposable, IClassFi
 
         // A Viewer, deliberately: the seeded editors group reads past visibility everywhere by
         // design, so a negative assertion made with an editor would pass for the wrong reason.
-        _ = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Viewer, $"ca-read-{suffix}@t.local");
+        viewerId = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Viewer, $"ca-read-{suffix}@t.local");
 
         using (var scope = factory.Services.CreateScope())
         {
@@ -294,6 +296,157 @@ public sealed class ClosestApproachTests : IAsyncLifetime, IDisposable, IClassFi
         allowed.StatusCode.ShouldBe(HttpStatusCode.OK, await allowed.Content.ReadAsStringAsync());
         (await allowed.Content.ReadFromJsonAsync<JsonElement>())
             .GetProperty("distanceM").GetDouble().ShouldBeGreaterThan(0d);
+    }
+
+    /// <summary>
+    /// The kept answer is written by one reader's request and read by another's, so this is the test
+    /// that keeping it is safe. The owner's request fills the store for a guarded cave; the viewer,
+    /// who may read that cave but not place it, then gets word for word what a cave that never
+    /// existed gets. Beside it, the kept answer of an open pair is given to the viewer, so the
+    /// refusal is the rule and not a store nobody reads.
+    /// </summary>
+    [Fact]
+    public async Task An_answer_kept_for_one_reader_tells_nothing_to_one_who_may_not_place_the_cave()
+    {
+        var (south, north) = await CreatePairAsync();
+        var guarded = await CreateCaveAsync(locationProtected: true);
+        await UploadCenterlineAsync(guarded, Passage(46.006, 46.007, 20d));
+
+        var filled = await Read(owner.GetAsync($"/api/v1/caves/{north}/closest-approach/{guarded}"));
+        filled.GetProperty("computedAt").ValueKind.ShouldBe(JsonValueKind.String);
+        (await KeptAsync(north, guarded)).ShouldNotBeNull();
+
+        (await viewer.GetAsync($"/api/v1/caves/{guarded}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        var absent = await RefusalAsync(viewer, north, Guid.NewGuid());
+        (await RefusalAsync(viewer, north, guarded)).ShouldBe(absent);
+        (await RefusalAsync(viewer, guarded, north)).ShouldBe(absent);
+
+        // And the control: a pair the viewer may place, kept by the owner's request.
+        await Read(owner.GetAsync($"/api/v1/caves/{south}/closest-approach/{north}"));
+        await MarkKeptAsync(south, north, 7.5);
+        (await Read(viewer.GetAsync($"/api/v1/caves/{south}/closest-approach/{north}")))
+            .GetProperty("distanceM").GetDouble().ShouldBe(7.5);
+    }
+
+    /// <summary>
+    /// The rights are applied on every read, not when the answer was kept: a viewer who had the
+    /// answer before and is barred now gets nothing, first when only the line work is closed to
+    /// them and then when the cave's place is.
+    /// </summary>
+    [Fact]
+    public async Task A_reader_whose_rights_are_taken_away_no_longer_gets_the_kept_answer()
+    {
+        var (south, north) = await CreatePairAsync();
+        var url = $"/api/v1/caves/{south}/closest-approach/{north}";
+        (await Read(viewer.GetAsync(url))).GetProperty("absence").GetString().ShouldBe("none");
+        (await KeptAsync(south, north)).ShouldNotBeNull();
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            var line = await db.Centerlines.Where(c => c.CaveFeatureId == north).Select(c => c.Id).SingleAsync();
+            db.AccessEntries.Add(new AccessEntry
+            {
+                SubjectKind = AccessSubjectKind.User,
+                SubjectId = viewerId,
+                Effect = AccessEffect.Deny,
+                Domain = AccessDomain.Features,
+                Actions = AccessAction.Read,
+                ScopeKind = AccessScopeKind.Subtree,
+                ScopeFeatureId = line,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var withoutLine = await Read(viewer.GetAsync(url));
+        withoutLine.GetProperty("absence").GetString().ShouldBe("noLineWork");
+        foreach (var name in new[] { "distanceM", "from", "to", "computedAt", "inputs" })
+        {
+            withoutLine.GetProperty(name).ValueKind.ShouldBe(JsonValueKind.Null, name);
+        }
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            await db.Features.Where(f => f.Id == north || f.AncestorIds.Contains(north))
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(f => f.LocationProtected, true)
+                    .SetProperty(f => f.IsProtectedEffective, true));
+        }
+
+        (await RefusalAsync(viewer, south, north)).ShouldBe(await RefusalAsync(viewer, south, Guid.NewGuid()));
+        (await KeptAsync(south, north)).ShouldNotBeNull();
+    }
+
+    /// <summary>
+    /// A kept answer is given while nothing changed, and never after the line work did, whatever
+    /// wrote the change. It is told from a fresh one by a figure no measurement gives, put in the
+    /// kept row by hand. The names are not part of what is kept, so a renamed cave shows its new one.
+    /// </summary>
+    [Fact]
+    public async Task A_kept_answer_is_given_until_the_line_work_changes_and_then_replaced()
+    {
+        var (south, north) = await CreatePairAsync();
+        var url = $"/api/v1/caves/{north}/closest-approach/{south}";
+        var first = await Read(owner.GetAsync(url));
+        first.GetProperty("distanceM").GetDouble().ShouldBe(ExpectedDistanceM, 2d);
+        var inputs = first.GetProperty("inputs").EnumerateArray().ToArray();
+        inputs.Select(i => i.GetProperty("caveId").GetGuid()).ShouldBe(
+            [first.GetProperty("caveAId").GetGuid(), first.GetProperty("caveBId").GetGuid()]);
+        inputs.ShouldAllBe(i => !i.GetProperty("fromSurvey").GetBoolean()
+            && i.GetProperty("lineWorkName").ValueKind == JsonValueKind.String);
+
+        // Asked again with nothing changed: the same answer in every field, the date included.
+        (await Read(owner.GetAsync(url))).GetRawText().ShouldBe(first.GetRawText());
+
+        await MarkKeptAsync(south, north, 7.5);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            await db.Features.Where(f => f.Id == south).ExecuteUpdateAsync(s => s.SetProperty(f => f.Name, "Renamed"));
+        }
+
+        var kept = await Read(owner.GetAsync(url));
+        kept.GetProperty("distanceM").GetDouble().ShouldBe(7.5);
+        new[] { kept.GetProperty("caveAName").GetString(), kept.GetProperty("caveBName").GetString() }
+            .ShouldContain("Renamed");
+
+        // Ten metres up, written past the application.
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            (await db.Database.GetDbConnection().ExecuteAsync(
+                """
+                UPDATE features f SET geom = ST_Translate(f.geom, 0, 0, 10)
+                FROM centerlines c WHERE c.id = f.id AND c.cave_feature_id = @north
+                """,
+                new { north })).ShouldBe(1);
+        }
+
+        var before = await KeptAsync(south, north);
+        var again = await Read(owner.GetAsync(url));
+        again.GetProperty("verticalDistanceM").GetDouble().ShouldBe(ExpectedVerticalM - 10d, 0.01d);
+        var after = await KeptAsync(south, north);
+        after!.Fingerprint.ShouldNotBe(before!.Fingerprint);
+        after.Id.ShouldBe(before.Id, "a pair has one row, which the new answer replaces");
+    }
+
+    /// <summary>
+    /// Everything the figures depend on is in the mark: each cave's line, whether its heights are
+    /// absolute, which cave is which, and the working system.
+    /// </summary>
+    [Fact]
+    public void Every_input_of_a_pair_changes_its_mark()
+    {
+        var a = new ClosestApproachInputRow(Guid.NewGuid(), "one", true, false, "aa");
+        var b = new ClosestApproachInputRow(Guid.NewGuid(), "two", false, false, "bb");
+        var mark = ClosestApproachSql.Fingerprint([a, b], 32635);
+
+        ClosestApproachSql.Fingerprint([a, b], 32634).ShouldNotBe(mark);
+        ClosestApproachSql.Fingerprint([b, a], 32635).ShouldNotBe(mark);
+        ClosestApproachSql.Fingerprint([a with { ShapeHash = "ab" }, b], 32635).ShouldNotBe(mark);
+        ClosestApproachSql.Fingerprint([a, b with { AltitudesRelative = true }], 32635).ShouldNotBe(mark);
+        ClosestApproachSql.Fingerprint([a with { LineWorkName = "renamed" }, b], 32635).ShouldBe(mark);
     }
 
     /// <summary>
@@ -651,6 +804,40 @@ public sealed class ClosestApproachTests : IAsyncLifetime, IDisposable, IClassFi
         var response = await call;
         response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
         return await response.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
+    /// <summary>What is kept for a pair, whichever way round it was written.</summary>
+    private async Task<AnalysisResult?> KeptAsync(Guid a, Guid b)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        return await db.AnalysisResults.AsNoTracking().SingleOrDefaultAsync(r =>
+            (r.SubjectId == a && r.OtherSubjectId == b) || (r.SubjectId == b && r.OtherSubjectId == a));
+    }
+
+    /// <summary>Puts a figure into the kept row that no measurement would give.</summary>
+    private async Task MarkKeptAsync(Guid a, Guid b, double distanceM)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        (await db.Database.GetDbConnection().ExecuteAsync(
+            """
+            UPDATE analysis_results SET result = jsonb_set(result, '{distanceM}', to_jsonb(@distanceM))
+            WHERE (subject_id = @a AND other_subject_id = @b) OR (subject_id = @b AND other_subject_id = @a)
+            """,
+            new { a, b, distanceM })).ShouldBe(1);
+    }
+
+    /// <summary>The body of a refusal without what differs between any two requests.</summary>
+    private static async Task<string> RefusalAsync(HttpClient client, Guid a, Guid b)
+    {
+        var response = await client.GetAsync($"/api/v1/caves/{a}/closest-approach/{b}");
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        body.GetProperty("code").GetString().ShouldBe("cave.not_found");
+        return string.Join('\n', body.EnumerateObject()
+            .Where(p => p.Name is not ("traceId" or "instance"))
+            .Select(p => $"{p.Name}={p.Value}"));
     }
 
     private AccessContext Admin() => new(ownerId, isFullAdmin: true, [], []);

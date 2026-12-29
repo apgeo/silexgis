@@ -121,6 +121,11 @@ It refuses in three cases, each named:
 - **At least one was drawn in plan with no depths recorded**, so there is no honest distance
   in three dimensions.
 
+Comparing two large surveys can take several seconds, so the answer for a pair is **kept**. Under
+the figures you see **when it was computed** and **which survey or line** each cave was measured by.
+As soon as either cave's line changes, the pair is measured again the next time somebody asks. A
+kept answer is shown under the same rule as a new one: only to a reader who may place both caves.
+
 ---
 
 ## Rock overhead

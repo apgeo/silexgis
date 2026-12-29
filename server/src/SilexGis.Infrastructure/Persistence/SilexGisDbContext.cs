@@ -289,6 +289,8 @@ public class SilexGisDbContext(DbContextOptions<SilexGisDbContext> options)
 
     public DbSet<KarstAnalysis> KarstAnalyses => Set<KarstAnalysis>();
 
+    public DbSet<AnalysisResult> AnalysisResults => Set<AnalysisResult>();
+
     public DbSet<UserAddress> UserAddresses => Set<UserAddress>();
 
     public DbSet<UserNotificationPreference> UserNotificationPreferences => Set<UserNotificationPreference>();
