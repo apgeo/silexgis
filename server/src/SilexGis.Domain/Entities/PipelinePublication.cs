@@ -104,6 +104,18 @@ public class PipelinePublication : ITimestamped
     /// <summary>The queue's job that applies it; a job row may be pruned, so this is not a key.</summary>
     public long? JobId { get; set; }
 
+    /// <summary>
+    /// The tag this publication leaves on its release's commit in the repository on the installation's
+    /// own git server (<see cref="Pipelines.Publishing.PublicationTags"/>); null where it leaves none.
+    /// </summary>
+    public string? TagName { get; set; }
+
+    /// <summary>When the tag was written; null until it is.</summary>
+    public DateTimeOffset? TaggedAt { get; set; }
+
+    /// <summary>Why the tag is not written yet, or never will be; null while nothing has gone wrong. The publication stands whatever this says.</summary>
+    public string? TagErrorCode { get; set; }
+
     public DateTimeOffset? StartedAt { get; set; }
 
     public DateTimeOffset? FinishedAt { get; set; }

@@ -250,6 +250,7 @@ public class SilexGisDbContext(DbContextOptions<SilexGisDbContext> options)
     public DbSet<GitServerState> GitServerStates => Set<GitServerState>();
     public DbSet<PipelinePublicationOutput> PipelinePublicationOutputs => Set<PipelinePublicationOutput>();
     public DbSet<PipelineSlot> PipelineSlots => Set<PipelineSlot>();
+    public DbSet<PipelineSavedDocument> PipelineSavedDocuments => Set<PipelineSavedDocument>();
     public DbSet<PipelineProjectTarget> PipelineProjectTargets => Set<PipelineProjectTarget>();
     public DbSet<PipelineEvent> PipelineEvents => Set<PipelineEvent>();
     public DbSet<PipelineWebhookEndpoint> PipelineWebhookEndpoints => Set<PipelineWebhookEndpoint>();

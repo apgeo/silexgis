@@ -87,6 +87,8 @@ public class ChangeHistoryCoverageTests
         ["PipelinePublicationOutput"] = Machinery + ": what a publication did with one file of a release",
         ["PipelineSlot"] = Machinery + ": which thing of a cave a linked repository's publications write; "
             + "the thing itself is in the history",
+        ["PipelineSavedDocument"] = Machinery + ": which document an output of a linked repository was last saved to; "
+            + "the document itself is in the history",
         ["PipelineProjectTarget"] = "a binding of a linked repository's target to a cave, kept beside the link, "
             + "whose own row is kept out of the history for its stored token",
         ["PipelineEvent"] = Machinery + ": the outbox of a linked repository's events, read once by the delivery worker",

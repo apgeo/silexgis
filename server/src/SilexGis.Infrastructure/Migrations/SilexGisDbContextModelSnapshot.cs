@@ -6432,6 +6432,12 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("store_max_bytes");
 
+                    b.Property<bool>("TagPublications")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("tag_publications");
+
                     b.Property<string>("Template")
                         .HasMaxLength(90)
                         .HasColumnType("character varying(90)")
@@ -6650,6 +6656,20 @@ namespace SilexGis.Infrastructure.Migrations
                     b.Property<short>("Status")
                         .HasColumnType("smallint")
                         .HasColumnName("status");
+
+                    b.Property<string>("TagErrorCode")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("tag_error_code");
+
+                    b.Property<string>("TagName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("tag_name");
+
+                    b.Property<DateTimeOffset?>("TaggedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("tagged_at");
 
                     b.PrimitiveCollection<string[]>("Targets")
                         .IsRequired()
@@ -7062,6 +7082,63 @@ namespace SilexGis.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("ck_pipeline_runs_trial_scale", "trial_scale IS NULL OR (trial_scale >= 50 AND trial_scale <= 100000)");
                         });
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineSavedDocument", b =>
+                {
+                    b.Property<Guid>("PipelineProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pipeline_project_id");
+
+                    b.Property<string>("TargetId")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("target_id");
+
+                    b.Property<string>("OutputId")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("output_id");
+
+                    b.Property<Guid>("CaveFeatureId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cave_feature_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("DocumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("document_id");
+
+                    b.Property<string>("LastSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("last_sha256");
+
+                    b.Property<Guid?>("SavedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("saved_by");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("PipelineProjectId", "TargetId", "OutputId")
+                        .HasName("pk_pipeline_saved_documents");
+
+                    b.HasIndex(new[] { "CaveFeatureId" }, "ix_pipeline_saved_documents_cave_feature_id")
+                        .HasDatabaseName("ix_pipeline_saved_documents_cave_feature_id");
+
+                    b.HasIndex(new[] { "DocumentId" }, "ix_pipeline_saved_documents_document_id")
+                        .HasDatabaseName("ix_pipeline_saved_documents_document_id");
+
+                    b.HasIndex(new[] { "SavedBy" }, "ix_pipeline_saved_documents_saved_by")
+                        .HasDatabaseName("ix_pipeline_saved_documents_saved_by");
+
+                    b.ToTable("pipeline_saved_documents", (string)null);
                 });
 
             modelBuilder.Entity("SilexGis.Domain.Entities.PipelineShare", b =>
@@ -15359,6 +15436,36 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasForeignKey("SurveyUploadId")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_pipeline_runs_survey_uploads_survey_upload_id");
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineSavedDocument", b =>
+                {
+                    b.HasOne("SilexGis.Domain.Entities.Cave", null)
+                        .WithMany()
+                        .HasForeignKey("CaveFeatureId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_pipeline_saved_documents_caves_cave_feature_id");
+
+                    b.HasOne("SilexGis.Domain.Entities.Document", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_pipeline_saved_documents_documents_document_id");
+
+                    b.HasOne("SilexGis.Domain.Entities.PipelineProject", null)
+                        .WithMany()
+                        .HasForeignKey("PipelineProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_pipeline_saved_documents_pipeline_projects_pipeline_project");
+
+                    b.HasOne("SilexGis.Infrastructure.Identity.SilexGisUser", null)
+                        .WithMany()
+                        .HasForeignKey("SavedBy")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_pipeline_saved_documents_users_saved_by");
                 });
 
             modelBuilder.Entity("SilexGis.Domain.Entities.PipelineShare", b =>
