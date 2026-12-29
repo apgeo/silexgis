@@ -454,7 +454,7 @@ public static class PipelineSchemas
                     "id": { "$ref": "#/$defs/id", "description": "A stable name for the output. Renaming it makes a new output." },
                     "from-thconfig": {
                       "$ref": "#/$defs/path",
-                      "description": "A file the configuration's own exports write, relative to the repository's root. Therion writes a relative output path beside the configuration that names it. Needs ownExports."
+                      "description": "A file the configuration's own exports write, relative to the repository's root. Therion writes a relative output path beside the configuration that names it. An export named .shp is a folder of shapefiles and is taken as one zip. Needs ownExports."
                     },
                     "publish": { "$ref": "#/$defs/publish" }
                   }
@@ -494,7 +494,7 @@ public static class PipelineSchemas
                   "description": "data only: what is read from the survey for people to bind. Left out: all four, review."
                 }
               },
-              "description": "What publishing the output does. Left out: a model goes to the cave's survey model, a drawing becomes a document, anything else is a download only."
+              "description": "What publishing the output does. Left out: a model goes to the cave's survey model, a drawing becomes a document, anything else is a download only. A vector-layer is made of a KML or a shapefile."
             }
           }
         }

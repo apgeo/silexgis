@@ -394,7 +394,8 @@ public class PipelineFileRulesTests
     [InlineData("cave/atlas.pdf", true)]
     [InlineData("cave/list.html", true)]
     [InlineData("cave/model.3d", true)]
-    [InlineData("cave/outline.shp", false)]
+    [InlineData("gis/plan.shp", true)]
+    [InlineData("gis/plan.shx", false)]
     [InlineData("cave/outline.dxf", false)]
     [InlineData("cave/outline", false)]
     [InlineData("cave/run.sh", false)]
@@ -422,15 +423,17 @@ public class PipelineFileRulesTests
     }
 
     [Fact]
-    public void A_kml_is_a_vector_layer_whether_the_catalogue_or_the_projects_own_exports_write_it_and_nothing_else_is()
+    public void A_kml_or_a_shapefile_is_a_vector_layer_whether_the_catalogue_or_the_projects_own_exports_write_it_and_nothing_else_is()
     {
         var vector = new JsonObject { ["to"] = "vector-layer" };
         Problems(Definition(Own(Target(outputs: new JsonArray(
             Published(Export("model-kml", "model", "kml"), vector.DeepClone().AsObject()),
+            Published(Export("model-shp", "model", "esri"), vector.DeepClone().AsObject()),
+            Taken("plan", "gis/plan.shp", vector.DeepClone().AsObject()),
             Taken("outline", "cave/outline.kml", vector.DeepClone().AsObject())))))).ShouldBeEmpty();
 
         Problems(Definition(Own(Target(outputs: new JsonArray(
-            Published(Export("model-shp", "model", "esri"), vector.DeepClone().AsObject()),
+            Published(Export("table", "database", "csv"), vector.DeepClone().AsObject()),
             Taken("atlas", "cave/atlas.pdf", vector.DeepClone().AsObject()))))))
             .ShouldBe([
                 (PipelineFile.PublishMismatch, "/targets/0/outputs/0/publish/to"),

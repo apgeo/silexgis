@@ -42,6 +42,19 @@ public static class PublishCodes
     public const string CoveredCaveProtected = "pipeline_publish.covered_cave_protected";
 
     public const string NotGeoreferenced = "pipeline_publish.not_georeferenced";
+
+    /// <summary>The shapefile is too large, holds too many files, or is not an archive of shapefiles that can be read.</summary>
+    public const string ShapefileNotAccepted = "pipeline_publish.shapefile_not_accepted";
+
+    /// <summary>A shapefile without its shapes, its index or its attributes.</summary>
+    public const string ShapefileIncomplete = "pipeline_publish.shapefile_incomplete";
+
+    /// <summary>A shapefile that does not name its coordinate system: its layer would lie in the wrong place.</summary>
+    public const string ShapefileNoCoordinateSystem = "pipeline_publish.shapefile_no_crs";
+
+    /// <summary>The slot's layer was made from another kind of file, which its style and its views were made for.</summary>
+    public const string LayerFormatChanged = "pipeline_publish.layer_format_changed";
+
     public const string FigureMissing = "pipeline_publish.figure_missing";
     public const string FigureOutOfRange = "pipeline_publish.figure_out_of_range";
 

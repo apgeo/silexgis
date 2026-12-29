@@ -332,6 +332,50 @@ public class PublishPlannerTests
             .Actions.Single(a => a.Role == PipelineSlotRole.MapSheet).Kind.ShouldBe(PublishActionKind.Create);
     }
 
+    /// <summary>
+    /// What is wrong with a layer's file is known before it is written, so the preview says it; the
+    /// layer that is live stays, and the release's other outputs are published.
+    /// </summary>
+    [Theory]
+    [InlineData(PublishCodes.ShapefileIncomplete)]
+    [InlineData(PublishCodes.ShapefileNoCoordinateSystem)]
+    [InlineData(PublishCodes.ShapefileNotAccepted)]
+    public void A_shapefile_that_cannot_be_put_on_the_map_is_withheld_with_its_reason(string problem)
+    {
+        var release = Release(2, Output("main", "plan", "vector-layer", path: "files/plan/plan.shp.zip"), Output("main", "notes", "document", OldHash));
+        var facts = Facts([Target()], [Slot("plan", PipelineSlotRole.VectorLayer, OldHash, OldHash) with { LayerFormat = GeofileFormat.Shapefile }])
+            with { LayerFileProblems = new Dictionary<string, string> { [PlanHash] = problem } };
+
+        var plan = PublishPlanner.Plan(release, facts, Ask());
+
+        var layer = plan.Actions.Single(a => a.Role == PipelineSlotRole.VectorLayer);
+        (layer.Kind, layer.Code).ShouldBe((PublishActionKind.Withheld, problem));
+        plan.Actions.Single(a => a.Role == PipelineSlotRole.Document).Kind.ShouldBe(PublishActionKind.Create);
+    }
+
+    [Fact]
+    public void A_layer_is_replaced_by_a_file_of_its_own_format_only()
+    {
+        var kml = Slot("plan", PipelineSlotRole.VectorLayer, OldHash, OldHash) with { LayerFormat = GeofileFormat.Kml };
+        var shapes = Release(2, Output("main", "plan", "vector-layer", path: "files/plan/plan.shp.zip"));
+
+        var withheld = Single(PublishPlanner.Plan(shapes, Facts([Target()], [kml]), Ask()));
+        (withheld.Kind, withheld.Code).ShouldBe((PublishActionKind.Withheld, PublishCodes.LayerFormatChanged));
+
+        Single(PublishPlanner.Plan(shapes, Facts([Target()], [kml with { LayerFormat = GeofileFormat.Shapefile }]), Ask()))
+            .Kind.ShouldBe(PublishActionKind.Update);
+        // A layer that is gone is made again, of whatever the output is now.
+        Single(PublishPlanner.Plan(shapes, Facts([Target()], [kml with { EntityId = null, CurrentSha256 = null }]), Ask()))
+            .Kind.ShouldNotBe(PublishActionKind.Withheld);
+    }
+
+    [Theory]
+    [InlineData("files/outline/outline.KML", GeofileFormat.Kml)]
+    [InlineData("files/plan/plan.shp.zip", GeofileFormat.Shapefile)]
+    [InlineData("files/plan.pdf", null)]
+    public void A_layers_format_is_read_from_its_files_ending(string path, GeofileFormat? format) =>
+        PublishPlanner.LayerFormatOf(path).ShouldBe(format);
+
     // ---- the cave record ----
 
     [Fact]

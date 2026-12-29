@@ -568,7 +568,7 @@ public sealed class PipelineFileValidatorTests
     public void The_second_default_puts_a_problem_with_a_taken_file_at_the_input_that_named_it()
     {
         var problem = SingleProblem(
-            "version: 1\nkind: therion-project\nextends: silexgis/default@2\ninputs:\n  thconfig: cave/main.thconfig\n  take:\n    - { id: outline, path: cave/outline.shp }\n",
+            "version: 1\nkind: therion-project\nextends: silexgis/default@2\ninputs:\n  thconfig: cave/main.thconfig\n  take:\n    - { id: outline, path: cave/outline.dxf }\n",
             PipelineFile.TakeExtension,
             7,
             7);

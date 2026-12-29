@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using SilexGis.Domain;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Geo;
 using SilexGis.Domain.Pipelines.Publishing;
 using SilexGis.Domain.Surveys;
+using SilexGis.Infrastructure.Geodata;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Pipelines.Store;
 using SilexGis.Infrastructure.Surveys;
 
 namespace SilexGis.Infrastructure.Pipelines.Publishing;
@@ -23,7 +26,13 @@ namespace SilexGis.Infrastructure.Pipelines.Publishing;
 /// this server makes nothing: its slots read as empty and creating in it is not offered, so such an
 /// output is withheld rather than failing the publication.
 /// </remarks>
-public sealed class PublishFactsReader(SilexGisDbContext db, IAccessService access, FeatureProtection protection, IEnumerable<ISlotWriter> writers)
+public sealed class PublishFactsReader(
+    SilexGisDbContext db,
+    IAccessService access,
+    FeatureProtection protection,
+    PipelineArtefactStore buildStore,
+    ShapefileArchive shapefiles,
+    IEnumerable<ISlotWriter> writers)
 {
     /// <summary>
     /// Whether this server places a sheet by its survey's box: it does not, so a sheet waits to be
@@ -135,7 +144,29 @@ public sealed class PublishFactsReader(SilexGisDbContext db, IAccessService acce
             slots,
             new PublishSettings(PlacementByBboxBuilt, automatic, publishedAutomatically),
             archiveCaveWritable,
-            protectedCovered);
+            protectedCovered,
+            LayerFileProblems(release, targets));
+    }
+
+    /// <summary>
+    /// What keeps a file of the release off the map, for each shapefile it would make a layer of. A
+    /// file the build store no longer holds is passed over: staging says that of any file.
+    /// </summary>
+    private Dictionary<string, string> LayerFileProblems(ReleaseManifest release, IReadOnlyList<string> targets)
+    {
+        var problems = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var output in release.Outputs.Where(o =>
+            targets.Contains(o.TargetId, StringComparer.Ordinal)
+            && PublishPlanner.RolesOf(o.Publish).Contains(PipelineSlotRole.VectorLayer)
+            && PublishPlanner.LayerFormatOf(o.Path) == GeofileFormat.Shapefile))
+        {
+            if (buildStore.Exists(output.Sha256) && shapefiles.Check(buildStore.BlobPath(output.Sha256)) is { } problem)
+            {
+                problems[output.Sha256] = VectorLayerSlotWriter.CodeOf(problem);
+            }
+        }
+
+        return problems;
     }
 
     /// <summary>What the publisher may create in <paramref name="cave"/>, or across the installation when it is null, with a writer for it here.</summary>

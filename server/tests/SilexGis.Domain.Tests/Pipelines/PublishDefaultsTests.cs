@@ -44,6 +44,7 @@ public class PublishDefaultsTests
     [InlineData("cave/ATLAS.PDF", "document")]
     [InlineData("cave/plan.svg", "document")]
     [InlineData("cave/outline.kml", "none")]
+    [InlineData("gis/plan.shp", "none")]
     [InlineData("cave/model.lox", "none")]
     [InlineData("cave/list.html", "none")]
     public void A_taken_file_is_a_document_when_it_is_a_drawing_and_a_download_otherwise(string path, string to)
