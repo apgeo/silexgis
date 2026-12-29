@@ -310,7 +310,7 @@ carry a surveyed length. **Caves without one are absent rather than counted as z
 
 ## The whole registry, explored
 
-Under **Statistics** in the sidebar, four screens ask questions of the registry itself rather
+Under **Statistics** in the sidebar, five screens ask questions of the registry itself rather
 than of one cave or one page of caves.
 
 | Screen | What it answers |
@@ -319,9 +319,14 @@ than of one cave or one page of caves.
 | **Correlations** | How two measurements move together — slope, R², and the correlation itself |
 | **Regions** | How many caves stand under each region |
 | **Categories** | How one measurement compares across cave types, or across rock types |
+| **Compare caves** | How up to twelve caves you choose look beside each other |
 
-The first three take the same narrowings — cave type, rock type, region — and **Categories**,
-which is itself grouped by type, takes the region. The whole question lives in the address, so a
+The first four take the same narrowings: an **area**, the **cave type**, the **rock type** and the
+**region**. The area is one of the areas on your map, and it holds the caves placed under it. Beside
+each cave type, rock and region stands a number: how many caves you may read would be left if you
+picked it, with your other choices as they are. The number beside a region counts only the caves you
+may place exactly, so it can be smaller than what you see after picking it. A region that is not in
+the list can still be typed; it has to match exactly. The whole question lives in the address, so a
 link reproduces exactly what you were looking at. The first three save what they are currently
 showing as a spreadsheet; the file is the same answer, not a second one.
 
@@ -334,11 +339,27 @@ holds and how many of them record the measurement, caves with no type recorded i
 enough to read off. It is kept rather than dropped, so the counts still add up to the caves in
 scope.
 
-Three of the measurements are read from the cave's survey instead of from its record: how evenly its
-passages point in every direction, its **fractal dimension** and its **conductance exponent**. The last
-two exist only for a cave where somebody ran that analysis
-([Karst analyses](karst-analyses.md)), and only a run with the values the form first offers is counted,
-because figures worked out with different values cannot be compared.
+The list of measurements has three parts:
+
+- **From the cave's record**: what somebody typed in, such as the surveyed length and the depth.
+- **Passage network**: what the survey says about how the passages join, such as the independent
+  loops, the junctions and how evenly the passages point in every direction. The **fractal
+  dimension** and the **conductance exponent** are here too; they exist only for a cave where
+  somebody ran that analysis ([Karst analyses](karst-analyses.md)), and only a run with the values
+  the form first offers is counted, because figures worked out with different values cannot be
+  compared.
+- **Measured from the survey**: the length and the vertical extent of the survey, how steep, flat or
+  straight the cave is, and the middle width, height and cross-section of its passages. A cave whose
+  position is closed to you is counted as one without these measurements, because its own page does
+  not show you them either. A cave with only a drawn centerline has none of them here.
+
+**Compare caves** is for a few caves you already have in mind. Choose up to twelve and you get a small
+diagram of which way the passages of each one run, and a table with every measurement of each. All the
+diagrams are drawn against the same rings, so a longer petal in one cave really is a larger part of
+its passage than a shorter one in another; one switch turns them all from length to number of legs. A
+dash in the table is a measurement the cave does not have or that you may not see. The address holds
+the chosen caves, so you can send the comparison to somebody else. They see what their own access
+allows, and the page says how many of the caves it could not show them.
 
 Read the sentences these screens print, because they are doing real work:
 
@@ -348,9 +369,13 @@ Read the sentences these screens print, because they are doing real work:
 - **A missing relationship is stated, not drawn.** If there are too few pairs to fit anything, or
   no range to fit across, you get a sentence saying which of those it was and no chart at all. A
   line through two points is not a relationship.
-- **The correlation chart draws a fit and no caves.** No individual cave is plotted; the line is
-  drawn across the range of the horizontal measurement, which can be wider than the pairs the fit
-  actually used. The page says so where you can see it.
+- **The correlation chart draws the caves behind the line.** Each point is a cave you may read that
+  has both measurements; point at one to see its name and its two figures. The line runs from the
+  first of them to the last. On a very large registry only 5,000 points are drawn, picked evenly,
+  and the page says so. The line and its figures are still taken over every cave.
+- **A fit over part of the caves says so.** The two fits beside a distribution are taken over at most
+  20,000 caves, picked evenly. Where there are more, the page and the saved file say how many were
+  used. Everything else on the page is over every cave.
 - **The regional breakdown does not add up, on purpose.** The total counts caves you may read;
   the rows count caves you may also *place*. When the rows fall short, a sentence says by how many
   — and which regions those caves stand under is precisely what is being withheld. There is no
