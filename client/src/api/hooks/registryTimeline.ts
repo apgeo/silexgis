@@ -16,8 +16,10 @@ export type RegistryTimelineParams = NonNullable<
   paths['/api/v1/stats/registry/timeline']['get']['parameters']['query']
 >;
 
-export function useRegistryTimeline(params: RegistryTimelineParams) {
+/** Not asked while `enabled` is false: an area, cave or group still to be chosen is no question yet. */
+export function useRegistryTimeline(params: RegistryTimelineParams, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: queryKeys.registryTimeline(params),
     queryFn: () => unwrap(api.GET('/api/v1/stats/registry/timeline', { params: { query: params } })),
     placeholderData: keepPreviousData,

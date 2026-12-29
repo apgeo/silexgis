@@ -64,8 +64,8 @@ export default function RegistryTimelinePage() {
   const apply = (next: RegistryTimelineFilter) => setSearchParams(writeRegistryTimelineFilter(next));
 
   const query = useMemo(() => registryTimelineQuery(filter), [filter]);
-  const { data, isError, error, isPlaceholderData, refetch } = useRegistryTimeline(query);
   const choosing = filter.kind !== 'registry' && filter.id === undefined;
+  const { data, isError, error, isPlaceholderData, refetch } = useRegistryTimeline(query, !choosing);
 
   const pickerLabel = t(`registryTimeline.scope.${filter.kind}`);
   const pick = (value: string | string[] | null) =>
@@ -121,7 +121,7 @@ export default function RegistryTimelinePage() {
       </Card>
 
       <ReadFailedAlert
-        isError={isError}
+        isError={isError && !choosing}
         error={error}
         held={data !== undefined && !isPlaceholderData}
         onRetry={refetch}

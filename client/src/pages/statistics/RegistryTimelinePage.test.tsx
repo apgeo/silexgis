@@ -7,7 +7,7 @@ import { ApiError } from '../../api/client.ts';
 import type { RegistryTimeline } from '../../api/hooks.ts';
 
 const { read } = vi.hoisted(() => ({ read: vi.fn() }));
-vi.mock('../../api/hooks.ts', () => ({ useRegistryTimeline: (params: unknown) => read(params) }));
+vi.mock('../../api/hooks.ts', () => ({ useRegistryTimeline: (params: unknown, enabled?: boolean) => read(params, enabled) }));
 
 // Which things may be picked is the pickers' own business; what this page does with a choice is not.
 vi.mock('../../components/selector/ObjectSelector.tsx', () => ({
@@ -89,7 +89,7 @@ describe('exploration over time', () => {
   it('shows no series of caves for one cave', () => {
     read.mockReturnValue(answered({ ...timeline, discovered: null, registered: null }));
     renderPage('?caveId=c1');
-    expect(read).toHaveBeenLastCalledWith({ caveId: 'c1' });
+    expect(read).toHaveBeenLastCalledWith({ caveId: 'c1' }, true);
     expect(screen.queryByTestId('registry-timeline-discovered')).not.toBeInTheDocument();
     expect(screen.queryByTestId('registry-timeline-registered')).not.toBeInTheDocument();
     expect(screen.getByTestId('chart-timeline-trips')).toBeInTheDocument();
@@ -105,10 +105,12 @@ describe('exploration over time', () => {
     // The registry's own figures under the heading of an area not chosen yet would be a wrong answer.
     expect(screen.getByText('Choose what to show above.')).toBeInTheDocument();
     expect(screen.queryByTestId('chart-timeline-trips')).not.toBeInTheDocument();
+    // Nor are they asked for.
+    expect(read).toHaveBeenLastCalledWith({}, false);
 
     fireEvent.click(screen.getByTestId(picker));
     expect(screen.getByTestId('location')).toHaveTextContent(search);
-    expect(read).toHaveBeenLastCalledWith(query);
+    expect(read).toHaveBeenLastCalledWith(query, true);
     expect(screen.getByTestId('chart-timeline-trips')).toBeInTheDocument();
   });
 
