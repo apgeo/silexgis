@@ -74,6 +74,10 @@ export const PIPELINE_REQUEST_ERROR_KEYS: Record<string, string> = {
   'pipeline_project.source_ambiguous': 'pipelines.link.refusals.sourceAmbiguous',
   'pipeline_project.not_hosted': 'pipelines.link.refusals.notHosted',
   'pipeline_project.protection_needs_drafts': 'pipelines.link.protectBranchLater',
+  // A build's file saved as a document of the cave.
+  'pipeline_artefact.not_found': 'pipelines.fileNoLongerThere',
+  'pipeline_artefact.not_an_output': 'pipelines.saveDocument.refusals.notAnOutput',
+  'pipeline_artefact.document_not_found': 'pipelines.saveDocument.refusals.documentNotFound',
   'pipeline.git_server_address': 'pipelines.link.refusals.gitServerAddress',
   'git_server.not_enabled': 'gitAccess.problems.serverNotEnabled',
   'git_server.unreachable': 'gitAccess.problems.unreachable',

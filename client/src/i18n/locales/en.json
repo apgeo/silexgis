@@ -9667,6 +9667,28 @@
     "fileSize": "{{kind}}, {{size}}",
     "fileLarge": "A large file: it is loaded into the browser before it is saved.",
     "fileGone": "This file is no longer stored.",
+    "saveDocument": {
+      "action": "Save as a document of the cave",
+      "actionOf": "Save {{file}} as a document of the cave",
+      "title": "Save {{file}} as a document",
+      "ofCave": "It becomes a document of the cave {{cave}}.",
+      "documentTitle": "Title of the document",
+      "revisionOf": "Add a revision to “{{title}}”, saved on {{date}}",
+      "another": "Make another document",
+      "sameFile": "That document already holds this very file.",
+      "private": "The location of a cave this repository covers is protected, so the document is private to its owner and is not listed on the cave's page.",
+      "create": "Save",
+      "addRevision": "Add the revision",
+      "outcome": {
+        "created": "Saved as a new document.",
+        "revised": "Saved as a new revision of the document.",
+        "unchanged": "The document already held this very file."
+      },
+      "refusals": {
+        "notAnOutput": "Only a file the build compiled can be saved as a document.",
+        "documentNotFound": "The document this file was saved to is gone, or you may not change it. Look again and choose."
+      }
+    },
     "fileKind": {
       "therion": {
         "output": "output",

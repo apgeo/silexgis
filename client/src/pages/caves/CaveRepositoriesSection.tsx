@@ -20,6 +20,7 @@ import {
   Tooltip,
   Typography,
 } from 'antd';
+import { FileAddOutlined } from '@ant-design/icons';
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -61,6 +62,7 @@ import { RepositoryPublishing, RepositorySlots, RepositoryTargets } from '../../
 import { PipelineLinkedOn } from '../../components/pipelines/TargetCaveCell.tsx';
 import HandOverDialog from './HandOverDialog.tsx';
 import RepositoryLinkDialog from './RepositoryLinkDialog.tsx';
+import SaveOutputDialog from './SaveOutputDialog.tsx';
 import { PIPELINE_FILE_NAME, latestFromFile } from './pipelineFile.ts';
 import { HOSTED_POLL_ERROR_KEYS, hostedLooksEmpty } from './hostedLink.ts';
 import { configurationOf } from '../../components/pipelines/pipelineDefinition.ts';
@@ -1083,6 +1085,7 @@ function RunFiles({ runId }: { runId: string }) {
   const queryClient = useQueryClient();
   const { data: files, isError } = usePipelineArtefacts(runId, true);
   const [loading, setLoading] = useState<string | null>(null);
+  const [saving, setSaving] = useState<PipelineArtefact | null>(null);
 
   const save = async (file: PipelineArtefact) => {
     setLoading(file.id);
@@ -1135,7 +1138,21 @@ function RunFiles({ runId }: { runId: string }) {
                 );
                 return (
                   <Flex key={file.id} vertical gap={0}>
-                    <Tooltip title={file.available ? t('pipelines.fileDownload') : t('pipelines.fileGone')}>{button}</Tooltip>
+                    <Flex gap={2}>
+                      <Tooltip title={file.available ? t('pipelines.fileDownload') : t('pipelines.fileGone')}>{button}</Tooltip>
+                      {file.maySaveAsDocument && file.available && (
+                        <Tooltip title={t('pipelines.saveDocument.action')}>
+                          <Button
+                            size="small"
+                            type="text"
+                            icon={<FileAddOutlined />}
+                            aria-label={t('pipelines.saveDocument.actionOf', { file: file.fileName })}
+                            onClick={() => setSaving(file)}
+                            data-testid={`pipeline-save-file-${file.id}`}
+                          />
+                        </Tooltip>
+                      )}
+                    </Flex>
                     {large && (
                       <Typography.Text type="warning" data-testid={`pipeline-file-large-${file.id}`}>
                         {t('pipelines.fileLarge')}
@@ -1148,6 +1165,7 @@ function RunFiles({ runId }: { runId: string }) {
           </Flex>
         ))
       )}
+      {saving && <SaveOutputDialog runId={runId} file={saving} onClose={() => setSaving(null)} />}
     </Flex>
   );
 }

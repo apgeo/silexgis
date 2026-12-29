@@ -17,6 +17,9 @@ export type PipelineStepLogPiece = components['schemas']['PipelineStepLogDto'];
 export type PipelineProjectRights = components['schemas']['PipelineProjectRightsDto'];
 export type PipelineLinkOptions = components['schemas']['PipelineLinkOptionsDto'];
 export type PipelineArtefact = components['schemas']['PipelineArtefactDto'];
+export type PipelineOutputDocument = components['schemas']['PipelineOutputDocumentOfferDto'];
+export type PipelineOutputSaved = components['schemas']['PipelineOutputSavedDto'];
+export type SavePipelineOutput = components['schemas']['SavePipelineOutputRequest'];
 export type PipelineStepResources = components['schemas']['PipelineStepResourcesDto'];
 export type PipelineQueue = components['schemas']['PipelineQueueDto'];
 export type PipelineAdminBuilds = components['schemas']['PipelineAdminBuildsDto'];
@@ -446,6 +449,44 @@ export function usePipelineArtefacts(runId: string, enabled: boolean) {
     queryFn: () =>
       unwrap(api.GET('/api/v1/pipeline-runs/{runId}/artefacts', { params: { path: { runId } } })),
     enabled,
+  });
+}
+
+/**
+ * What saving a build's compiled file as a document of its cave would make, and the document the
+ * same output was saved to before. Read afresh each time the dialog opens: a cave protected since,
+ * or another saving, changes the answer.
+ */
+export function usePipelineOutputDocument(runId: string, artefactId: string) {
+  return useQuery({
+    queryKey: queryKeys.pipelineOutputDocument(runId, artefactId),
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/pipeline-runs/{runId}/artefacts/{artefactId}/document', { params: { path: { runId, artefactId } } }),
+      ),
+    staleTime: 0,
+    gcTime: 0,
+    retry: retryUnlessRefused,
+  });
+}
+
+/** Saves a build's compiled file as a document of its cave, or as a revision of the one it was saved to before. */
+export function useSavePipelineOutput(runId: string, artefactId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SavePipelineOutput) =>
+      unwrap(
+        api.POST('/api/v1/pipeline-runs/{runId}/artefacts/{artefactId}/document', {
+          params: { path: { runId, artefactId } },
+          body,
+        }),
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['documents'] });
+      void queryClient.invalidateQueries({ queryKey: ['attachments'] });
+    },
+    // Refused because the document it was saved to is gone or the caller's right is: the offer is asked again.
+    onError: () => void queryClient.invalidateQueries({ queryKey: queryKeys.pipelineOutputDocument(runId, artefactId) }),
   });
 }
 

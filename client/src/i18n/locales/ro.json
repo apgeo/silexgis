@@ -9667,6 +9667,28 @@
     "fileSize": "{{kind}}, {{size}}",
     "fileLarge": "Fișier mare: se încarcă întâi în browser și abia apoi se salvează.",
     "fileGone": "Fișierul nu mai este păstrat.",
+    "saveDocument": {
+      "action": "Salvează ca document al peșterii",
+      "actionOf": "Salvează {{file}} ca document al peșterii",
+      "title": "Salvează {{file}} ca document",
+      "ofCave": "Devine un document al peșterii {{cave}}.",
+      "documentTitle": "Titlul documentului",
+      "revisionOf": "Adaugă o revizie la „{{title}}”, salvat la {{date}}",
+      "another": "Fă alt document",
+      "sameFile": "Documentul conține deja exact acest fișier.",
+      "private": "Localizarea unei peșteri cuprinse în acest depozit este protejată, așa că documentul îl vede doar proprietarul lui și nu apare pe pagina peșterii.",
+      "create": "Salvează",
+      "addRevision": "Adaugă revizia",
+      "outcome": {
+        "created": "Salvat ca document nou.",
+        "revised": "Salvat ca revizie nouă a documentului.",
+        "unchanged": "Documentul conținea deja exact acest fișier."
+      },
+      "refusals": {
+        "notAnOutput": "Doar un fișier compilat de construire poate fi salvat ca document.",
+        "documentNotFound": "Documentul în care a fost salvat acest fișier nu mai există sau nu ai voie să îl modifici. Uită-te din nou și alege."
+      }
+    },
     "fileKind": {
       "therion": {
         "output": "rezultat",

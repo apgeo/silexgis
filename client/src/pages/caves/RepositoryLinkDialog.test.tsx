@@ -606,7 +606,7 @@ describe('the repository dialog, where the installation runs a git server of its
         repositoryUrl: 'https://git.example.invalid/silexgis/invented-cave.git',
         username: null,
         hasToken: false,
-        hosted: { name: 'invented-cave', cloneUrl: 'https://git.example.invalid/silexgis/invented-cave.git', protectBranch: false, pushers: 2 },
+        hosted: { name: 'invented-cave', cloneUrl: 'https://git.example.invalid/silexgis/invented-cave.git', protectBranch: false, pushers: 2, tagPublications: true },
       }),
     );
     expect(screen.queryByTestId('pipeline-source')).toBeNull();
@@ -624,7 +624,7 @@ describe('the repository dialog, where the installation runs a git server of its
   it('shows who may push the branch as a switch that cannot be used yet, and says when it will be', () => {
     open(
       project({
-        hosted: { name: 'invented-cave', cloneUrl: 'https://git.example.invalid/silexgis/invented-cave.git', protectBranch: false, pushers: 2 },
+        hosted: { name: 'invented-cave', cloneUrl: 'https://git.example.invalid/silexgis/invented-cave.git', protectBranch: false, pushers: 2, tagPublications: true },
       }),
     );
     const row = screen.getByTestId('pipeline-protect-branch');
@@ -637,7 +637,7 @@ describe('the repository dialog, where the installation runs a git server of its
     open(
       project({
         can: rights(false),
-        hosted: { name: 'invented-cave', cloneUrl: 'https://git.example.invalid/silexgis/invented-cave.git', protectBranch: false, pushers: 0 },
+        hosted: { name: 'invented-cave', cloneUrl: 'https://git.example.invalid/silexgis/invented-cave.git', protectBranch: false, pushers: 0, tagPublications: true },
       }),
     );
     expect(screen.queryByTestId('pipeline-protect-branch')).toBeNull();
