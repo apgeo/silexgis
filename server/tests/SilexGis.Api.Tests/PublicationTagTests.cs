@@ -40,6 +40,8 @@ public sealed class PublicationTagTests(PostgresFixture postgres) : IAsyncLifeti
         caveId = await world.Rights.CreateCaveAsync();
         repository = world.Unique("tagged");
         linkId = await world.HostedLinkAsync(caveId, repository);
+        await world.Rights.AddAsync("publisher", GlobalRoles.Editor);
+        await MayPublishAsync(linkId);
     }
 
     public ValueTask DisposeAsync() => world.DisposeAsync();
@@ -59,7 +61,7 @@ public sealed class PublicationTagTests(PostgresFixture postgres) : IAsyncLifeti
         var tag = world.Server.TagsOf(repository).ShouldHaveSingleItem();
         (tag.Name, tag.Commit).ShouldBe((PublicationTags.NameOf(linkId, number), FirstCommit));
         var cave = await world.DbAsync(db => db.Features.Where(f => f.Id == caveId).Select(f => f.Name!).SingleAsync());
-        var email = await world.DbAsync(db => db.Users.Where(u => u.Id == world["owner"].Id).Select(u => u.Email!).SingleAsync());
+        var email = await world.DbAsync(db => db.Users.Where(u => u.Id == world["publisher"].Id).Select(u => u.Email!).SingleAsync());
         foreach (var text in new[] { cave, email, email.Split('@')[0], "Hosted survey", caveId.ToString("N"), linkId.ToString("N") })
         {
             (tag.Name + tag.Message).ShouldNotContain(text, Case.Insensitive);
@@ -136,7 +138,7 @@ public sealed class PublicationTagTests(PostgresFixture postgres) : IAsyncLifeti
     {
         (await HostedAsync()).GetProperty("tagPublications").GetBoolean().ShouldBeTrue("on unless somebody says otherwise");
         await world.Rights.AddAsync("watcher", GlobalRoles.Viewer);
-        await world.Rights.GrantOnLinkAsync(linkId, (world["watcher"].Id, "read, write"));
+        await world.Rights.GrantOnLinkAsync(linkId, (world["watcher"].Id, "read, write"), (world["publisher"].Id, "read, share"));
         (await SwitchAsync(world["watcher"].Client, false)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
 
         // Queued while on, and switched off before it was written: none is written.
@@ -162,6 +164,7 @@ public sealed class PublicationTagTests(PostgresFixture postgres) : IAsyncLifeti
     public async Task A_repository_elsewhere_gets_no_tag()
     {
         linkId = (await world.Rights.LinkAsync(caveId, world.Rights.Repository().Url)).GetProperty("id").GetGuid();
+        await MayPublishAsync(linkId);
         (await world.DbAsync(db => db.PipelineProjects.Where(p => p.Id == linkId).Select(p => p.TagPublications).SingleAsync())).ShouldBeTrue();
 
         var number = await PublishAsync(await ReleaseAsync(FirstCommit));
@@ -184,7 +187,7 @@ public sealed class PublicationTagTests(PostgresFixture postgres) : IAsyncLifeti
 
     private async Task<int> PublishAsync(int release)
     {
-        var asked = await Owner.PostAsJsonAsync(
+        var asked = await world["publisher"].Client.PostAsJsonAsync(
             $"/api/v1/pipeline-projects/{linkId}/publications", new { release, targets = (string[]?)null, rollback = false, acknowledge = (string[]?)null });
         asked.StatusCode.ShouldBe(HttpStatusCode.Accepted, await asked.Content.ReadAsStringAsync());
         var number = (await asked.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("number").GetInt32();
@@ -192,6 +195,9 @@ public sealed class PublicationTagTests(PostgresFixture postgres) : IAsyncLifeti
         (await PublicationAsync(number)).Status.ShouldBe(PipelinePublicationStatus.Applied);
         return number;
     }
+
+    /// <summary>Publishing is given by a rule on the link, not by owning it.</summary>
+    private Task MayPublishAsync(Guid link) => world.Rights.GrantOnLinkAsync(link, (world["publisher"].Id, "read, share"));
 
     private Task<PipelinePublication> PublicationAsync(int number) =>
         world.DbAsync(db => db.PipelinePublications.AsNoTracking().SingleAsync(p => p.PipelineProjectId == linkId && p.Number == number));

@@ -134,11 +134,13 @@ public sealed class PipelineOutputDocumentTests(PostgresFixture postgres) : IAsy
     [Fact]
     public async Task It_takes_seeing_the_build_changing_the_cave_and_making_documents()
     {
-        var caveId = await world.CreateCaveAsync();
+        // A cave only those given it read, so that somebody given nothing does not see the build.
+        var caveId = await world.CreateCaveAsync(visibility: "private");
         var linkId = await LinkAsync(caveId);
         var (runId, plan) = await BuiltAsync(linkId);
         await world.AddAsync("stranger", GlobalRoles.Viewer);
         await world.AddAsync("watcher", GlobalRoles.Viewer);
+        await world.GrantOnCaveAsync(caveId, (world["watcher"].Id, "read", "allow"));
         await world.GrantOnLinkAsync(linkId, (world["watcher"].Id, "read"));
 
         (await PostAsync(world.Anonymous, runId, plan, new { })).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
