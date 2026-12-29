@@ -399,7 +399,7 @@ public sealed class PipelineFileBuildTests : IAsyncLifetime, IDisposable, IClass
         var run = await RunAsync(runId);
         run.Status.ShouldBe(PipelineStatus.Succeeded, run.ErrorCode);
         run.ReleaseId.ShouldNotBeNull();
-        var answer = await owner.GetFromJsonAsync<JsonElement>($"/api/v1/pipeline-projects/{projectId}/runs/{runId}");
+        var answer = await owner.GetFromJsonAsync<JsonElement>($"/api/v1/pipeline-runs/{runId}");
         var checks = answer.GetProperty("checks").EnumerateArray().ToList();
         checks.Select(c => (c.GetProperty("check").GetString(), c.GetProperty("targetId").GetString(), c.GetProperty("outcome").GetString(), c.GetProperty("holdsBack").GetBoolean()))
             .ShouldBe([("quality.therion-log", "survey", outcome, outcome == "failed"), ("quality.survey-model", "survey", "not-made", false)]);
