@@ -137,6 +137,9 @@ describe('the catchment card', () => {
 
     fireEvent.click(screen.getByTestId('catchment-save'));
     expect(state.form.props!.initial.locationProtected).toBe(true);
+    // The size would point whoever may read the feature at the place.
+    expect(state.form.props!.initial.description).not.toMatch(/km²|1[.,]23|ha\b/);
+    expect(state.form.props!.initial.description).toContain('hollows kept');
     expect(state.form.props!.initial.featureTypeId).toBe(7);
     const values: FeatureAttributeValues = {
       name: 'Kept', featureTypeId: 7, description: null, visibility: 'private',
@@ -148,6 +151,13 @@ describe('the catchment card', () => {
     expect(state.create).toHaveBeenCalledWith(
       expect.objectContaining({ kind: 'generic', featureTypeId: 7, geometry: catchment.outline, locationProtected: true }),
     );
+  });
+
+  it('writes the size into the description of an unprotected one', () => {
+    state.answer.data = catchment;
+    show();
+    ask({ longitude: 1.5, latitude: 1.5 });
+    expect(state.form.props!.initial.description).toContain('1.23 km²');
   });
 
   it('offers no saving to a reader who may not create features', () => {

@@ -126,7 +126,8 @@ obiecte, iar obiectul este al tău: îl numești, îl descrii și îl partajezi 
 - **Conturul unui bazin duce la locul pentru care a fost desenat.** De aceea, pentru un obiect pe
   care nu îl poți localiza exact, răspunsul este același ca pentru unul care nu există. Când poziția
   obiectului este protejată și tu îl poți localiza, cardul te avertizează, iar un contur salvat
-  pornește cu propria poziție protejată. Lasă-l așa.
+  pornește cu propria poziție protejată și cu o descriere fără mărimea lui, care ar arăta spre acel loc.
+  Lasă-l așa.
 - Rulările, imaginile și bazinele sunt pentru conturi autentificate. Nu sunt exportate niciodată și
   nu apar niciodată pe un link partajat. Un bazin salvat ca obiect este un obiect ca oricare altul
   și urmează regulile lui.

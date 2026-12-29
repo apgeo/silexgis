@@ -251,6 +251,11 @@ function Review({
               {t('terrainSearch.accept.protected')}
             </Checkbox>
           </Flex>
+          {given.locationProtected && !entrances && (
+            <Typography.Text type="secondary" className="hint-text" data-testid="terrain-accept-protected-hint">
+              {t('terrainSearch.accept.protectedHint')}
+            </Typography.Text>
+          )}
         </Card>
       )}
       <Row gutter={[16, 16]}>

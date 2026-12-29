@@ -126,6 +126,10 @@ It gets the **visibility**, **caving group** and **protection** chosen in the pa
 Visibility starts as *private*. From then on it is a feature like any other: you can rename it, correct
 its outline, or delete it.
 
+**A protected sinkhole is accepted without its depth and diameter.** Somebody who may read the
+sinkhole, but not see where it is, could otherwise make the same search and find it by them. If you
+type them in later, everybody who may read the feature sees them.
+
 ### Undoing
 
 **N** on an accepted candidate deletes the feature made from it, and the candidate becomes undecided

@@ -476,6 +476,37 @@ public sealed class TerrainSearchTests : IAsyncLifetime, IDisposable
     }
 
     [Fact]
+    public async Task A_protected_sinkhole_keeps_no_figure_that_a_search_of_the_same_ground_would_find_it_by()
+    {
+        var id = await SearchAsync(reviewer, Depressions(await AreaAsync()));
+        var candidates = await CandidatesAsync(reviewer, id);
+        await PostAsync(reviewer, $"{Url}/{id}/accept", AcceptAs("authenticated", true, Id(candidates[1])));
+        var featureId = (await CandidatesAsync(reviewer, id))[1].GetProperty("featureId").GetGuid();
+        var figures = new[] { "depthM", "areaM2", "roundness", "score", "depth_m", "diameter_m" };
+
+        // Whoever may read it and not place it learns that it was imported, by whom and when, and
+        // is told nothing of what the search measured or which of its candidates it was.
+        var read = (await FlowGround.OkAsync(reader.GetAsync($"/api/v1/features/{featureId}"))).GetProperty("feature");
+        read.GetProperty("geometry").ValueKind.ShouldBe(JsonValueKind.Null);
+        var told = await FlowGround.OkAsync(reader.GetAsync($"/api/v1/features/{featureId}/import-provenance"));
+        told.GetProperty("sourceProperties").ValueKind.ShouldBe(JsonValueKind.Null);
+        told.GetProperty("batch").GetProperty("source").GetString().ShouldBe("terrainSearch");
+
+        // Whoever may place it is told which search and candidate, and no figure either.
+        var mine = await FlowGround.OkAsync(reviewer.GetAsync($"/api/v1/features/{featureId}/import-provenance"));
+        mine.GetProperty("sourceProperties").GetProperty("terrainSearchId").GetGuid().ShouldBe(id);
+        mine.GetProperty("sourceProperties").GetProperty("candidate").GetInt32().ShouldBe(2);
+        foreach (var figure in figures)
+        {
+            read.GetRawText().ShouldNotContain($"\"{figure}\"");
+            told.GetRawText().ShouldNotContain($"\"{figure}\"");
+            mine.GetRawText().ShouldNotContain($"\"{figure}\"");
+        }
+
+        await PostAsync(reviewer, $"{Url}/{id}/undo", new { });
+    }
+
+    [Fact]
     public async Task Accepting_needs_the_right_to_create_the_feature_and_an_account_whose_uploads_land_at_once()
     {
         var area = await AreaAsync();

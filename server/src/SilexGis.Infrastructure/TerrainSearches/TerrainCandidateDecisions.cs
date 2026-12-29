@@ -143,7 +143,9 @@ public sealed class TerrainCandidateDecisions(
             {
                 FeatureTypeId = typeId,
                 Geom = search.Kind == TerrainSearchKind.Entrances ? candidate.LowestPoint : candidate.Outline,
-                Properties = search.Kind == TerrainSearchKind.Entrances ? "{}" : SinkholeProperties(candidate),
+                Properties = search.Kind == TerrainSearchKind.Entrances || options.LocationProtected
+                    ? "{}"
+                    : SinkholeProperties(candidate),
                 OwnerUserId = ctx.UserId,
                 CavingGroupId = options.CavingGroupId,
                 Visibility = options.Visibility,
@@ -324,6 +326,10 @@ public sealed class TerrainCandidateDecisions(
         new(NothingToUndoCode, "Nothing accepted from this search is left to take back.");
 
     /// <summary>The two figures the sinkhole form keeps; the diameter is that of a circle of the same area.</summary>
+    /// <remarks>
+    /// Left out of a sinkhole accepted as protected. Whoever may read it sees its properties, and
+    /// may be able to search the same elevation: the depth and the width would pick it out of the list.
+    /// </remarks>
     private static string SinkholeProperties(TerrainCandidate candidate) =>
         JsonSerializer.Serialize(new Dictionary<string, double>
         {
@@ -332,6 +338,10 @@ public sealed class TerrainCandidateDecisions(
         });
 
     /// <summary>Where a feature came from, kept on its import line after the search itself is gone.</summary>
+    /// <remarks>
+    /// How the search was made and which of its candidates this was, and nothing that was measured
+    /// of the candidate: its figures would find it again in another search of the same ground.
+    /// </remarks>
     private static string Provenance(TerrainSearch search, TerrainCandidate candidate) =>
         JsonSerializer.Serialize(
             new
@@ -343,10 +353,6 @@ public sealed class TerrainCandidateDecisions(
                 search.ResolutionM,
                 search.CellMeters,
                 search.ToolVersion,
-                candidate.DepthM,
-                candidate.AreaM2,
-                candidate.Roundness,
-                candidate.Score,
             },
             JsonSerializerOptions.Web);
 }

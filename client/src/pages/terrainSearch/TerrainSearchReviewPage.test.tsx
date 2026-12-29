@@ -155,6 +155,13 @@ describe('what the list says', () => {
     expect(screen.getByText(i18n.t('terrainSearch.entrancesCaveat'))).toBeInTheDocument();
   });
 
+  it('says what a protected sinkhole is accepted without', () => {
+    show(inventedSearch(), three());
+    expect(screen.queryByTestId('terrain-accept-protected-hint')).toBeNull();
+    fireEvent.click(screen.getByTestId('terrain-accept-protected'));
+    expect(screen.getByTestId('terrain-accept-protected-hint')).toHaveTextContent('Depth and diameter are then left empty');
+  });
+
   it('says a search is not there without saying whose it is', () => {
     show(null);
     expect(screen.getByTestId('terrain-review-missing')).toBeInTheDocument();

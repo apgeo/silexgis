@@ -127,6 +127,10 @@ Primește **vizibilitatea**, **grupul** și **protecția** alese în panoul de d
 Vizibilitatea pornește de la *privat*. De atunci este un obiect ca oricare altul: îl poți redenumi, îi
 poți corecta conturul sau îl poți șterge.
 
+**O dolină protejată este acceptată fără adâncime și diametru.** Altfel, cineva care poate citi
+dolina, dar nu poate vedea unde este, ar putea face aceeași căutare și ar găsi-o după ele. Dacă le
+scrii mai târziu, le vede oricine poate citi obiectul.
+
 ### Anularea
 
 **N** pe un candidat acceptat șterge obiectul creat din el, iar candidatul este din nou de hotărât.

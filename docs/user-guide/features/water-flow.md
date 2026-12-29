@@ -126,7 +126,8 @@ features, and the feature is yours to name, describe and share.
 - **A catchment outline leads to the place it was drawn for.** So for a feature you may not place
   exactly the answer is the same as for one that does not exist. When the feature's location is
   protected and you may place it, the card warns you, and a saved outline starts with its own
-  location protected. Leave it so.
+  location protected and with a description that leaves out its size, which would point at the place.
+  Leave it so.
 - Runs, pictures and catchments are for signed-in accounts. They are never exported and never on a
   shared link. A catchment saved as a feature is a feature like any other, and follows the rules of
   one.

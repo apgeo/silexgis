@@ -14627,6 +14627,7 @@
       "title": "Accepted candidates become sinkholes with",
       "titleEntrances": "Accepted candidates become exploration points with",
       "protected": "Protect the exact location",
+      "protectedHint": "Depth and diameter are then left empty: somebody who may read the sinkhole, but not see where it is, could find it by them.",
       "groupMissing": "Choose the group that may see what you accept.",
       "notAllowed": "Your account may not create features, so it cannot accept candidates."
     },
@@ -14818,6 +14819,7 @@
       "save": "Save as a feature",
       "name": "Surface catchment",
       "description": "Surface catchment from the shape of the ground: {{size}}, {{cell}} cells, {{hollows}}. Water underground may take another way.",
+      "descriptionProtected": "Surface catchment from the shape of the ground: {{cell}} cells, {{hollows}}. Water underground may take another way.",
       "failed": "The catchment could not be worked out.",
       "refusals": {
         "not_covered": "No water-flow run covers this place yet. Ask for one over an area that holds it, on the Water flow page.",

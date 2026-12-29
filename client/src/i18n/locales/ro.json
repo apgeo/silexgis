@@ -14629,6 +14629,7 @@
       "title": "Candidații acceptați devin doline cu",
       "titleEntrances": "Candidații acceptați devin puncte de explorare cu",
       "protected": "Protejează locația exactă",
+      "protectedHint": "Adâncimea și diametrul rămân atunci necompletate: cineva care poate citi dolina, dar nu poate vedea unde este, ar putea-o găsi după ele.",
       "groupMissing": "Alege grupul care poate vedea ce accepți.",
       "notAllowed": "Contul tău nu poate crea obiecte, deci nu poate accepta candidați."
     },
@@ -14820,6 +14821,7 @@
       "save": "Salvează ca obiect",
       "name": "Bazin de suprafață",
       "description": "Bazin de suprafață din forma reliefului: {{size}}, celule de {{cell}}, {{hollows}}. Apa subterană poate avea alt drum.",
+      "descriptionProtected": "Bazin de suprafață din forma reliefului: celule de {{cell}}, {{hollows}}. Apa subterană poate avea alt drum.",
       "failed": "Bazinul nu a putut fi calculat.",
       "refusals": {
         "not_covered": "Nicio rulare a scurgerii apei nu acoperă încă acest loc. Cere una pentru o zonă care îl cuprinde, în pagina Scurgerea apei.",
