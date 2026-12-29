@@ -186,6 +186,84 @@ public sealed class ShellRunnerTests : IAsyncDisposable
         await Should.ThrowAsync<OperationCanceledException>(() => OpenAsync(ct: stop.Token));
     }
 
+    /// <summary>The runner has another account and the same group: what it writes in is the group's, and what the commands may write is told to it.</summary>
+    [Fact]
+    public async Task A_job_is_open_to_the_runners_group_and_says_how_much_may_be_written()
+    {
+        fake.Start();
+        using var runner = await OpenAsync();
+        var job = runner.MakeJob();
+        if (!OperatingSystem.IsWindows())
+        {
+            foreach (var folder in (string[])[job, Path.Combine(job, "run"), Path.Combine(job, "run", "out"), Path.Combine(job, "run", "tmp")])
+            {
+                File.GetUnixFileMode(folder).ShouldBe((UnixFileMode)Convert.ToInt32("770", 8), folder);
+            }
+        }
+
+        (await runner.RunAsync(job, "true", 5, _ => { }, Ct)).ShouldBe(new ShellOutcome(0, null));
+
+        File.ReadAllText(Path.Combine(job, "bytes")).ShouldBe("536870912");
+        File.ReadAllText(Path.Combine(job, "entries")).ShouldBe("50000");
+    }
+
+    [Fact]
+    public async Task What_the_runner_ended_for_writing_too_much_says_so_without_a_report()
+    {
+        fake.TooMuch = true;
+        fake.Report = null;
+        fake.Start();
+        using var runner = await OpenAsync();
+
+        (await runner.RunAsync(runner.MakeJob(), "true", 5, _ => { }, Ct)).ShouldBe(new ShellOutcome(1, null, Reported: false, TooMuch: true));
+    }
+
+    /// <summary>A log no one may read keeps nobody waiting, and one grown with nothing in it is not read to its end.</summary>
+    [Fact]
+    public async Task A_log_that_cannot_be_read_or_has_no_end_does_not_hold_the_step()
+    {
+        const long Grown = 256L * 1024 * 1024;
+        var log = string.Empty;
+        // While the commands run, so that the runner's own writing of the log is over.
+        fake.Endless = true;
+        fake.Start();
+        using var runner = await OpenAsync();
+        foreach (var grown in (bool[])[false, true])
+        {
+            if (!grown && OperatingSystem.IsWindows())
+            {
+                continue;
+            }
+
+            var job = runner.MakeJob();
+            log = Path.Combine(job, "log");
+            using var stop = new CancellationTokenSource();
+            long printed = 0;
+            var running = runner.RunAsync(job, "true", 5, text => printed += text.Length, stop.Token);
+            while (!File.Exists(log))
+            {
+                await Task.Delay(10, Ct);
+            }
+
+            await Task.Delay(100, Ct);
+            if (grown)
+            {
+                await using var stream = new FileStream(log, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
+                stream.SetLength(Grown);
+            }
+            else if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(log, UnixFileMode.None);
+            }
+
+            await stop.CancelAsync();
+            (await running).ShouldNotBeNull();
+            printed.ShouldBeLessThanOrEqualTo(grown ? 17L * 1024 * 1024 : 0);
+            runner.End(job);
+            Directory.Exists(job).ShouldBeFalse();
+        }
+    }
+
     [Fact]
     public async Task Commands_nobody_has_begun_are_taken_back_at_once()
     {

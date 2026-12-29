@@ -40,11 +40,17 @@
 # the new start does the application read what the commands left, or remove their folder. What they
 # left is taken only when it is ordinary files with plain names, and is kept as one ZIP on the build.
 #
+# The runner has an account of its own (1655) in the application's group (1654). The kernel counts some
+# things per account for the whole server (what epoll watches, the pages of pipes, waiting signals):
+# commands that use them up take them from that account only, and it has them back when they end.
+# Give the runner no `user:` that something else on this server uses; it refuses the application's.
+#
 # What does not hold them: the commands share the server's kernel, so a hole in the kernel is a hole
 # here. Keep the kernel up to date, and offer commands only to repositories whose writers you trust.
 #
 # For a second image, copy the service, the volume and the three settings under another name and
-# number (…ShellImages__1__…), each runner with a volume of its own.
+# number (…ShellImages__1__…), each runner with a volume of its own, and with `user: "1656:1654"` so that
+# the two do not share an account either.
 #
 # Stop it again with:
 #   docker compose -f docker-compose.yml -f docker-compose.shell.yml stop shell

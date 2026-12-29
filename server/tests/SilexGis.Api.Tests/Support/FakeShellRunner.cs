@@ -38,6 +38,9 @@ public sealed class FakeShellRunner : IAsyncDisposable
     /// <summary>Whether the runner notices the stop file: then, and only then, a job in <see cref="Endless"/> ends.</summary>
     public bool Endless { get; set; }
 
+    /// <summary>Whether it ends the commands because they wrote too much, and says so.</summary>
+    public bool TooMuch { get; set; }
+
     /// <summary>The scripts it was handed, in order.</summary>
     public List<string> Scripts { get; } = [];
 
@@ -150,6 +153,11 @@ public sealed class FakeShellRunner : IAsyncDisposable
 
             Put("beat", (++beats).ToString(System.Globalization.CultureInfo.InvariantCulture));
             await Task.Delay(20, CancellationToken.None);
+        }
+
+        if (TooMuch)
+        {
+            File.WriteAllText(Path.Combine(job, "too-much"), string.Empty);
         }
 
         if (Report is { } report)

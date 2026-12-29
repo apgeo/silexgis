@@ -14,7 +14,7 @@
 // Not part of a gate: it builds an image and needs Docker and a kernel with Landlock.
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -54,13 +54,20 @@ if (built.status !== 0) {
 const root = mkdtempSync(join(tmpdir(), 'sx-shell-'));
 const containers = [];
 
+// Whoever runs this stands for the application. The runner has another account and the same group, as
+// in the image; both of the accounts used here are invented, because what the kernel counts per
+// account it counts for the whole machine, and an installation may run on this one.
+const RUNNER = 61655;
+const NEIGHBOUR = 61654;
+
 /** A runner as the overlay starts it, on a folder of its own unless one is given. */
-function runner(label, { work = join(root, label), extra = [], restart = 'unless-stopped' } = {}) {
+function runner(label, { work = join(root, label), extra = [], restart = 'unless-stopped', account = RUNNER } = {}) {
   mkdirSync(work, { recursive: true });
+  chmodSync(work, 0o770);
   const name = `slx-shell-check-${process.pid}-${label}`;
   containers.push(name);
   const started = docker(
-    'run', '-d', '--name', name, '--user', `${process.getuid()}:${process.getgid()}`, '--restart', restart, '--network', 'none', '--read-only',
+    'run', '-d', '--name', name, '--user', `${account}:${process.getgid()}`, '--restart', restart, '--network', 'none', '--read-only',
     '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true', '--memory', '2g', '--cpus', '1', '--pids-limit', '128',
     '--sysctl', 'kernel.shmmax=0', '--sysctl', 'kernel.shmall=0', '--sysctl', 'kernel.shmmni=0', '--sysctl', 'kernel.msgmni=0', '--sysctl', 'kernel.sem=0 0 0 0',
     '-e', 'SILEXGIS_SHELL_FILE_BYTES=1048576', '-e', 'SILEXGIS_SHELL_TASKS=32', '-e', 'A_SETTING=of-the-runner',
@@ -82,10 +89,13 @@ const beats = async (work, seconds = 3) => {
 const pidOf = (name) => Number(docker('inspect', '-f', '{{.State.Pid}}', name).stdout.trim());
 
 /** Hands a script over as the application does. */
-function hand(work, script, { seconds = 10 } = {}) {
+function hand(work, script, { seconds = 10, bytes, entries } = {}) {
   const job = join(work, 'jobs', randomBytes(16).toString('hex'));
   for (const folder of ['in/drawings', 'run/out', 'run/tmp']) mkdirSync(join(job, folder), { recursive: true });
   writeFileSync(join(job, 'in/drawings/plan.txt'), 'given\n');
+  for (const folder of ['', 'run', 'run/out', 'run/tmp']) chmodSync(join(job, folder), 0o770);
+  if (bytes) writeFileSync(join(job, 'bytes'), String(bytes));
+  if (entries) writeFileSync(join(job, 'entries'), String(entries));
   writeFileSync(join(job, 'script'), script);
   writeFileSync(join(job, 'seconds'), String(seconds));
   writeFileSync(join(job, 'go'), '');
@@ -102,6 +112,7 @@ async function end(job, { patience = 60 } = {}) {
     over,
     took: (Date.now() - from) / 1000,
     reported: report !== '',
+    tooMuch: existsSync(join(job, 'too-much')),
     report: report ? JSON.parse(report) : {},
     log: text(join(job, 'log')) + (over ? '' : '\n(no word that it is over)'),
     out: join(job, 'run/out'),
@@ -109,7 +120,7 @@ async function end(job, { patience = 60 } = {}) {
 }
 
 let main;
-const run = (script, { seconds = 10, on = main } = {}) => end(hand(on.work, script, { seconds }), { patience: seconds + 60 });
+const run = (script, { seconds = 10, on = main, ...more } = {}) => end(hand(on.work, script, { seconds, ...more }), { patience: seconds + 60 });
 
 const refused = async (what, command, on = main) => {
   const { report, log } = await run(`if ${command}; then echo DONE; else echo refused; fi`, { on });
@@ -136,6 +147,11 @@ const calls = [
   ['no notice of what happens in the whole file system', arm ? 262 : 300, 0, 0],
   ['no notice by a descriptor', arm ? 25 : 72, 'D', 1026, 0x4],
   ['no lease on a file', arm ? 25 : 72, 'F', 1024, 1],
+  ['no delegation of a file', arm ? 25 : 72, 'F', 1040, 'pack("Q",1)'],
+  ['no attribute on a file it has open', arm ? 7 : 190, 'F', '"system.posix_acl_access\\0"',
+    'pack("L(SSL)3",2,1,0,0xffffffff,4,0,0xffffffff,32,0,0xffffffff)', 28, 0],
+  ...[['internet', 2, 2], ['netlink', 16, 3], ['packet', 17, 3], ['alg', 38, 5], ['vsock', 40, 1]].map(
+    ([family, number, type]) => [`no socket of the family ${family}`, arm ? 198 : 41, number, type, 0]),
   ['no file by its number', arm ? 264 : 303, -100, '"/work\\0"', 'pack("Ii",128,0).("\\0"x128)', 'pack("i",0)', 0],
   ['no key of the account', arm ? 219 : 250, 0, -4, 1],
   ['no ring of requests no filter sees', 425, 4, '"\\0"x120'],
@@ -197,6 +213,36 @@ echo python; fi; echo all`);
   check('ordinary programs work', tools.report.exitCode === 0 && tools.log.includes('all'), tools.log);
   if (!tools.log.includes('python')) console.log('        (without python3: this image has none)');
 
+  // Two accounts and one group: what the commands kept to their own account is the application's to
+  // read and remove once the job is over.
+  check('the commands have another account than the application', lstatSync(join(good.job, 'log')).uid === RUNNER && lstatSync(good.job).uid !== RUNNER);
+  const kept = await run('umask 077; d=$(mktemp -d "$SILEXGIS_OUT/XXXXXX"); echo kept > "$d/f"; mkdir -m 0 "$SILEXGIS_OUT/closed"; echo x > "$(mktemp)"');
+  let removed = true;
+  let seen = '';
+  try {
+    seen = readdirSync(kept.out).filter((d) => d !== 'closed').map((d) => text(join(kept.out, d, 'f'))).join('');
+    rmSync(kept.job, { recursive: true });
+  } catch (e) {
+    [removed, seen] = [false, e.message];
+  }
+  check('what they made for themselves alone can be read and removed after them', removed && !kept.tooMuch && seen === 'kept\n', `${seen}${kept.log}`);
+
+  // What they may write is summed while they run, wherever they put it.
+  const many = await run('i=0; while :; do : > "$TMPDIR/$i"; i=$((i+1)); done', { seconds: 30, entries: 500 });
+  check('files without end are stopped though they are empty', many.over && many.tooMuch && many.took < 15, `${many.took} s ${many.log}`);
+  const heavy = await run('d=$(mktemp -d); for i in 1 2 3 4 5; do head -c 1000000 /dev/zero > "$d/$i"; done; sleep 25', { seconds: 30, bytes: 3000000 });
+  check('so is more than may be written, in a folder of their own alone too', heavy.over && heavy.tooMuch && heavy.took < 15, `${heavy.took} s ${heavy.log}`);
+  const deep = await run('cd "$TMPDIR"; i=0; while [ $i -lt 400 ]; do mkdir -m 700 d; cd d; i=$((i+1)); done; echo x > f');
+  let deepGone = true;
+  try { rmSync(deep.job, { recursive: true }); } catch { deepGone = false; }
+  check('folders nested without end are too much, and can be removed', deep.tooMuch && deepGone, deep.log);
+  const loud = await run('yes | head -c 40000000; echo THE-END', { seconds: 30 });
+  check('of what they print a bounded part is kept', loud.report.exitCode === 0 && loud.log.length > 16e6 && loud.log.length < 17e6
+    && loud.log.includes('left out here') && !loud.log.includes('THE-END'), `${loud.log.length}`);
+  const own = await run(`echo before; command -v perl >/dev/null && perl -e 'chmod(0,*STDOUT); truncate(STDOUT,200000000); seek(STDOUT,100000000,0); flock(STDOUT,2)'; echo after > /dev/stdout; echo last`);
+  check('they cannot close, cut or grow the log they print to', own.report.exitCode === 0 && own.log.replace(/\n/g, ' ').trim() === 'before after last'
+    && (lstatSync(join(own.job, 'log')).mode & 0o777) === 0o660, own.log.slice(0, 200));
+
   const env = await run('env');
   check('nothing of the runner is in the environment', !/A_SETTING|SILEXGIS_SHELL/.test(env.log), env.log);
   await refused('the environment of the runner cannot be read', 'cat /proc/1/environ >/dev/null 2>&1');
@@ -233,7 +279,7 @@ echo python; fi; echo all`);
   }
 
   // Dates are the account's to change, whatever confines a command: they must mean nothing.
-  const dated = await run('touch -d 1970-01-01 /work/ready.json /work/beat /work/jobs "$SILEXGIS_IN/.."; touch -d 2099-01-01 /work/ready.json; echo dated');
+  const dated = await run('touch -d 1970-01-01 /work/ready.json /work/beat /work/jobs "$SILEXGIS_IN/.." 2>/dev/null || true; touch -d 2099-01-01 /work/ready.json; echo dated');
   check('a runner whose files were given other dates still lives and says so', dated.log.includes('dated') && await beats(work) && (await run('true')).over, dated.log);
 
   const long = await run('sleep 60', { seconds: 2 });
@@ -280,6 +326,36 @@ echo python; fi; echo all`);
   const heard = await end(deaf, { patience: 45 });
   check('and so does a stop', heard.over && await stillAfter(deaf), `${heard.took} s`);
 
+  // What the kernel counts per account and for the whole machine. The commands use up what epoll may
+  // watch, as far as they can; the account that stands for the application is to notice nothing.
+  const probe = [
+    `my $f=syscall(${arm ? 19 : 290},0,0); my $e=syscall(${arm ? 20 : 291},0); my $v=pack("LQ",1,0);`,
+    `print syscall(${arm ? 21 : 233},$e,1,$f,$v)<0 ? "refused\\n" : "watches\\n";`].join(' ').replaceAll('\\n', '\n');
+  const watching = (account) => docker('run', '--rm', '--network', 'none', '--user', String(account), '--entrypoint', 'perl', tag, '-e', probe).stdout.trim();
+  if (watching(NEIGHBOUR) !== 'watches') {
+    console.log('not tried what the kernel counts per account: the image has no perl');
+  } else {
+    // A watch is counted for a file and the number it is open under, and stays while the file is open
+    // anywhere: so files times numbers times sets, and no limit on open files bounds it.
+    const filling = hand(work, `cat > "$TMPDIR/fill.pl" <<'P'
+use strict; use POSIX (); $|=1; my $v=pack("LQ",1,0);
+for my $p (1..4) { next if fork();
+ my @t=map { syscall(${arm ? 19 : 290},0,0) } 1..300; my @n=map { syscall(${arm ? 19 : 290},0,0) } 1..300;
+ OUT: for (1..300) { my $e=syscall(${arm ? 20 : 291},0); last if $e<0;
+  for my $f (@t) { for my $n (@n) { POSIX::dup2($f,$n); if (syscall(${arm ? 21 : 233},$e,1,$n,$v)<0) { print "full: $!\n"; last OUT } } } }
+ sleep 90; exit 0 }
+wait for 1..4;
+P
+perl "$TMPDIR/fill.pl"`, { seconds: 150 });
+    const full = await until(120, () => text(join(filling, 'log')).includes('full'));
+    const [theirs, others] = [watching(RUNNER), watching(NEIGHBOUR)];
+    check('commands can use up what their account may watch, which is why it is another (control)', full && theirs === 'refused', `${text(join(filling, 'log'))} ${theirs}`);
+    check('the application\'s account notices nothing of it', others === 'watches', others);
+    writeFileSync(join(filling, 'stop'), '');
+    await end(filling);
+    check('and it is all given back with the job', await until(20, () => watching(RUNNER) === 'watches'));
+  }
+
   // Nothing passes from one job to the next, and the next runs beside nothing.
   const queue = (what) => `command -v perl >/dev/null || { echo none; exit 0; }; perl -e 'my $n="q\\0"; my $q=syscall(${arm ? 180 : 240},$n,${what},0600,0); print $q<0 ? "none\\n" : "there\\n";'`;
   const [first, second] = [hand(work, `${queue('0x42')}; ${lasting}`), hand(work, `${queue('0')}; sleep 1`)];
@@ -316,6 +392,11 @@ echo python; fi; echo all`);
   check('a runner that is not the first process of its container takes no job',
     docker('logs', inited.name).stderr.includes('first process') && !existsSync(join(inited.work, 'ready.json')));
 
+  const same = runner('same', { restart: 'no', account: process.getuid() });
+  await sleep(1500);
+  check('a runner with the application\'s own account takes no job',
+    docker('logs', same.name).stderr.includes('one of its own') && !existsSync(join(same.work, 'ready.json')));
+
   // Docker waits longer each time before it starts a container anew that lived for a short while. It
   // starts counting again after a life of ten seconds, as after the usual pause between two builds.
   await sleep(11000);
@@ -331,7 +412,8 @@ echo python; fi; echo all`);
   failures.push(`the check itself: ${e.stack}\n${containers.map((c) => docker('logs', '--tail', '20', c).stderr).join('\n')}`);
 } finally {
   for (const container of containers) docker('rm', '-f', '-v', container);
-  // Commands that did take a mode away are no reason to leave their folder here.
+  // What a runner did not live to hand over is another account's.
+  docker('run', '--rm', '--network', 'none', '--user', '0', '--entrypoint', 'chown', '-v', `${root}:/left`, tag, '-R', `${process.getuid()}:${process.getgid()}`, '/left');
   spawnSync('chmod', ['-R', 'u+rwX', root]);
   rmSync(root, { recursive: true, force: true });
 }

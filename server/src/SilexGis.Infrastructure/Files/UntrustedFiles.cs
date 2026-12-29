@@ -17,7 +17,7 @@ namespace SilexGis.Infrastructure.Files;
 /// runs, and refuse to — they neither read nor delete — when it could not
 /// (<c>SurveyCompileUnsettledException</c>). Should that ever be wrong, the one member that destroys,
 /// <see cref="DeleteTree"/>, still cannot be led out of the folder it is given: on Linux it works by
-/// directory handles.
+/// directory handles. Elsewhere it goes by paths and does not stand against a program that still runs.
 /// </remarks>
 public static class UntrustedFiles
 {

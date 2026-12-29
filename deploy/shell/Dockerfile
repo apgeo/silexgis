@@ -27,14 +27,16 @@ ARG SILEXGIS_SHELL_IMAGE
 USER 0:0
 COPY --from=launcher /silexgis-compile-launch /silexgis-shell-serve /usr/local/bin/
 # The runner says which image it was built from, and the application uses it only when that is the
-# image its settings name. /work belongs to the application's account, 1654, which is the runner's
+# image its settings name. The runner has an account of its own, 1655, because the kernel counts some
+# things per account and not per container, and commands that used them up would take them from the
+# application. /work belongs to the application's account, 1654, and its group, which is the runner's
 # too, so that each can remove what the other made, whichever container mounts the volume first.
 RUN case "$SILEXGIS_SHELL_IMAGE" in \
         *@sha256:????????????????????????????????????????????????????????????????) ;; \
         *) echo "SILEXGIS_SHELL_IMAGE has to name the image by its digest: name@sha256:…" >&2; exit 1 ;; \
     esac \
     && printf '%s' "$SILEXGIS_SHELL_IMAGE" > /etc/silexgis-shell-image \
-    && mkdir -p /work && chown 1654:1654 /work && chmod 700 /work
-USER 1654:1654
+    && mkdir -p /work && chown 1654:1654 /work && chmod 770 /work
+USER 1655:1654
 ENTRYPOINT ["/usr/local/bin/silexgis-shell-serve", "/work"]
 CMD []

@@ -9,7 +9,6 @@ using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines.Engine;
 using SilexGis.Infrastructure.Pipelines.Steps;
 using SilexGis.Infrastructure.Pipelines.Store;
-using SilexGis.Infrastructure.Surveys;
 
 namespace SilexGis.Infrastructure.Pipelines.Shell;
 
@@ -29,14 +28,8 @@ public sealed class RunShellStep(
     IOptions<PipelineOptions> options,
     TimeProvider clock) : IApiStep
 {
-    /// <summary>The most the commands may be given, and the most they may have written at any moment, in bytes.</summary>
-    public const long MaxBytes = 512L * 1024 * 1024;
-
-    /// <summary>
-    /// The most files and folders the commands may have at any moment, an unpacked archive beside
-    /// their output included: an empty file takes no bytes and still one of the disk's entries.
-    /// </summary>
-    public const int MaxEntries = 50_000;
+    /// <summary>The most the commands may be given, and the most they may leave, in bytes.</summary>
+    public const long MaxBytes = ShellRunner.MaxBytes;
 
     public string Type => PipelineSteps.RunShell;
 
@@ -92,13 +85,7 @@ public sealed class RunShellStep(
 
             context.Log.Write(StepLogStreams.Engine, $"Running commands in {name}:\n{script.TrimEnd('\n')}\n");
 
-            // Whatever the commands write counts, in their output or beside it, for as long as they run.
-            using var enough = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
-            using var ended = new CancellationTokenSource();
-            var watch = RunSizeWatch.WatchAsync(Path.Combine(job, "run"), MaxBytes, enough, ended.Token, maxEntries: MaxEntries);
-            var outcome = await runner.RunAsync(job, script, seconds, text => context.Log.Write(StepLogStreams.Tool, text), enough.Token);
-            await ended.CancelAsync();
-            var tooMuch = await watch;
+            var outcome = await runner.RunAsync(job, script, seconds, text => context.Log.Write(StepLogStreams.Tool, text), stop.Token);
             stop.Token.ThrowIfCancellationRequested();
             if (outcome is null)
             {
@@ -107,9 +94,9 @@ public sealed class RunShellStep(
                     "The command runner went away while it ran the commands and has not come back; what they wrote was not used, and is left where it is until the runner has started again.");
             }
 
-            if (tooMuch)
+            if (outcome.TooMuch)
             {
-                throw new ApiStepRefusal(PipelineFailureSentences.OutputTooLarge, "The commands were stopped: they wrote more, or more files, than a step may, or the disk is nearly full.");
+                throw new ApiStepRefusal(PipelineFailureSentences.OutputTooLarge, "The commands were stopped: they wrote more, or more or deeper nested folders, than a step may, or the disk is nearly full.");
             }
 
             if (!outcome.Reported)

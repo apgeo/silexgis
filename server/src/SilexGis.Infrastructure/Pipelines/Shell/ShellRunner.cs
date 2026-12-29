@@ -12,7 +12,8 @@ namespace SilexGis.Infrastructure.Pipelines.Shell;
 /// <param name="ExitCode">The commands' exit code, as the launcher that ran them wrote it.</param>
 /// <param name="KilledBy">Which limit ended them, or null.</param>
 /// <param name="Reported">Whether the launcher left a report: without one the runner's life ended before the commands did.</param>
-public sealed record ShellOutcome(int ExitCode, string? KilledBy, bool Reported = true);
+/// <param name="TooMuch">Whether the runner ended them because they had written more than they may.</param>
+public sealed record ShellOutcome(int ExitCode, string? KilledBy, bool Reported = true, bool TooMuch = false);
 
 /// <summary>How long a <see cref="ShellRunner"/> waits; a test shortens it.</summary>
 /// <param name="Away">
@@ -51,6 +52,14 @@ public sealed record ShellWaits(TimeSpan Away, TimeSpan Stop, TimeSpan Quiet, Ti
 /// removed, however long ago it was handed over.
 /// </para>
 /// <para>
+/// The runner has an account of its own, in the application's group. The kernel counts some things per
+/// account for the whole machine (what epoll watches, the pages of pipes, waiting signals), and
+/// commands that used them up would take them from every process of their account. So what is made
+/// here is opened to the group, and the runner's next life opens what the commands made, before it
+/// says that the job is over. While they run the runner sums what they write, since only it can look
+/// into every folder of theirs.
+/// </para>
+/// <para>
 /// No date is asked anywhere: a command can set the date of any file and folder of the account it
 /// shares with the application, whatever confines it. The runner lives when its beat is seen to
 /// change, by the clock here; and whether a folder is abandoned follows from who holds the turn and
@@ -71,6 +80,18 @@ public sealed class ShellRunner : IDisposable
     /// own confinement, so it cannot take its launcher, and with it the launcher's limits, out of the way.
     /// </summary>
     public const int LeastLandlock = 6;
+
+    /// <summary>The most the commands may have written at any moment, in bytes.</summary>
+    public const long MaxBytes = 512L * 1024 * 1024;
+
+    /// <summary>
+    /// The most files and folders the commands may have at any moment, an unpacked archive beside
+    /// their output included: an empty file takes no bytes and still one of the disk's entries.
+    /// </summary>
+    public const int MaxEntries = 50_000;
+
+    /// <summary>The most that is read of what the commands print: a little over what the runner keeps, so that its word that it cut it is read too.</summary>
+    private const long MaxPrinted = 17L * 1024 * 1024;
 
     private const int SmallFile = 16 * 1024;
 
@@ -133,6 +154,18 @@ public sealed class ShellRunner : IDisposable
             Directory.CreateDirectory(Path.Combine([job, .. folder.Split('/')]));
         }
 
+        if (!OperatingSystem.IsWindows())
+        {
+            // The runner writes beside the job's own words, and its commands under run/; what they are
+            // given in in/ they only read.
+            const UnixFileMode shared = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+                | UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute;
+            foreach (var folder in (string[])[job, Path.Combine(job, "run"), Path.Combine(job, "run", "out"), Path.Combine(job, "run", "tmp")])
+            {
+                File.SetUnixFileMode(folder, shared);
+            }
+        }
+
         return job;
     }
 
@@ -152,6 +185,8 @@ public sealed class ShellRunner : IDisposable
             await File.WriteAllTextAsync(Path.Combine(job, "seconds"), most.ToString(CultureInfo.InvariantCulture), Utf8, CancellationToken.None);
         }
 
+        await File.WriteAllTextAsync(Path.Combine(job, "bytes"), MaxBytes.ToString(CultureInfo.InvariantCulture), Utf8, CancellationToken.None);
+        await File.WriteAllTextAsync(Path.Combine(job, "entries"), MaxEntries.ToString(CultureInfo.InvariantCulture), Utf8, CancellationToken.None);
         await File.WriteAllTextAsync(Path.Combine(job, "go"), string.Empty, CancellationToken.None);
 
         var decoder = Encoding.UTF8.GetDecoder();
@@ -164,7 +199,8 @@ public sealed class ShellRunner : IDisposable
             printed = await PrintAsync(Path.Combine(job, "log"), printed, decoder, print);
             if (over)
             {
-                return Read(await UntrustedFiles.ReadHeadAsync(image.WorkDir, Path.Combine(job, "report"), SmallFile, CancellationToken.None));
+                return Read(await UntrustedFiles.ReadHeadAsync(image.WorkDir, Path.Combine(job, "report"), SmallFile, CancellationToken.None))
+                    with { TooMuch = File.Exists(Path.Combine(job, "too-much")) };
             }
 
             if (stop.IsCancellationRequested && asked is null)
@@ -377,7 +413,7 @@ public sealed class ShellRunner : IDisposable
 
         await using var stream = UntrustedFiles.OpenRegularFile(log);
         // No further than it goes now: commands that never stop printing are not to keep this here.
-        if (stream is null || stream.Length is var end && end <= from)
+        if (stream is null || Math.Min(stream.Length, MaxPrinted) is var end && end <= from)
         {
             return from;
         }

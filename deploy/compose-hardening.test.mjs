@@ -243,6 +243,16 @@ describe('the command runner overlay', () => {
     assert.equal(shell.deploy?.replicas ?? 1, 1);
   });
 
+  it('gives the runner an account of its own in the application\'s group, because the kernel counts per account', { skip }, () => {
+    const { shell } = resolve(files).services;
+    assert.equal(shell.user, undefined, 'the image says it');
+    const image = read('shell/Dockerfile');
+    const accounts = [...image.matchAll(/^USER (.*)$/gm)].map((m) => m[1]);
+    assert.deepEqual(accounts, ['0:0', '1655:1654']);
+    assert.match(image, /mkdir -p \/work && chown 1654:1654 \/work && chmod 770 \/work\n/);
+    assert.match(read('../server/Dockerfile'), /chmod 770 \/data\/shell-work\n/, 'whichever container makes the volume');
+  });
+
   it('gives the runner none of the application\'s settings', { skip }, () => {
     const { shell } = resolve(files).services;
     assert.equal(shell.env_file, undefined);

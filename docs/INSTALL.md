@@ -2402,9 +2402,11 @@ filesystem; no Linux capabilities; no setting and no password of the application
 (`SILEXGIS_SHELL_TIMEOUT_SECONDS`, 600), memory (`SILEXGIS_SHELL_MEMORY_BYTES` for one process, 1 GB;
 `SILEXGIS_SHELL_MEMORY` for the container, 2 GB), file size (`SILEXGIS_SHELL_FILE_BYTES`, 256 MB),
 processes (`SILEXGIS_SHELL_TASKS`, 64) and processors (`SILEXGIS_SHELL_CPUS`, 1); and half a gigabyte or
-50,000 files written at any moment. Inside the container each step's commands are confined with
+50,000 files written at any moment, in folders nested at most 64 deep. Inside the container each step's commands are confined with
 Landlock to their own folder, and a filter of system calls keeps them from touching or watching any
-other process. That needs **Linux 6.12 or later** on the server (`uname -r`); on an older kernel no
+other process and leaves them only sockets inside the container. The runner has an account of its own
+(1655, in the application's group 1654), because the kernel counts some things per account for the whole
+server and commands could otherwise use up the application's. All this needs **Linux 6.12 or later** on the server (`uname -r`); on an older kernel no
 command runs, and the step's log says why. Links, odd file names and anything that is not an ordinary
 file make the step fail rather than being kept. Commands are never sent to a build worker on another
 machine. `node scripts/shell-runner-check.mjs` builds a runner and tries to break out of it.
@@ -2419,7 +2421,9 @@ away; what the commands wrote stays on the volume until the runner has started a
 **What does not hold them.** The commands run on the server's own kernel, not in a virtual machine: a
 flaw in the kernel is a flaw in this sandbox, so install kernel updates. They can use the processor,
 memory and disk you allow them for as long as you allow it, and they see everything in the image and
-every output of the build they are given. A change of a file's mode is accepted and not carried out,
+every output of the build they are given. Two runners on one server, of one installation or of two, share the
+account 1655 unless you give one another `user:` (the group stays 1654): commands in the one could then
+make commands in the other fail, and nothing else. A change of a file's mode is accepted and not carried out,
 and programs the commands write themselves are not started, except through an interpreter of the image
 (`sh`, `python3`).
 

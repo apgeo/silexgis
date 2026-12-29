@@ -192,19 +192,11 @@ public sealed class PipelineCommandTests(PostgresFixture postgres) : IAsyncLifet
     }
 
     [Fact]
-    public async Task Commands_that_make_files_without_end_are_stopped_though_the_files_are_empty()
+    public async Task Commands_the_runner_ended_for_writing_too_much_fail_the_build_with_that()
     {
-        runner.Endless = true;
-        runner.Report = FakeShellRunner.Ended(143, "cancelled");
-        runner.Does = job =>
-        {
-            for (var i = 0; i <= RunShellStep.MaxEntries; i++)
-            {
-                File.Create(Path.Combine(job, "run", "tmp", $"f{i}")).Dispose();
-            }
-
-            return string.Empty;
-        };
+        // Ended with the runner's life, so the launcher has reported nothing.
+        runner.TooMuch = true;
+        runner.Report = null;
         runner.Start();
 
         var run = await BuiltAsync(await LinkAsync());
