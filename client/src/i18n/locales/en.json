@@ -9923,6 +9923,8 @@
       "publishedBy": "By",
       "publishedAt": "When",
       "how": "How",
+      "tagWritten": "Tag in the repository: {{name}}",
+      "tagWriting": "Its tag is being written into the repository.",
       "howValues": {
         "manual": "By hand",
         "automatic": "Automatic"
@@ -10078,6 +10080,8 @@
       "protectBranch": "Only SilexGIS changes the branch",
       "protectBranchHelp": "People who manage this link will no longer be able to push {{branch}}. Changes reach it only after an approval.",
       "protectBranchLater": "Available once changes can be approved here.",
+      "tagPublications": "Tag each publication",
+      "tagPublicationsHelp": "Each publication leaves a git tag on its commit, so whoever clones the repository sees what was published and when. The tag holds numbers and a time, and no name. Saved at once.",
       "refusals": {
         "repositoryNameUnavailable": "That repository name cannot be used. Choose another.",
         "repositoryLimit": "You have made as many repositories on the git server as one person may. An administrator can delete one you no longer use.",

@@ -490,6 +490,21 @@ export function useSavePipelineOutput(runId: string, artefactId: string) {
   });
 }
 
+/** Whether a hosted repository's publications leave a tag on their commit; its branch rule goes back as it is. */
+export function useSetPipelineTagPublications(caveId: string, project: PipelineProject | null) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (tagPublications: boolean) =>
+      unwrapVoid(
+        api.PUT('/api/v1/pipeline-projects/{id}/draft-settings', {
+          params: { path: { id: project?.id ?? '' } },
+          body: { protectBranch: project?.hosted?.protectBranch ?? false, tagPublications },
+        }),
+      ),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.pipelineProjects(caveId) }),
+  });
+}
+
 /**
  * How the queue, the build steps, the compiler and the build store stand, asked again every five
  * seconds while the administrators' page is open and the browser shows it, and not after a refusal.

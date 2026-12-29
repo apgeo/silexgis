@@ -9923,6 +9923,8 @@
       "publishedBy": "De",
       "publishedAt": "Când",
       "how": "Cum",
+      "tagWritten": "Etichetă în depozit: {{name}}",
+      "tagWriting": "Eticheta ei se scrie în depozit.",
       "howValues": {
         "manual": "Manual",
         "automatic": "Automat"
@@ -10078,6 +10080,8 @@
       "protectBranch": "Numai SilexGIS modifică ramura",
       "protectBranchHelp": "Persoanele care administrează această legătură nu vor mai putea trimite în {{branch}}. Modificările ajung în ea numai după o aprobare.",
       "protectBranchLater": "Disponibil după ce modificările vor putea fi aprobate aici.",
+      "tagPublications": "Etichetează fiecare publicare",
+      "tagPublicationsHelp": "Fiecare publicare lasă o etichetă git pe commitul ei, ca oricine clonează depozitul să vadă ce s-a publicat și când. Eticheta conține numere și o oră, fără niciun nume. Se salvează imediat.",
       "refusals": {
         "repositoryNameUnavailable": "Acest nume de depozit nu poate fi folosit. Alege altul.",
         "repositoryLimit": "Ai creat deja numărul maxim de depozite pe care le poate crea o persoană pe serverul git. Un administrator poate șterge unul pe care nu îl mai folosești.",

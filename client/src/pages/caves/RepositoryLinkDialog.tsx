@@ -13,6 +13,7 @@ import {
   usePipelineTemplate,
   usePipelineTemplates,
   useSavePipelineProject,
+  useSetPipelineTagPublications,
   useValidatePipeline,
   type PipelineProject,
   type PipelineProjectRequest,
@@ -133,6 +134,19 @@ export default function RepositoryLinkDialog({
   const gitServer = project === null && linkOptions?.gitServer?.available ? linkOptions.gitServer : null;
   const attachable = gitServer?.attachable ?? [];
   const hostedProject = project?.hosted ?? null;
+  // Its own request, sent as the switch is turned: it is about the repository's publications and not
+  // about what is built, so it does not wait for the rest of the form to be right.
+  const setTags = useSetPipelineTagPublications(caveId, project);
+  const [tagPublications, setTagPublications] = useState(hostedProject?.tagPublications ?? false);
+  const changeTags = async (on: boolean) => {
+    try {
+      await setTags.mutateAsync(on);
+      setTagPublications(on);
+      message.success(t('common.saved'));
+    } catch (error) {
+      message.error(pipelineRequestErrorText(error, t));
+    }
+  };
   const [chosenSource, setSource] = useState<LinkSource | null>(null);
   const source: LinkSource = gitServer ? (chosenSource ?? 'hostedNew') : 'external';
   // The proposal follows the link's name until the person types a name of their own. The server
@@ -533,6 +547,20 @@ export default function RepositoryLinkDialog({
             data-testid="pipeline-protect-branch"
           >
             <Switch checked={hostedProject.protectBranch} disabled aria-label={t('pipelines.link.protectBranch')} />
+          </Form.Item>
+        )}
+        {hostedProject && mayChangeSource && (
+          <Form.Item
+            label={t('pipelines.link.tagPublications')}
+            extra={t('pipelines.link.tagPublicationsHelp')}
+            data-testid="pipeline-tag-publications"
+          >
+            <Switch
+              checked={tagPublications}
+              loading={setTags.isPending}
+              onChange={(on) => void changeTags(on)}
+              aria-label={t('pipelines.link.tagPublications')}
+            />
           </Form.Item>
         )}
       </Form>
