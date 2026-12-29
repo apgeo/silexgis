@@ -432,6 +432,21 @@
     }
   },
   "dashboard": {
+    "registry": {
+      "title": "Registrul în cifre",
+      "note": "Calculat pe peșterile și turele pe care le poți citi.",
+      "open": "Deschide",
+      "openNamed": "Deschide: {{name}}",
+      "empty": "Încă nu este nimic de desenat.",
+      "unavailable": "Cifrele registrului nu au putut fi afișate. Reîncarcă pagina ca să încerci din nou.",
+      "lengths": "Lungimile peșterilor",
+      "lengthDepth": "Denivelare față de lungime",
+      "boxes": "Lungime după tipul de rocă",
+      "discoveries": "Peșteri după anul descoperirii",
+      "trips": "Ture pe an",
+      "lengthDepthNote": "Linia prin cele {{caves}} peșteri care au ambele valori. Peșterile în sine nu sunt desenate.",
+      "withoutYear": "{{missing}} din cele {{total}} peșteri nu au un an al descoperirii cunoscut."
+    },
     "title": "Panou de bord",
     "openOnStart": "Deschide la pornire",
     "counts": {

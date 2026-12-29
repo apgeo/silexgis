@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useMemo, type ReactNode } from 'react';
+import { Suspense, useMemo, type ReactNode } from 'react';
 import {
   BorderOuterOutlined,
   CarOutlined,
@@ -46,6 +46,12 @@ import TripStateTag from '../../components/trips/TripStateTag.tsx';
 import { formatTripDates } from '../../components/trips/tripDates.ts';
 import { useUiPrefsStore } from '../../stores/uiPrefsStore.ts';
 import ReadFailedAlert from '../../components/ReadFailedAlert.tsx';
+import ErrorBoundary from '../../components/ErrorBoundary.tsx';
+import { lazyRetrying } from '../../codeLoading.ts';
+
+// Asked for once the board is drawn: the tiles bring the chart library with them, which is more
+// than the rest of this page together, and this is the page many people open the application on.
+const RegistryTiles = lazyRetrying(() => import('./RegistryTiles.tsx'));
 
 const activityIcon: Record<DashboardActivityItem['kind'], ReactNode> = {
   feature: <GoldOutlined />,
@@ -353,6 +359,24 @@ export default function DashboardPage() {
           </Flex>
         </Col>
       </Row>
+
+      {/* A boundary of their own, so that charts which cannot be downloaded or drawn cost the
+          charts and not the board above them. */}
+      <ErrorBoundary
+        fallback={() => (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginTop: 24 }}
+            data-testid="dashboard-registry-unavailable"
+            title={t('dashboard.registry.unavailable')}
+          />
+        )}
+      >
+        <Suspense fallback={<Skeleton active style={{ marginTop: 24 }} />}>
+          <RegistryTiles />
+        </Suspense>
+      </ErrorBoundary>
     </div>
   );
 }

@@ -432,6 +432,21 @@
     }
   },
   "dashboard": {
+    "registry": {
+      "title": "The registry in figures",
+      "note": "Counted over the caves and trips you may read.",
+      "open": "Open",
+      "openNamed": "Open: {{name}}",
+      "empty": "Nothing to draw yet.",
+      "unavailable": "The registry figures could not be shown. Reload the page to try again.",
+      "lengths": "Cave lengths",
+      "lengthDepth": "Depth against length",
+      "boxes": "Length by rock type",
+      "discoveries": "Caves by year of discovery",
+      "trips": "Trips per year",
+      "lengthDepthNote": "The line through {{caves}} caves that have both figures. The caves themselves are not drawn.",
+      "withoutYear": "{{missing}} of the {{total}} caves have no known year of discovery."
+    },
     "title": "Dashboard",
     "openOnStart": "Open on start",
     "counts": {
