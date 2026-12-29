@@ -165,6 +165,29 @@ public static class TherionCompileCopy
         return found;
     }
 
+    /// <summary>
+    /// The live lines of <paramref name="text"/> that a comment takes with it: one that ends in a
+    /// backslash goes on with the next line as a command does, so the compiler never reads that line,
+    /// while whoever ends a comment with its line does.
+    /// </summary>
+    public static IReadOnlyList<string> SwallowedLines(string text)
+    {
+        var swallowed = new List<string>();
+        var taken = false;
+        foreach (var line in SplitLines(text))
+        {
+            var code = WithoutComment(line);
+            if (taken && !string.IsNullOrWhiteSpace(code))
+            {
+                swallowed.Add(line.Trim());
+            }
+
+            taken = (taken || code.Length < line.Length) && line.AsSpan().TrimEnd().EndsWith("\\");
+        }
+
+        return swallowed;
+    }
+
     /// <summary>Makes live the inputs of the uploaded sketches and the maps drawn from them; answers the sketches then read, in their order.</summary>
     private static List<string> MakeSketchesLive(List<string> lines, IReadOnlyCollection<string> uploadedSketches)
     {

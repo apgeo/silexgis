@@ -94,6 +94,7 @@ public class TherionCompileCopyTests
             TherionCompileCopy.ForCompile(text, ["a-1p.th2"]);
             TherionCompileCopy.WithSketches(text, ["a-1p.th2"]);
             TherionCompileCopy.CommentedFixes(text);
+            TherionCompileCopy.SwallowedLines(text);
             TherionCompileCopy.UnsafeReferences("a.th", text, ["a.th", "a-1p.th2"]);
         }).WaitAsync(TimeSpan.FromSeconds(20)).ShouldNotThrowAsync(what);
     }
@@ -277,6 +278,16 @@ public class TherionCompileCopyTests
     [InlineData("# fix this station again\n# fixed 0 1 2 3\n# prefix 0 1\n# the fix 0 was bad\n", new int[0])]
     public void A_position_in_a_comment_is_found_however_it_is_written(string text, int[] lines) =>
         TherionCompileCopy.CommentedFixes(text).ShouldBe(lines);
+
+    [Theory]
+    [InlineData("# a note \\\ninput b.th\nequate a b", new[] { "input b.th" })]
+    [InlineData("1 2 3 # a note \\ \r\ninput b.th \\\r\nequate a b\r\n4 5 6", new[] { "input b.th \\", "equate a b" })]
+    [InlineData("# fix 0 1 \\\n# 2 3\nequate a b", new string[0])]
+    [InlineData("# a \\\n# b \\\nequate a b", new[] { "equate a b" })]
+    [InlineData("data normal from to \\\n  length # of tape \n1 2 3 \"# \\\n4\"", new string[0])]
+    [InlineData("# a note \\\n\nequate a b", new string[0])]
+    public void The_lines_a_comment_takes_with_it_are_found(string text, string[] lines) =>
+        TherionCompileCopy.SwallowedLines(text).ShouldBe(lines);
 
     [Theory]
     [InlineData(0, false, 3, SurveyCompileVerdict.Succeeded)]

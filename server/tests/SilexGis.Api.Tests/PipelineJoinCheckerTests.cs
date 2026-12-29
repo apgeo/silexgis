@@ -3,6 +3,7 @@ using System.Text;
 using Shouldly;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain.Pipelines.Joins;
+using SilexGis.Domain.Surveys;
 using SilexGis.Infrastructure.Pipelines.Joins;
 using Therion.Syntax;
 
@@ -128,6 +129,34 @@ public sealed class PipelineJoinCheckerTests : IDisposable
             result.Check.PositionInFiles.ShouldBe(ownFixes == JoinRequest.OwnFixesComment);
             Codes(result).ShouldBe(ownFixes == JoinRequest.OwnFixesComment ? [JoinCodes.PositionInFiles] : []);
         }
+    }
+
+    [Fact]
+    public void Nothing_is_written_where_a_comment_would_take_it_with_it()
+    {
+        // The survey's own lines, one of which the compiler would not read.
+        var own = Check(JoinSurveys.Request(), survey: JoinSurveys.Survey(JoinSurveys.New.Replace("    0 1 5.20", "    # the first \\\n    0 1 5.20", StringComparison.Ordinal)));
+        Codes(own).ShouldContain(JoinCodes.FileBroken);
+        own.Files.ShouldBeEmpty();
+
+        // The project's: a comment of that kind after each of its lines in turn. Where the join's own
+        // lines come below it, it is refused; elsewhere what was so before stays so.
+        var lines = JoinSurveys.System.Split('\n');
+        var refused = 0;
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var files = JoinSurveys.Project();
+            files["caves/system.th"] = string.Join('\n', lines.Select((l, at) => at == i ? l + " # so \\" : l));
+            var result = Check(JoinSurveys.Request(), project: files);
+            refused += Codes(result).Contains(JoinCodes.FileBroken) ? 1 : 0;
+            foreach (var file in result.Files.Where(f => f.Before is not null))
+            {
+                TherionCompileCopy.SwallowedLines(Encoding.UTF8.GetString(file.After))
+                    .ShouldNotContain(l => l.Contains("branch", StringComparison.Ordinal), $"line {i}");
+            }
+        }
+
+        refused.ShouldBeInRange(1, lines.Length - 1);
     }
 
     [Fact]
