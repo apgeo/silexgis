@@ -129,6 +129,42 @@ public sealed class TerrainUploadSweepTests : IDisposable, IClassFixture<Postgre
         Directory.Exists(Path.Combine(buildRoot, "cave-potential")).ShouldBeFalse();
     }
 
+    [Fact]
+    public async Task The_folder_of_a_water_flow_run_that_is_gone_is_taken_and_one_with_a_row_or_just_written_stays()
+    {
+        var owner = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Editor, $"sweep-{Guid.NewGuid():N}@t.local");
+        var area = await SeedAreaAsync(owner);
+        var kept = Guid.CreateVersion7();
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            db.TerrainFlowResults.Add(new TerrainFlowResult
+            {
+                Id = kept, CellMeters = 50, AreaFeatureId = area, RequestedByUserId = owner, Status = TerrainFlowResultStatus.Ready,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        string Folder(Guid id, DateTime writtenAt)
+        {
+            var folder = Path.Combine(buildRoot, "terrain-flow", id.ToString("N"));
+            Directory.CreateDirectory(folder);
+            Directory.SetLastWriteTimeUtc(folder, writtenAt);
+            return folder;
+        }
+
+        var old = DateTime.UtcNow.AddHours(-3);
+        var withRow = Folder(kept, old);
+        var rowless = Folder(Guid.CreateVersion7(), old);
+        var fresh = Folder(Guid.CreateVersion7(), DateTime.UtcNow.AddMinutes(-5));
+
+        await SweepAsync();
+
+        Directory.Exists(withRow).ShouldBeTrue();
+        Directory.Exists(rowless).ShouldBeFalse();
+        Directory.Exists(fresh).ShouldBeTrue();
+    }
+
     private void CavePotentialFolder(Guid id, DateTime writtenAt)
     {
         var folder = Path.Combine(buildRoot, "cave-potential", id.ToString("N"));

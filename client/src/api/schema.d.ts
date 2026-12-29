@@ -1676,6 +1676,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/terrain/flow/catchment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The ground whose surface water runs to a position or a recorded feature, from a water-flow run. Stores nothing. */
+        post: operations["terrainCatchmentCatchment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/terrain/builds": {
         parameters: {
             query?: never;
@@ -9551,6 +9568,76 @@ export interface paths {
         };
         /** The favourability map as a cloud-optimised raster. Token-validated; supports Range. */
         get: operations["cavePotentialResultContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/terrain/flow/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether a water-flow run can be asked for here, and within what limits. */
+        get: operations["terrainFlowAvailability"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/terrain/flow/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The water-flow runs the caller may read, newest first, optionally those over one area. */
+        get: operations["terrainFlowList"];
+        put?: never;
+        /** Queues a water-flow run over an area. Needs the right to read the terrain. */
+        post: operations["terrainFlowRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/terrain/flow/results/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One water-flow run. */
+        get: operations["terrainFlowGet"];
+        put?: never;
+        post?: never;
+        /** Deletes a run and its pictures (whoever asked for it, or a full administrator). */
+        delete: operations["terrainFlowDelete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/terrain/flow/results/{id}/content/{product}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One picture of a run as a cloud-optimised raster. Token-validated; supports Range. */
+        get: operations["terrainFlowContent"];
         put?: never;
         post?: never;
         delete?: never;
@@ -23222,6 +23309,45 @@ export interface components {
             baseBuildId?: null | string;
             accuracy?: null | components["schemas"]["TerrainAccuracyRequest"];
         };
+        TerrainCatchmentDto: {
+            /** Format: uuid */
+            resultId: string;
+            /** Format: uuid */
+            featureId: null | string;
+            outline: components["schemas"]["GeoJsonGeometry"];
+            /** Format: int32 */
+            cells: number;
+            /** Format: double */
+            areaM2: number;
+            reachesEdge: boolean;
+            endsHere: boolean;
+            /** Format: double */
+            longitude: number;
+            /** Format: double */
+            latitude: number;
+            /** Format: double */
+            movedMeters: null | number;
+            /** Format: double */
+            cellMeters: number;
+            depressions: components["schemas"]["TerrainFlowDepressions"];
+            /** Format: double */
+            shallowMeters: number;
+            /** Format: date-time */
+            computedAt: null | string;
+            sourceIsProtected: boolean;
+        };
+        TerrainCatchmentRequest: {
+            /** Format: uuid */
+            resultId?: null | string;
+            /** Format: double */
+            longitude?: null | number;
+            /** Format: double */
+            latitude?: null | number;
+            /** Format: uuid */
+            featureId?: null | string;
+            /** Format: double */
+            snapMeters?: null | number;
+        };
         TerrainClassRowDto: {
             code: string;
             /** Format: int32 */
@@ -23350,6 +23476,108 @@ export interface components {
             outcome: components["schemas"]["DemSampleOutcome"];
             /** Format: double */
             elevationM: null | number;
+        };
+        TerrainFlowAvailabilityDto: {
+            analysisAvailable: boolean;
+            unavailableReason: null | string;
+            hasElevation: boolean;
+            /** Format: int64 */
+            maxCells: number;
+            /** Format: double */
+            minCellMeters: number;
+            /** Format: double */
+            maxCellMeters: number;
+            /** Format: double */
+            defaultMarginMeters: number;
+            /** Format: double */
+            maxMarginMeters: number;
+            /** Format: double */
+            maxShallowMeters: number;
+        };
+        /** @enum {unknown} */
+        TerrainFlowDepressions: "keep" | "fill";
+        TerrainFlowPictureDto: {
+            product: components["schemas"]["TerrainFlowProduct"];
+            /** Format: int32 */
+            cells: number;
+            /** Format: double */
+            minimum: null | number;
+            /** Format: double */
+            maximum: null | number;
+            /** Format: double */
+            low: number;
+            /** Format: double */
+            high: number;
+            url: null | string;
+        };
+        /** @enum {unknown} */
+        TerrainFlowProduct: "accumulation" | "wetness" | "planCurvature" | "profileCurvature";
+        TerrainFlowResultDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            areaFeatureId: string;
+            areaName: null | string;
+            /** Format: double */
+            cellMeters: number;
+            /** Format: double */
+            marginMeters: number;
+            depressions: components["schemas"]["TerrainFlowDepressions"];
+            /** Format: double */
+            shallowMeters: number;
+            /** Format: uuid */
+            terrainBuildId: null | string;
+            terrainBuildActive: null | boolean;
+            status: components["schemas"]["TerrainFlowResultStatus"];
+            errorCode: null | string;
+            message: null | string;
+            /** Format: double */
+            west: null | number;
+            /** Format: double */
+            south: null | number;
+            /** Format: double */
+            east: null | number;
+            /** Format: double */
+            north: null | number;
+            /** Format: int32 */
+            columns: null | number;
+            /** Format: int32 */
+            rows: null | number;
+            /** Format: int32 */
+            areaCells: null | number;
+            /** Format: int32 */
+            edgeFedCells: null | number;
+            /** Format: int32 */
+            sinks: null | number;
+            /** Format: double */
+            sourceMeters: null | number;
+            toolVersion: null | string;
+            pictures: components["schemas"]["TerrainFlowPictureDto"][];
+            filesMissing: boolean;
+            /** Format: int64 */
+            sizeBytes: number;
+            /** Format: double */
+            noData: number;
+            mine: boolean;
+            requestedByName: null | string;
+            mayDelete: boolean;
+            /** Format: date-time */
+            computedAt: null | string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        /** @enum {unknown} */
+        TerrainFlowResultStatus: "queued" | "computing" | "ready" | "failed";
+        TerrainFlowRunRequest: {
+            /** Format: uuid */
+            areaFeatureId: string;
+            /** Format: double */
+            cellMeters: number;
+            /** Format: double */
+            marginMeters?: null | number;
+            depressions?: null | components["schemas"]["TerrainFlowDepressions"];
+            /** Format: double */
+            shallowMeters?: null | number;
         };
         /** @enum {unknown} */
         TerrainHeightDatum: "orthometric" | "ellipsoidal";
@@ -29481,6 +29709,48 @@ export interface operations {
             };
             /** @description Too Many Requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    terrainCatchmentCatchment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TerrainCatchmentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TerrainCatchmentDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -52436,6 +52706,191 @@ export interface operations {
             header?: never;
             path: {
                 id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    terrainFlowAvailability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TerrainFlowAvailabilityDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    terrainFlowList: {
+        parameters: {
+            query?: {
+                areaFeatureId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TerrainFlowResultDto"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    terrainFlowRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TerrainFlowRunRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TerrainFlowResultDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    terrainFlowGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TerrainFlowResultDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    terrainFlowDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    terrainFlowContent: {
+        parameters: {
+            query?: {
+                token?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+                product: string;
             };
             cookie?: never;
         };

@@ -312,6 +312,10 @@ reads its terrain evidence from: steepness (which it needs **in degrees**), faci
 position, ruggedness, roughness and the landform classes. A model computes none of them itself, so
 a run over ground whose picture is missing or out of date fails and names the picture.
 
+[Water-flow runs](../features/water-flow.md) read the build's elevation itself, not these pictures.
+They need WhiteboxTools, and any account that may read the terrain can ask for one; each waits its
+turn on the same worker as builds and pictures.
+
 ### Asking for one
 
 The **Derived pictures** card on the Terrain page, below the builds. Asking needs the right to

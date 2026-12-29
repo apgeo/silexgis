@@ -493,6 +493,17 @@ deosebirea.
 | Passage against measured strikes (Watson U²) | Galeriile față de direcțiile măsurate (Watson U²) |
 | Probability | Probabilitate |
 
+## Scurgerea apei
+
+| Engleză | Română |
+|---|---|
+| Water flow · Water-flow run | Scurgerea apei · Rulare a scurgerii apei |
+| Surface catchment | Bazin de suprafață |
+| Drained ground · Wetness index | Teren drenat · Indice de umezeală |
+| Plan curvature · Profile curvature | Curbură în plan · Curbură în profil |
+| Closed hollow | Depresiune închisă |
+| Watershed | Cumpăna apelor |
+
 ## Potențial speologic
 
 | Engleză | Română |

@@ -67,6 +67,7 @@ const RegistryCategoriesPage = lazyRetrying(() => import('./pages/statistics/Reg
 const RegistryTimelinePage = lazyRetrying(() => import('./pages/statistics/RegistryTimelinePage.tsx'));
 const RegistryComparePage = lazyRetrying(() => import('./pages/statistics/RegistryComparePage.tsx'));
 const CavePotentialPage = lazyRetrying(() => import('./pages/cavePotential/CavePotentialPage.tsx'));
+const TerrainFlowPage = lazyRetrying(() => import('./pages/terrainFlow/TerrainFlowPage.tsx'));
 const TripLogDetailPage = lazyRetrying(() => import('./pages/trips/TripLogDetailPage.tsx'));
 const TripReportPage = lazyRetrying(() => import('./pages/trips/TripReportPage.tsx'));
 const EventListPage = lazyRetrying(() => import('./pages/events/EventListPage.tsx'));
@@ -277,6 +278,7 @@ export const routes: RouteObject[] = guarded([
           { path: '/statistics/timeline', element: <Loadable><RegistryTimelinePage /></Loadable> },
           { path: '/statistics/compare', element: <Loadable><RegistryComparePage /></Loadable> },
           { path: '/cave-potential', element: <Loadable><CavePotentialPage /></Loadable> },
+          { path: '/terrain-flow', element: <Loadable><TerrainFlowPage /></Loadable> },
           { path: '/trip-logs/import', element: <Loadable><TripImportPage /></Loadable> },
           { path: '/trip-logs/import/:fileId', element: <Loadable><TripImportPage /></Loadable> },
           { path: '/trip-logs/speleoloc-import', element: <Loadable><SpeleolocImportPage /></Loadable> },

@@ -109,6 +109,13 @@ export const temporaryMarkerPalette = {
 /** The dashed line drawn on the map to ask for a terrain profile. */
 export const terrainProfilePalette = { line: '#fa8c16' } as const;
 
+/** The outline of the ground draining to a place, and the mark on the place itself. */
+export const catchmentPalette = {
+  line: '#0958d9',
+  fill: 'rgba(9, 88, 217, 0.18)',
+  casing: 'rgba(255, 255, 255, 0.85)',
+} as const;
+
 export const overburdenHighlightPalette = {
   mark: '#f5222d',
   /** Casing under the mark and halo behind its label, so both stay legible over any basemap. */

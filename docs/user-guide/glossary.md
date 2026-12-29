@@ -288,6 +288,10 @@ of its plane (equal-area, lower hemisphere), shaded by how densely the poles cro
 plane — stored as dip direction and dip, and enterable as strike and dip by the right-hand rule.
 → [Geology](features/geology.md#structural-measurements)
 
+**Surface catchment** — The ground whose surface water ends up at one place, worked out from the
+shape of the ground alone. On karst, water underground may cross its edge.
+→ [Water flow](features/water-flow.md#the-catchment-above-a-place)
+
 **Survey data** — What a published release of a linked repository's Therion project says about the
 survey itself: its surveys, sessions, dates and the people each session names, read from the
 project's SQL export, and the stations it marks as entrances and continuations, read from its
@@ -311,6 +315,9 @@ One of the three things that decide access.
 **Watson's U²** — The test that compares a cave's passage directions with the strikes of the
 structural readings around it, giving a probability that the two come from one distribution.
 → [Geology](features/geology.md)
+
+**Wetness index** — A value per cell of a water-flow run, high where much ground drains through a
+gentle slope, so water lingers. → [Water flow](features/water-flow.md#the-four-pictures)
 
 **Weights of evidence** — A way of counting, from known entrances, what each class of an evidence
 layer says: a positive weight **W+**, a negative weight **W−**, their **contrast** C, and the

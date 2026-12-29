@@ -320,6 +320,10 @@ are nevoie **în grade**), orientarea, poziția topografică, asperitatea, rugoz
 relief. Un model nu calculează singur niciuna, așa că o rulare peste teren a cărui imagine lipsește
 sau este depășită eșuează și numește imaginea.
 
+[Rulările scurgerii apei](../features/water-flow.md) citesc direct altitudinile generării, nu aceste
+imagini. Au nevoie de WhiteboxTools și le poate cere orice cont care are dreptul de a citi relieful;
+fiecare își așteaptă rândul pe același lucrător cu generările și imaginile.
+
 ### Cum se cere una
 
 Cardul **Imagini derivate** de pe pagina Relief, sub generări. Cererea are nevoie de dreptul de

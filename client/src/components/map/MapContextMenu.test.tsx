@@ -56,6 +56,18 @@ describe('MapContextMenu', () => {
     expect(props.onClose).toHaveBeenCalled();
   });
 
+  it('offers the catchment above the point only where it can be asked for', () => {
+    renderMenu({ canEdit: false });
+    expect(screen.queryByText('Catchment above this point')).not.toBeInTheDocument();
+    cleanup();
+
+    const props = renderMenu({ canEdit: false, onCatchment: vi.fn() });
+    fireEvent.click(screen.getByText('Catchment above this point'));
+
+    expect(props.onCatchment).toHaveBeenCalledWith([25.5, 45.25]);
+    expect(props.onClose).toHaveBeenCalled();
+  });
+
   it('copies the coordinate as lat, lon', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });

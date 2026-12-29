@@ -380,6 +380,8 @@ export const queryKeys = {
   terrainSourceDirectories: ['terrain', 'source-directories'] as const,
   terrainDerivatives: ['terrain', 'derivatives'] as const,
   terrainDerivativeKinds: ['terrain', 'derivative-kinds'] as const,
+  terrainFlowAvailability: ['terrain-flow', 'availability'] as const,
+  terrainFlowResults: ['terrain-flow', 'results'] as const,
   cavePotentialResults: ['cave-potential', 'results'] as const,
   cavePotentialModels: ['cave-potential', 'models'] as const,
   cavePotentialEvidenceLayers: ['cave-potential', 'evidence-layers'] as const,

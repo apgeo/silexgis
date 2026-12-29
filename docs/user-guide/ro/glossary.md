@@ -20,6 +20,10 @@ sau publicat. Fișierul de pipeline al unui depozit o numește după id, iar cin
 depozitul o permite înainte să se trimită ceva. Fiecare mesaj este semnat.
 → [Adrese externe și partajări publice](admin/outside-addresses-and-public-shares.md#adrese-externe)
 
+**Bazin de suprafață** — Terenul a cărui apă de suprafață ajunge într-un loc, calculat doar din
+forma reliefului. În carst, apa subterană îi poate trece marginea.
+→ [Scurgerea apei](features/water-flow.md#bazinul-de-deasupra-unui-loc)
+
 **Cheie de acces** — Un text lung și secret pe care un dispozitiv de teren (TopoDroid pe un telefon) îl
 ține în loc de parola ta, bun doar să încarce topografii în numele tău. Se arată o singură dată, la
 creare, se poate revoca oricând și se gestionează doar când ești autentificat cu parola.
@@ -144,6 +148,10 @@ delimitarea permisiunilor și pentru anunțuri. Nu este același lucru cu un **g
 din *Administrare → Conturi* cere un nume și o adresă de e-mail, iar titularul primește un link
 pentru a-și alege singur parola. Linkul funcționează o singură dată și timp de 24 de ore. Nu este
 același lucru cu invitarea la o tură, care nu acordă nimic. → [Conturi](admin/accounts.md)
+
+**Indice de umezeală** — O valoare pe celulă a unei rulări a scurgerii apei, mare acolo unde mult
+teren se drenează printr-o pantă mică, deci apa stagnează.
+→ [Scurgerea apei](features/water-flow.md#cele-patru-imagini)
 
 **Istoric** — Firul de modificări al unei singure înregistrări, cu restaurare pe câmp. Valorile
 protejate se citesc *„Valoare ascunsă"*. Distinct de **istoricul de modificări**, care este vederea

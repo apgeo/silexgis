@@ -69,6 +69,7 @@
     "registryTimeline": "În timp",
     "registryCompare": "Compară peșteri",
     "cavePotential": "Potențial speologic",
+    "terrainFlow": "Scurgerea apei",
     "publishedTrips": "Ture publicate",
     "testData": "Date de test",
     "renderNodes": "Noduri de randare",
@@ -731,6 +732,7 @@
     "contextAdd": "Adaugă obiect",
     "contextNewCave": "Peșteră nouă aici",
     "contextNewEntrance": "Intrare nouă aici",
+    "contextCatchment": "Bazinul de deasupra acestui punct",
     "contextCopyCoords": "Copiază coordonatele",
     "coordsCopied": "Coordonate copiate.",
     "heatmap": "Hartă de căldură (intrări)",
@@ -14523,5 +14525,138 @@
     "loadFailed": "Pagina nu a putut fi încărcată.",
     "caves": "Peșteri: {{caves}}",
     "ends": "Disponibil până la {{date}}"
+  },
+  "terrainFlow": {
+    "page": {
+      "title": "Scurgerea apei",
+      "intro": "Pe unde ar curge, s-ar aduna și ar stagna apa de ploaie rămasă la suprafață într-o zonă, calculat doar din forma reliefului. Nu știe nimic despre sol, rocă sau ce se întâmplă în subteran.",
+      "catchmentHint": "După ce o rulare acoperă un loc, bazinul lui poate fi desenat: clic dreapta pe hartă în acel loc sau butonul din pagina unei doline ori a unui ponor.",
+      "runs": "Rulări",
+      "newRun": "Rulare nouă",
+      "noRuns": "Nicio rulare încă. Cere una pentru o zonă.",
+      "needsTerrain": "Scurgerea apei cere dreptul de a citi relieful, pe care contul tău nu îl are.",
+      "noElevation": "Pe această instalare nu există încă un model de altitudine, deci nu este relief pe care să fie urmărită apa.",
+      "noProgram": "Programul de analiză a reliefului (WhiteboxTools) nu este configurat pe această instalare. Un administrator îl poate adăuga.",
+      "columns": {
+        "area": "Zonă",
+        "settings": "Setări",
+        "status": "Stare",
+        "computed": "Data",
+        "requestedBy": "Cerută de",
+        "actions": "Acțiuni"
+      },
+      "unnamedArea": "Zonă fără nume",
+      "you": "Tu",
+      "someone": "Un membru al clubului",
+      "groundReplaced": "Relief mai vechi",
+      "groundReplacedHint": "Această rulare a fost făcută dintr-un model de altitudine care a fost înlocuit între timp.",
+      "filesMissing": "Fișierele acestei rulări nu mai sunt pe server. Șterge-o și ruleaz-o din nou.",
+      "filesMissingTag": "Fișiere lipsă",
+      "summary": "Locuri unde apa se oprește: {{sinks}}. Teren care primește apă și din afara zonei calculate: {{edge}} %.",
+      "tooFine": "Altitudinea de aici are un detaliu de numai {{source}} m. O celulă mai mare dă un rezultat mai sigur.",
+      "showOnMap": "Arată pe hartă",
+      "deleteConfirm": "Ștergi această rulare și imaginile ei?",
+      "deleteOf": "Șterge rularea pentru {{name}}"
+    },
+    "run": {
+      "title": "Rulare nouă a scurgerii apei",
+      "area": "Zonă",
+      "areaPlaceholder": "Scrie numele unei zone",
+      "noArea": "Nicio zonă cu acest nume",
+      "cell": "Mărimea celulei (m)",
+      "margin": "Teren în jurul zonei (m)",
+      "sizeHint": "Terenul din jurul zonei lasă să intre apa din afara ei: folosește mai mult acolo unde zona nu ajunge la cumpăna apelor. O rulare acoperă cel mult {{cells}} de celule.",
+      "hollows": "Depresiuni închise",
+      "keep": "Se păstrează: apa care intră rămâne acolo (doline)",
+      "fill": "Se umplu: apa curge mai departe peste ele",
+      "shallow": "Umple depresiunile nu mai adânci de (m)",
+      "shallowHint": "Depresiunile mici sunt adesea greșeli ale modelului de altitudine. Lasă 0 pentru a le păstra pe toate.",
+      "start": "Rulează",
+      "queued": "Pusă în așteptare. Rularea apare în listă când este gata.",
+      "failed": "Rularea nu a putut fi pusă în așteptare."
+    },
+    "hollows": {
+      "kept": "depresiuni păstrate",
+      "filled": "depresiuni umplute",
+      "shallowFilled": "depresiuni de până la {{depth}} m umplute"
+    },
+    "ground": {
+      "m2": "{{value}} m²",
+      "ha": "{{value}} ha",
+      "km2": "{{value}} km²"
+    },
+    "layers": {
+      "title": "Scurgerea apei",
+      "hint": "Apa de suprafață într-o zonă, din forma reliefului. Alege imaginea de arătat.",
+      "cell": "celule de {{meters}} m",
+      "pictureOf": "Imaginea rulării pentru {{name}}",
+      "notShown": "Nu este arătată"
+    },
+    "products": {
+      "accumulation": "Teren drenat",
+      "wetness": "Indice de umezeală",
+      "planCurvature": "Curbură în plan",
+      "profileCurvature": "Curbură în profil"
+    },
+    "legend": {
+      "perMetre": "{{value}} pe m",
+      "accumulation": {
+        "low": "{{value}}",
+        "high": "{{value}}",
+        "hint": "Cât teren se drenează prin fiecare celulă. Scara este logaritmică: fiecare treaptă de culoare este de câteva ori mai mare decât cea dinainte."
+      },
+      "wetness": {
+        "low": "Mai uscat ({{value}})",
+        "high": "Mai umed ({{value}})",
+        "hint": "Mare acolo unde mult teren se drenează printr-o pantă mică, deci apa stagnează. Terenul orizontal nu are valoare."
+      },
+      "planCurvature": {
+        "low": "Se adună ({{value}})",
+        "high": "Se împrăștie ({{value}})",
+        "hint": "Cum se curbează liniile de nivel. Sub zero se curbează spre interior și apa se adună (văi); peste zero se curbează spre exterior și apa se împrăștie (culmi)."
+      },
+      "profileCurvature": {
+        "low": "Se domolește ({{value}})",
+        "high": "Se accentuează ({{value}})",
+        "hint": "Cum se schimbă panta coborând pe ea. Sub zero se domolește (concavă); peste zero se accentuează (convexă)."
+      }
+    },
+    "statuses": {
+      "queued": "În așteptare",
+      "computing": "Se calculează",
+      "ready": "Gata",
+      "failed": "Eșuat"
+    },
+    "failures": {
+      "failed": "Rularea nu a putut fi calculată.",
+      "access_changed": "Contul care a cerut-o nu mai poate citi relieful sau folosi zona.",
+      "area_unusable": "Zona nu mai poate fi acoperită la această mărime a celulei.",
+      "no_elevation": "Instalarea nu are date de altitudine pentru acea zonă.",
+      "analysis_unavailable": "Programul de analiză a reliefului nu a răspuns. Încearcă mai târziu.",
+      "analysis_timed_out": "A durat mai mult decât permite această instalare. Folosește o celulă mai mare."
+    },
+    "catchment": {
+      "title": "Bazinul de deasupra acestui loc",
+      "ofFeature": "Arată bazinul",
+      "size": "Bazin de suprafață",
+      "atLeast": "Bazin de suprafață, cel puțin",
+      "reachesEdge": "Ajunge la marginea terenului calculat, deci bazinul real poate fi mai mare. O rulare cu mai mult teren în jurul zonei l-ar arăta întreg.",
+      "moved": "Luat din celula de {{cell}} prin care trece cea mai multă apă, la {{distance}} de acest loc.",
+      "fromOutline": "Luat din celula cea mai joasă din interiorul conturului.",
+      "endsHere": "Apa se oprește aici, într-o depresiune închisă.",
+      "runsOn": "Apa curge mai departe de aici.",
+      "run": "Rulare din {{date}}, {{hollows}}.",
+      "caveat": "Doar apa de suprafață. În carst, apa subterană trece adesea peste aceste linii: bazinul peșterii poate fi cu totul altul și numai trasarea îl arată.",
+      "protected": "Acest loc are poziția protejată, iar conturul duce la el. Dacă îl salvezi, păstrează-l și pe el protejat.",
+      "save": "Salvează ca obiect",
+      "name": "Bazin de suprafață",
+      "description": "Bazin de suprafață din forma reliefului: {{size}}, celule de {{cell}}, {{hollows}}. Apa subterană poate avea alt drum.",
+      "failed": "Bazinul nu a putut fi calculat.",
+      "refusals": {
+        "not_covered": "Nicio rulare a scurgerii apei nu acoperă încă acest loc. Cere una pentru o zonă care îl cuprinde, în pagina Scurgerea apei.",
+        "files_missing": "Fișierele rulării care acoperă acest loc nu mai există. Șterge-o și ruleaz-o din nou.",
+        "no_position": "Un bazin poate fi desenat deasupra unui punct sau a unui contur, iar acest obiect nu este niciunul."
+      }
+    }
   }
 }

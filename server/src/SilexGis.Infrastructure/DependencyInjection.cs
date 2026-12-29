@@ -600,6 +600,10 @@ public static class DependencyInjection
         services.AddSingleton<Analysis.CavePotentialRasterWriter>();
         services.AddScoped<Analysis.CavePotentialResultAccess>();
         services.AddScoped<IProcessingJobHandler, CavePotentialRunHandler>();
+        services.AddSingleton<Terrain.TerrainAreaElevation>();
+        services.AddScoped<Terrain.TerrainFlowAnalysis>();
+        services.AddScoped<Terrain.TerrainFlowResultAccess>();
+        services.AddScoped<IProcessingJobHandler, TerrainFlowRunHandler>();
         services.AddScoped<IProcessingJobHandler, TerrainDerivativeHandler>();
 
         // Turning those rasters into tiles. The program that does that is a command-line tool, run

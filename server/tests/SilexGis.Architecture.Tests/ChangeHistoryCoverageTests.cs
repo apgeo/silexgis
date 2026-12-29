@@ -213,6 +213,7 @@ public class ChangeHistoryCoverageTests
             ["server/src/SilexGis.Infrastructure/Import/SpeleolocTripImportCommitService.cs"] = (1, 1, "an import's own record pointed at the trip it made, whose making is recorded"),
             ["server/src/SilexGis.Infrastructure/Import/UploadReviewService.cs"] = (0, 1, "a running count on an import's own record; every line it counts is recorded"),
             ["server/src/SilexGis.Infrastructure/Jobs/CavePotentialRunHandler.cs"] = (0, 1, Processing),
+            ["server/src/SilexGis.Infrastructure/Jobs/TerrainFlowRunHandler.cs"] = (0, 1, Processing),
             ["server/src/SilexGis.Infrastructure/Jobs/DocumentConversionHandler.cs"] = (0, 1, Processing),
             ["server/src/SilexGis.Infrastructure/Jobs/DocumentPurgeHandler.cs"] = (3, 0, null),
             ["server/src/SilexGis.Infrastructure/Jobs/GeofileImportHandler.cs"] = (0, 1, Processing),

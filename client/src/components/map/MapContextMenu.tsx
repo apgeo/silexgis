@@ -20,6 +20,8 @@ interface MapContextMenuProps {
   onAddFeature: (typeId: number, lonLat: [number, number]) => void;
   /** "New cave/entrance here" was picked. */
   onPlace: (mode: PlacementMode, lonLat: [number, number]) => void;
+  /** "Catchment above this point" was picked. Left out for a reader who may not read the terrain. */
+  onCatchment?: (lonLat: [number, number]) => void;
 }
 
 /**
@@ -35,6 +37,7 @@ export default function MapContextMenu({
   onClose,
   onAddFeature,
   onPlace,
+  onCatchment,
 }: MapContextMenuProps) {
   const { t } = useTranslation();
   const { message } = App.useApp();
@@ -61,9 +64,12 @@ export default function MapContextMenu({
       list.push({ key: 'add-entrance', label: t('map.contextNewEntrance') });
       list.push({ type: 'divider' });
     }
+    if (onCatchment) {
+      list.push({ key: 'catchment', label: t('map.contextCatchment') });
+    }
     list.push({ key: 'copy-coords', label: t('map.contextCopyCoords') });
     return list;
-  }, [canEdit, featureTypes, t]);
+  }, [canEdit, featureTypes, onCatchment, t]);
 
   const onClick: MenuProps['onClick'] = ({ key }) => {
     if (!target) {
@@ -73,6 +79,8 @@ export default function MapContextMenu({
       onAddFeature(Number(key.slice('type-'.length)), target.lonLat);
     } else if (key === 'add-cave' || key === 'add-entrance') {
       onPlace(key, target.lonLat);
+    } else if (key === 'catchment') {
+      onCatchment?.(target.lonLat);
     } else if (key === 'copy-coords') {
       const [lon, lat] = target.lonLat;
       void navigator.clipboard

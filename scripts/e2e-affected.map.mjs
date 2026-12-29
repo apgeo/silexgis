@@ -27,6 +27,8 @@ export const specs = {
   analysis: ['terrain-derivatives.spec.ts', 'terrain-landforms.spec.ts'],
   // Cave-potential models: written, run over an area and drawn on the map.
   cavePotential: ['cave-potential.spec.ts'],
+  // Water-flow runs, their pictures on the map, and the catchment above a place.
+  terrainFlow: ['terrain-flow.spec.ts'],
   // A flyby handed over as a render bundle for Blender: asked for through the movie panel, read back.
   // And rendered on the server by a render node: the node issued, the render followed, the film downloaded.
   flybys: ['scene3d-flyby-bundle.spec.ts', 'scene3d-flyby-render.spec.ts'],
@@ -406,6 +408,13 @@ export const clientAreas = {
   'client/src/pages/calendar/': 'calendar',
   'client/src/pages/catalogue/': 'catalogue',
   'client/src/pages/cavePotential/': 'cavePotential',
+  'client/src/pages/terrainFlow/': 'terrainFlow',
+  'client/src/api/hooks/terrainFlow': 'terrainFlow',
+  'client/src/components/map/CatchmentCard': 'terrainFlow',
+  'client/src/components/map/TerrainFlow': 'terrainFlow',
+  'client/src/components/map/terrainFlow': 'terrainFlow',
+  'client/src/map/catchmentLayer': 'terrainFlow',
+  'client/src/map/terrainFlow': 'terrainFlow',
   'client/src/pages/cavers/': 'cavers',
   'client/src/pages/caves/': 'caves',
   'client/src/pages/caves/CaveSurveysSection': 'surveyUploads',
