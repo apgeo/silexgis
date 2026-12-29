@@ -101,6 +101,10 @@ public sealed class PipelineJoinCheckerTests : IDisposable
     [InlineData("\n", "    FIX 0 \\\n    24.0 46.0 500\n")]
     [InlineData("\r\n", "    Fix \\\n0 24.0 46.0 500\n")]
     [InlineData("\n", "    cs long-lat\n    fix 0 24.0 46.0 500 # the entrance\n    fix 1 \\\n24.1 46.1 501\n")]
+    [InlineData("\n", "    cs lat-long\n    fix 0 46:24.5 24:46.5 500\n")]
+    [InlineData("\r\n", "    cs lat-long\n    fix 0 46:46.5 \\\n24:24.5 500\n")]
+    [InlineData("\n", "    # fix 0 46:24.5 24:46.5 500\n    fix 1 24.1 46.1 501\n")]
+    [InlineData("\n", "    # Fix 0 24.1 \\\n    # 46.1 \\\n    # 501\n")]
     public void No_part_of_a_position_written_over_several_lines_is_left_live(string lineEnd, string fix)
     {
         var text = JoinSurveys.New.Replace("    fix 0 24.713596 46.291847 500\n", fix, StringComparison.Ordinal).Replace("\n", lineEnd, StringComparison.Ordinal);
@@ -120,6 +124,9 @@ public sealed class PipelineJoinCheckerTests : IDisposable
             }
 
             copy.Contains("24.", StringComparison.Ordinal).ShouldBe(ownFixes == JoinRequest.OwnFixesComment);
+            copy.Contains("46.", StringComparison.Ordinal).ShouldBe(ownFixes == JoinRequest.OwnFixesComment);
+            result.Check.PositionInFiles.ShouldBe(ownFixes == JoinRequest.OwnFixesComment);
+            Codes(result).ShouldBe(ownFixes == JoinRequest.OwnFixesComment ? [JoinCodes.PositionInFiles] : []);
         }
     }
 

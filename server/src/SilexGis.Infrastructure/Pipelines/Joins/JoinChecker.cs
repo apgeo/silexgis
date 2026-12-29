@@ -214,7 +214,7 @@ public sealed class JoinChecker
         if (!findings.Any(f => f.Level == JoinFindingLevel.Stops))
         {
             Verify(project, added, changed, known ?? InFolder(folder, drawn.Entry), reader is null, out var reveals);
-            position |= reveals || (reader is null && JoinCopy.HoldsHiddenPosition(survey, text));
+            position |= reveals || (reader is null && JoinCopy.HoldsHiddenPosition(survey, text, ownFixes));
         }
 
         return changed;

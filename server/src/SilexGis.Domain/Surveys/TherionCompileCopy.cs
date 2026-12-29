@@ -77,6 +77,10 @@ public static class TherionCompileCopy
 
     private static readonly Regex CommentedMember = new(@"^(?<indent>\s*)#\s*(?<member>\S+)\s*$", OnePass);
 
+    // A station and whatever begins like a number, or a line that goes on before it came to one.
+    private static readonly Regex AnyCommentedFix = new(
+        @"^\s*#[#\s]*fix(\s*\\|\s+\S+\s*\\|\s+\S+\s+[-+.""0-9])", OnePass | RegexOptions.IgnoreCase);
+
     private static readonly Regex CommentedFix = new(
         @"^(?<indent>\s*)#\s*(?<command>fix\s+\S+\s+[-+]?[0-9][0-9.]*\s+[-+]?[0-9][0-9.]*.*)$", OnePass);
 
@@ -136,12 +140,29 @@ public static class TherionCompileCopy
 
     /// <summary>
     /// The comments of the survey that hold a fixed point, by their place among its lines: the compiler
-    /// passes over them, and anyone who reads the file reads the position.
+    /// passes over them, and anyone who reads the file reads the position. However the numbers are
+    /// written, and with the comments below that go on with them — this looks for what a person can
+    /// read, where a line to be made live has to be one the compiler reads.
     /// </summary>
     public static IReadOnlyList<int> CommentedFixes(string surveyText)
     {
         var lines = SplitLines(surveyText);
-        return [.. Enumerable.Range(0, lines.Count).Where(i => CommentedFix.IsMatch(lines[i]))];
+        var found = new List<int>();
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (!AnyCommentedFix.IsMatch(lines[i]))
+            {
+                continue;
+            }
+
+            found.Add(i);
+            while (lines[i].AsSpan().TrimEnd().EndsWith("\\") && i + 1 < lines.Count && lines[i + 1].AsSpan().TrimStart().StartsWith("#"))
+            {
+                found.Add(++i);
+            }
+        }
+
+        return found;
     }
 
     /// <summary>Makes live the inputs of the uploaded sketches and the maps drawn from them; answers the sketches then read, in their order.</summary>

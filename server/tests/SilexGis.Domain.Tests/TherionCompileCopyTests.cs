@@ -269,6 +269,16 @@ public class TherionCompileCopyTests
     }
 
     [Theory]
+    [InlineData("  # fix 0 24:12:30.5 46:06:10 500", new[] { 0 })]
+    [InlineData("## FIX 0 \"24 12 30\" 46 500", new[] { 0 })]
+    [InlineData("# fix 0 24.1 \\\n#   46.1 \\\r\n# 500\n# 501", new[] { 0, 1, 2 })]
+    [InlineData("1 2 3\n# fix \\\n# 0 24.1 46.1 500", new[] { 1, 2 })]
+    [InlineData("# fix 0 \\\n1 2 3 4 5", new[] { 0 })]
+    [InlineData("# fix this station again\n# fixed 0 1 2 3\n# prefix 0 1\n# the fix 0 was bad\n", new int[0])]
+    public void A_position_in_a_comment_is_found_however_it_is_written(string text, int[] lines) =>
+        TherionCompileCopy.CommentedFixes(text).ShouldBe(lines);
+
+    [Theory]
     [InlineData(0, false, 3, SurveyCompileVerdict.Succeeded)]
     [InlineData(0, false, 1, SurveyCompileVerdict.Succeeded)]
     [InlineData(0, false, 0, SurveyCompileVerdict.NothingProduced)]
