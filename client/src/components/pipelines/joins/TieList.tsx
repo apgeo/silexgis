@@ -254,8 +254,8 @@ function FixedPoint({
     />
   );
   return (
-    <Flex gap={16} wrap>
-      <Flex vertical gap={4} style={{ flex: '1 1 260px', minWidth: 0 }}>
+    <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))' }}>
+      <Flex vertical gap={4} style={{ minWidth: 0 }}>
         <StationField
           join={join}
           side="new"
@@ -284,7 +284,7 @@ function FixedPoint({
       {number('x', t('pipelineJoin.full.x'))}
       {number('y', t('pipelineJoin.full.y'))}
       {number('z', t('pipelineJoin.full.z'))}
-    </Flex>
+    </div>
   );
 }
 
@@ -362,7 +362,7 @@ export function SystemField({
 
 function LabelledField({ id, label, hint, error, children }: { id: string; label: string; hint?: string; error?: string; children: ReactNode }) {
   return (
-    <Flex vertical gap={4} style={{ flex: '1 1 200px', minWidth: 0 }}>
+    <Flex vertical gap={4} style={{ minWidth: 0 }}>
       <label htmlFor={id}>{label}</label>
       {children}
       {hint && (

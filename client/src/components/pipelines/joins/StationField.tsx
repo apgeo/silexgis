@@ -79,7 +79,7 @@ export default function StationField({ join, side, label, value, onChange, disab
   };
 
   return (
-    <Flex vertical gap={4} style={{ flex: '1 1 260px', minWidth: 0 }}>
+    <Flex vertical gap={4} style={{ minWidth: 0 }}>
       <label htmlFor={id}>{label}</label>
       <Select<string, { value: string; label: string; station?: PipelineJoinStation }>
         ref={select}

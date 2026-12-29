@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { readFileSync } from 'node:fs';
-import { expect } from '@playwright/test';
+import { expect, type Locator } from '@playwright/test';
 import { test } from './consoleGuard.ts';
 import { gotoRoute, login } from './helpers.ts';
 import {
@@ -233,6 +233,10 @@ test('the full form joins a survey at two points, and its lines hold both', asyn
   await typeStation(page, tie(2).getByRole('combobox', newStation), '5@', '5@branch');
   await typeStation(page, tie(2).getByRole('combobox', projectStation), '12@s', '12@south.system');
   await page.getByTestId('join-comment').fill('Joined in the browser test');
+  // A field takes the height it needs: the line that explains it is under it, and nothing empty after.
+  const heightOf = async (field: Locator) => (await field.boundingBox())!.height;
+  expect(await heightOf(page.getByTestId('join-comment').locator('xpath=..'))).toBeLessThan(120);
+  expect(await heightOf(page.getByTestId('join-tie-0'))).toBeLessThan(320);
 
   await expect(page.getByTestId('join-download')).toBeEnabled({ timeout: 60_000 });
   // The places of the project the survey may be read from, each with its reason, are the server's.
