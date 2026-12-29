@@ -138,6 +138,7 @@ describe('the addresses this application hands out', () => {
       '/statistics/distribution',
       '/statistics/correlation',
       '/statistics/regions',
+      '/statistics/timeline',
     ]) {
       const matched = pageFor(route);
       expect(matched, `${route} is offered in the sidebar and answered by no page`).toBeTruthy();

@@ -58,7 +58,8 @@ public sealed record CaveDto(
     Guid? CavingGroupId,
     Visibility Visibility,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    bool? AllEntrancesRecorded);
 
 public sealed record CaveListItemDto(
     Guid Id,
@@ -131,6 +132,10 @@ public sealed record CaveSummaryDto(
 /// <c>ParentId</c> places a new cave under a containing feature (karst area, system) on
 /// create only; hierarchy edits afterwards go through the feature hierarchy routes.
 /// </summary>
+/// <param name="AllEntrancesRecorded">
+/// Whether every entrance known for the cave has a record of its own. Left out or null means nobody
+/// has said, which is not the same as no.
+/// </param>
 public sealed record CaveWriteRequest(
     string Name,
     string? OtherToponyms,
@@ -170,7 +175,8 @@ public sealed record CaveWriteRequest(
     JsonElement? Properties,
     Guid? ParentId,
     Guid? CavingGroupId,
-    Visibility Visibility);
+    Visibility Visibility,
+    bool? AllEntrancesRecorded = null);
 
 internal static class CaveMapping
 {
@@ -216,7 +222,8 @@ internal static class CaveMapping
             MapGeom(f.Geom, exact, gridMeters),
             ApproximateLocation: !exact,
             parents,
-            f.OwnerUserId, f.CavingGroupId, f.Visibility, f.CreatedAt, f.UpdatedAt);
+            f.OwnerUserId, f.CavingGroupId, f.Visibility, f.CreatedAt, f.UpdatedAt,
+            c.AllEntrancesRecorded);
     }
 
     /// <summary>
@@ -279,6 +286,7 @@ internal static class CaveMapping
         c.ShowCaveLength = r.ShowCaveLength;
         c.DiscoveryDate = r.DiscoveryDate;
         c.Discoverer = r.Discoverer;
+        c.AllEntrancesRecorded = r.AllEntrancesRecorded;
     }
 
     /// <summary>

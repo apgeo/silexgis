@@ -133,6 +133,13 @@ public sealed class FeatureConfiguration : IEntityTypeConfiguration<Feature>
 
 public sealed class CaveConfiguration : IEntityTypeConfiguration<Cave>
 {
+    /// <summary>
+    /// The shadow property holding the year read off <see cref="Cave.DiscoveryDate"/>. A shadow
+    /// property because it is not a second answer anybody gives: it is derived from the text on
+    /// every save, and as one it stays out of the change history, where the text already is.
+    /// </summary>
+    public const string DiscoveryYear = "DiscoveryYear";
+
     public void Configure(EntityTypeBuilder<Cave> builder)
     {
         builder.ToTable("caves", t => t.HasCheckConstraint("ck_caves_kind", "kind = 1"));
@@ -162,6 +169,7 @@ public sealed class CaveConfiguration : IEntityTypeConfiguration<Cave>
         builder.Property(x => x.RockAge).HasMaxLength(50);
         builder.Property(x => x.ProtectionClass).HasMaxLength(50);
         builder.Property(x => x.DiscoveryDate).HasMaxLength(50);
+        builder.Property<int?>(DiscoveryYear).HasColumnName("discovery_year");
         builder.Property(x => x.Discoverer).HasMaxLength(255);
 
         // Meters with cm precision.

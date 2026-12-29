@@ -66,6 +66,7 @@
     "speleolocImport": "Importă o înregistrare",
     "registryRegions": "Regiuni",
     "registryCategories": "Categorii",
+    "registryTimeline": "În timp",
     "cavePotential": "Potențial speologic",
     "publishedTrips": "Ture publicate",
     "testData": "Date de test",
@@ -452,6 +453,21 @@
     }
   },
   "dashboard": {
+    "registry": {
+      "title": "Registrul în cifre",
+      "note": "Calculat pe peșterile și turele pe care le poți citi.",
+      "open": "Deschide",
+      "openNamed": "Deschide: {{name}}",
+      "empty": "Încă nu este nimic de desenat.",
+      "unavailable": "Cifrele registrului nu au putut fi afișate. Reîncarcă pagina ca să încerci din nou.",
+      "lengths": "Lungimile peșterilor",
+      "lengthDepth": "Denivelare față de lungime",
+      "boxes": "Lungime după tipul de rocă",
+      "discoveries": "Peșteri după anul descoperirii",
+      "trips": "Ture pe an",
+      "lengthDepthNote": "Linia prin cele {{caves}} peșteri care au ambele valori. Peșterile în sine nu sunt desenate.",
+      "withoutYear": "{{missing}} din cele {{total}} peșteri nu au un an al descoperirii cunoscut."
+    },
     "title": "Panou de bord",
     "openOnStart": "Deschide la pornire",
     "counts": {
@@ -1051,6 +1067,7 @@
       "showCaveLength": "Lungime amenajată (m)",
       "discoveryDate": "Data descoperirii",
       "discoverer": "Descoperitor",
+      "allEntrancesRecorded": "Toate intrările cunoscute sunt înregistrate",
       "locationProtected": "Locație protejată",
       "locationProtectedHint": "Coordonatele exacte și câmpurile de localizare precisă sunt ascunse utilizatorilor fără permisiune explicită."
     },
@@ -1059,6 +1076,12 @@
       "cavingGroup": "Grup de speologie",
       "authenticated": "Utilizatori autentificați",
       "public": "Publică"
+    },
+    "allEntrancesHint": "Fiecare intrare cunoscută a peșterii are aici fișa ei. Lasă „Nespecificat” dacă nimeni nu a verificat.",
+    "allEntrances": {
+      "notSaid": "Nespecificat",
+      "yes": "Da",
+      "no": "Nu"
     },
     "unnamedGroup": {
       "formWarning": "Nu este numit niciun grup de speologie. Până când este numit unul, doar cei care pot modifica această peșteră o pot vedea — nici membrii vreunui grup, nici alți utilizatori autentificați.",
@@ -3727,6 +3750,7 @@
       "showCaveLength": "Lungime amenajată (m)",
       "discoveryDate": "Data descoperirii",
       "discoverer": "Descoperitor",
+      "allEntrancesRecorded": "Toate intrările cunoscute sunt înregistrate",
       "locationProtected": "Locație protejată",
       "cavingGroupId": "Grup de speologie",
       "kind": "Fel",
@@ -10657,6 +10681,46 @@
     "measured": "Măsurate",
     "box": "P10 · P25 · mediană · P75 · P90",
     "tooFewForABox": "Prea puține peșteri măsurate pentru o cutie"
+  },
+  "registryTimeline": {
+    "title": "Explorarea în timp",
+    "asVisibleToYou": "Calculat pe peșterile, turele și topografiile pe care le poți citi. Cineva cu alte drepturi vede alte cifre, și ambele sunt corecte.",
+    "scope": {
+      "registry": "Tot registrul",
+      "area": "O zonă",
+      "cave": "O peșteră",
+      "cavingGroup": "Un grup"
+    },
+    "groupNote": "Numără peșterile înregistrate la acest grup și turele organizate de el. O peșteră găsită de grup, dar înregistrată la altul, nu este inclusă.",
+    "chooseFirst": "Alege mai sus ce vrei să vezi.",
+    "failed": "Cifrele în timp nu au putut fi citite acum.",
+    "soFar": "Până atunci",
+    "discovered": "Peșteri după anul descoperirii",
+    "cavesDiscovered": "Peșteri descoperite",
+    "noneDated": "Nicio peșteră de aici nu are o dată a descoperirii care să indice un an.",
+    "tooFew": "Mai puțin de {{floor}} peșteri de aici au un an, prea puține pentru un grafic.",
+    "withoutYear": "{{missing}} din cele {{total}} peșteri nu apar la niciun an: {{blank}} nu au data descoperirii, iar la {{unclear}} data nu indică un singur an („anii 1970”, „în jur de 1960”).",
+    "joinedNote": "Anii cu mai puțin de {{floor}} peșteri sunt uniți cu anii vecini, ca o bară să nu descrie una sau două peșteri anume.",
+    "registered": "Peșteri după anul înregistrării",
+    "cavesRegistered": "Peșteri înregistrate",
+    "noCaves": "Nu există aici peșteri pe care să le poți citi.",
+    "registeredNote": "Anul în care peștera a fost introdusă aici, manual sau prin import. Arată când a fost completat registrul, nu când au fost găsite peșterile.",
+    "trips": "Ture pe an",
+    "tripsPerYear": "Ture",
+    "noTrips": "Nu există aici ture pe care să le poți citi.",
+    "tripsNote": "Ture până astăzi aflate în starea ciornă, confirmată, efectuată sau publicată. Turele propuse, planificate, amânate sau anulate nu sunt numărate.",
+    "depth": "Adâncimea maximă atinsă",
+    "deepest": "Cea mai mare din acel an (m)",
+    "deepestSoFar": "Cea mai mare până atunci (m)",
+    "noDepths": "Nicio tură de aici nu are trecută o adâncime.",
+    "depthNote": "Din adâncimea trecută la fiecare tură: {{withDepth}} din cele {{total}} ture au una.",
+    "surveyed": "Galerii topografiate, după data măsurătorii",
+    "metresSurveyed": "Topografiat în acel an (m)",
+    "noSurveys": "Nicio topografie de aici nu spune când au fost măsurate vizele.",
+    "surveyedNote": "Din datele aflate în topografia curentă a fiecărei peșteri a cărei poziție exactă o poți vedea. Peșteri numărate: {{caves}}. Vizele măsurate de două ori, cele de la suprafață și cele spre pereți nu sunt incluse.",
+    "undated": "Alți {{metres}} m nu au o dată utilizabilă și nu apar la niciun an.",
+    "basisReadable": "Calculat pe ceea ce poți citi.",
+    "basisArea": "Calculat pe peșterile din zonă a căror poziție exactă o poți vedea. Orice altă peșteră de acolo lipsește din aceste cifre."
   },
   "featurePassages": {
     "title": "Galerii sub această trăsătură",

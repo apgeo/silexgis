@@ -2,6 +2,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Features;
+using SilexGis.Infrastructure.Persistence.Configurations;
 
 namespace SilexGis.Infrastructure.Persistence;
 
@@ -11,6 +13,11 @@ namespace SilexGis.Infrastructure.Persistence;
 /// feature row's updated_at, or ETags and future sync would miss the edit. The write
 /// service already touches features it loads; this interceptor is the belt-and-braces
 /// for subtype edits saved without their feature tracked.
+/// <para>
+/// It also keeps the year read off a cave's free-text discovery date in step with that text. Here
+/// rather than in each writer, because the text is written by the cave form, a history restore and
+/// a generator, and the next writer would not know it owed a second column.
+/// </para>
 /// </summary>
 public sealed class FeatureAggregateInterceptor : SaveChangesInterceptor
 {
@@ -55,12 +62,27 @@ public sealed class FeatureAggregateInterceptor : SaveChangesInterceptor
         return await base.SavingChangesAsync(eventData, result, cancellationToken);
     }
 
-    /// <summary>The features whose subtype row this save changes.</summary>
+    /// <summary>
+    /// The features whose subtype row this save changes. The discovery year is derived in the same
+    /// pass, so that listing the tracked rows — which compares every one of them with what was
+    /// read — is not done a second time for it.
+    /// </summary>
     private static HashSet<Guid> TouchedFeatures(DbContext context)
     {
         var touched = new HashSet<Guid>();
         foreach (var entry in context.ChangeTracker.Entries())
         {
+            // Only where the text itself is being written: a row attached without its text would
+            // otherwise lose the year it has.
+            if (entry.Entity is Cave written
+                && (entry.State == EntityState.Added
+                    || (entry.State == EntityState.Modified
+                        && entry.Property(nameof(Cave.DiscoveryDate)).IsModified)))
+            {
+                entry.Property(CaveConfiguration.DiscoveryYear).CurrentValue =
+                    DiscoveryYear.Read(written.DiscoveryDate);
+            }
+
             if (entry.State != EntityState.Modified)
             {
                 continue;

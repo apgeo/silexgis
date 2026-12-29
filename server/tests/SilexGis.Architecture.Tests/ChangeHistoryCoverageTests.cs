@@ -204,6 +204,7 @@ public class ChangeHistoryCoverageTests
             ["server/src/SilexGis.Infrastructure/Documents/GeneratedWriteUpCleanup.cs"] = (1, 0, null),
             ["server/src/SilexGis.Infrastructure/Documents/PolymorphicRowCleanup.cs"] = (4, 0, null),
             ["server/src/SilexGis.Infrastructure/Features/CenterlineLengthRepair.cs"] = (0, 1, "a maintenance command recomputing a length " + Derived),
+            ["server/src/SilexGis.Infrastructure/Features/DiscoveryYearBackfill.cs"] = (0, 1, "a start-up pass recomputing the year read off a discovery text, which is in the history itself"),
             ["server/src/SilexGis.Infrastructure/Features/FeatureDerivedStateRepair.cs"] = (0, 1, "a maintenance command recomputing state " + Derived),
             ["server/src/SilexGis.Infrastructure/Features/FeatureWriteService.cs"] = (4, 0, null),
             ["server/src/SilexGis.Infrastructure/Import/HeldFileImport.cs"] = (0, 1, "a running count on an import's own record; every line it counts is recorded"),

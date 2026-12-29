@@ -1489,6 +1489,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stats/registry/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Caves by year of discovery and of registration, trips and depth reached per year, and passage by survey date, over what the caller may read. */
+        get: operations["registryTimelineTimeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tags": {
         parameters: {
             query?: never;
@@ -12869,6 +12886,7 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+            allEntrancesRecorded: null | boolean;
         };
         CaveExternalIdDto: {
             system: string;
@@ -13636,6 +13654,7 @@ export interface components {
             /** Format: uuid */
             cavingGroupId: null | string;
             visibility: components["schemas"]["Visibility"];
+            allEntrancesRecorded?: null | boolean;
         };
         CavingGroupAnnouncementAudienceDto: {
             /** Format: int32 */
@@ -14104,6 +14123,15 @@ export interface components {
             /** Format: uuid */
             cabinetId: null | string;
             tagName: null | string;
+        };
+        DiscoverySeries: {
+            /** Format: int32 */
+            caveCount: number;
+            /** Format: int32 */
+            withoutDateCount: number;
+            /** Format: int32 */
+            unclearDateCount: number;
+            periods: components["schemas"]["YearPeriod"][];
         };
         DistributionBin: {
             /** Format: double */
@@ -20047,6 +20075,15 @@ export interface components {
             /** Format: int32 */
             caveCount: number;
         };
+        RegistryTimeline: {
+            discovered: null | components["schemas"]["DiscoverySeries"];
+            registered: null | components["schemas"]["YearPeriod"][];
+            trips: components["schemas"]["TripYearSeries"];
+            surveyedLength: components["schemas"]["SurveyedLengthSeries"];
+            /** Format: int32 */
+            minimumPeriodCaveCount: number;
+            basisKind: string;
+        };
         ReleaseFiguresComparisonDto: {
             targetId: string;
             figures: null | components["schemas"]["ReleaseTargetFiguresDto"];
@@ -21201,6 +21238,23 @@ export interface components {
             available: boolean;
             version: null | string;
             outputs: string[];
+        };
+        SurveyedLengthSeries: {
+            /** Format: int32 */
+            surveyedCaveCount: number;
+            /** Format: double */
+            datedLengthM: number;
+            /** Format: double */
+            undatedLengthM: number;
+            years: components["schemas"]["SurveyedYear"][];
+        };
+        SurveyedYear: {
+            /** Format: int32 */
+            year: number;
+            /** Format: double */
+            lengthM: number;
+            /** Format: double */
+            soFarM: number;
         };
         SurveyLogDeclinationDto: {
             date: string;
@@ -24623,6 +24677,23 @@ export interface components {
             /** @default false */
             clearWithheldChecklist: boolean;
         };
+        TripYear: {
+            /** Format: int32 */
+            year: number;
+            /** Format: int32 */
+            trips: number;
+            /** Format: double */
+            deepestM: null | number;
+            /** Format: double */
+            deepestSoFarM: null | number;
+        };
+        TripYearSeries: {
+            /** Format: int32 */
+            tripCount: number;
+            /** Format: int32 */
+            tripsWithDepth: number;
+            years: components["schemas"]["TripYear"][];
+        };
         TryPipelineScaleRequest: {
             /** Format: int32 */
             scale: number;
@@ -25076,6 +25147,17 @@ export interface components {
         WorldScope: {
             world: string;
             where?: null | components["schemas"]["FilterNode"];
+        };
+        YearPeriod: {
+            /** Format: int32 */
+            fromYear: number;
+            /** Format: int32 */
+            toYear: number;
+            /** Format: int32 */
+            count: number;
+            /** Format: int32 */
+            soFar: number;
+            joined: boolean;
         };
     };
     responses: never;
@@ -28842,6 +28924,66 @@ export interface operations {
             };
             /** @description Too Many Requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    registryTimelineTimeline: {
+        parameters: {
+            query?: {
+                areaId?: string;
+                caveId?: string;
+                cavingGroupId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistryTimeline"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

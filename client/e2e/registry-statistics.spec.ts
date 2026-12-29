@@ -184,3 +184,33 @@ test('breaks the registry down by category, one row for every group the server a
     await expect(page.getByText('No caves in this scope.')).toBeVisible();
   }
 });
+
+test('draws the registry over time, and says how many caves have no year of discovery', async ({ page }) => {
+  await login(page);
+  const answered = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === '/api/v1/stats/registry/timeline',
+    { timeout: 60_000 },
+  );
+  await gotoRoute(page, '/statistics/timeline');
+  const response = await answered;
+  expect(response.ok(), `the timeline answered ${response.status()}`).toBeTruthy();
+  const { discovered, registered } = (await response.json()) as {
+    discovered: { caveCount: number; withoutDateCount: number; unclearDateCount: number; periods: unknown[] };
+    registered: unknown[];
+  };
+
+  await expect(page.getByRole('heading', { name: 'Exploration over time' })).toBeVisible();
+  // Discovery and registration are two charts, each there when the server had years for it.
+  await expect(page.getByTestId('chart-timeline-discovered')).toHaveCount(discovered.periods.length > 0 ? 1 : 0);
+  await expect(page.getByTestId('chart-timeline-registered')).toHaveCount(registered.length > 0 ? 1 : 0);
+  const missing = discovered.withoutDateCount + discovered.unclearDateCount;
+  if (missing > 0) {
+    await expect(page.getByTestId('registry-timeline-discovered'))
+      .toContainText(`${missing} of the ${discovered.caveCount} caves are in no year`);
+  }
+
+  // Changing what it is about puts the question in the address and asks which one first.
+  await page.getByTestId('registry-timeline-scope').getByText('One cave', { exact: true }).click();
+  await expect(page).toHaveURL(/about=cave/);
+  await expect(page.getByText('Choose what to show above.')).toBeVisible();
+});

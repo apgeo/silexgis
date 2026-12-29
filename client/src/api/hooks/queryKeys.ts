@@ -298,6 +298,8 @@ export const queryKeys = {
     ['stats', 'registry', 'regions', params] as const,
   registryClustering: (params: Record<string, unknown>) =>
     ['stats', 'registry', 'clustering', params] as const,
+  registryTimeline: (params: Record<string, unknown>) =>
+    ['stats', 'registry', 'timeline', params] as const,
   mapDensity: (bbox: string, cellMetres: number | null, bandwidthMetres: number | null, areaId?: string) =>
     ['map', 'density', bbox, cellMetres, bandwidthMetres, areaId ?? null] as const,
   mapDensityStepped: (bbox: string, areaId?: string) =>

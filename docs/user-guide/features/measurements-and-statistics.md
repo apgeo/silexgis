@@ -310,7 +310,7 @@ carry a surveyed length. **Caves without one are absent rather than counted as z
 
 ## The whole registry, explored
 
-Under **Statistics** in the sidebar, four screens ask questions of the registry itself rather
+Under **Statistics** in the sidebar, five screens ask questions of the registry itself rather
 than of one cave or one page of caves.
 
 | Screen | What it answers |
@@ -319,6 +319,7 @@ than of one cave or one page of caves.
 | **Correlations** | How two measurements move together — slope, R², and the correlation itself |
 | **Regions** | How many caves stand under each region |
 | **Categories** | How one measurement compares across cave types, or across rock types |
+| **Over time** | Caves, trips, depth and surveyed passage by year — [below](#exploration-over-time) |
 
 The first three take the same narrowings — cave type, rock type, region — and **Categories**,
 which is itself grouped by type, takes the region. The whole question lives in the address, so a
@@ -361,6 +362,44 @@ Read the sentences these screens print, because they are doing real work:
 
 Sorting is by region name only. Ordering the table by its counts would give away the relative
 sizes of the very thing the answer declined to state.
+
+### Exploration over time
+
+**Statistics → Over time** draws five charts, one above the other. In each, the bars are what
+happened in a year and the line is where things stood by the end of it.
+
+| Chart | Where the year comes from |
+|---|---|
+| **Caves by year of discovery** | The cave's **Discovery date**, when it names one year |
+| **Caves by year of registration** | The day the cave was entered here, by hand or by import |
+| **Trips per year** | The day the trip started |
+| **Greatest depth reached** | The depth written on each trip |
+| **Passage surveyed, by survey date** | The dates inside the cave's current survey |
+
+Choose above the charts whether they are about the **whole registry**, **one area**, **one cave**
+or **one caving group**. For a group they count the caves filed under it and the trips it
+organised. For one cave there are no charts of caves.
+
+**Discovery and registration are two charts, and nothing here adds them up.** Most registers were
+filled in long after the caves were found. A cave with no discovery date is not put in the year it
+was typed in; it is counted under the chart as having no year.
+
+**What counts as a discovery year.** The field on the cave is free text and stays that way. The
+year is read from it when it names exactly one: *1952*, *1952-07*, *14.07.1952*, *July 1952*,
+*VII.1952*. Anything less certain — *the 1970s*, *about 1960*, *1970–1975*, or a year still to
+come — is in no year, and the page says how many caves that is. To move a cave onto the chart,
+write a year in its discovery date.
+
+A few things to know when reading them:
+
+- **Years with fewer than three caves are joined** with the years beside them and drawn in another
+  colour, so that a bar never describes one or two particular caves.
+- **Only trips that took place are counted**: drafts, confirmed, done and published trips up to
+  today. Proposed, planned, delayed and cancelled trips are left out.
+- **Surveyed passage is counted only for caves whose exact position you may see**, because the
+  dates are part of the survey itself. Legs measured twice, legs above ground and shots to the
+  walls are left out. Passage whose survey has no dates is given in metres under the chart.
+- For **one area**, caves whose exact position you may not see are left out of every chart.
 
 ---
 

@@ -79,13 +79,20 @@ public class Cave : IAuditable
 
     public decimal? ShowCaveLength { get; set; }
 
-    // Discovery (free-text date: historical/partial dates are common)
+    // Discovery (free-text date: historical/partial dates are common; the year it names, where it
+    // names one, is kept in a column beside it by the save itself)
     public string? DiscoveryDate { get; set; }
 
     public string? Discoverer { get; set; }
 
     // Derived from entrance children (maintained by the feature write service)
     public int EntranceCount { get; set; }
+
+    /// <summary>
+    /// Whether every entrance known of this cave is recorded here. Null means nobody has said,
+    /// which is not the same as somebody saying that some are missing.
+    /// </summary>
+    public bool? AllEntrancesRecorded { get; set; }
 
     public string AuditId => Id.ToString();
 }

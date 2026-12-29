@@ -304,7 +304,7 @@ pagină care au o lungime măsurată. **Peșterile fără lungime lipsesc, nu su
 
 ## Tot registrul, explorat
 
-La **Statistici** în bara laterală, patru ecrane pun întrebări registrului însuși, nu unei
+La **Statistici** în bara laterală, cinci ecrane pun întrebări registrului însuși, nu unei
 singure peșteri sau unei pagini de peșteri.
 
 | Ecran | La ce răspunde |
@@ -313,6 +313,7 @@ singure peșteri sau unei pagini de peșteri.
 | **Corelații** | Cum se mișcă împreună două măsurători — panta, R² și corelația însăși |
 | **Regiuni** | Câte peșteri stau sub fiecare regiune |
 | **Categorii** | Cum se compară o măsurătoare între tipurile de peșteră sau între tipurile de rocă |
+| **În timp** | Peșteri, ture, adâncime și galerii topografiate pe ani — [mai jos](#explorarea-în-timp) |
 
 Primele trei acceptă aceleași restrângeri — tip de peșteră, tip de rocă, regiune — iar
 **Categorii**, care este grupat chiar după tip, acceptă regiunea. Întrebarea întreagă stă în
@@ -356,6 +357,44 @@ Citește frazele pe care le tipăresc aceste ecrane, pentru că fac o treabă re
 
 Sortarea se face doar după numele regiunii. Ordonarea tabelului după numărători ar dezvălui
 mărimile relative tocmai ale lucrului pe care răspunsul a refuzat să îl spună.
+
+### Explorarea în timp
+
+**Statistici → În timp** desenează cinci grafice, unul sub altul. În fiecare, barele arată ce s-a
+întâmplat într-un an, iar linia arată unde s-a ajuns până la sfârșitul lui.
+
+| Grafic | De unde vine anul |
+|---|---|
+| **Peșteri după anul descoperirii** | **Data descoperirii** din fișa peșterii, când indică un singur an |
+| **Peșteri după anul înregistrării** | Ziua în care peștera a fost introdusă aici, manual sau prin import |
+| **Ture pe an** | Ziua în care a început tura |
+| **Adâncimea maximă atinsă** | Adâncimea trecută la fiecare tură |
+| **Galerii topografiate, după data măsurătorii** | Datele din topografia curentă a peșterii |
+
+Alegi deasupra graficelor dacă ele privesc **tot registrul**, **o zonă**, **o peșteră** sau **un
+grup**. Pentru un grup se numără peșterile înregistrate la el și turele organizate de el. Pentru
+o singură peșteră nu există graficele cu peșteri.
+
+**Descoperirea și înregistrarea sunt două grafice și nimic nu le adună.** Cele mai multe registre
+au fost completate mult după ce peșterile au fost găsite. O peșteră fără data descoperirii nu este
+pusă la anul în care a fost introdusă; este numărată sub grafic ca neavând an.
+
+**Ce se consideră anul descoperirii.** Câmpul din fișa peșterii este text liber și așa rămâne. Anul
+este citit din el când indică exact unul: *1952*, *1952-07*, *14.07.1952*, *iulie 1952*,
+*VII.1952*. Orice este mai puțin sigur — *anii 1970*, *în jur de 1960*, *1970–1975* sau un an care
+nu a venit încă — nu apare la niciun an, iar pagina spune câte peșteri sunt în această situație. Ca
+să aduci o peșteră pe grafic, scrie un an la data descoperirii.
+
+Câteva lucruri de știut când le citești:
+
+- **Anii cu mai puțin de trei peșteri sunt uniți** cu anii vecini și desenați cu altă culoare, ca o
+  bară să nu descrie niciodată una sau două peșteri anume.
+- **Se numără doar turele care au avut loc**: ciorne, confirmate, efectuate și publicate, până
+  astăzi. Cele propuse, planificate, amânate și anulate nu sunt incluse.
+- **Galeriile topografiate se numără doar la peșterile a căror poziție exactă o poți vedea**, pentru
+  că datele fac parte din topografie. Vizele măsurate de două ori, cele de la suprafață și cele spre
+  pereți nu sunt incluse. Galeriile a căror topografie nu are date sunt trecute în metri sub grafic.
+- Pentru **o zonă**, peșterile a căror poziție exactă nu o poți vedea lipsesc din toate graficele.
 
 ---
 
