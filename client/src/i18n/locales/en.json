@@ -10977,6 +10977,7 @@
       "selectionTooLarge": "Too many caves were chosen for one import. Bring them in smaller batches — each one can be undone on its own.",
       "importFailed": "The import could not be completed.",
       "createForbidden": "Your account may not create caves, so it cannot bring caves in from the catalogue.",
+      "groupNotAllowed": "You may not file caves under that club. Choose one of your own clubs, or none.",
       "selectionEmpty": "Nothing was chosen to import.",
       "nothingCreated": "Every chosen cave was set aside, so there was nothing to import.",
       "recordMissing": "The catalogue no longer publishes this cave.",

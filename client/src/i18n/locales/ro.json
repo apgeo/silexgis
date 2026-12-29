@@ -10977,6 +10977,7 @@
       "selectionTooLarge": "Au fost alese prea multe peșteri pentru un singur import. Adu-le în loturi mai mici — fiecare poate fi anulat separat.",
       "importFailed": "Importul nu a putut fi finalizat.",
       "createForbidden": "Contul tău nu poate crea peșteri, așa că nu poate aduce peșteri din catalog.",
+      "groupNotAllowed": "Nu poți trece peșteri la acel club. Alege unul dintre cluburile tale sau niciunul.",
       "selectionEmpty": "Nu a fost aleasă nicio peșteră pentru import.",
       "nothingCreated": "Toate peșterile alese au fost lăsate deoparte, așa că nu era nimic de importat.",
       "recordMissing": "Catalogul nu mai publică această peșteră.",

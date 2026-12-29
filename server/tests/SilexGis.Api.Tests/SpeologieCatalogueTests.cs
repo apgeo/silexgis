@@ -141,6 +141,33 @@ public sealed class SpeologieCatalogueTests : IAsyncLifetime, IDisposable, IClas
         (await editor.GetAsync($"{SearchUrl}/70100")).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
+    /// <summary>
+    /// The right to create caves anywhere is not the right to file them under a club one does not
+    /// belong to: the club's members would then find among their own caves ones nobody of theirs added.
+    /// </summary>
+    [Fact]
+    public async Task Importing_into_a_club_takes_membership_of_it_or_rights_given_there()
+    {
+        CatalogueHolds(Record(70110, $"Peștera Clubului {tag}"));
+        var club = Guid.CreateVersion7();
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            db.CavingGroups.Add(new CavingGroup { Id = club, Name = $"Club {tag}", Slug = $"club-{tag}" });
+            await db.SaveChangesAsync();
+        }
+
+        var refused = await ImportAsync(ImportBody([70110], visibility: "cavingGroup", cavingGroupId: club));
+        var body = await BodyAsync(refused);
+        refused.StatusCode.ShouldBe(HttpStatusCode.Forbidden, body);
+        CodeOf(body).ShouldBe(CavingGroupBindingRules.ForbiddenCode);
+        catalogue.Calls.ShouldBeEmpty();
+
+        await GrantFeaturesAsync(editorId, AccessAction.Create, AccessScopeKind.CavingGroup, club);
+        var accepted = await ImportAsync(ImportBody([70110], visibility: "cavingGroup", cavingGroupId: club));
+        accepted.StatusCode.ShouldBe(HttpStatusCode.OK, await BodyAsync(accepted));
+    }
+
     // ---------- whether this installation is set up at all ----------
 
     [Fact]
@@ -1220,12 +1247,13 @@ public sealed class SpeologieCatalogueTests : IAsyncLifetime, IDisposable, IClas
     }
 
     private static object ImportBody(
-        int[] selection, IDictionary<string, object?>? decisions = null, string visibility = "private") => new
+        int[] selection, IDictionary<string, object?>? decisions = null, string visibility = "private",
+        Guid? cavingGroupId = null) => new
     {
         selection,
         decisions,
         visibility,
-        cavingGroupId = (Guid?)null,
+        cavingGroupId,
         locationProtected = false,
         parentId = (Guid?)null,
     };

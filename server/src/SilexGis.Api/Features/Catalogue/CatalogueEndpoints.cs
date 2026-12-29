@@ -291,6 +291,12 @@ public static class CatalogueEndpoints
             return ApiProblems.Forbidden(CreateRules.ForbiddenCode);
         }
 
+        if (request.CavingGroupId is { } groupId
+            && !CavingGroupBindingRules.MayBind(ctx, AccessDomain.Features, groupId))
+        {
+            return ApiProblems.Forbidden(CavingGroupBindingRules.ForbiddenCode);
+        }
+
         var decisions = ReadDecisions(request);
 
         // An account under review has nothing it commits land unreviewed: the selection is kept
@@ -354,7 +360,7 @@ public static class CatalogueEndpoints
         {
             return Unreachable(e);
         }
-        catch (SpeologieImportException e) when (e.Code == CreateRules.ForbiddenCode)
+        catch (SpeologieImportException e) when (e.Code is CreateRules.ForbiddenCode or CavingGroupBindingRules.ForbiddenCode)
         {
             return ApiProblems.Forbidden(e.Code, e.Message);
         }
