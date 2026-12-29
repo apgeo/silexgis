@@ -185,6 +185,38 @@ Cât de fin este desenată o scanare este o setare a **acestui browser**: **Set�
 de puncte → Detaliul punctelor** (redus, normal sau ridicat). Un detaliu mai fin descarcă mai mult
 și ține mai mult în memoria grafică; un telefon sau o tabletă pornesc de la redus.
 
+### Topografia în interiorul scanării
+
+Când peștera are o topografie, iar scanarea ei este [plasată pe hartă](#plasarea-unei-scanări-pe-hartă), topografia este
+desenată în interiorul scanării. Debifează **Topografie** în bară ca să o ascunzi, alege altă topografie când sunt mai
+multe și dă clic pe o stație ca să îi citești numele. Când topografia nu poate fi desenată, bara spune de ce.
+
+### Cât de departe sunt una de alta
+
+**Compară cu topografia**, pentru cine poate modifica peștera, îți spune cât de departe sunt scanarea și topografia una de
+alta. Prima dată scanarea este pregătită pentru asta, ceea ce poate dura câteva minute; poți închide și reveni mai târziu.
+Un panou de lângă scanare spune apoi:
+
+- **cât din topografie acoperă scanarea**: stațiile cu rocă scanată la cel mult 5 m. Celelalte nu intră în nicio altă
+  cifră, pentru că despre ele nu se știe nimic;
+- **cât de aproape sunt acele stații de roca scanată**: jumătate dintre ele, nouă din zece și cea mai îndepărtată. Cu mai
+  puțin de cinci astfel de stații se dă doar cea mai îndepărtată;
+- **câte vize trec prin roca scanată**;
+- stațiile cele mai îndepărtate de roca scanată și vizele care trec prin ea. Vizele topografiei sunt colorate după
+  distanță, iar un clic pe o stație din listă te duce la ea.
+
+Distanțele sunt **până la cea mai apropiată rocă scanată**, oricare ar fi ea: abaterea adevărată poate fi mai mare, iar o
+deplasare de-a lungul unei galerii drepte abia se vede. Stațiile după care a fost plasată scanarea sunt aproape prin
+construcție și sunt listate separat, așa că uită-te la celelalte. Când cele mai multe stații se află mult mai sus sau mai
+jos decât scanarea, panoul o spune: poate că cele două folosesc feluri diferite de altitudine.
+
+Dacă muți scanarea sau înlocuiești topografia, panoul spune că cifrele sunt vechi, iar culorile dispar; **Compară din nou**
+le face din nou. Cine poate doar să vadă scanarea și locul ei citește cifrele, dar nu poate cere altele. O comparație nu
+schimbă nimic: nici scanarea, nici topografia.
+
+*…pe acest server nu rulează un proces de prelucrare a scanărilor care să poată face asta* înseamnă că procesul de prelucrare
+a scanărilor este oprit sau mai vechi decât această funcție: spune-i celui care se ocupă de instalare.
+
 ## Plasarea unei scanări pe hartă
 
 O scanare este utilă și singură, dar în
@@ -249,7 +281,7 @@ poziție**. Așadar:
   **regulile obișnuite pentru fișierele topografice ale peșterii**.
 - **Unde se află scanarea** — plasarea ei, scanarea în scena 3D, traiectoria și linia centrală —
   și **imaginile ei în plan și în profil**, care arată la scară forma galeriei, cer dreptul de a vedea **locația exactă** a peșterii, ca orice altă cale care ar dezvălui poziția unei peșteri
-  protejate.
+  protejate. La fel **topografia desenată în interiorul scanării** și cifrele unei comparații.
 - Un **original care poartă el însuși coordonate reale** — un nor al cărui antet numește un sistem
   de coordonate sau o înregistrare cu jurnal de satelit — cere dreptul de locație exactă și pentru
   descărcare. Cardul spune de ce nu există link de descărcare atunci când este cazul.
