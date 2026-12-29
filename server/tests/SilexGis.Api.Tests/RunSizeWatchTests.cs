@@ -69,6 +69,22 @@ public sealed class RunSizeWatchTests : IDisposable
     }
 
     [Fact]
+    public void Empty_files_folders_and_links_count_by_their_number_where_that_is_bounded()
+    {
+        var run = Directory.CreateDirectory(Path.Combine(root, "run")).FullName;
+        for (var i = 0; i < 20; i++)
+        {
+            Directory.CreateDirectory(Path.Combine(run, $"d{i}"));
+            File.WriteAllBytes(Path.Combine(run, $"d{i}", "empty"), []);
+        }
+
+        RunSizeWatch.Exceeds(run, 1024, out _).ShouldBeFalse();
+        RunSizeWatch.Exceeds(run, 1024, out _, maxEntries: 40).ShouldBeFalse();
+        RunSizeWatch.Exceeds(run, 1024, out var looked, maxEntries: 39).ShouldBeTrue();
+        looked.ShouldBe(40);
+    }
+
+    [Fact]
     public async Task A_file_removed_while_it_is_looked_at_does_not_count_as_past_the_bound()
     {
         // What Therion and TeX do all through a compile: files made and removed again.

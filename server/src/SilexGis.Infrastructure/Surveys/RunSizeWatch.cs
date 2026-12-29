@@ -25,6 +25,10 @@ namespace SilexGis.Infrastructure.Surveys;
 /// of the volume instead: below <see cref="FreeSpaceFloor"/> the compile is stopped the same way, so
 /// a compile cannot take the last of a disk that other compiles and other programs share.
 /// </para>
+/// <para>
+/// Empty files and folders hold no bytes and take an entry of the file system each, of which it has
+/// a fixed number for everything on it; a caller that runs a stranger's own program bounds those too.
+/// </para>
 /// </remarks>
 public static class RunSizeWatch
 {
@@ -41,7 +45,8 @@ public static class RunSizeWatch
     /// <param name="directory">The compile's directory.</param>
     /// <param name="bound">The most it may hold.</param>
     /// <param name="looked">How many entries the walk looked at before it answered.</param>
-    public static bool Exceeds(string directory, long bound, out int looked)
+    /// <param name="maxEntries">The most files, folders and links there may be.</param>
+    public static bool Exceeds(string directory, long bound, out int looked, int maxEntries = int.MaxValue)
     {
         looked = 0;
         long sum = 0;
@@ -68,7 +73,11 @@ public static class RunSizeWatch
             {
                 foreach (var entry in entries)
                 {
-                    looked++;
+                    if (++looked > maxEntries)
+                    {
+                        return true;
+                    }
+
                     if (entry is DirectoryInfo child)
                     {
                         if (child.LinkTarget is null)
@@ -114,18 +123,19 @@ public static class RunSizeWatch
     /// <summary>
     /// Sums <paramref name="directory"/> every <see cref="Every"/> until <paramref name="ct"/> is
     /// cancelled, and cancels <paramref name="stop"/> the first time it holds more than
-    /// <paramref name="cap"/>, or its volume has less than <paramref name="floor"/> free; answers
-    /// whether it did.
+    /// <paramref name="cap"/> or more than <paramref name="maxEntries"/> entries, or its volume has less
+    /// than <paramref name="floor"/> free; answers whether it did.
     /// </summary>
     public static async Task<bool> WatchAsync(
-        string directory, long cap, CancellationTokenSource stop, CancellationToken ct, long floor = FreeSpaceFloor)
+        string directory, long cap, CancellationTokenSource stop, CancellationToken ct, long floor = FreeSpaceFloor,
+        int maxEntries = int.MaxValue)
     {
         try
         {
             while (true)
             {
                 await Task.Delay(Every, ct);
-                if (Exceeds(directory, cap, out _) || FreeSpace(directory) < floor)
+                if (Exceeds(directory, cap, out _, maxEntries) || FreeSpace(directory) < floor)
                 {
                     await stop.CancelAsync();
                     return true;
