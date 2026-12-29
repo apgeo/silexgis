@@ -1183,7 +1183,7 @@ public sealed class FilterWorldConformanceTests : IAsyncLifetime, IDisposable, I
             var row = (await db.FindAsync(EntityOf(world), id)).ShouldNotBeNull();
             if (row is Feature feature && value is FeatureKind kind)
             {
-                Become(feature, kind);
+                await BecomeAsync(db, feature, kind);
             }
             else
             {
@@ -1231,22 +1231,24 @@ public sealed class FilterWorldConformanceTests : IAsyncLifetime, IDisposable, I
     /// <summary>
     /// Makes a feature of one kind into one of another, with what the schema insists each has: a
     /// type for a generic one and for no other, a place for an entrance, a course for a centreline.
+    /// Written straight to the row, because the kind is part of a key and a loaded one may not change.
     /// </summary>
-    private static void Become(Feature feature, FeatureKind kind)
+    private static async Task BecomeAsync(SilexGisDbContext db, Feature feature, FeatureKind kind)
     {
-        feature.Kind = kind;
-        if (kind != FeatureKind.Generic)
-        {
-            feature.FeatureTypeId = null;
-        }
-
-        feature.Geom = kind switch
+        db.Entry(feature).State = EntityState.Detached;
+        var typeId = kind == FeatureKind.Generic ? feature.FeatureTypeId : null;
+        NetTopologySuite.Geometries.Geometry? geom = kind switch
         {
             FeatureKind.CaveEntrance => new NetTopologySuite.Geometries.Point(22.5, 46.5) { SRID = 4326 },
             FeatureKind.Centerline => new NetTopologySuite.Geometries.MultiLineString(
                 [new NetTopologySuite.Geometries.LineString([new(22.5, 46.5), new(22.51, 46.51)])]) { SRID = 4326 },
             _ => null,
         };
+
+        (await db.Features.Where(f => f.Id == feature.Id).ExecuteUpdateAsync(set => set
+            .SetProperty(f => f.Kind, kind)
+            .SetProperty(f => f.FeatureTypeId, typeId)
+            .SetProperty(f => f.Geom, geom))).ShouldBe(1);
     }
 
     [Fact]
