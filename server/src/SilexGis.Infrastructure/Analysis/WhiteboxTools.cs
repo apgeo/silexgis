@@ -146,6 +146,25 @@ public static partial class WhiteboxRequestRules
                 ["forms"] = WhiteboxArgumentKind.Flag,
                 ["residuals"] = WhiteboxArgumentKind.Flag,
             },
+
+            // Every closed depression filled to the height it would spill at (Wang and Liu's
+            // method). Of the program's several ways to fill, this one: the others now and then end
+            // in a crash of their own on ground they can fill. Its switches for sloping the filled
+            // flats are left out on purpose; a slope added there would read as depth.
+            ["FillDepressionsWangAndLiu"] = new Dictionary<string, WhiteboxArgumentKind>(StringComparer.Ordinal)
+            {
+                ["dem"] = WhiteboxArgumentKind.Input,
+                ["output"] = WhiteboxArgumentKind.Output,
+            },
+
+            // How much ground drains through each cell, water moving to the steepest lower
+            // neighbour. Without its output-type option the figures are cells times the cell's
+            // side, whatever the program's help says.
+            ["D8FlowAccumulation"] = new Dictionary<string, WhiteboxArgumentKind>(StringComparer.Ordinal)
+            {
+                ["input"] = WhiteboxArgumentKind.Input,
+                ["output"] = WhiteboxArgumentKind.Output,
+            },
         };
 
     /// <summary>The most arguments one run may carry.</summary>
