@@ -83,7 +83,7 @@ public static class FeatureHistoryFields
          nameof(Cave.NegativeDepth), nameof(Cave.PotentialDepth), nameof(Cave.Altitude), nameof(Cave.Volume),
          nameof(Cave.Area), nameof(Cave.RamificationIndex), nameof(Cave.CaveAge), nameof(Cave.ExplorationStatus),
          nameof(Cave.ProtectionClass), nameof(Cave.IsShowCave), nameof(Cave.ShowCaveLength),
-         nameof(Cave.DiscoveryDate), nameof(Cave.Discoverer)];
+         nameof(Cave.DiscoveryDate), nameof(Cave.Discoverer), nameof(Cave.AllEntrancesRecorded)];
 
     private static readonly HashSet<string> Positional =
         [nameof(Feature.Geom), nameof(CaveEntrance.Altitude), nameof(CaveEntrance.PositionQuality)];

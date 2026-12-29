@@ -75,7 +75,7 @@ export const specs = {
   centerlines: ['cave-statistics.spec.ts', 'survey-extraction.spec.ts'],
   checklists: ['checklists.spec.ts'],
   crs: [],
-  dashboard: ['my-trips.spec.ts'],
+  dashboard: ['my-trips.spec.ts', 'dashboard-registry.spec.ts'],
   diagnostics: ['consoleGuard.spec.ts', 'errorReporting.spec.ts'],
   // The relations graph: its server routes and the explorer page, driven on a canvas.
   graph: ['graph-explorer.spec.ts'],
@@ -231,6 +231,8 @@ export const specs = {
     'registry-statistics.spec.ts', 'cave-statistics.spec.ts', 'cave-morphometry.spec.ts',
     'cave-topology.spec.ts', 'cave-levels.spec.ts', 'doline-morphometry.spec.ts',
     'karst-density.spec.ts', 'karst-autocorrelation.spec.ts', 'karst-layers.spec.ts', 'geology.spec.ts', 'trip-stats.spec.ts',
+    // The dashboard draws the statistics pages' own charts.
+    'dashboard-registry.spec.ts',
     // The terrain class charts on an area page.
     'area-terrain-statistics.spec.ts',
     // Structural readings on a stereonet and the passage tested against their strikes.

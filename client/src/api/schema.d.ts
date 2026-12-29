@@ -12885,6 +12885,7 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+            allEntrancesRecorded: null | boolean;
         };
         CaveExternalIdDto: {
             system: string;
@@ -13651,6 +13652,7 @@ export interface components {
             /** Format: uuid */
             cavingGroupId: null | string;
             visibility: components["schemas"]["Visibility"];
+            allEntrancesRecorded?: null | boolean;
         };
         CavingGroupAnnouncementAudienceDto: {
             /** Format: int32 */

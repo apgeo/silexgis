@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, App, Card, Collapse, Flex, Form, Input, InputNumber, Select, Spin, Switch, Typography } from 'antd';
+import { Alert, App, Card, Collapse, Flex, Form, Input, InputNumber, Radio, Select, Spin, Switch, Typography } from 'antd';
 import Button from '../../components/Button.tsx';
 import { useDiscardGuard, useFormEdits, useLeaveGuard } from '../../components/useDiscardGuard.ts';
 import { useTranslation } from 'react-i18next';
@@ -370,6 +370,24 @@ export default function CaveFormPage() {
                       </Form.Item>
                       <Form.Item name="discoverer" label={t('caves.fields.discoverer')} style={{ width: 340, maxWidth: '100%' }}>
                         <Input />
+                      </Form.Item>
+                      {/* Three answers and not a switch: a switch left alone would say no for every
+                          cave nobody has thought about. */}
+                      <Form.Item
+                        name="allEntrancesRecorded"
+                        label={t('caves.fields.allEntrancesRecorded')}
+                        extra={t('caves.allEntrancesHint')}
+                        getValueProps={(value: boolean | null | undefined) => ({ value: value ?? null })}
+                      >
+                        <Radio.Group
+                          optionType="button"
+                          data-testid="cave-all-entrances"
+                          options={[
+                            { value: null, label: t('caves.allEntrances.notSaid') },
+                            { value: true, label: t('caves.allEntrances.yes') },
+                            { value: false, label: t('caves.allEntrances.no') },
+                          ]}
+                        />
                       </Form.Item>
                     </Flex>
                   ),

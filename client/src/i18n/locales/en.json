@@ -1043,6 +1043,7 @@
       "showCaveLength": "Show-cave length (m)",
       "discoveryDate": "Discovery date",
       "discoverer": "Discoverer",
+      "allEntrancesRecorded": "All known entrances are recorded",
       "locationProtected": "Protected location",
       "locationProtectedHint": "Exact coordinates and precise-location fields are hidden from users without explicit permission."
     },
@@ -1051,6 +1052,12 @@
       "cavingGroup": "Caving group",
       "authenticated": "Authenticated users",
       "public": "Public"
+    },
+    "allEntrancesHint": "Every entrance known for this cave has its own record here. Leave it at \"Not stated\" if nobody has checked.",
+    "allEntrances": {
+      "notSaid": "Not stated",
+      "yes": "Yes",
+      "no": "No"
     },
     "unnamedGroup": {
       "formWarning": "No caving group is named. Until one is, only the people who may edit this cave can see it — not the members of any group, and not other signed-in users.",
@@ -3719,6 +3726,7 @@
       "showCaveLength": "Show-cave length (m)",
       "discoveryDate": "Discovery date",
       "discoverer": "Discoverer",
+      "allEntrancesRecorded": "All known entrances are recorded",
       "locationProtected": "Protected location",
       "cavingGroupId": "Caving group",
       "kind": "Kind",
