@@ -36,11 +36,12 @@ internal static class JoinCopy
 {
     /// <summary>The survey with the lines about its drawings live, as every reading for a join takes it.</summary>
     /// <exception cref="JoinStopped">The file cannot be written in its own encoding.</exception>
-    public static JoinUploadFiles Drawn(JoinUploadFiles survey, string root)
+    /// <exception cref="JoinRefusal">The file is too large, or holds too long a line, to be looked at.</exception>
+    public static JoinUploadFiles Drawn(JoinUploadFiles survey, string root, JoinLimits limits)
     {
         ArgumentNullException.ThrowIfNull(survey);
         var bytes = survey.Tree.Read(survey.Entry)!;
-        var source = SourceFileIo.Read(JoinScan.FullOf(root, survey.Entry), bytes);
+        var source = JoinScan.ReadText(JoinScan.FullOf(root, survey.Entry), survey.Entry, bytes, limits);
         var text = TherionCompileCopy.WithSketches(source.Text, [.. survey.Tree.Paths.Where(JoinScan.IsDrawing)]);
         return text == source.Text
             ? survey
@@ -83,18 +84,16 @@ internal static class JoinCopy
                 }
             }
         }
+        else if (options.OwnFixes == JoinRequest.OwnFixesRemove)
+        {
+            // What a field device wrote as a comment is as readable as what it wrote as a command. By
+            // lines, since a comment may stand between the lines of a command.
+            edits.AddRange(commands.OfType<StationFix>().SelectMany(f => lines.LinesOf(f.Span))
+                .Concat(TherionCompileCopy.CommentedFixes(survey.Text.Text)).Distinct().Select(lines.Removed));
+        }
         else
         {
-            foreach (var fix in commands.OfType<StationFix>())
-            {
-                edits.AddRange(options.OwnFixes == JoinRequest.OwnFixesRemove ? [lines.Removed(fix.Span)] : lines.Commented(fix.Span));
-            }
-
-            if (options.OwnFixes == JoinRequest.OwnFixesRemove)
-            {
-                // What a field device wrote as a comment is as readable as what it wrote as a command.
-                edits.AddRange(TherionCompileCopy.CommentedFixes(survey.Text.Text).Select(lines.RemovedLine));
-            }
+            edits.AddRange(commands.OfType<StationFix>().SelectMany(f => lines.Commented(f.Span)));
         }
 
         if (options.Declination is { } declination)
@@ -112,7 +111,7 @@ internal static class JoinCopy
 
         foreach (var input in commands.OfType<InputCommand>())
         {
-            var name = TherionStrings.Unquote(input.Path);
+            var name = JoinReads.NameOf(input, survey.Path);
             var drawing = JoinScan.IsDrawing(name) ? name : name + ".th2";
             if (options.MissingSketches.Contains(drawing) || (!options.Sketches && survey.Reads.Contains(drawing, StringComparer.Ordinal)))
             {
@@ -135,9 +134,13 @@ internal static class JoinCopy
         return TextSplicer.Splice(survey.Text.Text, ordered) ?? throw new JoinRefusal(JoinCodes.Unexpected, survey.Path);
     }
 
-    /// <summary>Whether what is written still says where on the earth something is, in a way a reader of commands does not see.</summary>
-    public static bool HoldsHiddenPosition(JoinSource survey, string edited) =>
-        TherionCompileCopy.CommentedFixes(edited).Count > 0 || Commands(survey.Ast.Children).Any(c => c is SurfaceCommand);
+    /// <summary>
+    /// Whether what is written still says where on the earth something is, in a way a reader of commands
+    /// does not see: a fixed point that was made a comment, however it was written, or was one before.
+    /// </summary>
+    public static bool HoldsHiddenPosition(JoinSource survey, string edited, string ownFixes) =>
+        TherionCompileCopy.CommentedFixes(edited).Count > 0
+        || Commands(survey.Ast.Children).Any(c => c is SurfaceCommand || (c is StationFix && ownFixes == JoinRequest.OwnFixesComment));
 
     /// <summary>
     /// The live lines of the survey and of its drawings that would read a file it did not bring, by the
@@ -220,15 +223,16 @@ internal sealed class JoinLines
     /// <summary>The end the file's lines have.</summary>
     public string NewLine { get; }
 
-    /// <summary>A <c>#</c> before every line a command is written on.</summary>
-    public IEnumerable<TextEdit> Commented(Therion.Core.SourceSpan span)
+    /// <summary>The lines a command is written on.</summary>
+    public IEnumerable<int> LinesOf(Therion.Core.SourceSpan span)
     {
-        var last = LineOf(Math.Max(span.StartOffset, span.StartOffset + span.Length - 1));
-        for (var line = LineOf(span.StartOffset); line <= last; line++)
-        {
-            yield return TextEdit.Insert(FirstOf(line), "# ");
-        }
+        var first = LineOf(span.StartOffset);
+        return Enumerable.Range(first, LineOf(Math.Max(span.StartOffset, span.StartOffset + span.Length - 1)) - first + 1);
     }
+
+    /// <summary>A <c>#</c> before every line a command is written on.</summary>
+    public IEnumerable<TextEdit> Commented(Therion.Core.SourceSpan span) =>
+        LinesOf(span).Select(line => TextEdit.Insert(FirstOf(line), "# "));
 
     /// <summary>A <c>#</c> before every line from a block's first to the one that begins with <paramref name="end"/>.</summary>
     public IEnumerable<TextEdit> CommentedTo(Therion.Core.SourceSpan span, string end)
@@ -248,11 +252,12 @@ internal sealed class JoinLines
         }
     }
 
-    /// <summary>The lines a command is written on, taken out whole.</summary>
-    public TextEdit Removed(Therion.Core.SourceSpan span) =>
-        Cut(LineOf(span.StartOffset), LineOf(Math.Max(span.StartOffset, span.StartOffset + span.Length - 1)));
-
-    public TextEdit RemovedLine(int line) => Cut(line, line);
+    /// <summary>A line taken out whole.</summary>
+    public TextEdit Removed(int line)
+    {
+        var to = line + 1 < starts.Count ? starts[line + 1] : text.Length;
+        return new TextEdit(starts[line], to - starts[line], text[starts[line]..to], string.Empty);
+    }
 
     /// <summary>Another command in place of one, from its first letter to the end of its last line.</summary>
     public TextEdit Replaced(Therion.Core.SourceSpan span, string command)
@@ -285,13 +290,6 @@ internal sealed class JoinLines
 
     /// <summary>What the line <paramref name="offset"/> is on begins with.</summary>
     public string IndentAt(int offset) => text[starts[LineOf(offset)]..FirstOf(LineOf(offset))];
-
-    private TextEdit Cut(int first, int last)
-    {
-        var from = starts[first];
-        var to = last + 1 < starts.Count ? starts[last + 1] : text.Length;
-        return new TextEdit(from, to - from, text[from..to], string.Empty);
-    }
 
     private int LineOf(int offset)
     {

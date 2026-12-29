@@ -142,7 +142,9 @@ public static class PipelineRunsSql
 
     /// <summary>
     /// Deletes each project's ended runs beyond the newest <paramref name="keep"/>, with their steps,
-    /// attempts, logs and artefact rows (by cascade); answers how many runs went. A kept run, and a run
+    /// attempts, logs and artefact rows (by cascade); answers how many runs went. Trials are counted
+    /// among themselves, <see cref="TrialsKept"/> of them at most: somebody who tries scales or a join
+    /// over and over pushes out their own trials, and never a build of the repository. A kept run, and a run
     /// of a held release (<see cref="Releases.PipelineReleasesSql.Held"/>), is never deleted, and
     /// counts among the newest like any other. A run a newer run retried loses only that
     /// link, and a step another run reused loses only its link.
@@ -162,15 +164,21 @@ public static class PipelineRunsSql
               AND NOT {Releases.PipelineReleasesSql.Held("pipeline_runs.release_id")}
               AND id IN (
                 SELECT id FROM (
-                    SELECT id, kept_at, row_number() OVER (
-                        PARTITION BY pipeline_project_id ORDER BY created_at DESC, id DESC) AS n
+                    SELECT id, kept_at, {Trial} AS trial, row_number() OVER (
+                        PARTITION BY pipeline_project_id, {Trial} ORDER BY created_at DESC, id DESC) AS n
                     FROM pipeline_runs
                     WHERE status IN (2, 3, 5)) ranked
-                WHERE n > @keep AND kept_at IS NULL)
+                WHERE n > (CASE WHEN trial THEN least(@keep, {TrialsKept}) ELSE @keep END) AND kept_at IS NULL)
             """;
         command.Parameters.Add(new NpgsqlParameter("keep", Math.Max(0, keep)));
         return await command.ExecuteNonQueryAsync(ct);
     }
+
+    /// <summary>The most ended trials a project keeps by count, whatever it keeps of its ordinary builds.</summary>
+    internal const int TrialsKept = 10;
+
+    /// <summary>Whether a run is a trial of a scale or of a join, over the columns of <c>pipeline_runs</c>.</summary>
+    internal const string Trial = "(trial_scale IS NOT NULL OR join_trial)";
 
     internal static async Task<DbCommand> CommandAsync(SilexGisDbContext db, CancellationToken ct, bool needsTransaction = false)
     {

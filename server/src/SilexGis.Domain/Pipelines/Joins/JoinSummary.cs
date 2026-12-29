@@ -108,7 +108,9 @@ public sealed record JoinPlaceOffer(string File, string Survey, string Reason, b
 
 /// <summary>What is kept of a join's preparing and its last check.</summary>
 /// <param name="Places">Where the survey could be read from, the nearest to the project's station first.</param>
-public sealed record JoinSummary(JoinReading? Reading = null, JoinCheck? Check = null, IReadOnlyList<JoinPlaceOffer>? Places = null)
+/// <param name="CheckedProtected">Whether the place of the survey's cave was protected when the check was made.</param>
+public sealed record JoinSummary(
+    JoinReading? Reading = null, JoinCheck? Check = null, IReadOnlyList<JoinPlaceOffer>? Places = null, bool CheckedProtected = false)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {

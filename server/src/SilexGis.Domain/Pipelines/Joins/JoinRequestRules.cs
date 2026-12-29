@@ -124,9 +124,11 @@ public static partial class JoinRequestRules
             }
         }
 
-        if (request.Comment is { } comment && (comment.Length > MaxCommentLength || !IsOneLine(comment)))
+        // With a backslash at its end the comment would take the line below it with it.
+        if (request.Comment is { } comment
+            && (comment.Length > MaxCommentLength || !IsOneLine(comment) || comment.AsSpan().TrimEnd().EndsWith("\\")))
         {
-            Add("comment", $"A comment is one line of at most {MaxCommentLength} characters.");
+            Add("comment", $"A comment is one line of at most {MaxCommentLength} characters that does not end in a backslash.");
         }
 
         if (problems.Count == 0 && Encoding.UTF8.GetByteCount(request.ToJson()) > JoinRequest.MaxBytes)

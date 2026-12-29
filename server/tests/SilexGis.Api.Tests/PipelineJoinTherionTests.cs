@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.IO.Compression;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
@@ -83,6 +84,21 @@ public sealed class PipelineJoinTherionTests(PostgresFixture postgres) : IClassF
         loop.GetProperty("lengthM").GetDouble().ShouldBe(33.8, 0.1);
         loop.GetProperty("errorM").GetDouble().ShouldBe(28.0, 0.1);
         loop.GetProperty("errorPercent").GetDouble().ShouldBe(82.9, 0.5);
+    }
+
+    [TherionFact]
+    public async Task A_project_whose_configuration_selects_one_cave_is_said_not_to_hold_the_joined_survey()
+    {
+        var files = JoinSurveys.Project();
+        files["thconfig"] = files["thconfig"].Replace("export", "select north@system\nexport", StringComparison.Ordinal);
+        await using var joins = await WorldAsync(files);
+        await joins.Rights.RunBuildAsync(await joins.Rights.BuildAsync(joins.LinkId));
+        var id = await joins.PreparedAsync();
+
+        Remarks(await ComparedAsync(joins, id, JoinSurveys.Request())).ShouldContain(JoinRemarks.NotSelected);
+        using var zip = new ZipArchive(await joins.Owner.GetStreamAsync($"{JoinWorld.Route}/{id}/download"));
+        using var note = new StreamReader(await zip.GetEntry("README.txt")!.OpenAsync());
+        (await note.ReadToEndAsync()).ShouldContain("does NOT hold the new survey");
     }
 
     /// <summary>Three caves under one survey, one of them with a loop of its own, their maps under one map.</summary>

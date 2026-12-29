@@ -5,7 +5,6 @@ using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines.Joins;
 using SilexGis.Infrastructure.Files;
 using SilexGis.Infrastructure.Jobs;
-using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Infrastructure.Pipelines.Joins;
@@ -24,7 +23,7 @@ public sealed class PipelineJoinCheckHandler(
     PipelineJoinFiles files,
     PipelineJoinFolders folders,
     PipelineJoinRights rights,
-    FeatureProtection protection,
+    JoinWork reader,
     IOptions<PipelineJoinOptions> options,
     TimeProvider clock,
     ILogger<PipelineJoinCheckHandler> logger) : IProcessingJobHandler
@@ -72,9 +71,10 @@ public sealed class PipelineJoinCheckHandler(
             var limits = JoinLimits.Default;
             var survey = await files.UploadAsync(upload.Id, limits, ct);
             var tree = await files.UnpackAsync(folders.BasePath(join.Id), Path.Combine(work, "tree"), ct);
-            var isProtected = !(await protection.UnprotectedByAncestryIdsAsync([upload.CaveFeatureId], ct)).Contains(upload.CaveFeatureId);
+            var isProtected = await rights.IsProtectedAsync(upload.CaveFeatureId, ct);
             var root = Directory.CreateDirectory(Path.Combine(work, "root")).FullName;
-            var result = await JoinWork.RunAsync(
+            var result = await PipelineJoinJobs.ReadAsync(
+                db, join, reader, clock,
                 stop => JoinChecker.Check(new JoinCheckInput(join.Revision, request, survey, tree, target.Thconfig, root, isProtected), limits, stop),
                 options.Value.CheckTimeout,
                 ct);
@@ -88,7 +88,8 @@ public sealed class PipelineJoinCheckHandler(
                 await JoinChangeSet.WriteAsync(set, commit, result.Files, patch, ct);
             }
 
-            await KeepAsync(join, summary with { Check = result.Check, Places = result.Places }, set, ct);
+            var kept = new JoinSummary(reading with { CaveProtected = isProtected }, result.Check, result.Places, isProtected);
+            await KeepAsync(join, kept, set, ct);
         }
         finally
         {

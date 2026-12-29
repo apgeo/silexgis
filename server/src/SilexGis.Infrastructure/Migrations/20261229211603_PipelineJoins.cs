@@ -44,7 +44,6 @@ namespace SilexGis.Infrastructure.Migrations
                     base_ref = table.Column<string>(type: "character varying(300)", maxLength: 300, nullable: false),
                     base_sha = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
                     target_id = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: true),
-                    base_run_id = table.Column<Guid>(type: "uuid", nullable: true),
                     request = table.Column<string>(type: "jsonb", nullable: true),
                     request_version = table.Column<int>(type: "integer", nullable: false),
                     revision = table.Column<int>(type: "integer", nullable: false),
@@ -53,6 +52,9 @@ namespace SilexGis.Infrastructure.Migrations
                     change_set_revision = table.Column<int>(type: "integer", nullable: true),
                     error_code = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
                     prepared_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    asked_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    reading_since = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    interruptions = table.Column<int>(type: "integer", nullable: false),
                     expires_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     updated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
@@ -66,12 +68,6 @@ namespace SilexGis.Infrastructure.Migrations
                         principalTable: "pipeline_projects",
                         principalColumn: "id",
                         onDelete: ReferentialAction.Cascade);
-                    table.ForeignKey(
-                        name: "fk_pipeline_joins_pipeline_runs_base_run_id",
-                        column: x => x.base_run_id,
-                        principalTable: "pipeline_runs",
-                        principalColumn: "id",
-                        onDelete: ReferentialAction.SetNull);
                     table.ForeignKey(
                         name: "fk_pipeline_joins_survey_uploads_survey_upload_id",
                         column: x => x.survey_upload_id,
@@ -125,11 +121,6 @@ namespace SilexGis.Infrastructure.Migrations
                 name: "ix_pipeline_join_stations_join_side_path",
                 table: "pipeline_join_stations",
                 columns: new[] { "join_id", "side", "path" });
-
-            migrationBuilder.CreateIndex(
-                name: "ix_pipeline_joins_base_run_id",
-                table: "pipeline_joins",
-                column: "base_run_id");
 
             migrationBuilder.CreateIndex(
                 name: "ix_pipeline_joins_expires_at",

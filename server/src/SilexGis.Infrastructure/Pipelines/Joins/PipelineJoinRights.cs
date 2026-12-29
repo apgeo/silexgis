@@ -155,6 +155,10 @@ public sealed class PipelineJoinRights(SilexGisDbContext db, IAccessService acce
             f => f.SurveyUploadId == u.Id && f.Role == SurveyUploadFileRole.TherionSource && f.Status == SurveyUploadFileStatus.Stored));
     }
 
+    /// <summary>Whether the exact place of the cave is protected now, by itself or by something it lies in.</summary>
+    public async Task<bool> IsProtectedAsync(Guid caveId, CancellationToken ct) =>
+        !(await protection.UnprotectedByAncestryIdsAsync([caveId], ct)).Contains(caveId);
+
     /// <summary>
     /// Whether the account sees the surveys of the cave: read on it, and its exact place. A cave in
     /// the bin is placed by nobody.
