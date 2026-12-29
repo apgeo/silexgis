@@ -249,7 +249,7 @@ function show(mayLink = true, caveProtected = false) {
 
 beforeEach(async () => {
   await i18n.changeLanguage('en');
-  status = { enabled: true, compilerAvailable: true, pollMinutes: 10, localRepositories: false, fileSchema: 'therion-1.json', templateSchema: 'pipeline-template-1.json', publishEveryBuildOffered: false };
+  status = { enabled: true, compilerAvailable: true, pollMinutes: 10, localRepositories: false, fileSchema: 'therion-1.json', templateSchema: 'pipeline-template-1.json', publishEveryBuildOffered: false, joinsOffered: false };
   projects = [project()];
   runs = [run()];
   stepLog = undefined;
@@ -286,7 +286,7 @@ afterEach(cleanup);
 
 describe('the cave repositories section', () => {
   it('draws nothing where the installation does not build repositories', () => {
-    status = { enabled: false, compilerAvailable: false, pollMinutes: 0, localRepositories: false, fileSchema: 'therion-1.json', templateSchema: 'pipeline-template-1.json', publishEveryBuildOffered: false };
+    status = { enabled: false, compilerAvailable: false, pollMinutes: 0, localRepositories: false, fileSchema: 'therion-1.json', templateSchema: 'pipeline-template-1.json', publishEveryBuildOffered: false, joinsOffered: false };
     show();
     expect(screen.queryByTestId('cave-repositories')).toBeNull();
   });

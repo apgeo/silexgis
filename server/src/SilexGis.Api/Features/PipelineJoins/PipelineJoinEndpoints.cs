@@ -54,12 +54,13 @@ public static class PipelineJoinEndpoints
     public static RouteGroupBuilder MapPipelineJoinEndpoints(this RouteGroupBuilder api)
     {
         ArgumentNullException.ThrowIfNull(api);
+
+        // Not behind the filter: it is asked by the page of every upload, where joining may be off.
         api.MapGet("/survey-uploads/{id:guid}/join-targets", TargetsAsync)
             .WithTags("PipelineJoins")
-            .AddEndpointFilter<PipelineJoinsEnabledFilter>()
             .WithName("listSurveyUploadJoinTargets")
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .WithSummary("The linked repositories the caller may join this upload's survey to; the others are left out without being counted.");
+            .WithSummary("The linked repositories the caller may join this upload's survey to. An empty list gives no reason: none qualifies, the survey's cave is not placed exactly for the caller, or joining is switched off.");
 
         var joins = api.MapGroup("/pipeline-joins")
             .WithTags("PipelineJoins")
@@ -136,7 +137,14 @@ public static class PipelineJoinEndpoints
     }
 
     private static async Task<Results<Ok<List<PipelineJoinTargetDto>>, UnauthorizedHttpResult, ProblemHttpResult>> TargetsAsync(
-        Guid id, SilexGisDbContext db, PipelineJoinRights rights, IAccessContextAccessor accessAccessor, TimeProvider clock, CancellationToken ct)
+        Guid id,
+        SilexGisDbContext db,
+        PipelineJoinRights rights,
+        IOptions<PipelineOptions> pipelines,
+        IOptions<PipelineJoinOptions> joins,
+        IAccessContextAccessor accessAccessor,
+        TimeProvider clock,
+        CancellationToken ct)
     {
         if (await accessAccessor.GetAsync(ct) is not { } ctx)
         {
@@ -144,13 +152,15 @@ public static class PipelineJoinEndpoints
         }
 
         var upload = await db.SurveyUploads.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id, ct);
-        if (upload is null || !await rights.PlacesAsync(ctx, upload.CaveFeatureId, ct))
+        if (upload is null || !await rights.OpensAsync(ctx, upload, ct))
         {
             return ApiProblems.NotFound(UploadNotFoundCode);
         }
 
         var targets = new List<PipelineJoinTargetDto>();
-        if (await PipelineJoinRights.WithTherionSource(db).AnyAsync(u => u.Id == id, ct))
+        if (PipelineJoinOptions.Offered(pipelines.Value, joins.Value)
+            && await rights.PlacesAsync(ctx, upload.CaveFeatureId, ct)
+            && await PipelineJoinRights.WithTherionSource(db).AnyAsync(u => u.Id == id, ct))
         {
             var now = clock.GetUtcNow();
             var open = await db.PipelineJoins.AsNoTracking()
@@ -648,7 +658,7 @@ public static class PipelineJoinEndpoints
 internal sealed class PipelineJoinsEnabledFilter(IOptions<PipelineOptions> pipelines, IOptions<PipelineJoinOptions> joins) : IEndpointFilter
 {
     public ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next) =>
-        pipelines.Value.Enabled && joins.Value.Enabled
+        PipelineJoinOptions.Offered(pipelines.Value, joins.Value)
             ? next(context)
             : ValueTask.FromResult<object?>(ApiProblems.NotFound(PipelineJoinEndpoints.DisabledCode));
 }

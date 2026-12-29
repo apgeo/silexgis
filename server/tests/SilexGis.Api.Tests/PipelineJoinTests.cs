@@ -266,5 +266,9 @@ public sealed class PipelineJoinTests(PostgresFixture postgres) : IAsyncLifetime
 
         (await off.PostAsync()).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await off.Owner.GetAsync(JoinWorld.Route)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await off.Owner.GetStringAsync($"/api/v1/survey-uploads/{off.UploadId}/join-targets")).ShouldBe("[]");
+        (await off.Owner.GetAsync($"/api/v1/survey-uploads/{Guid.CreateVersion7()}/join-targets")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await off.Owner.GetFromJsonAsync<JsonElement>("/api/v1/pipelines/status")).GetProperty("joinsOffered").GetBoolean().ShouldBeFalse();
+        (await joins.Owner.GetFromJsonAsync<JsonElement>("/api/v1/pipelines/status")).GetProperty("joinsOffered").GetBoolean().ShouldBeTrue();
     }
 }

@@ -284,7 +284,7 @@ public static partial class SurveyUploadEndpoints
         var upload = await db.SurveyUploads.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id && u.RequestedBy == ctx.UserId, ct);
         var cave = upload is null ? null : await CaveAsync(db, upload.CaveFeatureId, ct);
         return upload is not null && cave is not null
-            && (await access.DecideAsync(ctx, AccessAction.Read, cave, ct)).Allowed
+            && await SurveyModelVisibility.SentAsync(access, ctx, upload, cave, ct)
             ? new VisibleUpload(upload, cave)
             : null;
     }

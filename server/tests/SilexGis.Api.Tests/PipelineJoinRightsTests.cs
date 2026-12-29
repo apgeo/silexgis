@@ -150,6 +150,37 @@ public sealed class PipelineJoinRightsTests(PostgresFixture postgres) : IAsyncLi
     }
 
     [Fact]
+    public async Task Whoever_sent_a_survey_and_no_longer_places_its_cave_is_offered_nothing_and_told_no_reason()
+    {
+        await world.GrantOnLinkAsync(joins.LinkId, (world["worker"].Id, "read, write, execute"));
+        var none = await JoinTargetsAsync(await joins.UploadAsync(await world.CreateCaveAsync()));
+        none.ShouldBe("[]");
+
+        // Sent while the cave was placed for them, to a cave a repository is linked to.
+        await using var other = await JoinWorld.CreateAsync(postgres.ConnectionString, locationProtected: true);
+        await other.Rights.AddAsync("worker", GlobalRoles.Viewer);
+        var worker = other.Rights["worker"];
+        await other.Rights.GrantOnLinkAsync(other.LinkId, (worker.Id, "read, write, execute"));
+        await other.Rights.GrantOnCaveAsync(other.CaveId, (worker.Id, "read, write, viewExactLocation", "allow"));
+        var sent = await other.UploadAsync(other.CaveId, by: "worker");
+        var route = $"/api/v1/survey-uploads/{sent}/join-targets";
+        (await worker.Client.GetFromJsonAsync<JsonElement>(route)).GetArrayLength().ShouldBe(1);
+
+        await other.Rights.GrantOnCaveAsync(other.CaveId, (worker.Id, "read, write", "allow"));
+
+        (await worker.Client.GetAsync($"/api/v1/survey-uploads/{sent}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await worker.Client.GetStringAsync(route)).ShouldBe(none);
+
+        // Another's survey of that cave is not there for them, and no other route opens for their own.
+        (await SaidAsync(await worker.Client.GetAsync($"/api/v1/survey-uploads/{other.UploadId}/join-targets")))
+            .ShouldBe(await SaidAsync(await worker.Client.GetAsync($"/api/v1/survey-uploads/{Guid.CreateVersion7()}/join-targets")));
+        (await other.PostAsync("worker", sent)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+
+        async Task<string> JoinTargetsAsync(Guid upload) =>
+            await world["worker"].Client.GetStringAsync($"/api/v1/survey-uploads/{upload}/join-targets");
+    }
+
+    [Fact]
     public async Task A_repository_with_a_cave_the_account_does_not_place_is_not_there()
     {
         await world.GrantOnLinkAsync(joins.LinkId, (world["worker"].Id, "read, write, execute"));
