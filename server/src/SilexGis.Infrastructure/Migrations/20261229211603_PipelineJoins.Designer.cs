@@ -16,7 +16,7 @@ using SilexGis.Infrastructure.Persistence;
 namespace SilexGis.Infrastructure.Migrations
 {
     [DbContext(typeof(SilexGisDbContext))]
-    [Migration("20261229143221_PipelineJoins")]
+    [Migration("20261229211603_PipelineJoins")]
     partial class PipelineJoins
     {
         /// <inheritdoc />
@@ -6315,15 +6315,15 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<DateTimeOffset>("AskedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("asked_at");
+
                     b.Property<string>("BaseRef")
                         .IsRequired()
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)")
                         .HasColumnName("base_ref");
-
-                    b.Property<Guid?>("BaseRunId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("base_run_id");
 
                     b.Property<string>("BaseSha")
                         .HasMaxLength(64)
@@ -6352,6 +6352,10 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expires_at");
 
+                    b.Property<int>("Interruptions")
+                        .HasColumnType("integer")
+                        .HasColumnName("interruptions");
+
                     b.Property<Guid>("PipelineProjectId")
                         .HasColumnType("uuid")
                         .HasColumnName("pipeline_project_id");
@@ -6359,6 +6363,10 @@ namespace SilexGis.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("PreparedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("prepared_at");
+
+                    b.Property<DateTimeOffset?>("ReadingSince")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reading_since");
 
                     b.Property<string>("Request")
                         .HasColumnType("jsonb")
@@ -6399,9 +6407,6 @@ namespace SilexGis.Infrastructure.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_pipeline_joins");
-
-                    b.HasIndex(new[] { "BaseRunId" }, "ix_pipeline_joins_base_run_id")
-                        .HasDatabaseName("ix_pipeline_joins_base_run_id");
 
                     b.HasIndex(new[] { "ExpiresAt" }, "ix_pipeline_joins_expires_at")
                         .HasDatabaseName("ix_pipeline_joins_expires_at");
@@ -15367,12 +15372,6 @@ namespace SilexGis.Infrastructure.Migrations
 
             modelBuilder.Entity("SilexGis.Domain.Entities.PipelineJoin", b =>
                 {
-                    b.HasOne("SilexGis.Domain.Entities.PipelineRun", null)
-                        .WithMany()
-                        .HasForeignKey("BaseRunId")
-                        .OnDelete(DeleteBehavior.SetNull)
-                        .HasConstraintName("fk_pipeline_joins_pipeline_runs_base_run_id");
-
                     b.HasOne("SilexGis.Domain.Entities.PipelineProject", null)
                         .WithMany()
                         .HasForeignKey("PipelineProjectId")

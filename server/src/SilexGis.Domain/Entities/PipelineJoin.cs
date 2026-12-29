@@ -70,20 +70,17 @@ public class PipelineJoin : ITimestamped
 
     public PipelineJoinState State { get; set; } = PipelineJoinState.Preparing;
 
-    /// <summary>The ref read, such as <c>refs/heads/main</c>.</summary>
+    /// <summary>The ref <see cref="BaseSha"/> was read from, such as <c>refs/heads/main</c>; the one to be read until it was.</summary>
     public required string BaseRef { get; set; }
 
     /// <summary>The commit read, full hexadecimal; null until it was.</summary>
     public string? BaseSha { get; set; }
 
     /// <summary>
-    /// The build target whose Therion configuration says where the project begins; null for the
-    /// first one the repository's definition names.
+    /// The build target whose Therion configuration said where the project begins; null until the
+    /// project was read.
     /// </summary>
     public string? TargetId { get; set; }
-
-    /// <summary>The ordinary build a trial is compared with; null when there is none.</summary>
-    public Guid? BaseRunId { get; set; }
 
     /// <summary>What its maker asked for, as JSON; null until they asked for anything.</summary>
     public string? Request { get; set; }
@@ -106,8 +103,17 @@ public class PipelineJoin : ITimestamped
     /// <summary>A stable code for why it failed; null otherwise.</summary>
     public string? ErrorCode { get; set; }
 
-    /// <summary>When the repository was last asked for its newest commit on this join's behalf.</summary>
+    /// <summary>When the reading that is kept began: what changed of the repository's link after it, the join does not know.</summary>
     public DateTimeOffset PreparedAt { get; set; }
+
+    /// <summary>When the repository was last asked for on this join's behalf, whatever came of it.</summary>
+    public DateTimeOffset AskedAt { get; set; }
+
+    /// <summary>
+    /// Since when its files are being read; null while they are not. Found set by a job that is about
+    /// to read them, it says that the application ended during the last reading.
+    /// </summary>
+    public DateTimeOffset? ReadingSince { get; set; }
 
     public DateTimeOffset ExpiresAt { get; set; }
 
