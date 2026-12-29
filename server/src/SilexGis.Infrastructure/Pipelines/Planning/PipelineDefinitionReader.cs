@@ -124,7 +124,10 @@ public sealed class PipelineDefinitionReader(
             run.RetryOfRunId,
             run.RetryFromStep,
             EveryCommit: builds.CompileEveryCommit,
-            TrialScale: run.TrialScale));
+            TrialScale: run.TrialScale)
+        {
+            Checks = definition.Checks,
+        });
 
         // The addresses the definition names go beside the plan, not into it: whom a build is told
         // to is no parameter of anything built.

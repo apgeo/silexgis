@@ -6,6 +6,7 @@ using SilexGis.Api.Common;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Permissions;
+using SilexGis.Domain.Pipelines.Checks;
 using SilexGis.Domain.Pipelines.Publishing;
 using SilexGis.Domain.Settings;
 using SilexGis.Infrastructure.Permissions;
@@ -127,7 +128,8 @@ internal static class PipelinePublishEndpoints
                 p.Name,
                 PublicationResult.HolderName(p.From.Kind),
                 p.From.RepositoryName,
-                p.TargetId is { } target && decision.ProtectedTargets.Contains(target)))]));
+                p.TargetId is { } target && decision.ProtectedTargets.Contains(target)))],
+            PipelineCheckResultDto.Of(CheckReport.Read(decision.Release.Checks))));
     }
 
     private static async Task<Results<Accepted<PipelinePublicationDto>, UnauthorizedHttpResult, ProblemHttpResult>> PublishAsync(

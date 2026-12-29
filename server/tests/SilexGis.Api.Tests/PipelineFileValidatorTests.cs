@@ -353,11 +353,96 @@ public sealed class PipelineFileValidatorTests
             (PipelineFile.FeatureUnsupported, 6, 5),
             (PipelineFile.FeatureUnsupported, 9, 46),
             (PipelineFile.FeatureUnsupported, 10, 38),
-            (PipelineFile.FeatureUnsupported, 11, 1),
+            // A check names one of the catalogue and its limits; a bare word is not one.
+            (PipelineFile.Schema, 12, 5),
 
             // A step after a publication is in this version; a bare word is not one.
             (PipelineFile.Schema, 14, 5),
         ]);
+    }
+
+    private static string WithChecks(string checks) => Example + "checks:\n" + checks;
+
+    [Fact]
+    public void Checks_name_what_they_look_at_and_the_most_there_may_be()
+    {
+        var result = Validate(WithChecks("""
+              - uses: quality.therion-log
+                with: { fail-on: { errors: 0, loop-closure: 2.5 }, warn-on: { warnings: 0 } }
+              - uses: quality.survey-model
+                target: main
+                with: { warn-on: { longest-leg: 60 } }
+
+            """));
+
+        result.Problems.ShouldBeEmpty();
+        var checks = result.Definition!.Checks.ShouldNotBeNull();
+        checks.Select(c => (c.Uses, c.Target)).ShouldBe([("quality.therion-log", null), ("quality.survey-model", "main")]);
+        checks[0].FailOn!.OrderBy(l => l.Key, StringComparer.Ordinal).ShouldBe([new("errors", 0), new("loop-closure", 2.5)]);
+        checks[0].WarnOn!.ShouldHaveSingleItem().ShouldBe(new KeyValuePair<string, double>("warnings", 0));
+        checks[1].FailOn.ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_file_without_checks_hashes_as_it_did_before_there_were_any()
+    {
+        var without = Validate(Example).Definition!;
+        without.Checks.ShouldBeNull();
+        System.Text.Json.JsonSerializer.Serialize(without, System.Text.Json.JsonSerializerOptions.Web).ShouldNotContain("checks");
+        Validate(WithChecks("  - uses: quality.therion-log\n    with: { fail-on: { errors: 0 } }\n")).Definition!.Hash().ShouldNotBe(without.Hash());
+    }
+
+    public static TheoryData<string, string, string, string> WrongChecks() => new()
+    {
+        { "a check of no catalogue", "  - uses: quality.nothing\n    with: { fail-on: { errors: 0 } }\n", PipelineFile.CheckUnknown, "/checks/0/uses" },
+        { "a name every object has", "  - uses: constructor\n    with: { fail-on: { errors: 0 } }\n", PipelineFile.CheckUnknown, "/checks/0/uses" },
+        { "another name every object has", "  - uses: __proto__\n    with: { fail-on: { errors: 0 } }\n", PipelineFile.CheckUnknown, "/checks/0/uses" },
+        { "a check of a later version", "  - uses: quality.survey-report\n    with: { fail-on: { errors: 0 } }\n", PipelineFile.FeatureUnsupported, "/checks/0/uses" },
+        { "a target the file does not have", "  - uses: quality.therion-log\n    target: other\n    with: { fail-on: { errors: 0 } }\n", PipelineFile.TargetUnknown, "/checks/0/target" },
+        { "a path for a target", "  - uses: quality.therion-log\n    target: ../../etc\n    with: { fail-on: { errors: 0 } }\n", PipelineFile.Schema, "/checks/0/target" },
+        { "the same check twice", "  - uses: quality.therion-log\n    with: { fail-on: { errors: 0 } }\n  - uses: quality.therion-log\n    with: { warn-on: { warnings: 0 } }\n", PipelineFile.CheckTwice, "/checks/1" },
+        { "a kind the check does not count", "  - uses: quality.therion-log\n    with: { fail-on: { longest-leg: 5 } }\n", PipelineFile.Schema, "/checks/0/with/fail-on/longest-leg" },
+        { "a kind named like an object's own", "  - uses: quality.therion-log\n    with: { fail-on: { hasOwnProperty: 5 } }\n", PipelineFile.Schema, "/checks/0/with/fail-on/hasOwnProperty" },
+        { "a limit below nothing", "  - uses: quality.therion-log\n    with: { fail-on: { errors: -1 } }\n", PipelineFile.Schema, "/checks/0/with/fail-on/errors" },
+        { "a limit that is no number", "  - uses: quality.therion-log\n    with: { fail-on: { errors: many } }\n", PipelineFile.Schema, "/checks/0/with/fail-on/errors" },
+    };
+
+    [Theory]
+    [MemberData(nameof(WrongChecks))]
+    public void A_wrong_check_is_refused_once_with_its_code_at_its_place(string what, string checks, string code, string pointer)
+    {
+        var result = Validate(WithChecks(checks));
+
+        result.Definition.ShouldBeNull(what);
+        result.Problems.Select(p => (p.Code, p.Pointer)).ShouldBe([(code, pointer)], what);
+        PipelineFailureSentences.Codes.ShouldContain(code);
+    }
+
+    [Theory]
+    [InlineData("  - uses: quality.therion-log\n")]
+    [InlineData("  - uses: quality.therion-log\n    with: {}\n")]
+    [InlineData("  - uses: quality.therion-log\n    with: { fail-on: {} }\n")]
+    [InlineData("  - uses: quality.therion-log\n    fail-on: { errors: 0 }\n")]
+    [InlineData("  - with: { fail-on: { errors: 0 } }\n")]
+    [InlineData("  - {}\n")]
+    [InlineData("  - [[[[[[]]]]]]\n")]
+    public void A_check_that_says_nothing_is_refused_by_the_schema(string checks)
+    {
+        var result = Validate(WithChecks(checks));
+
+        result.Definition.ShouldBeNull();
+        result.Problems.ShouldNotBeEmpty();
+        result.Problems.ShouldAllBe(p => p.Code == PipelineFile.Schema && p.Pointer!.StartsWith("/checks/0"));
+    }
+
+    [Fact]
+    public void A_long_list_of_checks_is_refused_and_answered_in_a_bounded_list()
+    {
+        var many = string.Concat(Enumerable.Range(0, 60).Select(i => $"  - uses: x{i}\n    with: {{ fail-on: {{ errors: 0 }} }}\n"));
+
+        var problems = Validate(WithChecks(many)).Problems;
+
+        problems.Count.ShouldBeInRange(1, 50);
     }
 
     [Theory]

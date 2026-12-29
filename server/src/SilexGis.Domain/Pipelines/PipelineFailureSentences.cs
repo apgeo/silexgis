@@ -167,6 +167,9 @@ public static class PipelineFailureSentences
         ["pipeline.file_current_twice"] = "The pipeline file asks two models of one kind to be the cave's current one.",
         ["pipeline.file_endpoint_twice"] = "The pipeline file names one outside address twice after a build, or twice after a publication.",
         ["pipeline.file_data_twice"] = "The pipeline file asks two outputs of one target to be read as its survey's data.",
+        ["pipeline.file_target_unknown"] = "The pipeline file names a target it does not have.",
+        ["pipeline.file_check_unknown"] = "The pipeline file asks for a check this server does not make.",
+        ["pipeline.file_check_twice"] = "The pipeline file asks for the same check of one target twice.",
         ["pipeline.template_unknown"] = "The pipeline file extends a template this server does not have.",
         ["pipeline.template_inputs_invalid"] = "The pipeline file gives its template inputs the template does not accept.",
 

@@ -43,7 +43,7 @@ public static class PipelineTemplateRules
     public const string ResolvesInvalidCode = "pipeline_template.resolves_invalid";
 
     /// <summary>The sections of a definition a template's body may give.</summary>
-    private static readonly HashSet<string> Sections = new(StringComparer.Ordinal) { "targets" };
+    private static readonly HashSet<string> Sections = new(StringComparer.Ordinal) { "targets", PipelineFileRules.ChecksKey };
 
     private static readonly EvaluationOptions Options = new() { OutputFormat = OutputFormat.Hierarchical };
 

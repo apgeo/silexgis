@@ -76,7 +76,7 @@ internal sealed partial class FakeSurveyCompiler(bool logSaysFailed = false, par
     /// Lines written into the log just before it ends, as Therion writes its survey statistics and
     /// loop errors; null for a log with none.
     /// </summary>
-    public string? StatisticsBlock { get; init; }
+    public string? StatisticsBlock { get; set; }
 
     /// <summary>
     /// Called once its compile has ended and before it hands back the log, as a compiler of the

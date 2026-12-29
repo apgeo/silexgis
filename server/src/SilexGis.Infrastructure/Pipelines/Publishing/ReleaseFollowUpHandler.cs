@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Pipelines.Checks;
 using SilexGis.Domain.Pipelines.Publishing;
 using SilexGis.Infrastructure.Jobs;
 using SilexGis.Infrastructure.Permissions;
@@ -138,6 +139,13 @@ public sealed class ReleaseFollowUpHandler(
 
         // A build of an older commit run again is a release like any other, published by hand only.
         if (!string.Equals(project.LastSeenCommit, release.CommitSha, StringComparison.Ordinal))
+        {
+            return ReleaseFollowUpOutcome.Waits;
+        }
+
+        // A build its own definition holds back is for a person to look at and publish by hand. It is
+        // no pause: the next build that passes its checks is published as any other.
+        if (CheckReport.Blocks(release.Checks))
         {
             return ReleaseFollowUpOutcome.Waits;
         }

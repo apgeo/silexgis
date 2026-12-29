@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines;
+using SilexGis.Domain.Pipelines.Checks;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines;
 using SilexGis.Infrastructure.Pipelines.Publishing;
@@ -211,7 +212,8 @@ internal static class PipelineReleaseMapping
             r.Number == newest,
             FiguresOf(r.Figures),
             MissingOf(r.Missing),
-            r.RunId is { } run && runs.Contains(run) ? run : null))];
+            r.RunId is { } run && runs.Contains(run) ? run : null,
+            PipelineCheckResultDto.Of(CheckReport.Read(r.Checks))))];
     }
 
     /// <summary>A release's page: its summary, its manifest one row per output, and the publications that published it the caller may open.</summary>

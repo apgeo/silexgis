@@ -361,6 +361,11 @@ public static class PipelineSchemas
             "after-publish": {
               "$ref": "#/$defs/afterSteps",
               "description": "Outside addresses told after every publication of a release. Given here, it replaces the template's."
+            },
+            "checks": {
+              "type": "array", "maxItems": 16,
+              "items": { "$ref": "#/$defs/check" },
+              "description": "What each build is checked for. A failed check keeps the build from being published by itself. Given here, it replaces the template's."
             }
           },
           "$defs": {
@@ -385,6 +390,63 @@ public static class PipelineSchemas
                     }
                   }
                 }
+              }
+            },
+            "check": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "required": ["uses", "with"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "uses": { "const": "quality.therion-log", "description": "What the compiler's own log says of the build." },
+                    "target": { "$ref": "#/$defs/id", "description": "The target whose build is checked. Left out: every target." },
+                    "with": {
+                      "type": "object", "minProperties": 1,
+                      "additionalProperties": false,
+                      "properties": {
+                        "fail-on": { "$ref": "#/$defs/logLimits", "description": "The check fails when there is more than this." },
+                        "warn-on": { "$ref": "#/$defs/logLimits", "description": "The check warns when there is more than this." }
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": ["uses", "with"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "uses": { "const": "quality.survey-model", "description": "What the model the build made shows of the survey's legs." },
+                    "target": { "$ref": "#/$defs/id", "description": "The target whose build is checked. Left out: every target." },
+                    "with": {
+                      "type": "object", "minProperties": 1,
+                      "additionalProperties": false,
+                      "properties": {
+                        "fail-on": { "$ref": "#/$defs/modelLimits", "description": "The check fails when there is more than this." },
+                        "warn-on": { "$ref": "#/$defs/modelLimits", "description": "The check warns when there is more than this." }
+                      }
+                    }
+                  }
+                }
+              ]
+            },
+            "logLimits": {
+              "type": "object", "minProperties": 1,
+              "additionalProperties": false,
+              "properties": {
+                "errors": { "type": "integer", "minimum": 0, "maximum": 1000000, "description": "Errors in the log." },
+                "warnings": { "type": "integer", "minimum": 0, "maximum": 1000000, "description": "Warnings in the log." },
+                "loop-closure": { "type": "number", "minimum": 0, "maximum": 1000, "description": "The error of any one loop, in percent of its length." },
+                "separate-parts": { "type": "integer", "minimum": 1, "maximum": 1000000, "description": "Parts of the survey that nothing joins; 1 for a survey that hangs together." }
+              }
+            },
+            "modelLimits": {
+              "type": "object", "minProperties": 1,
+              "additionalProperties": false,
+              "properties": {
+                "zero-length": { "type": "integer", "minimum": 0, "maximum": 1000000, "description": "Legs of no length." },
+                "longest-leg": { "type": "number", "minimum": 1, "maximum": 100000, "description": "The longest leg, in metres." },
+                "no-dimensions": { "type": "integer", "minimum": 0, "maximum": 1000000, "description": "Legs without passage dimensions at either end." }
               }
             },
             "path": { "type": "string", "minLength": 1, "maxLength": 260 },

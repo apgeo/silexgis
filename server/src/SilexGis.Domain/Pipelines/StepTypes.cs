@@ -185,6 +185,9 @@ public static class ArtefactKinds
 
     /// <summary>The list of every file a Therion build reads, with its hash (<c>silexgis/therion-inputs@1</c>).</summary>
     public const string TherionInputs = "therion.inputs";
+
+    /// <summary>What a build's checks found, as <c>silexgis/check-report@1</c>.</summary>
+    public const string QualityReport = "quality.report";
 }
 
 /// <summary>
@@ -200,6 +203,7 @@ public static class PipelineSteps
         new TherionInputsStepType(),
         new TherionCompileStepType(),
         new ReleaseRecordStepType(),
+        new QualityCheckStepType(),
         new RetiredStepType("git.fetch", 1, "Fetch the commit", StepPlacements.Api),
         new RetiredStepType("therion.compile", 1, "Compile with Therion", StepPlacements.TherionWorker),
         new RetiredStepType("ingest.upload", 1, "Import as a survey version", StepPlacements.Api),
@@ -223,6 +227,9 @@ public static class PipelineSteps
     public const string TherionCompile = "therion.compile@4";
 
     public const string ReleaseRecord = "release.record@1";
+
+    /// <summary>The checks of a build: its log and its model held to the limits the definition gives.</summary>
+    public const string QualityCheck = "quality.check@1";
 }
 
 /// <summary>
@@ -400,6 +407,9 @@ internal sealed class ReleaseRecordStepType : IStepType
         new("snapshot", ArtefactKinds.GitSnapshot, Optional: true),
         new("outputs", ArtefactKinds.TherionOutput, Many: true, Optional: true),
         new("log", ArtefactKinds.TherionLog, Many: true, Optional: true),
+
+        // Given only by a plan with checks, so a build without any is keyed as it always was.
+        new("checks", ArtefactKinds.QualityReport, Optional: true),
     ];
 
     public IReadOnlyList<StepPort> Outputs { get; } = [];
@@ -422,6 +432,48 @@ internal sealed class ReleaseRecordStepType : IStepType
 
     // It reads the compiles' rows and each log from the store; every target's compile writes a log
     // of the same name, so its inputs could not even be laid out side by side as files.
+    public bool InputsByReference => true;
+
+    public StepSandbox? Sandbox => null;
+}
+
+/// <summary>
+/// <c>quality.check@1</c>: judges a build by what its compiles left — each one's log and model —
+/// against the limits of the definition's checks. A check that fails does not fail the step: the
+/// build stands, its release says what was found, and it is not published by itself.
+/// </summary>
+internal sealed class QualityCheckStepType : IStepType
+{
+    public string Id => "quality.check";
+
+    public int Version => 1;
+
+    public string DisplayName => "Check the build";
+
+    public string Placement => StepPlacements.Api;
+
+    public IReadOnlyList<StepPort> Inputs { get; } =
+    [
+        new("outputs", ArtefactKinds.TherionOutput, Many: true, Optional: true),
+        new("log", ArtefactKinds.TherionLog, Many: true, Optional: true),
+    ];
+
+    public IReadOnlyList<StepPort> Outputs { get; } = [new("report", ArtefactKinds.QualityReport)];
+
+    public string ParameterSchemaJson => StepParameterSchemas.QualityCheck;
+
+    public string ResourceClass => StepResourceClasses.Small;
+
+    public TimeSpan DefaultTimeout => TimeSpan.FromMinutes(10);
+
+    public bool Cancellable => true;
+
+    // It costs little, and what it writes is what the release is keyed on.
+    public bool Reusable => false;
+
+    public bool ReuseIncludesToolVersion => false;
+
+    // Every target's log has the same name, as the record step's inputs have.
     public bool InputsByReference => true;
 
     public StepSandbox? Sandbox => null;
@@ -635,6 +687,54 @@ internal static class StepParameterSchemas
         },
     });
 
+    // The definition's checks as they were asked for. Each kind of finding a check counts is taken
+    // from the catalogue, so the schema cannot drift from it.
+    private static readonly Dictionary<string, object> ChecksProperty = new()
+    {
+        ["type"] = "array",
+        ["minItems"] = 1,
+        ["maxItems"] = Checks.PipelineChecks.MaxChecks,
+        ["items"] = new Dictionary<string, object>
+        {
+            ["oneOf"] = Checks.PipelineChecks.Kinds.Select(check => (object)new Dictionary<string, object>
+            {
+                ["type"] = "object",
+                ["additionalProperties"] = false,
+                ["required"] = new[] { "uses" },
+                ["properties"] = new Dictionary<string, object>
+                {
+                    ["uses"] = new Dictionary<string, object> { ["const"] = check.Key },
+                    ["target"] = TargetIdProperty,
+                    ["failOn"] = LimitsProperty(check.Value),
+                    ["warnOn"] = LimitsProperty(check.Value),
+                },
+            }).ToArray(),
+        },
+    };
+
+    private static Dictionary<string, object> LimitsProperty(IReadOnlyList<string> kinds) => new()
+    {
+        ["type"] = "object",
+        ["additionalProperties"] = false,
+        ["properties"] = kinds.ToDictionary(k => k, _ => (object)new Dictionary<string, object> { ["type"] = "number", ["minimum"] = 0 }),
+    };
+
+    public static readonly string QualityCheck = Write(new Dictionary<string, object>
+    {
+        ["$schema"] = Draft,
+        ["type"] = "object",
+        ["additionalProperties"] = false,
+        ["required"] = new[] { "checks", "targets" },
+        ["properties"] = new Dictionary<string, object>
+        {
+            ["checks"] = ChecksProperty,
+            ["targets"] = new Dictionary<string, object>
+            {
+                ["type"] = "array", ["minItems"] = 1, ["maxItems"] = PipelineFileLimits.MostTargets, ["items"] = TargetIdProperty,
+            },
+        },
+    });
+
     // A release records each target as it was built and what publishing each of its outputs does.
     public static readonly string ReleaseRecord = Write(new Dictionary<string, object>
     {
@@ -645,6 +745,8 @@ internal static class StepParameterSchemas
         ["properties"] = new Dictionary<string, object>
         {
             ["mode"] = new Dictionary<string, object> { ["enum"] = new[] { "compiled", "archive" } },
+            // Only for a build that was not compiled: the checks it asked for and that could not be made.
+            ["checks"] = ChecksProperty,
             ["targets"] = new Dictionary<string, object>
             {
                 ["type"] = "array",

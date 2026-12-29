@@ -94,7 +94,11 @@ public sealed record PlannerInput(
     Guid? RetryOf,
     string? RetryFrom,
     bool EveryCommit = false,
-    int? TrialScale = null);
+    int? TrialScale = null)
+{
+    /// <summary>What the definition has each build checked for; null for nothing.</summary>
+    public IReadOnlyList<Checks.PipelineCheck>? Checks { get; init; }
+}
 
 /// <summary>
 /// Makes a run's plan from a resolved definition: the fetch the run started with, then for each
@@ -130,6 +134,9 @@ public static class PipelinePlanner
 
     /// <summary>The step that records a build's release, after every target's compile.</summary>
     public const string ReleaseStepId = "release";
+
+    /// <summary>The step that judges a build by the definition's checks, before its release is recorded.</summary>
+    public const string ChecksStepId = "checks";
 
     /// <summary>The step that reads what a target's build reads: this followed by the target's id.</summary>
     public const string InputsStepPrefix = "inputs.";
@@ -289,7 +296,12 @@ public static class PipelinePlanner
             // and what the repository's own settings build is what a release holds.
             if (!trial)
             {
-                steps.Add(ReleaseStep(CompiledMode, planned, steps));
+                if (input.Checks is { Count: > 0 } checks)
+                {
+                    steps.Add(ChecksStep(checks, planned));
+                }
+
+                steps.Add(ReleaseStep(CompiledMode, planned, steps, input.Checks));
             }
         }
         else if (trial)
@@ -307,7 +319,7 @@ public static class PipelinePlanner
                 _ =>
                     new PlanWarning(CompilerUnavailableWarning, "This server has no survey compiler, so the commit is archived and not compiled."),
             });
-            steps.Add(ReleaseStep(ArchiveMode, planned, steps));
+            steps.Add(ReleaseStep(ArchiveMode, planned, steps, input.Checks));
         }
 
         if (input.RetryFrom is { } retryFrom && steps.All(s => s.Id != retryFrom))
@@ -344,7 +356,8 @@ public static class PipelinePlanner
     /// log, with what the definition asks of each target and output; in archive mode, after the
     /// fetch alone, given the commit's snapshot, which is all an archive is keyed on.
     /// </summary>
-    private static RunPlanStep ReleaseStep(string mode, IReadOnlyList<PlannedTarget> targets, IReadOnlyList<RunPlanStep> before)
+    private static RunPlanStep ReleaseStep(
+        string mode, IReadOnlyList<PlannedTarget> targets, IReadOnlyList<RunPlanStep> before, IReadOnlyList<Checks.PipelineCheck>? checks)
     {
         var type = Type(PipelineSteps.ReleaseRecord);
         var compiled = mode == CompiledMode;
@@ -356,12 +369,69 @@ public static class PipelinePlanner
                 new StepInputRef("log", CompileStepPrefix + t.Target.Id, "log"),
             }).ToList()
             : [new StepInputRef("snapshot", FetchStepId, "source")];
-        var parameters = Element(new Dictionary<string, object?>
+        var parameters = new Dictionary<string, object?>
         {
             ["mode"] = mode,
             ["targets"] = targets.Select(ReleaseTarget).ToList(),
-        });
-        return Step(ReleaseStepId, type, dependsOn, parameters, inputs, (int)type.DefaultTimeout.TotalSeconds, target: null);
+        };
+        if (checks is { Count: > 0 })
+        {
+            // A commit that is only archived has nothing to check: its release says which checks it
+            // was to be held to and that none was made.
+            if (compiled)
+            {
+                inputs.Add(new StepInputRef("checks", ChecksStepId, "report"));
+            }
+            else
+            {
+                parameters["checks"] = checks.Select(CheckParameters).ToList();
+            }
+        }
+
+        return Step(ReleaseStepId, type, dependsOn, Element(parameters), inputs, (int)type.DefaultTimeout.TotalSeconds, target: null);
+    }
+
+    /// <summary>The step that judges the build: after every compile, given each one's outputs and log.</summary>
+    private static RunPlanStep ChecksStep(IReadOnlyList<Checks.PipelineCheck> checks, IReadOnlyList<PlannedTarget> targets)
+    {
+        var type = Type(PipelineSteps.QualityCheck);
+        return Step(
+            ChecksStepId,
+            type,
+            [.. targets.Select(t => CompileStepPrefix + t.Target.Id)],
+            Element(new Dictionary<string, object?>
+            {
+                ["checks"] = checks.Select(CheckParameters).ToList(),
+                ["targets"] = targets.Select(t => t.Target.Id).ToList(),
+            }),
+            [.. targets.SelectMany(t => new[]
+            {
+                new StepInputRef("outputs", CompileStepPrefix + t.Target.Id, "outputs"),
+                new StepInputRef("log", CompileStepPrefix + t.Target.Id, "log"),
+            })],
+            (int)type.DefaultTimeout.TotalSeconds,
+            target: null);
+    }
+
+    private static Dictionary<string, object> CheckParameters(Checks.PipelineCheck check)
+    {
+        var parameters = new Dictionary<string, object> { ["uses"] = check.Uses };
+        if (check.Target is not null)
+        {
+            parameters["target"] = check.Target;
+        }
+
+        if (check.FailOn is not null)
+        {
+            parameters["failOn"] = check.FailOn;
+        }
+
+        if (check.WarnOn is not null)
+        {
+            parameters["warnOn"] = check.WarnOn;
+        }
+
+        return parameters;
     }
 
     /// <summary>One target as the record step takes it: what was built, and what publishing each output does.</summary>

@@ -29,6 +29,7 @@ public sealed class PipelineReleaseConfiguration : IEntityTypeConfiguration<Pipe
         builder.Property(x => x.Tools).HasColumnType("jsonb");
         builder.Property(x => x.Figures).HasColumnType("jsonb");
         builder.Property(x => x.Missing).HasColumnType("jsonb");
+        builder.Property(x => x.Checks).HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb");
         builder.Property(x => x.Origin).HasConversion<short>();
 
         builder.HasOne<PipelineProject>().WithMany().HasForeignKey(x => x.PipelineProjectId).OnDelete(DeleteBehavior.Cascade);

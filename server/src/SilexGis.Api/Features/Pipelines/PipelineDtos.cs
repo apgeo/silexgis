@@ -230,6 +230,7 @@ public sealed record PipelineWarningDto(string Code, string Message);
 /// <param name="MapTooLarge">What its compile says of a map too large for a page at its scale, with the scales to try; null when every map was drawn.</param>
 /// <param name="CanTryScale">Whether the caller may try a smaller scale now: its map was too large, a scale may fit it, and they may build the repository.</param>
 /// <param name="CanUseScale">Whether the caller may take this trial's scale for good: a trial that drew every map, and they may change the link's settings.</param>
+/// <param name="Checks">What the definition's checks said of it; empty when it asked for none, or they are not made yet.</param>
 public sealed partial record PipelineRunDto(
     Guid Id,
     PipelineTrigger Trigger,
@@ -260,7 +261,8 @@ public sealed partial record PipelineRunDto(
     int? TrialScale,
     PipelineMapTooLargeDto? MapTooLarge,
     bool CanTryScale,
-    bool CanUseScale);
+    bool CanUseScale,
+    IReadOnlyList<PipelineCheckResultDto> Checks);
 
 /// <summary>A map that was too large for one page at the scale a build drew it at, and the scales to try instead.</summary>
 /// <param name="DrawnAt">The scale it was drawn at, as 1 to this.</param>

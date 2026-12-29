@@ -14,7 +14,7 @@ public class PipelineStepsTests
         var names = PipelineSteps.All.Select(StepTypeName.Of).ToList();
         names.ShouldBeUnique();
         names.ShouldBe([
-            "git.fetch@2", "therion.inputs@1", "therion.compile@4", "release.record@1",
+            "git.fetch@2", "therion.inputs@1", "therion.compile@4", "release.record@1", "quality.check@1",
             "git.fetch@1", "therion.compile@1", "ingest.upload@1", "therion.compile@2", "ingest.upload@2", "therion.compile@3",
             "ingest.upload@3", "ingest.archive@1",
         ]);
@@ -71,7 +71,7 @@ public class PipelineStepsTests
                 "ingest.upload@3", "ingest.archive@1",
             ]);
         PipelineSteps.All.Where(t => !t.Retired).Select(StepTypeName.Of)
-            .ShouldBe([PipelineSteps.GitFetch, PipelineSteps.TherionInputs, PipelineSteps.TherionCompile, PipelineSteps.ReleaseRecord]);
+            .ShouldBe([PipelineSteps.GitFetch, PipelineSteps.TherionInputs, PipelineSteps.TherionCompile, PipelineSteps.ReleaseRecord, PipelineSteps.QualityCheck]);
         PipelineSteps.All.Where(t => t.Retired).ShouldAllBe(t => t.Inputs.Count == 0 && t.Outputs.Count == 0 && !t.Reusable);
     }
 
@@ -85,11 +85,21 @@ public class PipelineStepsTests
 
         var release = PipelineSteps.Find(PipelineSteps.ReleaseRecord)!;
         release.Inputs.Select(p => (p.Name, p.Kind, p.Optional))
-            .ShouldBe([("snapshot", ArtefactKinds.GitSnapshot, true), ("outputs", ArtefactKinds.TherionOutput, true), ("log", ArtefactKinds.TherionLog, true)]);
+            .ShouldBe([("snapshot", ArtefactKinds.GitSnapshot, true), ("outputs", ArtefactKinds.TherionOutput, true), ("log", ArtefactKinds.TherionLog, true),
+                ("checks", ArtefactKinds.QualityReport, true)]);
         release.Inputs.ShouldAllBe(p => p.InKey);
         release.Outputs.ShouldBeEmpty();
         (release.ReuseIncludesToolVersion, release.ReuseIncludesInputToolVersions, release.InputsByReference).ShouldBe((false, true, true));
         release.CanaryPorts.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_checks_run_on_every_build_inside_the_application_over_the_compiles_files()
+    {
+        var checks = PipelineSteps.Find(PipelineSteps.QualityCheck)!;
+        (checks.Placement, checks.Reusable, checks.InputsByReference, checks.Sandbox).ShouldBe((StepPlacements.Api, false, true, (StepSandbox?)null));
+        checks.Inputs.Select(p => (p.Name, p.Kind)).ShouldBe([("outputs", ArtefactKinds.TherionOutput), ("log", ArtefactKinds.TherionLog)]);
+        checks.Outputs.Select(p => (p.Name, p.Kind, p.Many)).ShouldBe([("report", ArtefactKinds.QualityReport, false)]);
     }
 
     [Fact]

@@ -361,6 +361,60 @@ public sealed class PipelineFileBuildTests : IAsyncLifetime, IDisposable, IClass
         planned.Problems.Skip(1).ShouldAllBe(p => p.Code == PipelineFile.Schema);
     }
 
+    private const string Checked = """
+        version: 1
+        kind: therion-project
+        targets:
+          - id: survey
+            thconfig: therion/main.thconfig
+            outputs: [lox, 3d]
+        checks:
+          - uses: quality.therion-log
+            with: { fail-on: { errors: 0, loop-closure: LIMIT } }
+          - uses: quality.survey-model
+            with: { warn-on: { zero-length: 0 } }
+
+        """;
+
+    // The stand-in compiler's log names one loop closed 4 percent badly, and its models are words
+    // no reader takes for one: one check passes or fails by its limit, the other is not made.
+    [Theory]
+    [InlineData("5", "passed")]
+    [InlineData("3", "failed")]
+    public async Task Checks_are_made_on_what_was_compiled_and_told_on_the_build_and_its_release(string limit, string outcome)
+    {
+        compiler.StatisticsBlock = "##### loop errors #####\nREL-ERR ABS-ERR TOTAL-L STS X-ERROR Y-ERROR Z-ERROR STATIONS\n"
+            + "  4.00%     0.5m    33.3m   5     0.3m     0.3m     0.2m [1@a - 2@a - 1@a]\n##### end of loop errors #####\n";
+        var repository = TestGitRepository.Create(filesRoot);
+        repository.Commit(
+            ("therion/main.thconfig", InventedConfig), ("therion/cave.th", InventedSurvey),
+            (PipelineDefinition.FileName, Checked.Replace("LIMIT", limit, StringComparison.Ordinal)));
+        var projectId = await LinkAsync(await CreateCaveAsync(), repository.Url, "thconfig");
+
+        var runId = await BuildAndRunAsync(projectId);
+
+        // A failed check is a finding: the build succeeds and its release stands.
+        var run = await RunAsync(runId);
+        run.Status.ShouldBe(PipelineStatus.Succeeded, run.ErrorCode);
+        run.ReleaseId.ShouldNotBeNull();
+        var answer = await owner.GetFromJsonAsync<JsonElement>($"/api/v1/pipeline-projects/{projectId}/runs/{runId}");
+        var checks = answer.GetProperty("checks").EnumerateArray().ToList();
+        checks.Select(c => (c.GetProperty("check").GetString(), c.GetProperty("targetId").GetString(), c.GetProperty("outcome").GetString(), c.GetProperty("holdsBack").GetBoolean()))
+            .ShouldBe([("quality.therion-log", "survey", outcome, outcome == "failed"), ("quality.survey-model", "survey", "not-made", false)]);
+        checks[1].GetProperty("reason").GetString().ShouldBe("unreadable");
+        var warnings = answer.GetProperty("warnings").EnumerateArray().Select(w => w.GetProperty("code").GetString()).ToList();
+        warnings.ShouldContain(PipelineRunNotes.CheckNotMade);
+        warnings.Contains(PipelineRunNotes.CheckFailed).ShouldBe(outcome == "failed");
+
+        var release = await owner.GetFromJsonAsync<JsonElement>($"/api/v1/pipeline-projects/{projectId}/releases/1");
+        release.GetProperty("summary").GetProperty("checks").GetRawText().ShouldBe(answer.GetProperty("checks").GetRawText());
+
+        // The same commit again: the same findings, and no second release.
+        var again = await RunAsync(await BuildAndRunAsync(projectId));
+        again.Status.ShouldBe(PipelineStatus.Succeeded, again.ErrorCode);
+        again.ReleaseId.ShouldBe(run.ReleaseId);
+    }
+
     private async Task<PipelineRun> RunAsync(Guid runId)
     {
         await using var scope = factory.Services.CreateAsyncScope();

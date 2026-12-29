@@ -19,6 +19,7 @@ namespace SilexGis.Api.Features.Pipelines;
 /// <param name="Targets">What each target's compile measured.</param>
 /// <param name="Missing">The outputs the definition asked for that its build did not make.</param>
 /// <param name="RunId">The build that recorded it, while that build is kept.</param>
+/// <param name="Checks">What the definition's checks said of it; empty when it asked for none.</param>
 public sealed record PipelineReleaseSummaryDto(
     int Number,
     string SourceRef,
@@ -32,7 +33,8 @@ public sealed record PipelineReleaseSummaryDto(
     bool IsNewest,
     IReadOnlyList<ReleaseTargetFiguresDto> Targets,
     IReadOnlyList<ReleaseMissingDto> Missing,
-    Guid? RunId);
+    Guid? RunId,
+    IReadOnlyList<PipelineCheckResultDto> Checks);
 
 /// <summary>
 /// What one target's compile measured: the length and the depth of the underground passages of its

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Text.Json.Nodes;
+using SilexGis.Domain.Pipelines.Checks;
 using SilexGis.Domain.Surveys;
 
 namespace SilexGis.Domain.Pipelines;
@@ -45,6 +46,9 @@ public static class PipelineFileRules
 
     /// <summary>The key of the steps that follow every applied publication.</summary>
     public const string AfterPublishKey = "after-publish";
+
+    /// <summary>The key of the checks a build is held to.</summary>
+    public const string ChecksKey = "checks";
 
     /// <summary>Checks <paramref name="resolved"/> as no particular server would: every target the format allows, and both placements.</summary>
     public static PipelineFileResult Check(JsonObject resolved, string? template) => Check(resolved, template, PipelineFileLimits.Widest);
@@ -151,6 +155,7 @@ public static class PipelineFileRules
 
         var afterBuild = Endpoints(resolved[AfterBuildKey], AfterBuildKey, problems);
         var afterPublish = Endpoints(resolved[AfterPublishKey], AfterPublishKey, problems);
+        var checks = Checks(resolved[ChecksKey], targetIds, problems);
         return problems.Count > 0
             ? new PipelineFileResult(null, problems)
             : new PipelineFileResult(
@@ -158,6 +163,7 @@ public static class PipelineFileRules
                 {
                     AfterBuild = afterBuild,
                     AfterPublish = afterPublish,
+                    Checks = checks,
                 },
                 []);
     }
@@ -200,6 +206,79 @@ public static class PipelineFileRules
         }
 
         return keys;
+    }
+
+    /// <summary>
+    /// The checks a definition asks for, in its order; null for none. Each names a check this server
+    /// makes and a target the definition has, and no check is asked for twice of one target — once
+    /// for every target and once for this one included, since one of the two limits would be a guess.
+    /// </summary>
+    private static List<PipelineCheck>? Checks(JsonNode? node, HashSet<string> targetIds, List<PipelineProblem> problems)
+    {
+        if (node is not JsonArray { Count: > 0 } items)
+        {
+            return null;
+        }
+
+        var checks = new List<PipelineCheck>();
+        for (var i = 0; i < items.Count; i++)
+        {
+            var at = JsonPointers.Append("/" + ChecksKey, i);
+            if (items[i] is not JsonObject item || Text(item["uses"]) is not { } uses || item["with"] is not JsonObject with)
+            {
+                problems.Add(new PipelineProblem(PipelineFile.Schema, $"Check {i + 1} does not say what it checks, or when it fails or warns.", Pointer: at));
+                continue;
+            }
+
+            if (!PipelineChecks.Kinds.TryGetValue(uses, out var kinds))
+            {
+                problems.Add(new PipelineProblem(
+                    PipelineFile.CheckUnknown, $"This server makes no check '{PipelineFile.Quote(uses)}'.", Pointer: JsonPointers.Append(at, "uses")));
+                continue;
+            }
+
+            var target = Text(item["target"]);
+            if (target is not null && !targetIds.Contains(target))
+            {
+                problems.Add(new PipelineProblem(
+                    PipelineFile.TargetUnknown,
+                    $"Check {i + 1} names the target '{PipelineFile.Quote(target)}', which the definition does not have.",
+                    Pointer: JsonPointers.Append(at, "target")));
+                continue;
+            }
+
+            if (checks.Any(c => c.Uses == uses && (c.Target is null || target is null || c.Target == target)))
+            {
+                problems.Add(new PipelineProblem(
+                    PipelineFile.CheckTwice, $"The check '{uses}' is asked for twice of the same target.", Pointer: at));
+                continue;
+            }
+
+            checks.Add(new PipelineCheck(uses, target, Limits(with["fail-on"], kinds), Limits(with["warn-on"], kinds)));
+        }
+
+        return checks;
+    }
+
+    /// <summary>The limits a check gives, by kind, as the schema has already shaped them; null when it gives none.</summary>
+    private static SortedDictionary<string, double>? Limits(JsonNode? node, IReadOnlyList<string> kinds)
+    {
+        if (node is not JsonObject given)
+        {
+            return null;
+        }
+
+        var limits = new SortedDictionary<string, double>(StringComparer.Ordinal);
+        foreach (var kind in kinds)
+        {
+            if (given[kind] is JsonValue value && value.GetValueKind() == System.Text.Json.JsonValueKind.Number)
+            {
+                using var number = System.Text.Json.JsonDocument.Parse(value.ToJsonString());
+                limits[kind] = number.RootElement.GetDouble();
+            }
+        }
+
+        return limits.Count > 0 ? limits : null;
     }
 
     private static List<PipelineOutput>? Outputs(JsonNode? node, string targetId, string at, List<PipelineProblem> problems)

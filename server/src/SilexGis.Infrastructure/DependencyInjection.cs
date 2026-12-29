@@ -478,6 +478,9 @@ public static class DependencyInjection
         services.AddScoped<Pipelines.Engine.IApiStep, Pipelines.Steps.GitFetchStep>();
         services.AddScoped<Pipelines.Engine.IApiStep, Pipelines.Steps.ReleaseRecordStep>();
         services.AddScoped<Pipelines.Engine.IApiStep, Pipelines.Steps.TherionInputsStep>();
+        services.AddScoped<Pipelines.Engine.IApiStep, Pipelines.Steps.QualityCheckStep>();
+        services.AddScoped<Pipelines.Steps.ICheckReader, Pipelines.Steps.TherionLogCheckReader>();
+        services.AddScoped<Pipelines.Steps.ICheckReader, Pipelines.Steps.SurveyModelCheckReader>();
         services.AddScoped<Pipelines.Engine.PipelineEngine>();
         services.AddScoped<Pipelines.Engine.StepSeat>();
         services.AddScoped<IProcessingJobHandler, Pipelines.Engine.PipelineStepJobHandler>();
