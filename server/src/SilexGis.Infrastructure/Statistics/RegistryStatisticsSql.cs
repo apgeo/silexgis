@@ -698,7 +698,7 @@ public static class RegistryStatisticsSql
     }
 
     /// <summary>
-    /// The recorded values themselves, in ascending order.
+    /// The recorded values themselves, at most <paramref name="limit"/> of them, in ascending order.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -717,19 +717,32 @@ public static class RegistryStatisticsSql
     /// fits need the multiset and an ordered list of lengths beside a list of names would be the
     /// registry itself.
     /// </para>
+    /// <para>
+    /// Which values a cut sample keeps is decided before they are put in order, by a digest of the
+    /// cave's identity. A limit on the ordered list would keep the shortest caves and cut off the
+    /// very tail one of the two fits is about.
+    /// </para>
     /// </remarks>
     public static (string Sql, DynamicParameters Parameters) BuildSample(
-        AccessContext ctx, RegistryStatisticsScope scope, RegistryMeasure measure)
+        AccessContext ctx, RegistryStatisticsScope scope, RegistryMeasure measure, int limit)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+
         var column = ColumnOf(measure);
         var (from, where, parameters) = Over(ctx, scope, scope.IsSpatiallyScoped, measure);
+        parameters.Add("rs_limit", limit);
 
         var sql = $"""
-            SELECT {column}::double precision
-            {from}
-            WHERE {where}
-              AND {column} IS NOT NULL
-            ORDER BY 1
+            SELECT sample.value
+            FROM (
+                SELECT {column}::double precision AS value
+                {from}
+                WHERE {where}
+                  AND {column} IS NOT NULL
+                ORDER BY {SampleOrder}
+                LIMIT @rs_limit
+            ) sample
+            ORDER BY sample.value
             """;
 
         return (sql, parameters);

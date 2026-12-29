@@ -88,6 +88,12 @@ internal static class RegistryStatisticsWorkbook
             rows.Add(Figure("Largest gap from the fit", tail.KolmogorovSmirnov));
         }
 
+        if (distribution.FitSampleCut)
+        {
+            rows.Add([]);
+            rows.Add(Figure("Fits taken over a sample of", distribution.FitSampleCount));
+        }
+
         rows.Add([]);
         rows.Add([SheetCell.Of(distribution.Basis)]);
         return rows;

@@ -127,6 +127,8 @@ public static class RegistryStatisticsQuery
     /// <param name="binCount">Sectors the histogram is asked for, before the publication rule joins
     /// any that hold too few caves. Bounded by the request's own validation.</param>
     /// <param name="minimumBinCaveCount">The floor a published sector must clear.</param>
+    /// <param name="fitSampleLimit">Most values the two fits are taken over; the rest of the answer
+    /// is always over every cave.</param>
     public static async Task<RegistryDistribution> DistributionAsync(
         SilexGisDbContext db,
         AccessContext ctx,
@@ -135,7 +137,8 @@ public static class RegistryStatisticsQuery
         int binCount,
         int minimumBinCaveCount,
         IReadOnlyList<double> fractions,
-        CancellationToken ct)
+        CancellationToken ct,
+        int fitSampleLimit = RegistryStatisticsLimits.MaximumFitSampleCount)
     {
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(scope);
@@ -172,6 +175,8 @@ public static class RegistryStatisticsQuery
                 [],
                 null,
                 null,
+                0,
+                false,
                 basis,
                 MeasurementBasisKind(scope, measure));
         }
@@ -192,7 +197,7 @@ public static class RegistryStatisticsQuery
         }
 
         var (sampleSql, sampleParameters) =
-            RegistryStatisticsSql.BuildSample(ctx, scope, measure);
+            RegistryStatisticsSql.BuildSample(ctx, scope, measure, fitSampleLimit);
         var sample = (await connection.QueryAsync<double>(
             new CommandDefinition(sampleSql, sampleParameters, cancellationToken: ct))).ToList();
 
@@ -206,6 +211,8 @@ public static class RegistryStatisticsQuery
             percentiles,
             DistributionFits.FitLognormal(sample),
             DistributionFits.FitParetoTail(sample),
+            sample.Count,
+            sample.Count < bounds.MeasuredCount,
             basis,
             MeasurementBasisKind(scope, measure));
     }

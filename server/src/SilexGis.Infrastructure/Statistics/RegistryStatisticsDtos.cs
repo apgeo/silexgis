@@ -388,6 +388,10 @@ public sealed record RegistryCategoryComparison(
 /// A measure summarised over a scope: its extent, its histogram after the publication rule, its
 /// quantiles, and the two distribution fits.
 /// </summary>
+/// <param name="FitSampleCount">Recorded values the two fits were given. A fit's own count can be
+/// smaller, because a value of nought has no logarithm.</param>
+/// <param name="FitSampleCut">True when more caves record the measure than the fits are taken over,
+/// and they were given an even sample. Everything else in the answer is over all of them.</param>
 /// <param name="Basis">What the figures were computed over, in words, so a reader who compares two
 /// people's copies of the same answer can see why they differ.</param>
 /// <param name="BasisKind">Which sentence <paramref name="Basis"/> is, by name ("readable" or
@@ -403,5 +407,7 @@ public sealed record RegistryDistribution(
     IReadOnlyList<RegistryPercentileRow> Percentiles,
     LognormalFit? Lognormal,
     ParetoTailFit? ParetoTail,
+    int FitSampleCount,
+    bool FitSampleCut,
     string Basis,
     string BasisKind);
