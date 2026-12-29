@@ -32,6 +32,9 @@ public static class JoinCodes
     public const string TooManyStations = "join.too_many_stations";
     public const string LineTooLong = "join.line_too_long";
     public const string NoStations = "join.no_stations";
+
+    /// <summary>A file's path or a station's full name is longer than is kept; it fails a reading, and stops a check it comes of.</summary>
+    public const string NameTooLong = "join.name_too_long";
     public const string EntryMissing = "join.entry_missing";
     public const string DefinitionUnreadable = "join.definition_unreadable";
     public const string TimedOut = "join.timed_out";
@@ -84,7 +87,7 @@ public static class JoinCodes
     public static IReadOnlyList<string> Failures { get; } =
     [
         NoTherionSource, SeveralSources, SourceMissing, NoLongerAllowed, TooLarge, TooDeep, TooManyReads, TooManyStations,
-        LineTooLong, NoStations, EntryMissing, DefinitionUnreadable, Circle, OutsideReference, TimedOut, Busy, Interrupted, Unexpected,
+        LineTooLong, NoStations, NameTooLong, EntryMissing, DefinitionUnreadable, Circle, OutsideReference, TimedOut, Busy, Interrupted, Unexpected,
     ];
 
     /// <summary>Every finding a check can make, with how much it stands in the way.</summary>
@@ -111,6 +114,7 @@ public static class JoinCodes
         [Encoding] = JoinFindingLevel.Stops,
         [OutsideReference] = JoinFindingLevel.Stops,
         [ChangesTooLarge] = JoinFindingLevel.Stops,
+        [NameTooLong] = JoinFindingLevel.Stops,
         [RequestIncomplete] = JoinFindingLevel.Stops,
         [SeveralRoots] = JoinFindingLevel.SimpleStops,
         [NoRoot] = JoinFindingLevel.SimpleStops,

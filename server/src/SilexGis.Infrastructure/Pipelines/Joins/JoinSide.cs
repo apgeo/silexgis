@@ -111,6 +111,11 @@ public sealed class JoinSide
 
         void Add(string? name, string file, int shots)
         {
+            if (name?.Length > JoinRequestRules.MaxNameLength)
+            {
+                throw new JoinRefusal(JoinCodes.NameTooLong, file);
+            }
+
             // A name no request can give is not offered: the signs in it end a word in a survey file.
             if (name is null || !JoinRequestRules.IsName(name))
             {

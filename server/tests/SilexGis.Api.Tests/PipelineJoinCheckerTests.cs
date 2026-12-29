@@ -132,6 +132,17 @@ public sealed class PipelineJoinCheckerTests : IDisposable
     }
 
     [Fact]
+    public void A_station_whose_name_grows_too_long_by_the_join_is_a_finding_of_the_check()
+    {
+        var name = new string('b', JoinRequestRules.MaxNameLength - 5);
+        var survey = JoinSurveys.Survey(JoinSurveys.New.Replace("survey branch", "survey " + name, StringComparison.Ordinal));
+        var result = Check(new JoinRequest(Ties: [JoinSurveys.Equate(JoinSurveys.Ours("0@" + name), JoinSurveys.Theirs("4@north.system"))]), survey: survey);
+
+        Codes(result).ShouldContain(JoinCodes.NameTooLong);
+        result.Files.ShouldBeEmpty();
+    }
+
+    [Fact]
     public void Nothing_is_written_where_a_comment_would_take_it_with_it()
     {
         // The survey's own lines, one of which the compiler would not read.

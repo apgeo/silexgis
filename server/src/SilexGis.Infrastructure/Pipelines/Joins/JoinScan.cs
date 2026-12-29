@@ -147,6 +147,11 @@ public sealed class JoinScan
         while (waiting.TryDequeue(out var path))
         {
             ct.ThrowIfCancellationRequested();
+            if (path.Length > JoinRequestRules.MaxPathLength)
+            {
+                throw new JoinRefusal(JoinCodes.NameTooLong, path);
+            }
+
             var content = tree.Read(path)!;
             bytes += content.Length;
             if (bytes > limits.SideBytes || seen.Count > limits.Reads)

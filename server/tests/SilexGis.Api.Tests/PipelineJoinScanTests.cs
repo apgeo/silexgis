@@ -287,6 +287,22 @@ public sealed class PipelineJoinScanTests : IDisposable
     }
 
     [Fact]
+    public void A_name_longer_than_is_kept_is_refused_with_its_own_code()
+    {
+        string Refused(Dictionary<string, string> files) =>
+            Should.Throw<JoinRefusal>(() => JoinSide.Read(JoinSurveys.Tree(files), "thconfig", root, JoinLimits.Default, CancellationToken.None)).Code;
+        var station = JoinSurveys.Project();
+        station["caves/south.th"] = station["caves/south.th"].Replace("1 2 7.0", $"1 {new string('2', 290)} 7.0", StringComparison.Ordinal);
+        Refused(station).ShouldBe(JoinCodes.NameTooLong);
+
+        var file = JoinSurveys.Project();
+        var path = string.Join('/', Enumerable.Repeat(new string('a', 100), 11)) + "/deep.th";
+        file["caves/" + path] = JoinSurveys.South.Replace("south", "deep", StringComparison.Ordinal);
+        file["caves/system.th"] = JoinSurveys.System.Replace("  input south.th\n", $"  input south.th\n  input {path}\n", StringComparison.Ordinal);
+        Refused(file).ShouldBe(JoinCodes.NameTooLong);
+    }
+
+    [Fact]
     public void Four_megabytes_of_opening_words_without_an_end_are_answered_in_seconds()
     {
         var watch = Stopwatch.StartNew();
