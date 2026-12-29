@@ -465,6 +465,8 @@ export const groups = {
     'SurveyUploadMandeyeTests', 'SurveyUploadMandeyeWorkerTests', 'SurveyUploadExternalStepTests',
     // A scan's tiles, delivered one archive entry at a time by the address its upload hands out.
     'SurveyModelTileTests', 'CaveScansInViewTests', 'SurveyModelPlacementTests', 'ScanAutoPlacementTests',
+    // A cave's survey in the frame of one of its scans, and how far apart the two are.
+    'SurveyModelSurveyLineTests', 'SurveyModelComparisonTests',
     // A point cloud's processing steps, whose parameter schemas the installation's validator reads.
     'ScanStepSchemaTests',
     'TopoDroidArchiveReaderTests', 'SurveyUploadTherionTests', 'SurveyUploadPublicLinkTests',
@@ -1083,9 +1085,9 @@ export const crossCutting = {
     'RenderNodeApiTests', 'ReportTemplateTests', 'ResLinkApiTests',
     'RosterFullAdministratorsGuardTests', 'RosterTrusteeRightsBoundTests', 'SavedFilterTests',
     'ScanRunStopTests', 'SpeleolocTripImportTests', 'SpeologieCatalogueTests',
-    'StagedImportTests', 'StorageReportTests', 'SurveyModelPlacementTests',
-    'SurveyModelReadingTests', 'SurveyModelTests', 'SurveySourceTests',
-    'SurveyUploadExternalStepTests', 'SurveyUploadMandeyeTests',
+    'StagedImportTests', 'StorageReportTests', 'SurveyModelComparisonTests',
+    'SurveyModelPlacementTests', 'SurveyModelReadingTests', 'SurveyModelTests',
+    'SurveySourceTests', 'SurveyUploadExternalStepTests', 'SurveyUploadMandeyeTests',
     'SurveyUploadMandeyeWorkerTests', 'SurveyUploadPipelineTests',
     'SurveyUploadPointCloudTests', 'SurveyUploadPreferenceTests', 'SurveyUploadPublicLinkTests',
     'SurveyUploadRouteTests', 'SurveyUploadSurfaceTests', 'SurveyUploadViewerTests',
@@ -1171,8 +1173,9 @@ export const crossCutting = {
     'SpeologieCatalogueTests', 'StagedImportTests', 'StepRouterWorkerTests',
     'StorageAlertTests', 'StorageReportTests', 'StorageRoomTests', 'StructuralMeasurementTests',
     'StructuralStereonetTests', 'StructureComparisonTests', 'SurveyCompilationTests',
-    'SurveyGraphTests', 'SurveyModelPlacementTests', 'SurveyModelReadingTests',
-    'SurveyModelTests', 'SurveyModelTileTests', 'SurveyModelTrackedTripCountsTests',
+    'SurveyGraphTests', 'SurveyModelComparisonTests', 'SurveyModelPlacementTests',
+    'SurveyModelReadingTests', 'SurveyModelSurveyLineTests', 'SurveyModelTests',
+    'SurveyModelTileTests', 'SurveyModelTrackedTripCountsTests',
     'SurveyModelTrackedTripReplayTests', 'SurveyModelTrackedTripsTests',
     'SurveySegmentSubstrateTests', 'SurveySourceTests', 'SurveyUploadDocumentReachTests',
     'SurveyUploadExternalStepTests', 'SurveyUploadMandeyeTests',

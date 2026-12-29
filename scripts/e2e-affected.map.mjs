@@ -61,6 +61,8 @@ export const specs = {
     'cave-club-fields.spec.ts',
     // The cave page's survey-model rows for a scan and the scan's placement control.
     'point-clouds.spec.ts',
+    // The cave's survey drawn in its scan's own viewer, and compared with it.
+    'scan-survey.spec.ts',
     // The cave page's point-cloud dialog in its recording-folder form.
     'scan-recordings.spec.ts',
     // The watch switch on a cave's page.
@@ -197,6 +199,8 @@ export const specs = {
     'scene3d.spec.ts', 'scene3d-walls.spec.ts', 'scene3d-cutaway.spec.ts', 'scene3d-mobile.spec.ts', 'survey-photos.spec.ts', 'scene3d-backgrounds.spec.ts',
     // A tiled scan drawn in the scene and opened in the local viewer.
     'point-clouds.spec.ts',
+    // The cave's survey drawn in its scan's own viewer, and compared with it.
+    'scan-survey.spec.ts',
     // A flyby played in the scene: the camera flown, the address left alone, the camera handed back.
     'scene3d-flyby.spec.ts',
     // A flyby written to a movie file: the capture session, the boxed scene, the file read back.
@@ -285,6 +289,8 @@ export const specs = {
     'dankez-caveview-library.spec.ts',
     // A point cloud dropped on a cave: its facts, the downsample choice, the scan card and its placement.
     'point-clouds.spec.ts',
+    // The cave's survey drawn in its scan's own viewer, and compared with it.
+    'scan-survey.spec.ts',
     // A scanner's recording folder dropped on a cave, and the card's facts of what reading it found.
     'scan-recordings.spec.ts',
   ],
