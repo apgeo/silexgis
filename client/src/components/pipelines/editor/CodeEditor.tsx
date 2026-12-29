@@ -2,13 +2,20 @@
 import { useEffect, useRef } from 'react';
 import { theme } from 'antd';
 import { useTranslation } from 'react-i18next';
-import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, type CompletionContext } from '@codemirror/autocomplete';
+import {
+  autocompletion,
+  closeBrackets,
+  closeBracketsKeymap,
+  closeCompletion,
+  completionKeymap,
+  type CompletionContext,
+} from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { yaml } from '@codemirror/lang-yaml';
 import { HighlightStyle, bracketMatching, indentOnInput, syntaxHighlighting } from '@codemirror/language';
-import { forceLinting, lintGutter, linter, nextDiagnostic, type Diagnostic } from '@codemirror/lint';
+import { lintGutter, nextDiagnostic, setDiagnostics, type Diagnostic } from '@codemirror/lint';
 import { Compartment, EditorState } from '@codemirror/state';
-import { EditorView, highlightActiveLine, keymap, lineNumbers } from '@codemirror/view';
+import { EditorView, closeHoverTooltips, hasHoverTooltips, highlightActiveLine, keymap, lineNumbers } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 import { placeOf, suggestionsAt, type SchemaNode } from './schemaCompletion.ts';
 
@@ -28,6 +35,14 @@ export interface CodeEditorProps {
   label: string;
   schema?: SchemaNode;
   marks: readonly CodeMark[];
+}
+
+/** Closes the list of names or the sentence about a mistake, whichever is open; false when neither is. */
+function closeWhatIsOpen(view: EditorView): boolean {
+  if (closeCompletion(view)) return true;
+  if (!hasHoverTooltips(view.state)) return false;
+  view.dispatch({ effects: closeHoverTooltips });
+  return true;
 }
 
 /** The mark as a range of the text as it is now; it can have grown shorter since the mark was made. */
@@ -52,8 +67,8 @@ export default function CodeEditor({ id, value, onChange, readOnly = false, labe
   const view = useRef<EditorView | null>(null);
   const settings = useRef(new Compartment());
   // What the editor's own callbacks read, so that it is made once and not at every render.
-  const latest = useRef({ onChange, schema, marks });
-  latest.current = { onChange, schema, marks };
+  const latest = useRef({ onChange, schema });
+  latest.current = { onChange, schema };
 
   useEffect(() => {
     const complete = (context: CompletionContext) => {
@@ -81,12 +96,20 @@ export default function CodeEditor({ id, value, onChange, readOnly = false, labe
           yaml(),
           autocompletion({ override: [complete] }),
           lintGutter(),
-          linter((v) => latest.current.marks.map((mark) => diagnosticOf(v.state, mark)), { delay: 100 }),
           EditorView.lineWrapping,
           EditorView.updateListener.of((update) => {
             if (update.docChanged) latest.current.onChange(update.state.doc.toString());
           }),
-          keymap.of([...closeBracketsKeymap, ...completionKeymap, ...historyKeymap, ...defaultKeymap, { key: 'F8', run: nextDiagnostic }]),
+          keymap.of([
+            // Escape that closed something here goes no further: the dialog around the text closes at the
+            // same key, and would take what was typed with it.
+            { key: 'Escape', run: closeWhatIsOpen, stopPropagation: true },
+            ...closeBracketsKeymap,
+            ...completionKeymap,
+            ...historyKeymap,
+            ...defaultKeymap,
+            { key: 'F8', run: nextDiagnostic },
+          ]),
           settings.current.of([]),
         ],
       }),
@@ -154,8 +177,11 @@ export default function CodeEditor({ id, value, onChange, readOnly = false, labe
     }
   }, [value]);
 
+  // Given to the editor when they come, not looked for by it: they are the server's, and come after
+  // the pause in the typing in which an editor's own check would have run.
   useEffect(() => {
-    if (view.current) forceLinting(view.current);
+    const editor = view.current;
+    editor?.dispatch(setDiagnostics(editor.state, marks.map((mark) => diagnosticOf(editor.state, mark))));
   }, [marks]);
 
   return <div ref={box} data-testid="code-editor" />;

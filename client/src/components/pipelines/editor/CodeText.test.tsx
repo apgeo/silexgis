@@ -43,6 +43,18 @@ describe('CodeText', () => {
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'File' }).textContent).toContain('kind: changed'));
   });
 
+  it('marks a mistake whenever the answer about it comes, and takes the mark away with it', async () => {
+    const text = 'version: 1\nstagess: []\n';
+    const { container, rerender } = render(<CodeText label="File" value={text} onChange={() => {}} marks={[]} />);
+    await screen.findByTestId('code-editor', undefined, { timeout: 20_000 });
+    // Longer than an editor waits before it looks for mistakes by itself.
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    rerender(<CodeText label="File" value={text} onChange={() => {}} marks={[{ line: 2, column: 1, message: 'Not a name' }]} />);
+    await waitFor(() => expect(container.querySelector('.cm-lintRange-error')?.textContent).toBe('stagess'));
+    rerender(<CodeText label="File" value={text} onChange={() => {}} marks={[]} />);
+    await waitFor(() => expect(container.querySelector('.cm-lintRange-error')).toBeNull());
+  });
+
   it('gives a plain text box to whoever asks, with the same text, and remembers it', async () => {
     const { unmount } = render(<Held initial={'version: 1\n'} />);
     fireEvent.click(screen.getByText(i18n.t('pipelines.editor.plain')));
