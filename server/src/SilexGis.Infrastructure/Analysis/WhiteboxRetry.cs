@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Diagnostics;
+
 namespace SilexGis.Infrastructure.Analysis;
 
 /// <summary>Runs a tool again when it stopped on a fault of the program's own timing.</summary>
@@ -24,14 +26,25 @@ public static class WhiteboxRetry
     /// answered as it is; the outputs of a stopped try are removed first, since a run may not
     /// overwrite a file.
     /// </summary>
+    /// <remarks>
+    /// All the tries together have the time one run is given: each gets what those before it left.
+    /// </remarks>
+    /// <exception cref="TimeoutException">The tries together took longer than the request allows.</exception>
     public static async Task<WhiteboxRunResult> RunSteadilyAsync(
         this IWhiteboxTools tools, WhiteboxRunRequest request, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(tools);
         ArgumentNullException.ThrowIfNull(request);
+        var started = Stopwatch.GetTimestamp();
         for (var attempt = 1; ; attempt++)
         {
-            var result = await tools.RunAsync(request, ct);
+            var left = request.Timeout - (attempt == 1 ? TimeSpan.Zero : Stopwatch.GetElapsedTime(started));
+            if (left <= TimeSpan.Zero && attempt > 1)
+            {
+                throw new TimeoutException("The analysis program kept stopping until its time was used up.");
+            }
+
+            var result = await tools.RunAsync(request with { Timeout = left }, ct);
             if (result.Succeeded || attempt >= MaxAttempts || !IsThreadFault(result))
             {
                 return result;

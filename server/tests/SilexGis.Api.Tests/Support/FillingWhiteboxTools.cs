@@ -24,6 +24,15 @@ internal sealed class FillingWhiteboxTools : IWhiteboxTools
     /// <summary>When set, no run is made and this is thrown.</summary>
     public Exception? FailWith { get; set; }
 
+    /// <summary>How many of the next runs stop on the program's own fault, as it does on a busy machine.</summary>
+    public int Stumbles { get; set; }
+
+    /// <summary>How long such a run takes before it stops.</summary>
+    public TimeSpan StumbleAfter { get; init; }
+
+    /// <summary>The time each run was given, in order.</summary>
+    public List<TimeSpan> Given { get; } = [];
+
     public bool IsAvailable { get; set; } = true;
 
     public string Mode => WhiteboxOptions.ModeLocal;
@@ -45,6 +54,15 @@ internal sealed class FillingWhiteboxTools : IWhiteboxTools
         }
 
         Ran.Add(request.Tool);
+        Given.Add(request.Timeout);
+        if (Stumbles > 0)
+        {
+            Stumbles--;
+            Thread.Sleep(StumbleAfter);
+            System.IO.File.WriteAllText(Path.Combine(request.WorkDirectory, File(WhiteboxArgumentKind.Output)), "half a raster");
+            return Task.FromResult(new WhiteboxRunResult(false, 101, [], "thread 'main' panicked: Error unwrapping 'output'"));
+        }
+
         var input = Path.Combine(request.WorkDirectory, File(WhiteboxArgumentKind.Input));
         var output = File(WhiteboxArgumentKind.Output);
         using var dem = Gdal.Open(input, Access.GA_ReadOnly);
