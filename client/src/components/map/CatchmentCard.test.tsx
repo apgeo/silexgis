@@ -48,6 +48,7 @@ const catchment: TerrainCatchmentInfo = {
   areaM2: 1_230_000,
   reachesEdge: false,
   endsHere: true,
+  stopsAtEdge: false,
   longitude: 1.5,
   latitude: 1.5,
   movedMeters: 12,
@@ -109,6 +110,15 @@ describe('the catchment card', () => {
     expect(screen.getByTestId('catchment-caveat').textContent).toContain('Surface water only');
     expect(screen.queryByTestId('catchment-edge')).toBeNull();
     expect(screen.queryByTestId('catchment-protected')).toBeNull();
+  });
+
+  it('does not say that water runs on where the edge of the elevation is why it stopped', () => {
+    state.answer.data = { ...catchment, endsHere: false, stopsAtEdge: true };
+    show();
+    ask({ longitude: 1.5, latitude: 1.5 });
+    const text = screen.getByTestId('catchment-card').textContent ?? '';
+    expect(text).toContain(i18n.t('terrainFlow.catchment.stopsAtEdge'));
+    expect(text).not.toContain(i18n.t('terrainFlow.catchment.runsOn'));
   });
 
   it('calls a catchment cut off by the edge the least it can be', () => {

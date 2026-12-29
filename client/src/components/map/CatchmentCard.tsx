@@ -146,7 +146,11 @@ export default function CatchmentCard() {
                     distance: metres(data.movedMeters),
                     cell: metres(data.cellMeters),
                   }),
-              data.endsHere ? t('terrainFlow.catchment.endsHere') : t('terrainFlow.catchment.runsOn'),
+              data.endsHere
+                ? t('terrainFlow.catchment.endsHere')
+                : data.stopsAtEdge
+                  ? t('terrainFlow.catchment.stopsAtEdge')
+                  : t('terrainFlow.catchment.runsOn'),
               t('terrainFlow.catchment.run', {
                 hollows: hollowsText(t, i18n.language, data),
                 date: data.computedAt ? new Date(data.computedAt).toLocaleDateString(i18n.resolvedLanguage) : '—',

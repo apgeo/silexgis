@@ -111,6 +111,28 @@ public sealed class TerrainCatchmentTests(PostgresFixture postgres) : IAsyncLife
     }
 
     [Fact]
+    public async Task Where_the_computed_ground_ends_the_water_neither_stops_nor_is_said_to_run_on()
+    {
+        var run = await ground.RunAsync(ground.Owner, await ground.AreaAsync());
+        var box = await FlowGround.OkAsync(ground.Owner.GetAsync($"{FlowGround.Results}/{run}"));
+
+        // Beyond the rim the ground falls away on every side, so its corner is the lowest of it.
+        var corner = await AskAsync(ground.Owner, new
+        {
+            resultId = run,
+            longitude = box.GetProperty("west").GetDouble() + 1e-5,
+            latitude = box.GetProperty("north").GetDouble() - 1e-5,
+            snapMeters = 0,
+        });
+        corner.GetProperty("endsHere").GetBoolean().ShouldBeFalse();
+        corner.GetProperty("stopsAtEdge").GetBoolean().ShouldBeTrue();
+
+        var bottom = await AskAsync(ground.Owner, new { longitude = FlowGround.Longitude, latitude = FlowGround.Latitude });
+        bottom.GetProperty("endsHere").GetBoolean().ShouldBeTrue();
+        bottom.GetProperty("stopsAtEdge").GetBoolean().ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task A_feature_the_caller_may_not_place_is_answered_as_one_that_does_not_exist()
     {
         var hidden = await ground.SinkholeAsync(locationProtected: true);

@@ -14827,6 +14827,7 @@
       "fromOutline": "Taken from the lowest-lying cell inside the outline.",
       "endsHere": "Water stops here, in a closed hollow.",
       "runsOn": "Water runs on from here.",
+      "stopsAtEdge": "The computed ground ends here, so where the water goes next is not known.",
       "run": "Run of {{date}}, {{hollows}}.",
       "caveat": "Surface water only. On karst, water underground often crosses these lines: the catchment of the cave can be quite different, and only tracing shows it.",
       "protected": "This place has its location protected, and the outline leads to it. If you save it, keep it protected too.",

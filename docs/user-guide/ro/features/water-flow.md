@@ -107,7 +107,9 @@ hartă, iar un card spune:
   mutat în celula cu cel mai mult teren drenat aflată la cel mult două celule, iar cardul spune cât
   de departe. Pentru o dolină desenată ca un contur, este celula din interior spre care se drenează
   cel mai mult teren;
-- **dacă apa se oprește acolo**, într-o depresiune închisă, sau curge mai departe;
+- **dacă apa se oprește acolo**, într-o depresiune închisă, sau curge mai departe. Unde
+  terenul calculat se termină chiar în acel loc, cardul spune asta, pentru că nu se știe încotro merge
+  apa mai departe;
 - **dacă ajunge la marginea terenului calculat.** Mărimea este dată atunci ca *cel puțin*, pentru că
   dincolo poate mai fi teren;
 - din ce rulare provine și ce a făcut acea rulare cu depresiunile.

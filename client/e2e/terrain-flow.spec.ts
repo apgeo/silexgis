@@ -228,6 +228,7 @@ test('the catchment above a place on the map is drawn, says what it does not kno
         areaM2: 850_000,
         reachesEdge: true,
         endsHere: true,
+        stopsAtEdge: false,
         longitude: lon,
         latitude: lat,
         movedMeters: 40,

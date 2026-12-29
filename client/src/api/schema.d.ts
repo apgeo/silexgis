@@ -23521,6 +23521,7 @@ export interface components {
             areaM2: number;
             reachesEdge: boolean;
             endsHere: boolean;
+            stopsAtEdge: boolean;
             /** Format: double */
             longitude: number;
             /** Format: double */

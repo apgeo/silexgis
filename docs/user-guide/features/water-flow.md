@@ -107,7 +107,8 @@ card says:
   place is moved to the cell with the most drained ground within two cells, and the card says how
   far. For a doline mapped as an outline, it is the cell inside the outline that most ground drains
   to;
-- **whether water stops there**, in a closed hollow, or runs on;
+- **whether water stops there**, in a closed hollow, or runs on. Where the computed ground ends at the
+  place, the card says that instead, because where the water goes next is not known;
 - **whether it reaches the edge of the computed ground.** The size is then given as *at least*,
   because more ground may lie beyond;
 - which run it came from, and what that run did with hollows.

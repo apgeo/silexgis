@@ -14829,6 +14829,7 @@
       "fromOutline": "Luat din celula cea mai joasă din interiorul conturului.",
       "endsHere": "Apa se oprește aici, într-o depresiune închisă.",
       "runsOn": "Apa curge mai departe de aici.",
+      "stopsAtEdge": "Terenul calculat se termină aici, deci nu se știe încotro merge apa mai departe.",
       "run": "Rulare din {{date}}, {{hollows}}.",
       "caveat": "Doar apa de suprafață. În carst, apa subterană trece adesea peste aceste linii: bazinul peșterii poate fi cu totul altul și numai trasarea îl arată.",
       "protected": "Acest loc are poziția protejată, iar conturul duce la el. Dacă îl salvezi, păstrează-l și pe el protejat.",
