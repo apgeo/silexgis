@@ -14549,7 +14549,7 @@
     "reviewTitle": "{{kind}} – {{area}}",
     "notFound": "There is no such search, or it is not yours to read.",
     "found_one": "{{count}} candidate.",
-    "found_other": "{{count}} candidates.",
+    "found": "{{count}} candidates.",
     "foundCut": "{{found}} places met the thresholds; the strongest {{shown}} are listed. Raise a threshold, or search a smaller area, to see them all.",
     "entrancesCaveat": "The score says only how much the ground looks like an entrance: its depth, how steep it is and how much ground drains to it. The figures behind it are this application's own and have not been checked against known caves. Quarries, wells, road cuttings and buildings can score high.",
     "recordedUnchecked": "Too much is recorded in this area to look through, so no candidate is marked as recorded, whether it is or not.",
@@ -14572,7 +14572,7 @@
     "undoAll": "Undo all accepted",
     "undoAllConfirm": "Delete every feature made from this search that still exists? The candidates become undecided again.",
     "undone_one": "{{count}} candidate is undecided again.",
-    "undone_other": "{{count}} candidates are undecided again.",
+    "undone": "{{count}} candidates are undecided again.",
     "columns": {
       "kind": "Looking for",
       "area": "Area",
