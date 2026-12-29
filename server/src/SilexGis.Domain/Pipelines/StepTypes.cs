@@ -208,6 +208,7 @@ public static class PipelineSteps
         new RetiredStepType("therion.compile", 3, "Compile with Therion", StepPlacements.TherionWorker),
         new RetiredStepType("ingest.upload", 3, "Import as a survey version", StepPlacements.Api),
         new RetiredStepType("ingest.archive", 1, "Archive as a survey version", StepPlacements.Api),
+        new RetiredStepType("therion.compile", 4, "Compile with Therion", StepPlacements.TherionWorker),
     ];
 
     private static readonly Dictionary<string, IStepType> ByName =
@@ -220,7 +221,7 @@ public static class PipelineSteps
 
     public const string TherionInputs = "therion.inputs@1";
 
-    public const string TherionCompile = "therion.compile@4";
+    public const string TherionCompile = "therion.compile@5";
 
     public const string ReleaseRecord = "release.record@1";
 }
@@ -323,9 +324,10 @@ internal sealed class TherionInputsStepType : IStepType
 }
 
 /// <summary>
-/// <c>therion.compile@4</c>: unpack the snapshot, write the build's configuration around the
+/// <c>therion.compile@5</c>: unpack the snapshot, write the build's configuration around the
 /// repository's own — keeping that configuration's own exports when asked — compile, and take the
-/// files of those exports asked for as outputs of their own.
+/// files of those exports asked for as outputs of their own. A shapefile export, which Therion writes
+/// as a folder of files, is one output: an archive of them.
 /// </summary>
 /// <remarks>
 /// Its reuse key holds the list of what the build reads and not the snapshot: a commit that
@@ -336,7 +338,7 @@ internal sealed class TherionCompileStepType : IStepType
 {
     public string Id => "therion.compile";
 
-    public int Version => 4;
+    public int Version => 5;
 
     public string DisplayName => "Compile with Therion";
 

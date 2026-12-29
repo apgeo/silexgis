@@ -180,7 +180,7 @@ public sealed class PipelineProjectTests : IAsyncLifetime, IDisposable, IClassFi
 
             var plan = RunPlan.Parse((await db.PipelineRuns.AsNoTracking().SingleAsync(r => r.Id == runId)).Plan!);
             plan!.Run.Commit.ShouldBe(commit);
-            plan.Steps.Select(s => s.Type).ShouldBe(["git.fetch@2", "therion.inputs@1", "therion.compile@4", "release.record@1"]);
+            plan.Steps.Select(s => s.Type).ShouldBe(["git.fetch@2", "therion.inputs@1", "therion.compile@5", "release.record@1"]);
         }
 
         // A second build of a change of the branch compiles again; the stand-in compiler writes the
