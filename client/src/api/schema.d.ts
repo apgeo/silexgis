@@ -8580,6 +8580,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stats/registry/correlation/pairs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caves the same fit was taken over, each with its two readings: the points under the line. At most a few thousand, an even sample past that, and the answer says so. */
+        get: operations["registryStatisticsCorrelationPairs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stats/registry/facets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How many caves each cave type, rock type and region would leave, with the other narrowings as they stand. Regions are counted over the caves the caller may place. */
+        get: operations["registryStatisticsFacets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stats/registry/clustering": {
         parameters: {
             query?: never;
@@ -8589,6 +8623,23 @@ export interface paths {
         };
         /** Which caves the caller may read resemble each other over the measures they named. */
         get: operations["registryStatisticsClustering"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stats/registry/caves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A few chosen caves side by side: every measure of each, and the rose of its passages. A cave the caller may not read is absent; what its survey measures is left blank for one the caller may not place exactly. */
+        get: operations["registryStatisticsCompareCaves"];
         put?: never;
         post?: never;
         delete?: never;
@@ -19940,6 +19991,31 @@ export interface components {
             /** Format: double */
             upperDecile: null | number;
         };
+        RegistryCaveComparisonDto: {
+            measures: components["schemas"]["RegistryMeasure"][];
+            caves: components["schemas"]["RegistryComparedCaveDto"][];
+            /** Format: int32 */
+            maximumCaveCount: number;
+        };
+        RegistryCavePair: {
+            /** Format: uuid */
+            caveId: string;
+            name: null | string;
+            /** Format: double */
+            x: number;
+            /** Format: double */
+            y: number;
+        };
+        RegistryCaveRoseDto: {
+            isApproximation: boolean;
+            /** Format: int32 */
+            segmentCount: number;
+            /** Format: double */
+            totalLengthM: number;
+            /** Format: double */
+            meanAxisDegrees: null | number;
+            bins: components["schemas"]["OrientationBin"][];
+        };
         RegistryClusterAssignmentDto: {
             /** Format: uuid */
             caveId: string;
@@ -19984,6 +20060,7 @@ export interface components {
             iterations: number;
             converged: boolean;
             basis: string;
+            basisKind: string;
             projection: null | components["schemas"]["RegistryClusterProjectionDto"];
         };
         RegistryClusterPopulationDto: {
@@ -20017,6 +20094,13 @@ export interface components {
             /** Format: double */
             ratio: null | number;
         };
+        RegistryComparedCaveDto: {
+            /** Format: uuid */
+            caveId: string;
+            name: null | string;
+            values: (null | number)[];
+            rose: null | components["schemas"]["RegistryCaveRoseDto"];
+        };
         RegistryCorrelationDto: {
             x: components["schemas"]["RegistryMeasure"];
             y: components["schemas"]["RegistryMeasure"];
@@ -20034,6 +20118,21 @@ export interface components {
             basis: string;
             basisKind: string;
         };
+        RegistryCorrelationPairs: {
+            x: components["schemas"]["RegistryMeasure"];
+            y: components["schemas"]["RegistryMeasure"];
+            logarithmic: boolean;
+            /** Format: int32 */
+            count: number;
+            /** Format: double */
+            xMinimum: null | number;
+            /** Format: double */
+            xMaximum: null | number;
+            truncated: boolean;
+            pairs: components["schemas"]["RegistryCavePair"][];
+            basis: string;
+            basisKind: string;
+        };
         RegistryDistribution: {
             measure: components["schemas"]["RegistryMeasure"];
             /** Format: int32 */
@@ -20048,11 +20147,27 @@ export interface components {
             percentiles: components["schemas"]["RegistryPercentileRow"][];
             lognormal: null | components["schemas"]["LognormalFit"];
             paretoTail: null | components["schemas"]["ParetoTailFit"];
+            /** Format: int32 */
+            fitSampleCount: number;
+            fitSampleCut: boolean;
+            basis: string;
+            basisKind: string;
+        };
+        RegistryFacetCount: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int32 */
+            caveCount: number;
+        };
+        RegistryFacets: {
+            caveTypes: components["schemas"]["RegistryFacetCount"][];
+            rockTypes: components["schemas"]["RegistryFacetCount"][];
+            regions: components["schemas"]["RegistryRegionFacet"][];
             basis: string;
             basisKind: string;
         };
         /** @enum {unknown} */
-        RegistryMeasure: "surveyedLength" | "estimatedLength" | "depth" | "positiveDepth" | "negativeDepth" | "realExtension" | "projectedExtension" | "volume" | "area" | "ramificationIndex" | "orientationEntropy3D" | "fractalDimension" | "conductanceExponent";
+        RegistryMeasure: "surveyedLength" | "estimatedLength" | "depth" | "positiveDepth" | "negativeDepth" | "realExtension" | "projectedExtension" | "volume" | "area" | "ramificationIndex" | "orientationEntropy3D" | "fractalDimension" | "conductanceExponent" | "independentLoops" | "passageJunctions" | "deadEnds" | "loopiness" | "connectedness" | "meanDegree" | "junctionCorrelation" | "meanBranchLength" | "branchLengthVariation" | "lengthEntropy" | "orientationEntropy" | "meanTortuosity" | "averageShortestPath" | "centralPointDominance" | "measuredLength" | "measuredVerticalExtent" | "verticality" | "horizontality" | "linearity" | "medianPassageWidth" | "medianPassageHeight" | "medianPassageArea" | "medianWidthHeightRatio";
         RegistryPercentileRow: {
             /** Format: double */
             fraction: number;
@@ -20078,6 +20193,11 @@ export interface components {
             regions: components["schemas"]["RegistryRegionRow"][];
             basis: string;
             basisKind: string;
+        };
+        RegistryRegionFacet: {
+            region: string;
+            /** Format: int32 */
+            caveCount: number;
         };
         RegistryRegionRow: {
             region: null | string;
@@ -48960,6 +49080,113 @@ export interface operations {
             };
         };
     };
+    registryStatisticsCorrelationPairs: {
+        parameters: {
+            query?: {
+                x?: string;
+                y?: string;
+                logarithmic?: boolean;
+                areaId?: string;
+                caveTypeId?: number;
+                rockTypeId?: number;
+                region?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistryCorrelationPairs"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    registryStatisticsFacets: {
+        parameters: {
+            query?: {
+                areaId?: string;
+                caveTypeId?: number;
+                rockTypeId?: number;
+                region?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistryFacets"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     registryStatisticsClustering: {
         parameters: {
             query?: {
@@ -48983,6 +49210,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RegistryClusteringDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    registryStatisticsCompareCaves: {
+        parameters: {
+            query?: {
+                caves?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistryCaveComparisonDto"];
                 };
             };
             /** @description Bad Request */

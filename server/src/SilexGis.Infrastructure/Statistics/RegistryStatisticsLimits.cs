@@ -82,4 +82,26 @@ public static class RegistryStatisticsLimits
     /// would be invisible in an answer that otherwise looks complete.
     /// </summary>
     public const int MaximumClusteredCaveCount = 20_000;
+
+    /// <summary>
+    /// Most recorded values the two distribution fits are taken over. The counts, the histogram and
+    /// the quantiles are worked out by the database over every cave whatever the registry's size;
+    /// only the fits need the values themselves, and choosing where a tail begins reads them a
+    /// hundred times over inside one request. Past this many the fits are taken over an even sample
+    /// and the answer says so.
+    /// </summary>
+    public const int MaximumFitSampleCount = 20_000;
+
+    /// <summary>
+    /// Most caves set side by side in one comparison. Each has its survey read leg by leg, and more
+    /// small diagrams than this no longer fit one screen.
+    /// </summary>
+    public const int MaximumComparedCaveCount = 12;
+
+    /// <summary>
+    /// Most caves a relationship lists behind its line. Past it the answer carries an even sample
+    /// and says so: a chart of more points than this is a solid patch, and the fit itself is always
+    /// taken over every cave.
+    /// </summary>
+    public const int MaximumPairCount = 5_000;
 }

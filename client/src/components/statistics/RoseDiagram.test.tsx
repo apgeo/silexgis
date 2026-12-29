@@ -152,3 +152,19 @@ describe('the passage rose', () => {
     expect(after).toBe(before);
   });
 });
+
+describe('several roses side by side', () => {
+  it('draw under the weighting and against the rings they are given, and offer no choice of their own', () => {
+    const bins = withFractions([bin(0, 1, 100)]);
+    const reach = () =>
+      Number(/A\s*([\d.]+)/.exec(screen.getByTestId('chart-rose').querySelector('path[data-petal]')!.getAttribute('d')!)![1]);
+    renderThemed(<RoseDiagram bins={bins} />);
+    const alone = reach();
+    cleanup();
+
+    renderThemed(<RoseDiagram bins={bins} weighting="length" scale={{ max: 2, rings: [1, 2] }} title="Invented cave" />);
+    expect(reach()).toBeCloseTo(alone / 2, 5);
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.getByRole('img').querySelector('title')?.textContent).toBe('Invented cave');
+  });
+});

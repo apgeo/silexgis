@@ -22,6 +22,7 @@ export const NAV_SECTIONS = [
   // light up at all.
   'statistics/distribution', 'statistics/correlation', 'statistics/regions', 'statistics/categories',
   'statistics/timeline',
+  'statistics/compare',
   'cave-potential',
   // Both importers stand before the trip list, because the list's own prefix matches their paths
   // too and the first match is the one taken. Behind it, the reviewer reading a spreadsheet or a

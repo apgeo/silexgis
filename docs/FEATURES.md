@@ -414,12 +414,17 @@ feature and walkthroughs of whole jobs.
   Where a trip counts into more than one bar — it went to two areas, it had four people — the page
   says so, and where there are more names than bars it says how many it is showing out of how many
   there are.
-- **The registry, explored** — four screens ask questions of the cave registry itself: how one
+- **The registry, explored** — five screens ask questions of the cave registry itself: how one
   measurement is spread, how two move together, how many caves stand under each region, and how
   one measurement compares across cave types or rock types — drawn as the middle of each group (the
   10th to the 90th percentile) rather than its extremes, which are single caves' own figures, and
-  with no box at all for a group measured on fewer than six caves. Everything is counted over the
-  caves you may read, and the whole question lives in the address.
+  with no box at all for a group measured on fewer than six caves. The fifth sets up to twelve
+  chosen caves side by side, with a small rose of each on one scale and every measurement in a
+  table. The measurements are the ones typed into the record, the figures of the passage network,
+  and what is measured along the survey itself. The narrowings (area, cave type, rock, region) show
+  how many caves each choice would leave. Everything is counted over the caves you may read, a
+  figure measured along the survey only for those you may place exactly, and the whole question
+  lives in the address.
 - **Where caves might be, as a judgment you can read** — a cave-potential model says which evidence
   counts and how much: the shape of the ground (elevation, slope, facing, topographic position,
   ruggedness, roughness, landform), the mapped rock, the distance to faults and to sinkholes, and

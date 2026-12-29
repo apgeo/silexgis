@@ -6,7 +6,7 @@ import ro from '../../i18n/locales/ro.json';
 import { basisSentence } from './basisSentence';
 
 describe('basisSentence', () => {
-  const kinds = ['readable', 'placeable', 'area'] as const;
+  const kinds = ['readable', 'placeable', 'area', 'surveyed'] as const;
 
   it('has a sentence in both languages for every kind the server names', () => {
     for (const kind of kinds) {

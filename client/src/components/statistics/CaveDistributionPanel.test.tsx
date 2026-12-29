@@ -81,6 +81,7 @@ function clustering(): RegistryClustering {
     iterations: 4,
     converged: true,
     basis: 'Computed over the caves you may read.',
+    basisKind: 'readable',
     projection: null,
   } as RegistryClustering;
 }

@@ -292,6 +292,12 @@ export const queryKeys = {
     ['stats', 'registry', 'distribution', params] as const,
   registryCorrelation: (params: Record<string, unknown>) =>
     ['stats', 'registry', 'correlation', params] as const,
+  registryCorrelationPairs: (params: Record<string, unknown>) =>
+    ['stats', 'registry', 'correlation', 'pairs', params] as const,
+  registryFacets: (params: Record<string, unknown>) =>
+    ['stats', 'registry', 'facets', params] as const,
+  registryCaveComparison: (caves: readonly string[]) =>
+    ['stats', 'registry', 'caves', caves] as const,
   registryCategories: (params: Record<string, unknown>) =>
     ['stats', 'registry', 'categories', params] as const,
   registryRegions: (params: Record<string, unknown>) =>

@@ -10,9 +10,11 @@ using NPOI.XSSF.UserModel;
 using Shouldly;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain;
+using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Surveys;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Statistics;
 
 namespace SilexGis.Api.Tests;
 
@@ -95,6 +97,8 @@ public sealed class RegistryStatisticsTests : IAsyncLifetime, IDisposable, IClas
     [InlineData("clustering?measures=surveyedLength")]
     [InlineData("categories?measure=surveyedLength&category=caveType")]
     [InlineData("regions?")]
+    [InlineData("correlation/pairs?x=surveyedLength&y=depth")]
+    [InlineData("facets?")]
     public async Task An_over_long_region_is_refused_by_every_statistic(string query)
     {
         var response = await viewer.GetAsync($"/api/v1/stats/registry/{query}&region={new string('r', 201)}");
@@ -1065,6 +1069,319 @@ public sealed class RegistryStatisticsTests : IAsyncLifetime, IDisposable, IClas
         _ = await ReadJsonAsync(viewer, $"clustering?measures=orientationEntropy3D,fractalDimension&region={region}");
     }
 
+    [Fact]
+    public async Task The_caves_behind_a_line_are_the_ones_it_was_fitted_through()
+    {
+        // Six caves, of which one records no depth and one records a depth of nothing: neither has
+        // a place on logarithmic axes, so neither is in the fit and neither may be in the list.
+        var region = Unique("PP");
+        var fitted = new List<Guid>();
+        foreach (var (length, depth) in new[] { (10m, 100m), (20m, 400m), (40m, 1600m), (80m, 6400m) })
+        {
+            fitted.Add(await CreateCaveAsync(region, length, depth: depth));
+        }
+
+        await CreateCaveAsync(region, 160m);
+        var flat = await CreateCaveAsync(region, 320m, depth: 0m);
+
+        var query = $"x=surveyedLength&y=depth&region={region}";
+        var fit = await ReadJsonAsync(viewer, $"correlation?{query}");
+        var pairs = await ReadJsonAsync(viewer, $"correlation/pairs?{query}");
+
+        pairs.GetProperty("count").GetInt32().ShouldBe(fit.GetProperty("count").GetInt32());
+        pairs.GetProperty("truncated").GetBoolean().ShouldBeFalse();
+        pairs.GetProperty("xMinimum").GetDouble().ShouldBe(10, 1e-9);
+        pairs.GetProperty("xMaximum").GetDouble().ShouldBe(80, 1e-9);
+        pairs.GetProperty("basisKind").GetString().ShouldBe("readable");
+        CaveIds(pairs).ShouldBe(fitted, ignoreOrder: true);
+
+        // Each with the readings it recorded, so every point is on the line of slope two.
+        foreach (var pair in pairs.GetProperty("pairs").EnumerateArray())
+        {
+            pair.GetProperty("name").GetString().ShouldNotBeNullOrWhiteSpace();
+            pair.GetProperty("y").GetDouble().ShouldBe(Math.Pow(pair.GetProperty("x").GetDouble(), 2), 1e-6);
+        }
+
+        // On plain axes the flat cave has a place again, in the fit and in the list alike.
+        var plain = await ReadJsonAsync(viewer, $"correlation/pairs?{query}&logarithmic=false");
+        plain.GetProperty("count").GetInt32().ShouldBe(5);
+        CaveIds(plain).ShouldContain(flat);
+        (await ReadJsonAsync(viewer, $"correlation?{query}&logarithmic=false"))
+            .GetProperty("count").GetInt32().ShouldBe(5);
+    }
+
+    [Fact]
+    public async Task A_cave_the_caller_may_not_read_is_neither_behind_the_line_nor_in_its_count()
+    {
+        var region = Unique("PH");
+        foreach (var length in new[] { 10m, 20m, 40m })
+        {
+            await CreateCaveAsync(region, length, depth: length);
+        }
+
+        var hidden = await CreateCaveAsync(region, 80m, depth: 5m, visibility: "private");
+        var query = $"correlation/pairs?x=surveyedLength&y=depth&region={region}";
+
+        var seenByOwner = await ReadJsonAsync(owner, query);
+        seenByOwner.GetProperty("count").GetInt32().ShouldBe(4);
+        CaveIds(seenByOwner).ShouldContain(hidden);
+
+        // Out of the list, out of the count, and out of the range the line is drawn over: an end at
+        // eighty metres would give the length of a cave the caller does not know exists.
+        var seenByViewer = await ReadJsonAsync(viewer, query);
+        seenByViewer.GetProperty("count").GetInt32().ShouldBe(3);
+        CaveIds(seenByViewer).ShouldNotContain(hidden);
+        seenByViewer.GetProperty("xMaximum").GetDouble().ShouldBe(40, 1e-9);
+    }
+
+    [Fact]
+    public async Task Narrowed_to_an_area_the_list_leaves_out_a_cave_whose_position_is_closed()
+    {
+        // Being listed inside an area says the cave is there, which is the thing withheld.
+        var region = Unique("PA");
+        var areaId = await CreateKarstAreaAsync();
+        var open = await CreateCaveAsync(region, 10m, depth: 10m, parentId: areaId);
+        var guarded = await CreateCaveAsync(
+            region, 20m, depth: 20m, locationProtected: true, parentId: areaId);
+
+        var everywhere = $"correlation/pairs?x=surveyedLength&y=depth&region={region}";
+        CaveIds(await ReadJsonAsync(viewer, everywhere)).ShouldBe([open, guarded], ignoreOrder: true);
+
+        var inside = await ReadJsonAsync(viewer, $"{everywhere}&areaId={areaId}");
+        CaveIds(inside).ShouldBe([open]);
+        inside.GetProperty("count").GetInt32().ShouldBe(1);
+        inside.GetProperty("basisKind").GetString().ShouldBe("area");
+        CaveIds(await ReadJsonAsync(owner, $"{everywhere}&areaId={areaId}"))
+            .ShouldBe([open, guarded], ignoreOrder: true);
+
+        // The counts beside the controls hold to the same line, or subtracting one from the other
+        // gives it back.
+        var counts = await ReadJsonAsync(viewer, $"facets?region={region}&areaId={areaId}");
+        FacetCount(counts, "caveTypes", caveTypeId).ShouldBe(1);
+        FacetCount(
+            await ReadJsonAsync(owner, $"facets?region={region}&areaId={areaId}"), "caveTypes", caveTypeId)
+            .ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task A_list_too_long_to_send_says_so_and_still_counts_every_cave()
+    {
+        var region = Unique("PT");
+        foreach (var length in new[] { 10m, 20m, 30m, 40m, 50m })
+        {
+            await CreateCaveAsync(region, length, depth: length);
+        }
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        async Task<RegistryCorrelationPairs> Pairs(int limit) => await RegistryStatisticsQuery.CorrelationPairsAsync(
+            db,
+            new AccessContext(viewerId, isFullAdmin: true, [], []),
+            new RegistryStatisticsScope(Region: region),
+            RegistryMeasure.SurveyedLength,
+            RegistryMeasure.Depth,
+            logarithmic: true,
+            TestContext.Current.CancellationToken,
+            limit);
+
+        var cut = await Pairs(2);
+        cut.Truncated.ShouldBeTrue();
+        cut.Count.ShouldBe(5);
+        cut.Pairs.Count.ShouldBe(2);
+
+        // The range is over all five, and not over whichever two came back.
+        cut.XMinimum.ShouldBe(10);
+        cut.XMaximum.ShouldBe(50);
+
+        // The same two every time, or a reader reloading the page sees other caves.
+        (await Pairs(2)).Pairs.Select(p => p.CaveId).ShouldBe(cut.Pairs.Select(p => p.CaveId));
+        (await Pairs(5)).Truncated.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_fit_over_a_cut_sample_says_so_and_keeps_caves_from_the_whole_range()
+    {
+        var region = await SeedAsync("CS", [.. Enumerable.Range(1, 40).Select(i => i * 10m)]);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        async Task<RegistryDistribution> Fits(int limit) => await RegistryStatisticsQuery.DistributionAsync(
+            db,
+            new AccessContext(viewerId, isFullAdmin: true, [], []),
+            new RegistryStatisticsScope(Region: region),
+            RegistryMeasure.SurveyedLength,
+            binCount: 4,
+            minimumBinCaveCount: 1,
+            fractions: [0.5],
+            TestContext.Current.CancellationToken,
+            limit);
+
+        var whole = await Fits(40);
+        whole.FitSampleCut.ShouldBeFalse();
+        whole.FitSampleCount.ShouldBe(40);
+
+        var cut = await Fits(20);
+        cut.FitSampleCut.ShouldBeTrue();
+        cut.FitSampleCount.ShouldBe(20);
+
+        // Only the fits are over a sample. Everything else is still every cave.
+        cut.MeasuredCount.ShouldBe(40);
+        cut.Maximum.ShouldBe(400);
+        cut.Bins.Sum(b => b.Count).ShouldBe(40);
+
+        // And the answer over HTTP states both, uncut.
+        var body = await ReadJsonAsync(viewer, $"distribution?measure=surveyedLength&region={region}");
+        body.GetProperty("fitSampleCut").GetBoolean().ShouldBeFalse();
+        body.GetProperty("fitSampleCount").GetInt32().ShouldBe(40);
+    }
+
+    [Fact]
+    public async Task A_count_beside_a_control_is_what_choosing_that_entry_would_leave()
+    {
+        var region = Unique("FC");
+        var elsewhere = Unique("FD");
+        await CreateCaveAsync(region, 10m);
+        await CreateCaveAsync(region, 20m);
+        await CreateCaveAsync(region, 30m, type: otherCaveTypeId);
+        await CreateCaveAsync(elsewhere, 40m);
+
+        // With a type already chosen, the other type still shows what it would give: the control's
+        // own choice is taken out before its entries are counted.
+        var counts = await ReadJsonAsync(viewer, $"facets?region={region}&caveTypeId={caveTypeId}");
+        FacetCount(counts, "caveTypes", caveTypeId).ShouldBe(2);
+        FacetCount(counts, "caveTypes", otherCaveTypeId).ShouldBe(1);
+        counts.GetProperty("basisKind").GetString().ShouldNotBeNullOrWhiteSpace();
+
+        // The other controls' choices are not taken out, in either direction.
+        RegionCount(counts, region).ShouldBe(2);
+        RegionCount(counts, elsewhere).ShouldBe(1);
+        RegionCount(
+            await ReadJsonAsync(viewer, $"facets?caveTypeId={otherCaveTypeId}"), elsewhere).ShouldBeNull();
+
+        // And the promise itself: the screen answers over as many caves as the count said.
+        (await ReadJsonAsync(
+                viewer, $"distribution?measure=surveyedLength&region={region}&caveTypeId={otherCaveTypeId}"))
+            .GetProperty("caveCount").GetInt32().ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task The_counts_beside_the_controls_leave_out_what_the_caller_may_not_see()
+    {
+        var region = Unique("FH");
+        await CreateCaveAsync(region, 10m);
+        await CreateCaveAsync(region, 20m, locationProtected: true);
+        await CreateCaveAsync(region, 30m, visibility: "private");
+
+        var seenByOwner = await ReadJsonAsync(owner, $"facets?region={region}");
+        FacetCount(seenByOwner, "caveTypes", caveTypeId).ShouldBe(3);
+        RegionCount(seenByOwner, region).ShouldBe(3);
+
+        // The cave whose position is closed is in the count by type, as it is in every total, and
+        // not in the count by region, as it is in no row of the breakdown. The private one is in
+        // neither.
+        var seenByViewer = await ReadJsonAsync(viewer, $"facets?region={region}");
+        FacetCount(seenByViewer, "caveTypes", caveTypeId).ShouldBe(2);
+        RegionCount(seenByViewer, region).ShouldBe(1);
+
+        // A region all of whose caves are closed has no row at all: its name would be a place.
+        var closed = Unique("FZ");
+        await CreateCaveAsync(closed, 10m, locationProtected: true);
+        RegionCount(await ReadJsonAsync(viewer, "facets"), closed).ShouldBeNull();
+        RegionCount(await ReadJsonAsync(owner, "facets"), closed).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task The_new_answers_refuse_a_stranger_and_an_area_that_may_not_be_read()
+    {
+        var areaId = await CreateKarstAreaAsync();
+        var cave = await CreateCaveAsync(Unique("NR"), 10m);
+        var scoped = new[] { "facets?", "correlation/pairs?x=surveyedLength&y=depth&" };
+
+        foreach (var route in scoped.Append($"caves?caves={cave}&"))
+        {
+            (await anonymous.GetAsync($"/api/v1/stats/registry/{route}"))
+                .StatusCode.ShouldBe(HttpStatusCode.Unauthorized, route);
+        }
+
+        foreach (var route in scoped)
+        {
+            (await viewer.GetAsync($"/api/v1/stats/registry/{route}areaId={areaId}"))
+                .StatusCode.ShouldBe(HttpStatusCode.OK, route);
+        }
+
+        await DenyReadAsync(owner, areaId, viewerId);
+        foreach (var route in scoped)
+        {
+            await StudyAreaRefusal.ShouldBeTheSharedRefusalAsync(
+                await viewer.GetAsync($"/api/v1/stats/registry/{route}areaId={areaId}"), route);
+        }
+    }
+
+    [Fact]
+    public async Task Compared_caves_come_back_in_the_order_they_were_named()
+    {
+        var region = Unique("CM");
+        var first = await CreateCaveAsync(region, 10m, depth: 1m);
+        var second = await CreateCaveAsync(region, 20m);
+        var hidden = await CreateCaveAsync(region, 30m, visibility: "private");
+        var nowhere = Guid.NewGuid();
+
+        var body = await ReadJsonAsync(viewer, $"caves?caves={second},{hidden},{nowhere},{first}");
+
+        // The private cave and the one that never was are absent alike, and nothing counts them.
+        CaveIds(body, "caves").ShouldBe([second, first]);
+        body.GetProperty("maximumCaveCount").GetInt32().ShouldBe(RegistryStatisticsLimits.MaximumComparedCaveCount);
+        CaveIds(await ReadJsonAsync(owner, $"caves?caves={second},{hidden},{nowhere},{first}"), "caves")
+            .ShouldBe([second, hidden, first]);
+
+        // One reading per measure, in the order the answer names them.
+        var measures = body.GetProperty("measures").EnumerateArray().Select(m => m.GetString()).ToList();
+        measures.Count.ShouldBe(Enum.GetValues<RegistryMeasure>().Length);
+        var cave = body.GetProperty("caves")[1];
+        var values = cave.GetProperty("values").EnumerateArray().ToList();
+        values.Count.ShouldBe(measures.Count);
+        values[measures.IndexOf("surveyedLength")].GetDouble().ShouldBe(10, 1e-9);
+        values[measures.IndexOf("depth")].GetDouble().ShouldBe(1, 1e-9);
+
+        // No survey: no reading and no rose, rather than a zero and an empty one.
+        values[measures.IndexOf("measuredLength")].ValueKind.ShouldBe(JsonValueKind.Null);
+        cave.GetProperty("rose").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task A_comparison_names_between_one_and_twelve_different_caves()
+    {
+        var cave = Guid.NewGuid();
+        var thirteen = string.Join(',', Enumerable.Range(0, 13).Select(_ => Guid.NewGuid()));
+        foreach (var caves in new[] { "", "?", $"{cave},{cave}", $"{cave},third", thirteen })
+        {
+            var response = await viewer.GetAsync(
+                $"/api/v1/stats/registry/caves?caves={Uri.EscapeDataString(caves)}");
+            var payload = await response.Content.ReadAsStringAsync();
+            response.StatusCode.ShouldBe(HttpStatusCode.BadRequest, payload);
+            payload.ShouldContain("Caves");
+        }
+
+        // Twelve is a comparison, even of twelve caves that are not there.
+        var twelve = string.Join(',', Enumerable.Range(0, 12).Select(_ => Guid.NewGuid()));
+        CaveIds(await ReadJsonAsync(viewer, $"caves?caves={twelve}"), "caves").ShouldBeEmpty();
+    }
+
+    /// <summary>The caves of a list, in the order it gives them.</summary>
+    private static List<Guid> CaveIds(JsonElement body, string list = "pairs") =>
+        [.. body.GetProperty(list).EnumerateArray().Select(p => p.GetProperty("caveId").GetGuid())];
+
+    private static int? FacetCount(JsonElement body, string list, long id) =>
+        body.GetProperty(list).EnumerateArray()
+            .Where(f => f.GetProperty("id").GetInt64() == id)
+            .Select(f => (int?)f.GetProperty("caveCount").GetInt32())
+            .SingleOrDefault();
+
+    private static int? RegionCount(JsonElement body, string region) =>
+        body.GetProperty("regions").EnumerateArray()
+            .Where(f => f.GetProperty("region").GetString() == region)
+            .Select(f => (int?)f.GetProperty("caveCount").GetInt32())
+            .SingleOrDefault();
+
     /// <summary>A cave with a survey, the network read from it, and what the worker made of it.</summary>
     private async Task SurveyedAsync(
         string region,
@@ -1133,7 +1450,8 @@ public sealed class RegistryStatisticsTests : IAsyncLifetime, IDisposable, IClas
         decimal? depth = null,
         string visibility = "authenticated",
         bool locationProtected = false,
-        long? type = null)
+        long? type = null,
+        Guid? parentId = null)
     {
         var response = await owner.PostAsJsonAsync("/api/v1/caves", new
         {
@@ -1144,6 +1462,7 @@ public sealed class RegistryStatisticsTests : IAsyncLifetime, IDisposable, IClas
             depth,
             visibility,
             locationProtected,
+            parentId,
             explorationStatus = "Unknown",
             isShowCave = false,
         });

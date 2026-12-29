@@ -27,7 +27,11 @@ vi.mock('../../api/hooks.ts', () => ({
   useRegistryRegions: (params: unknown) => regionsSpy(params),
   useCaveTypes: () => ({ data: [{ id: 1, name: 'Cave' }] }),
   useRockTypes: () => ({ data: [{ id: 2, name: 'Limestone' }] }),
+  useRegistryFacets: () => ({ data: undefined }),
 }));
+
+// The area picker asks the search route, which is another screen's subject.
+vi.mock('../../components/selector/ObjectSelector.tsx', () => ({ default: () => null }));
 
 const { downloadSpy } = vi.hoisted(() => ({
   downloadSpy: vi.fn((_url: string) => Promise.resolve()),
