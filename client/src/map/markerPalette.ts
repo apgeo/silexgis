@@ -32,10 +32,13 @@ export const surfaceFeaturePalette = {
 } as const;
 
 /**
- * What was read rather than found. Away from the brown every mapped feature is drawn in; see `lineKindAppearance.ts`.
+ * What was read rather than found: lineaments, geophysical survey lines and the anomalies read off
+ * them. Away from the brown every mapped feature is drawn in; see `lineKindAppearance.ts`.
  */
 export const interpretedPalette = {
   lineament: '#7b2d8b',
+  geophysics: '#0b7285',
+  geophysicsFill: 'rgba(11, 114, 133, 0.12)',
 } as const;
 
 /**

@@ -189,6 +189,8 @@ export const groups = {
     'FeatureListFilterTests',
     // Structural readings: strike entry stored as dip direction, and the map's orientation tick.
     'StructuralMeasurementTests',
+    // Geophysical survey lines and anomalies: what they carry, their depth rule and their protection.
+    'GeophysicalSurveyTests',
     // Structural readings under an area on a stereonet.
     'StructuralStereonetTests',
     // The restore routes and the rule they keep live in the feature slice itself.
@@ -1056,11 +1058,11 @@ export const crossCutting = {
     'FeatureHierarchyTests', 'FeatureLinkTests', 'FeaturePassagesTests', 'FeatureRestoreTests',
     'FeatureSetTests', 'FeatureShareTests', 'FeatureTests', 'FeatureTypeWriteTests',
     'FileAttachmentTests', 'FileImportReviewHoldTests', 'FlybyBlenderBundleApiTests',
-    'GeofileCaveLinkTests', 'GeofileTests', 'GeoreferencedMapCaveLinkTests',
-    'GeoreferencedMapSourceTests', 'GeoreferencedMapTests', 'GitAccessNotEnabledTests',
-    'GitServerAdminEndpointsTests', 'GitServerContainerTests', 'GitServerHardeningTests',
-    'GitServerOrdinaryAccountTests', 'GitTokenReconcileTests', 'GraphSearchTests',
-    'HistoryRestoreTests', 'HostedLinkTests', 'HostedRepositoryCavesTests',
+    'GeofileCaveLinkTests', 'GeofileTests', 'GeophysicalSurveyTests',
+    'GeoreferencedMapCaveLinkTests', 'GeoreferencedMapSourceTests', 'GeoreferencedMapTests',
+    'GitAccessNotEnabledTests', 'GitServerAdminEndpointsTests', 'GitServerContainerTests',
+    'GitServerHardeningTests', 'GitServerOrdinaryAccountTests', 'GitTokenReconcileTests',
+    'GraphSearchTests', 'HistoryRestoreTests', 'HostedLinkTests', 'HostedRepositoryCavesTests',
     'HostedRepositoryGenerationTests', 'HypsometryTests', 'ImmichPhotoLibraryTests',
     'KarstAnalysisTests', 'KarstReferenceCheckTests', 'MaintenanceSweepTests',
     'MapBackgroundDocumentChoiceTests', 'MapLayerKindTests', 'MapPassageDepthTests',
@@ -1134,7 +1136,7 @@ export const crossCutting = {
     'FilterEndpointTests', 'FilterKindPositionTests', 'FilterParityTests',
     'FilterSpatialConditionTests', 'FilterWorldConformanceTests', 'FilterWorldListParityTests',
     'FlybyBlenderBundleApiTests', 'GeofileCaveLinkTests', 'GeofileReplaceTests', 'GeofileTests',
-    'GeoreferencedMapCaveLinkTests', 'GeoreferencedMapSheetTests',
+    'GeophysicalSurveyTests', 'GeoreferencedMapCaveLinkTests', 'GeoreferencedMapSheetTests',
     'GeoreferencedMapSourceTests', 'GeoreferencedMapStationPointTests', 'GeoreferencedMapTests',
     'GitServerAccessSyncTests', 'GraphDisclosureTests', 'GraphParityTests',
     'GraphRelationParityTests', 'HiddenRowCapTests', 'HistoryRestoreTests', 'HistoryTests',

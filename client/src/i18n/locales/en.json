@@ -13576,7 +13576,14 @@
     "fields": {
       "seen_on": "Seen on",
       "confidence": "Confidence",
-      "note": "Note"
+      "note": "Note",
+      "method": "Method",
+      "surveyed_on": "Surveyed on (YYYY-MM-DD)",
+      "instrument": "Instrument",
+      "operator_note": "Operator's note",
+      "interpretation": "Interpretation",
+      "depth_top_m": "Estimated depth to the top (m below the surface)",
+      "depth_bottom_m": "Estimated depth to the bottom (m below the surface)"
     },
     "seen_on": {
       "hillshade": "Shaded relief (hillshade)",
@@ -13588,6 +13595,22 @@
       "certain": "Certain",
       "probable": "Probable",
       "possible": "Possible"
+    },
+    "method": {
+      "ert": "Electrical resistivity (ERT)",
+      "gpr": "Ground-penetrating radar (GPR)",
+      "microgravity": "Microgravity",
+      "seismic": "Seismic",
+      "magnetic": "Magnetic",
+      "electromagnetic": "Electromagnetic (EM)",
+      "other": "Other"
+    },
+    "interpretation": {
+      "void": "Void",
+      "filled_void": "Filled void",
+      "fracture_zone": "Fracture zone",
+      "water": "Water",
+      "unclear": "Unclear"
     }
   },
   "structural": {
@@ -14194,7 +14217,9 @@
       "hill": "Hill",
       "geological_unit": "Geological unit",
       "structural_measurement": "Structural measurement",
-      "lineament": "Lineament"
+      "lineament": "Lineament",
+      "geophysical_line": "Geophysical survey line",
+      "geophysical_anomaly": "Geophysical anomaly"
     },
     "permissionGroups": {
       "full-administrators": "Full Administrators",

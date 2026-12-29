@@ -137,6 +137,10 @@ any rule is consulted. It holds no rules.
 **Geofile** — An uploaded vector file (GPX, KML, shapefile…). Becomes a map layer, and can
 then be reviewed into registry records. → [Geodata](features/geodata.md)
 
+**Geophysical anomaly** — Something a person read in the results of a geophysical survey, such as a
+possible void, drawn as a point or an outline with an estimated depth. It is an interpretation, not a
+cave. → [Geology](features/geology.md#geophysical-surveys)
+
 **Geological unit** — An outline of ground that is all one rock class, from a geology map, with
 its lithology chosen from a fixed list. Not the same as a cave's declared *rock type*.
 → [Geology](features/geology.md#geological-units)

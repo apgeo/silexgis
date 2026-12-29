@@ -105,4 +105,13 @@ public static class FeatureTypeSeeds
     /// mapped fractures; see <see cref="FractureLine"/> for what a silent rename would do to that.
     /// </summary>
     public const string Lineament = "lineament";
+
+    /// <summary>The line a geophysical survey was measured along.</summary>
+    public const string GeophysicalLine = "geophysical_line";
+
+    /// <summary>
+    /// Something read off a geophysical survey: a possible void, a fracture zone, water. Resolved by
+    /// this code where its two depths are checked against each other on every way it is written.
+    /// </summary>
+    public const string GeophysicalAnomaly = "geophysical_anomaly";
 }

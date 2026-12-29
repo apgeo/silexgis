@@ -109,12 +109,16 @@ public sealed class PersistenceTests : IDisposable, IClassFixture<PostgresFixtur
                 .ShouldBe(["measurement_type", "dip_direction", "dip", "note", "measured_on"], ignoreOrder: true);
         }
 
-        // A lineament is a line, needs no parent, and what a reader without exact view is shown of one is
-        // the ordinary answer.
+        // Lineaments and geophysical surveys: lines, and anomalies as marks or outlines. None needs a
+        // parent, and what a reader without exact view is shown of them is the ordinary answer.
         GeometryClass[] lines = [GeometryClass.LineString, GeometryClass.MultiLineString];
+        GeometryClass[] marksAndOutlines =
+            [GeometryClass.Point, GeometryClass.MultiPoint, GeometryClass.Polygon, GeometryClass.MultiPolygon];
         foreach (var (code, shapes) in new[]
         {
             (FeatureTypeSeeds.Lineament, lines),
+            (FeatureTypeSeeds.GeophysicalLine, lines),
+            (FeatureTypeSeeds.GeophysicalAnomaly, marksAndOutlines),
         })
         {
             var kind = await db.FeatureTypes.SingleAsync(x => x.Code == code);

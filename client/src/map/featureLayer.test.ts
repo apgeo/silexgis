@@ -50,8 +50,16 @@ describe('feature styling', () => {
     };
     expect(line('lineament')?.getColor()).toBe(interpretedPalette.lineament);
     expect(line('lineament')?.getLineDash()).not.toBeNull();
+    expect(line('geophysical_line')?.getColor()).toBe(interpretedPalette.geophysics);
+    expect(line('geophysical_line')?.getLineDash()).not.toEqual(line('lineament')?.getLineDash());
     expect(line('fracture_line')?.getColor()).not.toBe(interpretedPalette.lineament);
     expect(line('fracture_line')?.getLineDash() ?? null).toBeNull();
+
+    const outline = new Feature(new Polygon([[[0, 0], [1, 0], [1, 1], [0, 0]]]));
+    outline.setProperties({ typeCode: 'geophysical_anomaly' });
+    const [anomaly] = stylesFor(outline);
+    expect(anomaly.getStroke()?.getColor()).toBe(interpretedPalette.geophysics);
+    expect(anomaly.getFill()?.getColor()).toBe(interpretedPalette.geophysicsFill);
   });
 
   it('fills a geological unit by its class and leaves an unclassified one an outline', () => {

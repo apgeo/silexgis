@@ -33,6 +33,10 @@ link propriu. Ștergerea lui nu șterge fotografiile.
 întregului: o pagină, un pasaj de text, un moment dintr-o înregistrare, o stație topografică, un
 punct de traseu.
 
+**Anomalie geofizică** — Ce a citit cineva în rezultatele unei prospecțiuni geofizice, de pildă un
+posibil gol, desenat ca punct sau contur cu o adâncime estimată. Este o interpretare, nu o peșteră.
+→ [Geologie](features/geology.md#prospecțiuni-geofizice)
+
 **Anunț** — Un rând trimis fiecărui membru cu cont al unui grup de speologie, fiecăruia în felul
 pe care l-a ales.
 → [Persoane și cluburi](features/people-and-clubs.md#anunțarea-unui-club)

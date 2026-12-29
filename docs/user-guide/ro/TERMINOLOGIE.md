@@ -480,6 +480,9 @@ deosebirea.
 | Bedding · Joint · Fault plane · Cleavage · Fracture | Stratificație · Diaclază · Plan de falie · Clivaj · Fractură |
 | Lineament · Lineaments | Lineament · Lineamente |
 | Compare with (fractures and faults · lineaments · both) | Compară cu (fracturi și falii · lineamente · ambele) |
+| Geophysical survey line | Linie de prospecțiune geofizică |
+| Geophysical anomaly | Anomalie geofizică |
+| Void · Filled void · Fracture zone | Gol · Gol umplut · Zonă de fractură |
 | Dip direction · Dip | Direcția de înclinare · Înclinare |
 | Strike (right-hand rule) | Direcția stratului (regula mâinii drepte) |
 | Orientation entered as | Orientare introdusă ca |

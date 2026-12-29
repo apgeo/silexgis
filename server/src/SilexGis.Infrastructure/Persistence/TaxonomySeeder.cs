@@ -684,6 +684,12 @@ public static class TaxonomySeeder
             // was; its direction is worked out from the line. Kept apart from the mapped fracture,
             // which is what a comparison against structure reads unless it is asked otherwise.
             (FeatureTypeSeeds.Lineament, "Lineament", FeatureCategory.Surface, line, false, snap, null, Lineament.PropertiesSchemaJson()),
+
+            // A geophysical survey: the line it was measured along, and what was read off it. An
+            // anomaly is a mark where only a place along the line is known and an outline where the
+            // body was followed. The result files are attached to either as ordinary documents.
+            (FeatureTypeSeeds.GeophysicalLine, "Geophysical survey line", FeatureCategory.Surface, line, false, snap, "fgdc_survey_station.svg", GeophysicalSurvey.LinePropertiesSchemaJson()),
+            (FeatureTypeSeeds.GeophysicalAnomaly, "Geophysical anomaly", FeatureCategory.Surface, [.. point, .. area], false, snap, "qgis_question.svg", GeophysicalSurvey.AnomalyPropertiesSchemaJson()),
         ];
     }
 }

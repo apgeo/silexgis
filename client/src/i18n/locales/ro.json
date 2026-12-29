@@ -13576,7 +13576,14 @@
     "fields": {
       "seen_on": "Văzut pe",
       "confidence": "Încredere",
-      "note": "Notă"
+      "note": "Notă",
+      "method": "Metodă",
+      "surveyed_on": "Măsurată la (AAAA-LL-ZZ)",
+      "instrument": "Instrument",
+      "operator_note": "Nota operatorului",
+      "interpretation": "Interpretare",
+      "depth_top_m": "Adâncimea estimată a părții de sus (m sub suprafață)",
+      "depth_bottom_m": "Adâncimea estimată a părții de jos (m sub suprafață)"
     },
     "seen_on": {
       "hillshade": "Relief umbrit",
@@ -13588,6 +13595,22 @@
       "certain": "Sigur",
       "probable": "Probabil",
       "possible": "Posibil"
+    },
+    "method": {
+      "ert": "Rezistivitate electrică (ERT)",
+      "gpr": "Georadar (GPR)",
+      "microgravity": "Microgravimetrie",
+      "seismic": "Seismică",
+      "magnetic": "Magnetică",
+      "electromagnetic": "Electromagnetică (EM)",
+      "other": "Alta"
+    },
+    "interpretation": {
+      "void": "Gol",
+      "filled_void": "Gol umplut",
+      "fracture_zone": "Zonă de fractură",
+      "water": "Apă",
+      "unclear": "Neclar"
     }
   },
   "structural": {
@@ -14194,7 +14217,9 @@
       "hill": "Deal",
       "geological_unit": "Unitate geologică",
       "structural_measurement": "Măsurătoare structurală",
-      "lineament": "Lineament"
+      "lineament": "Lineament",
+      "geophysical_line": "Linie de prospecțiune geofizică",
+      "geophysical_anomaly": "Anomalie geofizică"
     },
     "permissionGroups": {
       "full-administrators": "Administratori deplini",
