@@ -72,6 +72,7 @@ function run(over: Partial<PipelineRun> = {}): PipelineRun {
     },
     canTryScale: true,
     canUseScale: false,
+    joinTrial: false,
     ...over,
   };
 }

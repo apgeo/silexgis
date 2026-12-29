@@ -229,6 +229,7 @@ function run(over: Partial<PipelineRun> = {}): PipelineRun {
     mapTooLarge: null,
     canTryScale: false,
     canUseScale: false,
+    joinTrial: false,
     ...over,
   };
 }
@@ -490,6 +491,7 @@ describe('the cave repositories section', () => {
       run({ id: 'r2', status: 'succeeded', errorCode: null, trialScale: 2000 }),
       run({ id: 'r3', status: 'succeeded', errorCode: null, trialScale: 1000, mapTooLarge: { ...tooLarge, drawnAt: 1000 } }),
       run({ id: 'r4', status: 'succeeded', errorCode: null, mapTooLarge: tooLarge, canTryScale: false }),
+      run({ id: 'r5', status: 'succeeded', errorCode: null, joinTrial: true }),
     ];
     show();
     fireEvent.click(screen.getByRole('button', { name: /expand row/i }));
@@ -503,6 +505,9 @@ describe('the cave repositories section', () => {
     expect(within(list).queryByTestId('pipeline-try-scale-r4')).toBeNull();
 
     expect(within(list).getByTestId('pipeline-run-trial-r2').textContent).toBe('Trial 1:2000');
+    // A build that tries a joined survey is a trial too, and has no scale of its own.
+    expect(within(list).getByTestId('pipeline-run-trial-r5').textContent).toBe('Trial of a join');
+    expect(within(list).queryByTestId('pipeline-use-scale-r5')).toBeNull();
     expect(within(list).getByTestId('pipeline-use-scale-r2').textContent).toBe('Use 1:2000 from now on…');
     // A trial still too large has no scale to take.
     expect(within(list).getByTestId('pipeline-run-trial-r3')).toBeTruthy();
