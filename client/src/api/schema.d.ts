@@ -12173,6 +12173,7 @@ export interface components {
             repositoryBuilds: boolean;
             repositoryBuildLimits: boolean;
             karstAnalyses: boolean;
+            newAccounts: boolean;
         };
         AdminSettingsVersionsDto: {
             mail: string;
