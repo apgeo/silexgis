@@ -30,6 +30,7 @@ public sealed class PipelineReleaseConfiguration : IEntityTypeConfiguration<Pipe
         builder.Property(x => x.Figures).HasColumnType("jsonb");
         builder.Property(x => x.Missing).HasColumnType("jsonb");
         builder.Property(x => x.Checks).HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb");
+        builder.Property(x => x.Stages).HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb");
         builder.Property(x => x.Origin).HasConversion<short>();
 
         builder.HasOne<PipelineProject>().WithMany().HasForeignKey(x => x.PipelineProjectId).OnDelete(DeleteBehavior.Cascade);
@@ -97,6 +98,31 @@ public sealed class PipelineStageConfiguration : IEntityTypeConfiguration<Pipeli
             .HasDatabaseName("ix_pipeline_stages_release_id");
         builder.HasIndex(x => x.PipelinePublicationId, "ix_pipeline_stages_publication_id")
             .HasDatabaseName("ix_pipeline_stages_publication_id");
+    }
+}
+
+public sealed class PipelineStageMoveConfiguration : IEntityTypeConfiguration<PipelineStageMove>
+{
+    public void Configure(EntityTypeBuilder<PipelineStageMove> builder)
+    {
+        builder.ToTable("pipeline_stage_moves");
+        builder.Property(x => x.Id).ValueGeneratedNever();
+        builder.Property(x => x.Name).HasMaxLength(PipelineStageConfiguration.NameLength);
+
+        builder.HasOne<PipelineProject>().WithMany().HasForeignKey(x => x.PipelineProjectId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<Cave>().WithMany().HasForeignKey(x => x.CaveFeatureId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<PipelineRelease>().WithMany().HasForeignKey(x => x.PipelineReleaseId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<SilexGisUser>().WithMany().HasForeignKey(x => x.MovedBy).OnDelete(DeleteBehavior.SetNull);
+
+        // Where a stage points is its newest move; the ids are made in time order.
+        builder.HasIndex(x => new { x.PipelineProjectId, x.Name, x.Id }, "ix_pipeline_stage_moves_project_name")
+            .HasDatabaseName("ix_pipeline_stage_moves_project_name");
+        builder.HasIndex(x => x.PipelineReleaseId, "ix_pipeline_stage_moves_release_id")
+            .HasDatabaseName("ix_pipeline_stage_moves_release_id");
+        builder.HasIndex(x => x.CaveFeatureId, "ix_pipeline_stage_moves_cave_feature_id")
+            .HasDatabaseName("ix_pipeline_stage_moves_cave_feature_id");
+        builder.HasIndex(x => x.MovedBy, "ix_pipeline_stage_moves_moved_by")
+            .HasDatabaseName("ix_pipeline_stage_moves_moved_by");
     }
 }
 

@@ -97,10 +97,10 @@ public sealed class PipelineTemplateRulesTests
     [Fact]
     public void Group_three_a_section_a_file_may_not_give()
     {
-        var problems = Check(d => d["body"]!["stages"] = new JsonArray());
+        var problems = Check(d => d["body"]!["after-build"] = new JsonArray());
 
         problems.ShouldHaveSingleItem().Code.ShouldBe(PipelineTemplateRules.BodyCode);
-        problems[0].Pointer.ShouldBe("/body/stages");
+        problems[0].Pointer.ShouldBe("/body/after-build");
     }
 
     [Fact]

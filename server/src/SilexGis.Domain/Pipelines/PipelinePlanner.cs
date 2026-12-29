@@ -98,6 +98,12 @@ public sealed record PlannerInput(
 {
     /// <summary>What the definition has each build checked for; null for nothing.</summary>
     public IReadOnlyList<Checks.PipelineCheck>? Checks { get; init; }
+
+    /// <summary>The steps the definition adds after its compiles, in an order they can run in; null for none.</summary>
+    public IReadOnlyList<Steps.PipelineExtraStep>? Steps { get; init; }
+
+    /// <summary>The stages the definition describes, which the release keeps; null for none.</summary>
+    public IReadOnlyList<Stages.PipelineStageRule>? Stages { get; init; }
 }
 
 /// <summary>
@@ -137,6 +143,9 @@ public static class PipelinePlanner
 
     /// <summary>The step that judges a build by the definition's checks, before its release is recorded.</summary>
     public const string ChecksStepId = "checks";
+
+    /// <summary>A step the definition adds: this followed by its id.</summary>
+    public const string ExtraStepPrefix = "step.";
 
     /// <summary>The step that reads what a target's build reads: this followed by the target's id.</summary>
     public const string InputsStepPrefix = "inputs.";
@@ -301,7 +310,12 @@ public static class PipelinePlanner
                     steps.Add(ChecksStep(checks, planned));
                 }
 
-                steps.Add(ReleaseStep(CompiledMode, planned, steps, input.Checks));
+                foreach (var extra in input.Steps ?? [])
+                {
+                    steps.Add(ExtraStep(extra));
+                }
+
+                steps.Add(ReleaseStep(CompiledMode, planned, steps, input));
             }
         }
         else if (trial)
@@ -319,7 +333,7 @@ public static class PipelinePlanner
                 _ =>
                     new PlanWarning(CompilerUnavailableWarning, "This server has no survey compiler, so the commit is archived and not compiled."),
             });
-            steps.Add(ReleaseStep(ArchiveMode, planned, steps, input.Checks));
+            steps.Add(ReleaseStep(ArchiveMode, planned, steps, input));
         }
 
         if (input.RetryFrom is { } retryFrom && steps.All(s => s.Id != retryFrom))
@@ -357,8 +371,9 @@ public static class PipelinePlanner
     /// fetch alone, given the commit's snapshot, which is all an archive is keyed on.
     /// </summary>
     private static RunPlanStep ReleaseStep(
-        string mode, IReadOnlyList<PlannedTarget> targets, IReadOnlyList<RunPlanStep> before, IReadOnlyList<Checks.PipelineCheck>? checks)
+        string mode, IReadOnlyList<PlannedTarget> targets, IReadOnlyList<RunPlanStep> before, PlannerInput input)
     {
+        var checks = input.Checks;
         var type = Type(PipelineSteps.ReleaseRecord);
         var compiled = mode == CompiledMode;
         var dependsOn = compiled ? before.Select(s => s.Id).ToList() : [FetchStepId];
@@ -372,8 +387,18 @@ public static class PipelinePlanner
         var parameters = new Dictionary<string, object?>
         {
             ["mode"] = mode,
-            ["targets"] = targets.Select(ReleaseTarget).ToList(),
+            ["targets"] = targets.Select(t => ReleaseTarget(t, compiled ? input.Steps ?? [] : [])).ToList(),
         };
+        if (input.Stages is { Count: > 0 } stages)
+        {
+            parameters["stages"] = stages;
+        }
+
+        if (compiled)
+        {
+            inputs.AddRange((input.Steps ?? []).Select(s => new StepInputRef("files", ExtraStepPrefix + s.Id, "file")));
+        }
+
         if (checks is { Count: > 0 })
         {
             // A commit that is only archived has nothing to check: its release says which checks it
@@ -389,6 +414,47 @@ public static class PipelinePlanner
         }
 
         return Step(ReleaseStepId, type, dependsOn, Element(parameters), inputs, (int)type.DefaultTimeout.TotalSeconds, target: null);
+    }
+
+    /// <summary>
+    /// One step the definition adds: after its target's compile and the steps it needs, given what
+    /// its kind takes of them.
+    /// </summary>
+    private static RunPlanStep ExtraStep(Steps.PipelineExtraStep step)
+    {
+        var type = Type(step.Uses + "@1");
+        var compile = CompileStepPrefix + step.Target;
+        var parameters = new Dictionary<string, object?>
+        {
+            ["target"] = step.Target,
+            ["file"] = Steps.ExtraSteps.PathOf(step.Id, step.Uses),
+        };
+        if (step.Uses != Steps.ExtraSteps.Loops && step.Outputs is not null)
+        {
+            parameters["outputs"] = step.Outputs;
+        }
+
+        if (step.Command is { } command)
+        {
+            parameters["image"] = command.Image;
+            parameters["script"] = command.Script;
+            if (command.Seconds is { } seconds)
+            {
+                parameters["seconds"] = seconds;
+            }
+        }
+
+        List<StepInputRef> inputs = step.Uses == Steps.ExtraSteps.Loops
+            ? [new StepInputRef("log", compile, "log")]
+            : [new StepInputRef("outputs", compile, "outputs"), .. step.Steps.Select(s => new StepInputRef("files", ExtraStepPrefix + s, "file"))];
+        return Step(
+            ExtraStepPrefix + step.Id,
+            type,
+            [compile, .. step.Needs.Select(n => ExtraStepPrefix + n)],
+            Element(parameters),
+            inputs,
+            (int)type.DefaultTimeout.TotalSeconds,
+            step.Target);
     }
 
     /// <summary>The step that judges the build: after every compile, given each one's outputs and log.</summary>
@@ -435,7 +501,7 @@ public static class PipelinePlanner
     }
 
     /// <summary>One target as the record step takes it: what was built, and what publishing each output does.</summary>
-    private static Dictionary<string, object?> ReleaseTarget(PlannedTarget target)
+    private static Dictionary<string, object?> ReleaseTarget(PlannedTarget target, IReadOnlyList<Steps.PipelineExtraStep> steps)
     {
         var outputs = new List<Dictionary<string, object?>>();
         foreach (var export in target.Exports)
@@ -451,6 +517,17 @@ public static class PipelinePlanner
                 null,
                 take.Path,
                 target.Target.Publish?.GetValueOrDefault(take.Id) ?? PublishDefaults.For(new PipelineOutput(take.Id, null) { FromThconfig = take.Path })));
+        }
+
+        // A step's file is a download and nothing more: publishing never writes it anywhere.
+        foreach (var step in steps.Where(s => s.Target == target.Target.Id))
+        {
+            outputs.Add(new Dictionary<string, object?>
+            {
+                ["id"] = step.Id,
+                ["step"] = step.Id,
+                ["publish"] = new Dictionary<string, object?> { ["to"] = PublishDefaults.None, ["current"] = false },
+            });
         }
 
         var record = target.Target.CaveRecord;

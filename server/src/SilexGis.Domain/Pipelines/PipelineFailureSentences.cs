@@ -101,6 +101,27 @@ public static class PipelineFailureSentences
     /// <summary>The build worker would not, or could not, run the step; why is in the step's log.</summary>
     public const string WorkerRefused = "pipeline.worker_refused";
 
+    /// <summary>The definition runs commands in an image the operator does not offer, or offers none.</summary>
+    public const string ShellImageUnknown = "pipeline.shell_image_unknown";
+
+    /// <summary>The definition runs commands and nobody allowed this repository to.</summary>
+    public const string ShellNotAllowed = "pipeline.shell_not_allowed";
+
+    /// <summary>
+    /// The definition runs commands and the build was started by nobody who may start one with
+    /// commands: by the watched branch, whose pusher is not known, or by an account without the right.
+    /// </summary>
+    public const string ShellStarter = "pipeline.shell_starter";
+
+    /// <summary>The service that runs commands is not there, or is not what the operator configured.</summary>
+    public const string ShellUnavailable = "pipeline.shell_unavailable";
+
+    /// <summary>The commands ended with an error, or were ended for passing a limit.</summary>
+    public const string ShellFailed = "pipeline.shell_failed";
+
+    /// <summary>What the commands left is not ordinary files with ordinary names, or is too much or nothing.</summary>
+    public const string ShellOutputRefused = "pipeline.shell_output_refused";
+
     public const string Unexpected = "pipeline.unexpected";
 
     private static readonly Dictionary<string, string> Sentences = new(StringComparer.Ordinal)
@@ -170,6 +191,13 @@ public static class PipelineFailureSentences
         ["pipeline.file_target_unknown"] = "The pipeline file names a target it does not have.",
         ["pipeline.file_check_unknown"] = "The pipeline file asks for a check this server does not make.",
         ["pipeline.file_check_twice"] = "The pipeline file asks for the same check of one target twice.",
+        ["pipeline.file_step_unknown"] = "The pipeline file adds a step this server does not have.",
+        ["pipeline.file_steps_too_many"] = "The pipeline file adds more steps than a pipeline file may.",
+        ["pipeline.file_step_target_needed"] = "The pipeline file adds a step without saying which of its targets it belongs to.",
+        ["pipeline.file_step_output_unknown"] = "The pipeline file gives a step an output its target does not have.",
+        ["pipeline.file_needs_unknown"] = "The pipeline file has a step or a stage that needs one it does not have.",
+        ["pipeline.file_needs_cycle"] = "The pipeline file has steps or stages that need one another in a circle.",
+        ["pipeline.file_stage_reserved"] = "The pipeline file gives a stage a name that means something else already.",
         ["pipeline.template_unknown"] = "The pipeline file extends a template this server does not have.",
         ["pipeline.template_inputs_invalid"] = "The pipeline file gives its template inputs the template does not accept.",
 
@@ -203,6 +231,14 @@ public static class PipelineFailureSentences
         [WorkerNotTrusted] = "No worker of this installation may receive this repository; an administrator can change that, or the build can run on this server's own compiler.",
         [NoWorkerLeft] = "The build workers that could run this step were withdrawn or switched off, or may not take it as they are set up now. An administrator can see why on the build workers' page; build again after that.",
         [WorkerRefused] = "The worker could not run the step.",
+
+        // Running commands.
+        [ShellImageUnknown] = "The build runs commands in an image this server does not offer.",
+        [ShellNotAllowed] = "The build runs commands, and an administrator has not allowed this repository to.",
+        [ShellStarter] = "The build runs commands, so somebody who may start this repository's builds has to start it by hand; a change of the branch alone does not.",
+        [ShellUnavailable] = "The service that runs commands could not be reached.",
+        [ShellFailed] = "The commands ended with an error; the step's log has what they printed.",
+        [ShellOutputRefused] = "What the commands left was not used: it must be at least one ordinary file, with no links, plain names, and within the size a step may write.",
     };
 
     /// <summary>Every code that has a sentence of its own.</summary>

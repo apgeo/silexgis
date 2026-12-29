@@ -12,6 +12,7 @@ using SilexGis.Domain.Settings;
 using SilexGis.Domain.Surveys;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines.Engine;
+using SilexGis.Infrastructure.Pipelines.Shell;
 using SilexGis.Infrastructure.Pipelines.Store;
 using SilexGis.Infrastructure.Surveys;
 
@@ -38,6 +39,7 @@ public sealed class PipelineDefinitionReader(
     IOptions<SurveyUploadOptions> uploadOptions,
     IOptions<PipelineOptions> options,
     IAppSettingsService settings,
+    ShellGate shell,
     ILogger<PipelineDefinitionReader> logger) : IRunPlanSource
 {
     /// <summary>The port the fetch stores a commit's pipeline file on.</summary>
@@ -127,7 +129,17 @@ public sealed class PipelineDefinitionReader(
             TrialScale: run.TrialScale)
         {
             Checks = definition.Checks,
+            Steps = definition.Steps,
+            Stages = definition.Stages,
         });
+
+        // Commands are refused before anything is compiled for them. Asked of the plan and not of the
+        // definition: a trial and a build without a compiler run none.
+        if (planned.Plan?.Steps.Any(s => s.Type == PipelineSteps.RunShell) == true
+            && await shell.RefusalAsync(run, (definition.Steps ?? []).Select(s => s.Command?.Image).OfType<string>(), ct) is { } refusal)
+        {
+            return Refused(refusal, PipelineFailureSentences.For(refusal));
+        }
 
         // The addresses the definition names go beside the plan, not into it: whom a build is told
         // to is no parameter of anything built.

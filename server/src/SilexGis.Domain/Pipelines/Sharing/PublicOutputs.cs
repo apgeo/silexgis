@@ -36,7 +36,9 @@ public static class PublicOutputs
             return Exports.Contains(export);
         }
 
-        if (string.IsNullOrWhiteSpace(path))
+        // Nothing a step makes is shared, whatever its ending: a bundle can hold any of the files a
+        // share leaves out.
+        if (string.IsNullOrWhiteSpace(path) || Steps.ExtraSteps.IsStepFile(path))
         {
             return false;
         }

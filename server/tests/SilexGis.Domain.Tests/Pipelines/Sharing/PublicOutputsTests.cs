@@ -47,6 +47,8 @@ public class PublicOutputsTests
     [InlineData("cave.dxf", false)]
     [InlineData(".pdf", false)]
     [InlineData("dir.pdf/cave", false)]
+    [InlineData("files/step-files/everything.zip", false)]
+    [InlineData("files/step-files/named-as-a-map.pdf", false)]
     [InlineData("", false)]
     [InlineData(null, false)]
     public void A_file_the_configuration_exports_itself_is_judged_by_its_extension(string? path, bool shareable) =>

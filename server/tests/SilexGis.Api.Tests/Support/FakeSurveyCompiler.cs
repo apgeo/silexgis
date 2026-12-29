@@ -95,6 +95,9 @@ internal sealed partial class FakeSurveyCompiler(bool logSaysFailed = false, par
     /// <summary>The largest scale its log says a map too large fits at, as 1 to this; null when it does not say.</summary>
     public int? SaysMaximalScale { get; set; }
 
+    /// <summary>Says which outputs, by their path as the configuration names them, it does not write; none unless given.</summary>
+    public Func<string, bool>? LeavesOut { get; set; }
+
     /// <summary>Run while it compiles, with the request, before anything is written.</summary>
     public Action<SurveyCompileRequest>? WhileCompiling { get; init; }
 
@@ -134,6 +137,7 @@ internal sealed partial class FakeSurveyCompiler(bool logSaysFailed = false, par
         foreach (var relative in asked)
         {
             if (leaveOut.Contains(relative, StringComparer.Ordinal)
+                || LeavesOut?.Invoke(relative) == true
                 || (tooLarge && relative.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)))
             {
                 continue;

@@ -174,6 +174,16 @@ public static class PipelineReleases
         return releaseId is { } id ? await FileOfAsync(db, id, targetId, outputId, null, ct) : null;
     }
 
+    /// <summary>
+    /// The file of the release on one of the link's named stages. Null when no release is there, or
+    /// the one there has no such output; the name of what is published names no stage.
+    /// </summary>
+    public static async Task<PublishedFile?> StageFileAsync(
+        SilexGisDbContext db, Guid projectId, string stage, string targetId, string outputId, CancellationToken ct) =>
+        (await ReleaseStages.NewestMovesAsync(db, projectId, ct)).GetValueOrDefault(stage) is { } move
+            ? await FileOfAsync(db, move.PipelineReleaseId, targetId, outputId, null, ct)
+            : null;
+
     /// <summary>The first file of a release's output, with its release.</summary>
     private static async Task<PublishedFile?> FileOfAsync(
         SilexGisDbContext db, Guid releaseId, string targetId, string outputId, int? publicationNumber, CancellationToken ct)

@@ -4,6 +4,8 @@ using Shouldly;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines;
 using SilexGis.Domain.Pipelines.Checks;
+using SilexGis.Domain.Pipelines.Stages;
+using SilexGis.Domain.Pipelines.Steps;
 
 namespace SilexGis.Domain.Tests.Pipelines;
 
@@ -412,6 +414,72 @@ public class PipelinePlannerTests
         plan.Steps.Select(s => s.Id).ShouldBe(["fetch", "inputs.main", "compile.main", "release"]);
         plan.ToString()!.ShouldNotContain("checks");
         plan.Steps[^1].Parameters.TryGetProperty("checks", out _).ShouldBeFalse();
+    }
+
+    private static readonly PipelineExtraStep Loops = new("loops", ExtraSteps.Loops, "main", [], null, []);
+
+    private static readonly PipelineExtraStep Bundle = new("everything", ExtraSteps.Bundle, "main", ["loops"], ["lox"], ["loops"]);
+
+    [Fact]
+    public void Added_steps_run_after_their_targets_compile_and_after_the_steps_they_need_and_the_release_takes_their_files()
+    {
+        var input = Input(new PipelineTarget("main", "thconfig", null, null)) with { Steps = [Loops, Bundle] };
+
+        var plan = PipelinePlanner.Plan(input).Plan.ShouldNotBeNull();
+
+        RunPlan.Problems(plan, PipelineSteps.Find).ShouldBeEmpty();
+        plan.Steps.Select(s => s.Id).ShouldBe(["fetch", "inputs.main", "compile.main", "step.loops", "step.everything", "release"]);
+        plan.Steps[3].DependsOn.ShouldBe(["compile.main"]);
+        plan.Steps[4].DependsOn.ShouldBe(["compile.main", "step.loops"]);
+        plan.Steps[4].Parameters.GetRawText().ShouldBe("""{"target":"main","file":"files/step-files/everything.zip","outputs":["lox"]}""");
+        plan.Steps[5].Inputs!.Where(i => i.Name == "files").Select(i => i.Step).ShouldBe(["step.loops", "step.everything"]);
+
+        // The release lists each file as a download, and nothing else publishes it.
+        var outputs = plan.Steps[5].Parameters.GetProperty("targets")[0].GetProperty("outputs").EnumerateArray()
+            .Where(o => o.TryGetProperty("step", out _)).ToList();
+        outputs.Select(o => o.GetProperty("id").GetString()).ShouldBe(["loops", "everything"]);
+        outputs.ShouldAllBe(o => o.GetProperty("publish").GetProperty("to").GetString() == "none");
+    }
+
+    [Fact]
+    public void Commands_are_planned_on_the_application_and_never_for_a_worker_or_from_an_earlier_result()
+    {
+        var commands = new PipelineExtraStep("report", ExtraSteps.Shell, "main", [], ["lox"], []) { Command = new ShellCommand("tools", "true\n", 60) };
+
+        var plan = PipelinePlanner.Plan(Input(new PipelineTarget("main", "thconfig", null, null)) with { Steps = [commands] }).Plan.ShouldNotBeNull();
+
+        RunPlan.Problems(plan, PipelineSteps.Find).ShouldBeEmpty();
+        var step = plan.Steps.Single(s => s.Id == "step.report");
+        (step.Type, step.Placement).ShouldBe((PipelineSteps.RunShell, StepPlacements.Api));
+        step.Parameters.GetRawText().ShouldBe(
+            """{"target":"main","file":"files/step-files/report.zip","outputs":["lox"],"image":"tools","script":"true\n","seconds":60}""");
+        PipelineSteps.Find(PipelineSteps.RunShell)!.Reusable.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Added_steps_are_no_part_of_a_trial_or_of_an_archive()
+    {
+        var target = new PipelineTarget("main", "thconfig", null, null);
+
+        PipelinePlanner.Plan(Input(target) with { Steps = [Loops], TrialScale = 1000 }).Plan!.Steps
+            .ShouldNotContain(s => s.Id.StartsWith(PipelinePlanner.ExtraStepPrefix));
+        var archive = PipelinePlanner.Plan(Input(target, compiler: new CompilerState(false, false, 600)) with { Steps = [Loops] }).Plan!;
+        archive.Steps.Select(s => s.Id).ShouldBe(["fetch", "release"]);
+        RunPlan.Problems(archive, PipelineSteps.Find).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_release_is_given_the_stages_and_a_definition_without_any_is_planned_as_it_always_was()
+    {
+        var target = new PipelineTarget("main", "thconfig", null, null);
+        var stage = new PipelineStageRule("reviewed", "Reviewed", StageRules.WhoPublish, StageRules.ChecksPassed, []);
+
+        var plan = PipelinePlanner.Plan(Input(target) with { Stages = [stage] }).Plan.ShouldNotBeNull();
+
+        RunPlan.Problems(plan, PipelineSteps.Find).ShouldBeEmpty();
+        var kept = plan.Steps[^1].Parameters.GetProperty("stages").GetRawText();
+        StageRules.Read(kept).ShouldHaveSingleItem().Title.ShouldBe("Reviewed");
+        PipelinePlanner.Plan(Input(target)).Plan!.Steps[^1].Parameters.TryGetProperty("stages", out _).ShouldBeFalse();
     }
 
     [Fact]

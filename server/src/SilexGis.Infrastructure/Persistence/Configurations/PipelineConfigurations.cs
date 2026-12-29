@@ -46,6 +46,9 @@ public sealed class PipelineProjectConfiguration : IEntityTypeConfiguration<Pipe
         builder.Property(x => x.PublishPausedCode).HasMaxLength(PipelinePublicationConfiguration.CodeLength);
         builder.Property(x => x.EventEndpoints).HasColumnType("jsonb");
 
+        // A fact about the past, as the account that asked for a build is: no key to the account.
+        builder.Property(x => x.CommandsAllowed).HasDefaultValue(false);
+
         // A project goes with its cave. The survey it built into stays when the project goes:
         // its versions are the cave's survey, and the project was only how they arrived.
         builder.HasOne<Cave>().WithMany().HasForeignKey(x => x.CaveFeatureId).OnDelete(DeleteBehavior.Cascade);

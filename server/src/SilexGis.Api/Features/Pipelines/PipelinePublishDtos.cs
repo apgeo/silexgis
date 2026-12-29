@@ -101,7 +101,8 @@ public sealed class PublishPreviewQueryValidator : AbstractValidator<PublishPrev
 /// <param name="Actions">Per target and output, what would be done.</param>
 /// <param name="CaveRecord">The changes to caves' records.</param>
 /// <param name="PowersAsked">What the publisher would have to agree to.</param>
-/// <param name="Checks">What the definition's checks said of the release; a failed one does not stop a person from publishing it.</param>
+/// <param name="Checks">What the definition's checks said of the release; a failed one does not stop a person from publishing it, unless the definition says so (<paramref name="Refusal"/>).</param>
+/// <param name="StagesNeeded">With the refusal <c>pipeline_stage.stage_needed</c>: the stages the release must be moved to first.</param>
 public sealed record PublishPreviewDto(
     int ReleaseNumber,
     IReadOnlyList<TargetLiveDto> Live,
@@ -110,7 +111,8 @@ public sealed record PublishPreviewDto(
     IReadOnlyList<PublishActionDto> Actions,
     IReadOnlyList<CaveRecordChangeDto> CaveRecord,
     IReadOnlyList<PowerAskedDto> PowersAsked,
-    IReadOnlyList<PipelineCheckResultDto> Checks);
+    IReadOnlyList<PipelineCheckResultDto> Checks,
+    IReadOnlyList<string> StagesNeeded);
 
 /// <summary>What one target holds now: the release and the publication that put it there, or nothing.</summary>
 public sealed record TargetLiveDto(string TargetId, int? ReleaseNumber, int? PublicationNumber);

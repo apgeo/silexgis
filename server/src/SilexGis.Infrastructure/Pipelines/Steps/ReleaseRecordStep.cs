@@ -8,6 +8,7 @@ using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines;
 using SilexGis.Domain.Pipelines.Checks;
 using SilexGis.Domain.Pipelines.Publishing;
+using SilexGis.Domain.Pipelines.Steps;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines.Engine;
 using SilexGis.Infrastructure.Pipelines.Publishing;
@@ -162,6 +163,14 @@ public sealed class ReleaseRecordStep(
                 }
 
                 outputs.Add(output);
+            }
+
+            // The file of each step added to the target, which has the step's name for its output's.
+            foreach (var added in target.Outputs.Where(o => o.Step is not null))
+            {
+                var maker = steps.FirstOrDefault(s => s.StepId == PipelinePlanner.ExtraStepPrefix + added.Step);
+                outputs.Add(rows.FirstOrDefault(a => a.PipelineStepRunId == maker?.Id && a.Port == "file" && a.OutputId == added.Id && ExtraSteps.IsStepFile(a.Path))
+                    ?? throw new ApiStepRefusal(PipelineFailureSentences.StepRefusedInput, "A step of the build left nothing to record."));
             }
 
             var tool = new JsonObject { ["toolVersion"] = step.ToolVersion };
@@ -328,6 +337,7 @@ public sealed class ReleaseRecordStep(
             Figures = compiled.Figures.ToJsonString(),
             Missing = JsonSerializer.Serialize(Missing(parameters, compiled), Json),
             Checks = CheckReport.Write(compiled.Checks),
+            Stages = parameters.Stages,
             Origin = PipelineReleaseOrigin.Outside,
             ArchiveOnly = parameters.Mode == PipelinePlanner.ArchiveMode,
         };
@@ -408,6 +418,9 @@ internal sealed record ReleaseParameters(string Mode, IReadOnlyList<ReleaseTarge
     /// <summary>For a build that was not compiled: the checks it was to be held to.</summary>
     public IReadOnlyList<PipelineCheck> Checks { get; init; } = [];
 
+    /// <summary>The stages of the definition, as the release keeps them (JSON); an empty list for none.</summary>
+    public string Stages { get; init; } = "[]";
+
     /// <summary>The parameters, or null when they are not what the planner writes.</summary>
     public static ReleaseParameters? Read(JsonElement parameters)
     {
@@ -441,7 +454,8 @@ internal sealed record ReleaseParameters(string Mode, IReadOnlyList<ReleaseTarge
                 named.Add(new ReleaseOutputParameters(
                     oid,
                     output.TryGetProperty("export", out var export) ? export.GetString() : null,
-                    publish.GetRawText()));
+                    publish.GetRawText(),
+                    output.TryGetProperty("step", out var step) ? step.GetString() : null));
             }
 
             var record = target.TryGetProperty("caveRecord", out var asked) && asked.ValueKind == JsonValueKind.Object ? asked : default;
@@ -454,7 +468,11 @@ internal sealed record ReleaseParameters(string Mode, IReadOnlyList<ReleaseTarge
 
         return read.Count == 0
             ? null
-            : new ReleaseParameters(mode.GetString()!, read) { Checks = CheckParameters.ReadChecks(parameters) ?? [] };
+            : new ReleaseParameters(mode.GetString()!, read)
+            {
+                Checks = CheckParameters.ReadChecks(parameters) ?? [],
+                Stages = parameters.TryGetProperty("stages", out var stages) ? stages.GetRawText() : "[]",
+            };
     }
 
     private static string? Member(JsonElement element, string name) =>
@@ -466,5 +484,8 @@ internal sealed record ReleaseParameters(string Mode, IReadOnlyList<ReleaseTarge
 /// <summary>One target of the record step: its outputs, and what a publication may write into the cave's record.</summary>
 internal sealed record ReleaseTargetParameters(string Id, IReadOnlyList<ReleaseOutputParameters> Outputs, string CaveRecordLength, string CaveRecordDepth);
 
-/// <summary>One output: its id, its catalogue name when it has one, and what publishing it does, as the planner resolved it (JSON).</summary>
-internal sealed record ReleaseOutputParameters(string Id, string? Export, string Publish);
+/// <summary>
+/// One output: its id, its catalogue name when it has one, what publishing it does, as the planner
+/// resolved it (JSON), and the added step that made it, when no compile did.
+/// </summary>
+internal sealed record ReleaseOutputParameters(string Id, string? Export, string Publish, string? Step = null);

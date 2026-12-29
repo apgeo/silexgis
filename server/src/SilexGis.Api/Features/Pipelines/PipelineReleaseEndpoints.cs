@@ -76,7 +76,7 @@ internal static class PipelineReleaseEndpoints
             .Produces(StatusCodes.Status304NotModified)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .WithSummary("What is published of one output of one target: the file its publication last wrote, with the release, commit and publication in headers. With stage=preview, the newest release's file instead.");
+            .WithSummary("What is published of one output of one target: the file its publication last wrote, with the release, commit and publication in headers. With stage=preview, the newest release's file instead; with the name of one of the repository's stages, the file of the release on it.");
         link.MapGet("/releases/{number:int}/compare", CompareAsync)
             .WithName("comparePipelineReleases")
             .WithValidation<PipelineReleaseCompareQuery>()
@@ -86,7 +86,7 @@ internal static class PipelineReleaseEndpoints
             .WithName("listPipelineTargets")
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithSummary("A linked repository's targets, each with the cave it publishes to and the release and publication that are Live for it.");
-        return api.MapPipelineSlotEndpoints().MapPipelineTargetEndpoints();
+        return api.MapPipelineSlotEndpoints().MapPipelineTargetEndpoints().MapPipelineStageEndpoints();
     }
 
     private static async Task<Results<Ok<PagedResult<PipelineReleaseSummaryDto>>, UnauthorizedHttpResult, ProblemHttpResult>> ListAsync(
@@ -118,10 +118,11 @@ internal static class PipelineReleaseEndpoints
         var floor = await PipelineRowFloor.OfAsync(db, access, protection, ctx, link.Value!, ct);
         var open = await floor.OpenAsync(all, release => release.CoveredCaves, ct);
 
+        var rights = await PipelineAccess.RightsAsync(db, access, ctx, link.Value!, link.Cave!, ct);
         var (page, pageSize) = Paging.Normalize(query.Page, query.PageSize);
         var shown = open.Skip(Paging.Offset(page, pageSize)).Take(pageSize).ToList();
         return TypedResults.Ok(new PagedResult<PipelineReleaseSummaryDto>(
-            await PipelineReleaseMapping.SummariesAsync(db, projectId, shown, floor, ct), page, pageSize, open.Count));
+            await PipelineReleaseMapping.SummariesAsync(db, projectId, shown, floor, rights, ct), page, pageSize, open.Count));
     }
 
     private static async Task<Results<Ok<PipelineReleaseDto>, UnauthorizedHttpResult, ProblemHttpResult>> ReleaseAsync(
@@ -147,7 +148,8 @@ internal static class PipelineReleaseEndpoints
 
         var project = await db.PipelineProjects.AsNoTracking().SingleAsync(p => p.Id == projectId, ct);
         var floor = await PipelineRowFloor.OfAsync(db, access, protection, ctx, project, ct);
-        return TypedResults.Ok(await PipelineReleaseMapping.ToDtoAsync(db, found.Value!, floor, ct));
+        var rights = await PipelineAccess.RightsAsync(db, access, ctx, project, found.Cave!, ct);
+        return TypedResults.Ok(await PipelineReleaseMapping.ToDtoAsync(db, found.Value!, floor, rights, ct));
     }
 
     private static async Task<Results<FileStreamHttpResult, UnauthorizedHttpResult, ProblemHttpResult>> ReleaseFileAsync(
@@ -223,9 +225,12 @@ internal static class PipelineReleaseEndpoints
             return Refusal(query.Target, targets);
         }
 
-        var published = query.Stage == PipelineLatestQuery.Preview
-            ? await PipelineReleases.NewestFileAsync(db, projectId, target, outputId, ct)
-            : await PipelineReleases.PublishedFileAsync(db, projectId, target, outputId, ct);
+        var published = query.Stage switch
+        {
+            null => await PipelineReleases.PublishedFileAsync(db, projectId, target, outputId, ct),
+            PipelineLatestQuery.Preview => await PipelineReleases.NewestFileAsync(db, projectId, target, outputId, ct),
+            _ => await PipelineReleases.StageFileAsync(db, projectId, query.Stage, target, outputId, ct),
+        };
         if (published is null
             || !await PipelineArtefactAccess.SeeReleaseOutputAsync(db, access, protection, ctx, link.Value!, published.Release, ct))
         {

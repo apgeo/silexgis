@@ -39,7 +39,7 @@ public static class PipelineFileWriter
     [
         "version", "kind", "extends", "inputs", "targets", "id", "thconfig", "scale", "everyCommit", "ownExports", "caveRecord", "length", "depth",
         "outputs", "export", "from-thconfig", "type", "format", "projection", "publish", "to", "title", "current", "overlay", "kind", "placement",
-        "checks", "after-build", "after-publish", "uses", "target", "with", "endpoint", "fail-on", "warn-on",
+        "steps", "checks", "stages", "after-build", "after-publish", "uses", "target", "who", "needs", "with", "endpoint", "fail-on", "warn-on",
         "bind", "persons", "sessions", "entrances", "leads",
     ];
 

@@ -24,9 +24,10 @@ namespace SilexGis.Api.Features.Pipelines;
 /// Whether a link may be set to publish every successful build automatically, with nobody looking.
 /// Off unless the operator turns it on; publishing after an approval and by hand are always offered.
 /// </param>
+/// <param name="ShellImages">The names of the images a repository's commands may run in; empty, the default, when this server runs none.</param>
 public sealed record PipelineStatusDto(
     bool Enabled, bool CompilerAvailable, int PollMinutes, bool LocalRepositories, string FileSchema, string TemplateSchema,
-    bool PublishEveryBuildOffered);
+    bool PublishEveryBuildOffered, IReadOnlyList<string> ShellImages);
 
 /// <summary>A repository linked to a cave. The token is never answered; only whether there is one.</summary>
 /// <param name="EveryCommit">

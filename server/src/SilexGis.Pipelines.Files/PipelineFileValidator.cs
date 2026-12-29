@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using Json.Schema;
 using SilexGis.Domain.Pipelines;
 using SilexGis.Domain.Pipelines.Checks;
+using SilexGis.Domain.Pipelines.Steps;
 
 namespace SilexGis.Infrastructure.Pipelines.Planning;
 
@@ -42,7 +43,12 @@ namespace SilexGis.Infrastructure.Pipelines.Planning;
 public static class PipelineFileValidator
 {
     /// <summary>Keys the design of the pipeline file has and this version does not, by where they may appear.</summary>
-    private static readonly HashSet<string> LaterTopLevelKeys = new(StringComparer.Ordinal) { "stages", "steps" };
+    /// <remarks>
+    /// <c>scans</c> changes nothing a build makes. The version that reads it keeps it out of the
+    /// definition's hash, as the addresses told after a build are: naming a scan must not make every
+    /// survey compile again.
+    /// </remarks>
+    private static readonly HashSet<string> LaterTopLevelKeys = new(StringComparer.Ordinal) { "scans" };
 
     private static readonly HashSet<string> LaterTargetKeys = new(StringComparer.Ordinal) { "needs", "from-thconfig", "publish" };
 
@@ -60,7 +66,10 @@ public static class PipelineFileValidator
 
     /// <summary>The sections of a definition a file may give over its template's, each replacing the template's whole.</summary>
     private static readonly string[] Sections =
-        ["targets", PipelineFileRules.ChecksKey, PipelineFileRules.AfterBuildKey, PipelineFileRules.AfterPublishKey];
+    [
+        "targets", PipelineFileRules.StepsKey, PipelineFileRules.ChecksKey, PipelineFileRules.StagesKey,
+        PipelineFileRules.AfterBuildKey, PipelineFileRules.AfterPublishKey,
+    ];
 
     /// <summary>The one step that may follow a build or a publication in this version.</summary>
     private const string WebhookStep = "webhook";
@@ -290,6 +299,20 @@ public static class PipelineFileValidator
             return;
         }
 
+        if (error.Keyword == "maxItems" && pointer == "/" + PipelineFileRules.StepsKey)
+        {
+            problems.AddAtValue(
+                PipelineFile.StepsTooMany, $"A pipeline file adds at most {ExtraSteps.MaxSteps} steps.", JsonPointers.Append(pointer, ExtraSteps.MaxSteps));
+            return;
+        }
+
+        if (error.Keyword == "const" && JsonPointers.Segments(pointer) is [PipelineFileRules.StepsKey, var added, "uses"] && IsIndex(added, out _)
+            && Text(Find(document, pointer)) is { } wanted)
+        {
+            problems.AddAtValue(PipelineFile.StepUnknown, $"This server has no step '{PipelineFile.Quote(wanted)}'.", pointer);
+            return;
+        }
+
         if (error.Keyword == "enum" && JsonPointers.Last(JsonPointers.Parent(pointer)) == "bind"
             && Text(Find(document, pointer)) is { } mode && LaterBindModes.Contains(mode))
         {
@@ -309,8 +332,8 @@ public static class PipelineFileValidator
         && IsIndex(index, out _);
 
     /// <summary>
-    /// The steps after a build or a publication, and the checks, whose <c>uses</c> is text naming
-    /// one this version does not have.
+    /// The steps after a build or a publication, the checks and the added steps whose <c>uses</c> is
+    /// text naming one this version does not have.
     /// </summary>
     private static List<string> OtherSteps(JsonNode document)
     {
@@ -320,6 +343,7 @@ public static class PipelineFileValidator
                      (PipelineFileRules.AfterBuildKey, uses => uses == WebhookStep),
                      (PipelineFileRules.AfterPublishKey, uses => uses == WebhookStep),
                      (PipelineFileRules.ChecksKey, PipelineChecks.Kinds.ContainsKey),
+                     (PipelineFileRules.StepsKey, ExtraSteps.Extensions.ContainsKey),
                  })
         {
             if (document[key] is not JsonArray steps)
@@ -695,7 +719,7 @@ public static class PipelineFileValidator
             var isIndex = IsIndex(segment, out var index);
 
             // "targets" followed by an index reads as "target 1" alone; so does "outputs".
-            if (!isIndex && segment is "targets" or "outputs" or "checks" && next is not null && IsIndex(next, out _))
+            if (!isIndex && segment is "targets" or "outputs" or "checks" or "steps" or "stages" && next is not null && IsIndex(next, out _))
             {
                 continue;
             }
@@ -703,6 +727,8 @@ public static class PipelineFileValidator
             words.Add((previous, isIndex) switch
             {
                 ("checks", true) => $"check {index + 1}",
+                ("steps", true) => $"step {index + 1}",
+                ("stages", true) => $"stage {index + 1}",
                 ("targets", true) => $"target {index + 1}",
                 ("outputs", true) => $"output {index + 1}",
                 (_, true) => $"item {index + 1}",

@@ -78,6 +78,9 @@ public class PipelineRelease : ITimestamped
     /// <summary>What the definition's checks said of the build (jsonb): figures and limits, no name and no place. Empty for none asked.</summary>
     public string Checks { get; set; } = "[]";
 
+    /// <summary>The stages of the definition it was built by (jsonb), each with what it asks of a release. Empty for none.</summary>
+    public string Stages { get; set; } = "[]";
+
     public PipelineReleaseOrigin Origin { get; set; } = PipelineReleaseOrigin.Outside;
 
     /// <summary>True when the installation could not compile: the release holds the sources only, and no output.</summary>

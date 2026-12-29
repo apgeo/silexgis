@@ -366,6 +366,16 @@ public static class PipelineSchemas
               "type": "array", "maxItems": 16,
               "items": { "$ref": "#/$defs/check" },
               "description": "What each build is checked for. A failed check keeps the build from being published by itself. Given here, it replaces the template's."
+            },
+            "steps": {
+              "type": "array", "maxItems": 8,
+              "items": { "$ref": "#/$defs/step" },
+              "description": "Steps added after the compiles. Each makes one file, kept with the release under the step's id to be downloaded. A step that fails fails the build. Given here, it replaces the template's."
+            },
+            "stages": {
+              "type": "array", "maxItems": 8,
+              "items": { "$ref": "#/$defs/stage" },
+              "description": "Named places a person can move a release to between its build and what the cave shows. Given here, it replaces the template's."
             }
           },
           "$defs": {
@@ -390,6 +400,79 @@ public static class PipelineSchemas
                     }
                   }
                 }
+              }
+            },
+            "names": {
+              "type": "array", "maxItems": 32,
+              "items": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[a-z0-9](?:-?[a-z0-9])*(?![\\s\\S])" }
+            },
+            "step": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "required": ["id", "uses"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": { "$ref": "#/$defs/id", "description": "A stable name for the step and for the file it makes." },
+                    "uses": { "const": "files.bundle", "description": "One ZIP of the target's outputs and of the files of earlier steps." },
+                    "target": { "$ref": "#/$defs/id", "description": "The target it belongs to. May be left out when there is one." },
+                    "needs": { "$ref": "#/$defs/names", "description": "The steps it runs after." },
+                    "with": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "outputs": { "$ref": "#/$defs/names", "description": "The ids of the target's outputs to put in it. Left out: every one." },
+                        "steps": { "$ref": "#/$defs/names", "description": "The steps whose files to put in it. It runs after them." }
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": ["id", "uses"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": { "$ref": "#/$defs/id", "description": "A stable name for the step and for the file it makes." },
+                    "uses": { "const": "survey.loops", "description": "A CSV of the survey's closed loops and their errors, from the compiler's log." },
+                    "target": { "$ref": "#/$defs/id", "description": "The target it belongs to. May be left out when there is one." },
+                    "needs": { "$ref": "#/$defs/names", "description": "The steps it runs after." }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": ["id", "uses", "with"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": { "$ref": "#/$defs/id", "description": "A stable name for the step and for the file it makes." },
+                    "uses": { "const": "run.shell", "description": "Commands in an image the server's operator chose, with no network. Off unless the operator offers an image and an administrator allows this repository. Everything written to $SILEXGIS_OUT is kept as one ZIP." },
+                    "target": { "$ref": "#/$defs/id", "description": "The target it belongs to. May be left out when there is one." },
+                    "needs": { "$ref": "#/$defs/names", "description": "The steps it runs after." },
+                    "with": {
+                      "type": "object",
+                      "required": ["image", "script"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "image": { "$ref": "#/$defs/id", "description": "The name the server's operator gave the image." },
+                        "script": { "type": "string", "minLength": 1, "maxLength": 8000, "description": "The commands, for /bin/sh, which stops at the first that fails. They read $SILEXGIS_IN and write $SILEXGIS_OUT." },
+                        "seconds": { "type": "integer", "minimum": 1, "maximum": 3600, "description": "How long they may take. The server may allow less." },
+                        "outputs": { "$ref": "#/$defs/names", "description": "The ids of the target's outputs they are given. Left out: every one." },
+                        "steps": { "$ref": "#/$defs/names", "description": "The steps whose files they are given. It runs after them." }
+                      }
+                    }
+                  }
+                }
+              ]
+            },
+            "stage": {
+              "type": "object",
+              "required": ["id"],
+              "additionalProperties": false,
+              "properties": {
+                "id": { "$ref": "#/$defs/id", "description": "A stable name for the stage. 'live' stands for publishing itself and takes only needs and checks." },
+                "title": { "type": "string", "minLength": 1, "maxLength": 80, "description": "What people call it. Left out: its id." },
+                "who": { "enum": ["publish", "build"], "description": "Who may move a release here: those who may publish it, or those who may start builds. Left out: publish." },
+                "checks": { "enum": ["passed", "any"], "description": "Whether a release a check holds back may come here. Left out: passed; for live, any." },
+                "needs": { "$ref": "#/$defs/names", "description": "The stages the release must have been in." }
               }
             },
             "check": {
