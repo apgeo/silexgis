@@ -343,12 +343,13 @@ static void refuse_others_of(struct filter *f, long number, uint32_t everybody) 
     LOAD_NUMBER(f);
 }
 
-// Refused when argument `which` is `value`.
-static void refuse_when(struct filter *f, long number, int which, uint32_t value) {
-    EMIT(f, BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (uint32_t)number, 0, 4));
+// Refused unless argument `which` is one of `values`, or below `below`.
+static void refuse_but(struct filter *f, long number, int which, uint32_t below, const uint32_t *values, int count, int error) {
+    EMIT(f, BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (uint32_t)number, 0, (uint8_t)(count + 4)));
     LOAD_ARGUMENT(f, which);
-    EMIT(f, BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, value, 0, 1));
-    ANSWER(f, EPERM);
+    EMIT(f, BPF_JUMP(BPF_JMP | BPF_JGE | BPF_K, below, 0, (uint8_t)(count + 1)));
+    for (int i = 0; i < count; i++) EMIT(f, BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, values[i], (uint8_t)(count - i), 0));
+    ANSWER(f, error);
     LOAD_NUMBER(f);
 }
 
@@ -407,8 +408,7 @@ static void refuse_neighbours(struct filter *f) {
     refuse(f, SYS_pidfd_getfd, ENOSYS);
     refuse(f, SYS_pidfd_send_signal, ENOSYS);
     // Being told what happens in a folder one may not read: the names of a neighbour's files. A
-    // folder that may be read tells it by a descriptor (F_NOTIFY). A lease on a file makes whoever
-    // opens it wait for its holder: the log is the commands' own output, and the application reads it.
+    // folder that may be read tells it by a descriptor (F_NOTIFY).
 #if defined(__x86_64__)
     refuse(f, SYS_inotify_init, ENOSYS);
 #endif
@@ -416,8 +416,23 @@ static void refuse_neighbours(struct filter *f) {
     refuse(f, SYS_inotify_add_watch, ENOSYS);
     refuse(f, SYS_fanotify_init, ENOSYS);
     refuse(f, SYS_fanotify_mark, ENOSYS);
-    refuse_when(f, SYS_fcntl, 1, 1026 /* F_NOTIFY */);
-    refuse_when(f, SYS_fcntl, 1, 1024 /* F_SETLEASE */);
+    // Linux's own commands of fcntl begin at 1024. Among them are that notice, and the lease and the
+    // delegation of a file, which make whoever opens it wait for its holder. The few that programs
+    // use are let through, and any the kernel learns later is not: F_DUPFD_CLOEXEC, the size of a
+    // pipe, seals.
+    static const uint32_t used[] = { 1030, 1031, 1032, 1033, 1034 };
+    refuse_but(f, SYS_fcntl, 1, 1024, used, sizeof used / sizeof *used, EINVAL);
+    // Sockets of the machine they run on, and no other family: Landlock knows only TCP, and each of
+    // the others (vsock, alg, packet, netlink and dozens more) is a way into the kernel.
+    static const uint32_t local[] = { 1 /* AF_UNIX */ };
+    refuse_but(f, SYS_socket, 0, 0, local, 1, EAFNOSUPPORT);
+    refuse_but(f, SYS_socketpair, 0, 0, local, 1, EAFNOSUPPORT);
+    // Modes and attributes of a file they have open, as those by path: whoever takes over what they
+    // wrote reads it by its mode, and an access list would take that away whatever the mode says.
+    refuse(f, SYS_fchmod, 0);
+    refuse(f, SYS_fchown, EPERM);
+    refuse(f, SYS_fsetxattr, EOPNOTSUPP);
+    refuse(f, SYS_fremovexattr, EOPNOTSUPP);
     // Files by number instead of by path.
     refuse(f, SYS_name_to_handle_at, ENOSYS);
     refuse(f, SYS_open_by_handle_at, ENOSYS);

@@ -194,6 +194,8 @@ public sealed class CompileLauncherTests : IDisposable
             return;
         }
 
+        // Left alone it ends by itself after 40 seconds, so that a launcher that ends nothing fails this
+        // and does not keep it waiting.
         var project = Directory.CreateDirectory(Path.Combine(root, "project")).FullName;
         var counts = by != "the time limit";
         var (exit, took, _) = await LaunchAsync(
@@ -202,7 +204,7 @@ public sealed class CompileLauncherTests : IDisposable
                 "run", "--report", CompileLauncher.NewReportPath(), "--stop-file", Path.Combine(root, "stop"), "--confine", "none", "--rw", project,
                 "--as", "4000000000", "--cpu", "100", "--fsize", "1000000", "--timeout", counts ? "50" : "2", "--kill-after", "1", "--chdir", project,
                 "--max-tasks", counts ? "20" : "0",
-                "--", "/usr/bin/sh", "-c", "trap '' TERM; echo $$ > pid; prlimit --pid $PPID --nofile=0:0; while :; do sleep 1; done",
+                "--", "/usr/bin/sh", "-c", "trap '' TERM; echo $$ > pid; prlimit --pid $PPID --nofile=0:0; for i in $(seq 40); do sleep 1; done",
             ]);
 
         took.ShouldBeLessThan(TimeSpan.FromSeconds(30));
