@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using NPOI;
+using NPOI.HSSF;
 using NPOI.HSSF.Extractor;
 using NPOI.POIFS.FileSystem;
 using SilexGis.Domain.Documents;
@@ -112,7 +113,7 @@ public sealed class LegacyOfficeTextExtractor : ITextExtractor
             {
                 return this.ReadWorkbook(compound);
             }
-            catch (OldFileFormatException e)
+            catch (Exception e) when (e is OldFileFormatException or OldExcelFormatException)
             {
                 // Excel 5 and 95 keep their cells in an older layout the reader does not know.
                 throw Unreadable(e);
