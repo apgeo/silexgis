@@ -98,6 +98,10 @@ function show() {
 
 afterEach(cleanup);
 
+// Controls are found by their label or their text here, not by role. A query by role asks for the
+// computed style of every button and of everything around it, and against the style rules this page
+// brings jsdom needs seconds for each such query: the tests took ten seconds apiece and ran into
+// their time limit on a busy machine. By label the same lookup takes a tenth of a second.
 describe('GeodataPage', () => {
   beforeEach(() => {
     listCalls.length = 0;
@@ -125,8 +129,9 @@ describe('GeodataPage', () => {
     deleteMutate.mockRejectedValue(new ApiError(403));
     show();
 
-    fireEvent.click(screen.getAllByRole('button', { name: i18n.t('iconButtons.delete') })[0]);
-    fireEvent.click(await screen.findByRole('button', { name: /ok/i }));
+    fireEvent.click(screen.getAllByLabelText(i18n.t('iconButtons.delete'))[0]);
+    // The edit dialog is in the page from the start, hidden, with an OK of its own.
+    fireEvent.click(await screen.findByText('OK', { selector: '.ant-popconfirm *' }));
 
     expect(await screen.findByText(i18n.t('geodata.refusals.forbidden'))).toBeInTheDocument();
   });
@@ -135,8 +140,8 @@ describe('GeodataPage', () => {
     downloadFile.mockRejectedValue(new DownloadError(404));
     show();
 
-    fireEvent.mouseEnter(screen.getAllByRole('button', { name: i18n.t('iconButtons.download') })[0]);
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'GPX' }));
+    fireEvent.mouseEnter(screen.getAllByLabelText(i18n.t('iconButtons.download'))[0]);
+    fireEvent.click(await screen.findByText('GPX', { selector: '[role="menuitem"] *' }));
 
     await waitFor(() => expect(downloadFile).toHaveBeenCalledTimes(1));
     expect(await screen.findByText(i18n.t('geodata.refusals.gone'))).toBeInTheDocument();
@@ -161,11 +166,11 @@ describe('GeodataPage', () => {
     updateMutate.mockResolvedValue({});
     show();
 
-    fireEvent.click(screen.getAllByRole('button', { name: i18n.t('geodata.edit') })[0]);
+    fireEvent.click(screen.getAllByLabelText(i18n.t('geodata.edit'))[0]);
     expect(await screen.findByDisplayValue('Renamed elsewhere')).toBeInTheDocument();
     expect(forEditCalls).toContain('geo-11');
 
-    fireEvent.click(screen.getByRole('button', { name: /ok/i }));
+    fireEvent.click(screen.getByText('OK'));
 
     await waitFor(() => expect(updateMutate).toHaveBeenCalledTimes(1));
     expect(updateMutate.mock.calls[0][0]).toMatchObject({
@@ -188,15 +193,15 @@ describe('GeodataPage', () => {
     };
     show();
 
-    fireEvent.click(screen.getAllByRole('button', { name: i18n.t('geodata.edit') })[0]);
+    fireEvent.click(screen.getAllByLabelText(i18n.t('geodata.edit'))[0]);
     await screen.findByTestId('caving-group-picker');
-    fireEvent.click(screen.getByRole('button', { name: /ok/i }));
+    fireEvent.click(screen.getByText('OK'));
 
     expect(await screen.findByText(i18n.t('geodata.cavingGroupRequired'))).toBeInTheDocument();
     expect(updateMutate).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByTestId('caving-group-picker'), { target: { value: 'group-2' } });
-    fireEvent.click(screen.getByRole('button', { name: /ok/i }));
+    fireEvent.click(screen.getByText('OK'));
     await waitFor(() => expect(updateMutate).toHaveBeenCalledTimes(1));
     expect(updateMutate.mock.calls[0][0].body).toMatchObject({ cavingGroupId: 'group-2', visibility: 'cavingGroup' });
   });
@@ -206,9 +211,9 @@ describe('GeodataPage', () => {
     updateMutate.mockRejectedValue(new ApiError(403, 'access.caving_group_binding_forbidden'));
     show();
 
-    fireEvent.click(screen.getAllByRole('button', { name: i18n.t('geodata.edit') })[0]);
+    fireEvent.click(screen.getAllByLabelText(i18n.t('geodata.edit'))[0]);
     await screen.findByTestId('caving-group-picker');
-    fireEvent.click(screen.getByRole('button', { name: /ok/i }));
+    fireEvent.click(screen.getByText('OK'));
 
     expect(await screen.findByText(i18n.t('geodata.refusals.groupNotAllowed'))).toBeInTheDocument();
   });
