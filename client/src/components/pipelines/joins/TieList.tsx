@@ -174,6 +174,7 @@ function SamePoint({
   const stations = tie.stations ?? [];
   const write = (next: JoinStationRef[]) => onChange({ ...tie, stations: next });
   const firstOf = (side: JoinSide) => stations.findIndex((station) => station.side === side);
+  const removal = (name: string) => (name === '' ? t('pipelineJoin.full.removeEmptyStation') : t('pipelineJoin.full.removeStation', { name }));
   const add = (side: JoinSide) => (
     <Button size="small" disabled={stations.length >= MAX_STATIONS_OF_A_TIE} onClick={() => write([...stations, { side, name: '' }])} data-testid={`join-tie-${index}-add-${side}`}>
       {t(side === 'new' ? 'pipelineJoin.full.addNew' : 'pipelineJoin.full.addProject')}
@@ -206,7 +207,7 @@ function SamePoint({
                 {station.name !== '' && extra(side, station.name)}
                 {spare && (
                   <Button size="small" icon={<CloseOutlined />} onClick={() => write(stations.filter((_, position) => position !== at))}>
-                    {station.name === '' ? t('pipelineJoin.full.removeEmptyStation') : t('pipelineJoin.full.removeStation', { name: station.name })}
+                    {removal(station.name)}
                   </Button>
                 )}
               </Flex>
