@@ -76,7 +76,7 @@ public sealed class ProtectedCaveLayerTests(PostgresFixture postgres) : IAsyncLi
         await world.AddAsync("editor", GlobalRoles.Editor);
         await world.AddAsync("outsider", GlobalRoles.Viewer);
         openCave = await world.CreateCaveAsync();
-        hiddenCave = await world.CreateCaveAsync(locationProtected: true);
+        hiddenCave = await ProtectedCaveAsync();
         await LetInAsync(hiddenCave);
         linkId = await LinkAsync(openCave);
         otherLink = await LinkAsync(openCave);
@@ -192,7 +192,7 @@ public sealed class ProtectedCaveLayerTests(PostgresFixture postgres) : IAsyncLi
     public async Task Every_cave_it_may_draw_is_asked_and_none_opens_it_for_another()
     {
         await BindAsync();
-        var second = await world.CreateCaveAsync(locationProtected: true);
+        var second = await ProtectedCaveAsync();
         await LetInAsync(second, "publisher");
         await world.DbAsync(db => PublishingTestData.BindAsync(db, linkId, "north", second, world["owner"].Id));
         await ReleaseAsync(linkId, Hidden, [openCave, hiddenCave, second]);
@@ -366,7 +366,7 @@ public sealed class ProtectedCaveLayerTests(PostgresFixture postgres) : IAsyncLi
 
                 // The same words as for a layer nobody made.
                 using var invented = await ask(world[account].Client, Guid.NewGuid());
-                if (CodeOf(await invented.Content.ReadAsStringAsync()) != CodeOf(body))
+                if (invented.StatusCode != withheld.StatusCode || CodeOf(await invented.Content.ReadAsStringAsync()) != CodeOf(body))
                 {
                     wrong.Add($"{account}, {path}: said otherwise than of a layer that never was");
                 }
@@ -475,7 +475,7 @@ public sealed class ProtectedCaveLayerTests(PostgresFixture postgres) : IAsyncLi
             (await AskAsync(account, $"/api/v1/files/{file}")).ShouldBe(HttpStatusCode.NotFound, account);
         }
 
-        var listed = await world["editor"].Client.GetStringAsync($"/api/v1/documents?search={tag}&pageSize=100");
+        var listed = await world["editor"].Client.GetStringAsync($"/api/v1/documents/unfiled?pageSize=100");
         listed.ShouldContain(openDocument.ToString());
         listed.ShouldNotContain(document.ToString());
         (await AskAsync("publisher", $"/api/v1/documents/{document}")).ShouldBe(HttpStatusCode.OK, "their own file");
@@ -601,7 +601,7 @@ public sealed class ProtectedCaveLayerTests(PostgresFixture postgres) : IAsyncLi
     {
         await BindAsync();
         var release = await ReleaseAsync(linkId, Hidden, [openCave, hiddenCave],
-            also: new MadeUpOutput("main", "notes", "none", "invented notes"u8.ToArray(), "notes.txt"));
+            also: new MadeUpOutput("main", "notes", "none", "invented notes"u8.ToArray(), "notes.pdf"));
         await world.DbAsync(db => ReleaseBuildTestData.BuildOfAsync(db, release));
         await PublishAsync(linkId, 1);
         var layer = (await LayerAsync(linkId)).Id;
@@ -634,7 +634,7 @@ public sealed class ProtectedCaveLayerTests(PostgresFixture postgres) : IAsyncLi
         (await visitor.GetStringAsync(page)).ShouldNotContain(layer.ToString());
 
         // The layer came to draw a protected cave nobody confirmed: its file goes, the rest of the share stays.
-        var other = await world.CreateCaveAsync(locationProtected: true);
+        var other = await ProtectedCaveAsync();
         await LetInAsync(other);
         await world.DbAsync(db => db.Geofiles.Where(g => g.Id == layer)
             .ExecuteUpdateAsync(s => s.SetProperty(g => g.BuildCaves, new[] { openCave, hiddenCave, other })));
@@ -643,6 +643,9 @@ public sealed class ProtectedCaveLayerTests(PostgresFixture postgres) : IAsyncLi
     }
 
     // ---- set-up and reading -------------------------------------------------------------------------
+
+    /// <summary>A protected cave of no club: the members of a cave's own club may place it.</summary>
+    private Task<Guid> ProtectedCaveAsync() => world.CreateCaveAsync(locationProtected: true, inClub: false);
 
     /// <summary>The rules of a protected cave: who may place it, beside its owner.</summary>
     private Task LetInAsync(Guid cave, params string[] accounts) => world.GrantOnCaveAsync(
@@ -700,11 +703,12 @@ public sealed class ProtectedCaveLayerTests(PostgresFixture postgres) : IAsyncLi
         await ImportAsync();
     }
 
-    /// <summary>Puts the published files' rows into their layers, as the queue would.</summary>
+    /// <summary>Puts the published files' rows into their layers, as the queue would: this test's, whose files are here.</summary>
     private async Task ImportAsync()
     {
+        var publisher = world["publisher"].Id;
         foreach (var jobId in await world.DbAsync(db => db.ProcessingJobs.AsNoTracking()
-                     .Where(j => j.Kind == ProcessingJobKinds.GeofileImport && j.Status == ProcessingJobStatus.Queued)
+                     .Where(j => j.Kind == ProcessingJobKinds.GeofileImport && j.Status == ProcessingJobStatus.Queued && j.RequestedBy == publisher)
                      .OrderBy(j => j.Id).Select(j => j.Id).ToListAsync()))
         {
             (await QueuedJob.RunAsync(world.Factory.Services, jobId)).Status.ShouldBe(ProcessingJobStatus.Succeeded);
@@ -769,7 +773,8 @@ public sealed class ProtectedCaveLayerTests(PostgresFixture postgres) : IAsyncLi
     {
         try
         {
-            return JsonDocument.Parse(body).RootElement.TryGetProperty("code", out var code) ? code.GetString() : null;
+            var root = JsonDocument.Parse(body).RootElement;
+            return root.ValueKind == JsonValueKind.Object && root.TryGetProperty("code", out var code) ? code.GetString() : null;
         }
         catch (JsonException)
         {
@@ -785,7 +790,7 @@ public sealed class ProtectedCaveLayerTests(PostgresFixture postgres) : IAsyncLi
         PageSize: 100);
 
     private async Task<int> TotalAsync(HttpClient client) =>
-        (await client.GetFromJsonAsync<JsonElement>($"/api/v1/geofiles?search={tag}&pageSize=1")).GetProperty("total").GetInt32();
+        (await client.GetFromJsonAsync<JsonElement>($"/api/v1/geofiles?search={tag}&pageSize=1")).GetProperty("totalItems").GetInt32();
 
     private static async Task<int> CountedAsync(HttpClient client) =>
         (await client.GetFromJsonAsync<JsonElement>("/api/v1/dashboard/summary")).GetProperty("counts").GetProperty("geofiles").GetInt32();
