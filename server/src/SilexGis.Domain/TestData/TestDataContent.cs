@@ -122,15 +122,16 @@ public static class TestDataContent
             "files", "document_comments", "cabinet_documents", "attachments", "album_items", "album_shares", "photo_details",
             "feature_set_members", "sync_set_members", "survey_upload_files", "survey_upload_public_links",
             "git_hosted_repository_caves", "pipeline_project_targets", "pipeline_shares", "pipeline_share_items",
-            "pipeline_station_bindings", "upload_batches", "upload_batch_items")
+            "pipeline_station_bindings", "pipeline_project_scans", "pipeline_joins", "pipeline_join_stations",
+            "pipeline_saved_documents", "upload_batches", "upload_batch_items")
         .Concat(Because(Derived,
             "feature_ancestors", "centerlines", "survey_stations", "survey_shots", "survey_lrud", "survey_topology",
             "survey_topology_references", "survey_compilations", "survey_compilation_loops", "karst_analyses",
             "analysis_results", "terrain_flow_results", "terrain_searches", "terrain_candidates",
-            "cave_potential_results", "document_pages", "geofile_features", "scan_artifacts", "scan_step_runs",
+            "cave_potential_results", "document_pages", "geofile_features", "scan_artifacts", "scan_step_runs", "scan_comparisons",
             "pipeline_runs", "pipeline_step_runs", "pipeline_step_attempts", "pipeline_step_logs", "pipeline_artefacts",
             "pipeline_releases", "pipeline_release_outputs", "pipeline_publications", "pipeline_publication_outputs",
-            "pipeline_stages", "pipeline_slots", "pipeline_events", "pipeline_data_states", "pipeline_survey_people",
+            "pipeline_stages", "pipeline_stage_moves", "pipeline_slots", "pipeline_events", "pipeline_data_states", "pipeline_survey_people",
             "pipeline_survey_sessions", "pipeline_survey_session_people", "flyby_renders", "flyby_render_files",
             "trip_attentions"))
         .Concat(Because(Configured,
