@@ -115,6 +115,17 @@ public class Document : IProtectedEntity, ITimestamped, IAuditable
     public Guid[]? BuildCaves { get; set; }
 
     /// <summary>
+    /// The caves of a removed vector layer whose file this document was, when the document had to be kept
+    /// because something else uses another revision of it. Null for every other document.
+    /// <para>
+    /// While a layer is there, its document is withheld from whoever is not shown the layer; this goes on
+    /// saying it once the layer is gone: whoever may not read and place each of these caves is refused the
+    /// document. No foreign key, for the reason above.
+    /// </para>
+    /// </summary>
+    public Guid[]? LayerCaves { get; set; }
+
+    /// <summary>
     /// When somebody deleted this, if they have.
     ///
     /// <para>

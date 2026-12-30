@@ -2826,6 +2826,10 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("character varying(8)")
                         .HasColumnName("language");
 
+                    b.PrimitiveCollection<Guid[]>("LayerCaves")
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("layer_caves");
+
                     b.Property<string>("Metadata")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -2888,6 +2892,12 @@ namespace SilexGis.Infrastructure.Migrations
 
                     b.HasIndex("DocumentTypeId")
                         .HasDatabaseName("ix_documents_document_type_id");
+
+                    b.HasIndex("LayerCaves")
+                        .HasDatabaseName("ix_documents_layer_caves")
+                        .HasFilter("layer_caves is not null");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("LayerCaves"), "gin");
 
                     b.HasIndex("OwnerUserId")
                         .HasDatabaseName("ix_documents_owner_user_id");
