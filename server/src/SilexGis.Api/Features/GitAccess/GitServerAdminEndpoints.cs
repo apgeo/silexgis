@@ -11,6 +11,7 @@ using SilexGis.Domain.GitAccess;
 using SilexGis.Infrastructure.GitServer;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines;
+using SilexGis.Infrastructure.Pipelines.Publishing;
 
 namespace SilexGis.Api.Features.GitAccess;
 
@@ -279,7 +280,10 @@ public static class GitServerAdminEndpoints
             return ConfirmationMismatch();
         }
 
-        // Widens who may clone the repository: the typed act of a full administrator, and audited.
+        // Widens who may clone the repository: the typed act of a full administrator, and audited. The
+        // layers its links published before may draw the cave all the same, and go on being judged by it.
+        await VectorLayerSlotWriter.KeepCavesAsync(
+            db, await db.PipelineProjects.Where(p => p.HostedRepository == name).Select(p => p.Id).ToListAsync(ct), ct);
         db.GitHostedRepositoryCaves.Remove(held);
         db.AuditEntries.Add(new AuditEntry
         {

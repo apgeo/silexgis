@@ -179,6 +179,31 @@ public sealed class VectorLayerSlotWriter(
         }
     }
 
+    /// <summary>
+    /// Keeps on the layers of the links <paramref name="projectIds"/> every cave they are judged by through
+    /// their link now, tracked, not saved: for a change after which the link says it no more — the link
+    /// goes, or a cave leaves the set of its repository on the installation's own git server, where another
+    /// link may have brought it in after these layers were last published.
+    /// </summary>
+    public static async Task KeepCavesAsync(SilexGisDbContext db, IReadOnlyCollection<Guid> projectIds, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(projectIds);
+        if (projectIds.Count == 0)
+        {
+            return;
+        }
+
+        var layers = await db.Geofiles
+            .Where(g => db.PipelineSlots.Any(s => projectIds.Contains(s.PipelineProjectId) && s.GeofileId == g.Id))
+            .ToListAsync(ct);
+        var caves = await PipelineCaves.OfLayersAsync(db, [.. layers.Select(g => g.Id)], ct);
+        foreach (var layer in layers)
+        {
+            Mark(layer, [.. caves[layer.Id]]);
+        }
+    }
+
     /// <summary>Adds the caves to those the layer is judged by; none is taken away, the earlier revisions of its file draw them.</summary>
     private static void Mark(Geofile layer, IReadOnlyList<Guid> drawn)
     {
