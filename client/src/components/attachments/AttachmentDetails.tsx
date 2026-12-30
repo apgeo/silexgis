@@ -55,24 +55,34 @@ export default function AttachmentDetails({ attachment }: { attachment: Attachme
   const updateFile = useUpdateFile();
   const setDefaultSet = useSetDeviceDefaultSet();
 
-  // Refill from server state when the popover opens (another edit may have landed) — once per
-  // opening and attachment, not on every answer: a refetch, or flipping the phones' default set,
-  // hands back an equal attachment as a new object, and refilling then would put the stored
-  // values back over what is being typed.
-  const filledFor = useRef<string | null>(null);
+  // While the popover is open the fields follow the stored values until one of them is edited.
+  // Following matters just after a save: reopened before the saved date has been read again, the
+  // popover would otherwise go on showing the old one, and offer to store it. Stopping at the
+  // first edit matters because a refetch, or flipping the phones' default set, hands the
+  // attachment back anew, and refilling then would put the stored values over what is typed.
+  const edited = useRef(false);
+  const storedCaption = attachment.caption ?? '';
+  const storedRole = attachment.role;
+  const storedDate = attachment.file.documentDate ?? null;
   useEffect(() => {
     if (!open) {
-      filledFor.current = null;
+      edited.current = false;
       return;
     }
-    if (filledFor.current === attachment.id) {
+    if (edited.current) {
       return;
     }
-    filledFor.current = attachment.id;
-    setCaption(attachment.caption ?? '');
-    setRole(attachment.role);
-    setDocumentDate(attachment.file.documentDate ? dayjs(attachment.file.documentDate) : null);
-  }, [open, attachment]);
+    setCaption(storedCaption);
+    setRole(storedRole);
+    setDocumentDate(storedDate ? dayjs(storedDate) : null);
+  }, [open, attachment.id, storedCaption, storedRole, storedDate]);
+
+  const editing =
+    <T,>(set: (value: T) => void) =>
+    (value: T) => {
+      edited.current = true;
+      set(value);
+    };
 
   const captionValue = caption.trim() ? caption.trim() : null;
   const dateValue = documentDate?.format('YYYY-MM-DD') ?? null;
@@ -115,19 +125,19 @@ export default function AttachmentDetails({ attachment }: { attachment: Attachme
   const content = (
     <Flex vertical gap={10} style={{ width: 280 }}>
       <Field label={t('attachments.caption')}>
-        <Input value={caption} onChange={(e) => setCaption(e.target.value)} maxLength={500} />
+        <Input value={caption} onChange={(e) => editing(setCaption)(e.target.value)} maxLength={500} />
       </Field>
       <Field label={t('attachments.role')}>
         <Select
           value={role}
-          onChange={setRole}
+          onChange={editing(setRole)}
           options={ROLES.map((r) => ({ value: r, label: t(`attachments.roles.${r}`) }))}
         />
       </Field>
       <Field label={t('attachments.documentDate')}>
         <DatePicker
           value={documentDate}
-          onChange={setDocumentDate}
+          onChange={editing(setDocumentDate)}
           style={{ width: '100%' }}
           // "When the document/photo is from" — a future date makes no sense.
           disabledDate={(d) => d.isAfter(dayjs(), 'day')}
