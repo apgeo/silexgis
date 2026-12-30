@@ -9,6 +9,7 @@ using SilexGis.Api.Tests.Support;
 using SilexGis.Domain;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.TestData;
+using SilexGis.Infrastructure.Files;
 using SilexGis.Infrastructure.Import;
 using SilexGis.Infrastructure.Jobs;
 using SilexGis.Infrastructure.Persistence;
@@ -180,6 +181,21 @@ public sealed class TestDataGeodataTests : IAsyncLifetime, IDisposable, IClassFi
             var scan = await db.SurveyUploads.SingleAsync(u => Ids(listed, "survey_uploads").Contains(u.Id) && u.Source == SurveyOrigin.PointCloud);
             (await db.SurveyModels.AsNoTracking().SingleAsync(m => m.SurveyUploadId == scan.Id)).Status.ShouldBe(SurveyModelStatus.Ready);
             (await db.AccountDataExports.Where(e => Ids(listed, "account_data_exports").Contains(e.Id)).AllAsync(e => e.Status == AccountExportStatus.Ready)).ShouldBeTrue();
+        }
+
+        // A file waiting to be read in the place of one of the layers' is named by its job alone.
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            using var bytes = new MemoryStream("Invented file that waits"u8.ToArray());
+            var waiting = await scope.ServiceProvider.GetRequiredService<ContentIntake>().FromStreamAsync(bytes, "waiting.gpx", null, CancellationToken.None);
+            db.ProcessingJobs.Add(new ProcessingJob
+            {
+                Kind = ProcessingJobKinds.GeofileImport,
+                Payload = JsonSerializer.Serialize(new GeofileImportPayload(Ids(listed, "geofiles")[0], waiting), JsonSerializerOptions.Web),
+            });
+            await db.SaveChangesAsync();
+            paths.Add(waiting.StoragePath);
         }
 
         // Removal takes the run's rows back, what the jobs made of them, and their stored bytes.

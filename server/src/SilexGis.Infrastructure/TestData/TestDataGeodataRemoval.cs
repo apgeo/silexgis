@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using SilexGis.Domain.Entities;
 using SilexGis.Infrastructure.Documents;
 using SilexGis.Infrastructure.Features;
+using SilexGis.Infrastructure.Jobs;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Infrastructure.TestData;
@@ -134,7 +135,14 @@ public static class TestDataGeodataRemoval
         // Work still waiting on any of it goes with it.
         var gone = new HashSet<Guid>(exports.Concat(geofiles).Concat(maps).Concat(uploads).Concat(derivatives).Concat(removable));
         var waiting = await db.ProcessingJobs.Where(j => j.Status == ProcessingJobStatus.Queued).ToListAsync(ct);
-        db.ProcessingJobs.RemoveRange(waiting.Where(j => TestDataUndergroundRemoval.NamesAny(j.Payload, gone)));
+        var dropped = waiting.Where(j => TestDataUndergroundRemoval.NamesAny(j.Payload, gone)).ToList();
+
+        // A file waiting to replace a layer's is named by its job alone, so it goes with the job.
+        paths.AddRange(dropped
+            .Where(j => j.Kind == ProcessingJobKinds.GeofileImport)
+            .Select(j => AbandonedJob.PayloadOf<GeofileImportPayload>(j)?.Replacement?.StoragePath)
+            .OfType<string>());
+        db.ProcessingJobs.RemoveRange(dropped);
         await db.SaveChangesAsync(ct);
         return new TestDataGeodataLeftovers(files, paths, removable, builds.Count - removable.Count);
     }
