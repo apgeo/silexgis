@@ -602,11 +602,75 @@ public sealed class PipelineFileValidatorTests
         problems.ShouldAllBe(p => p.Code == PipelineFile.Schema);
     }
 
+    private const string Scan = "0193f0c2-1111-7222-8333-444455556666";
+
+    [Fact]
+    public void Scans_are_read_in_the_files_order_and_take_the_only_target_when_none_is_said()
+    {
+        var result = Validate(Example + $"scans:\n  - id: old\n    scan: {Scan.ToUpperInvariant()}\n    warn-over: 1\n  - {{ id: entrance, scan: 0193f0c2-1111-7222-8333-444455556667, target: main }}\n");
+
+        result.Problems.ShouldBeEmpty();
+        result.Definition!.Scans.ShouldBe(
+        [
+            new PipelineScan("old", Guid.Parse(Scan), "main", 1),
+            new PipelineScan("entrance", Guid.Parse("0193f0c2-1111-7222-8333-444455556667"), "main", null),
+        ]);
+    }
+
     [Theory]
     [InlineData("scans: []\n")]
-    [InlineData("scans:\n  - id: main\n    file: scans/main.laz\n")]
-    public void Scans_are_named_by_the_design_and_not_in_this_version(string extra) =>
-        SingleProblem(Example + extra, PipelineFile.FeatureUnsupported, 12, 1);
+    [InlineData("scans:\n  - { id: old, scan: 0193f0c2-1111-7222-8333-444455556666, warn-over: 0.5 }\n")]
+    public void Naming_scans_leaves_the_definition_with_the_hash_it_had(string extra) =>
+        Validate(Example + extra).Definition!.Hash().ShouldBe(Validate(Example).Definition!.Hash());
+
+    /// <summary>Lines 13 on: the first scan is on 13 to 15, the second begins on line 16.</summary>
+    [Theory]
+    [InlineData("  - id: old\n    scan: main-passage\n", PipelineFile.ScanId, 14, 11)]
+    [InlineData("  - id: old\n    scan: 2024\n", PipelineFile.ScanId, 14, 11)]
+    [InlineData("  - id: old\n    scan: {0193f0c2-1111-7222-8333-444455556666}\n", PipelineFile.Schema, 14, 11)]
+    [InlineData("  - id: old\n", PipelineFile.Schema, 13, 5)]
+    [InlineData("  - id: Old Scan\n    scan: 0193f0c2-1111-7222-8333-444455556666\n", PipelineFile.Schema, 13, 9)]
+    [InlineData("  - id: old\n    scan: 0193f0c2-1111-7222-8333-444455556666\n    target: other\n", PipelineFile.TargetUnknown, 15, 13)]
+    [InlineData("  - id: old\n    scan: 0193f0c2-1111-7222-8333-444455556666\n    warn-over: 0.01\n", PipelineFile.Schema, 15, 16)]
+    [InlineData("  - id: old\n    scan: 0193f0c2-1111-7222-8333-444455556666\n    warn-over: 51\n", PipelineFile.Schema, 15, 16)]
+    [InlineData("  - id: old\n    scan: 0193f0c2-1111-7222-8333-444455556666\n    warn-over: far\n", PipelineFile.Schema, 15, 16)]
+    [InlineData("  - id: old\n    scan: 0193f0c2-1111-7222-8333-444455556666\n    file: old.laz\n", PipelineFile.Schema, 15, 5)]
+    [InlineData("  - id: old\n    scan: 0193f0c2-1111-7222-8333-444455556666\n    target: main\n  - id: old\n    scan: 0193f0c2-1111-7222-8333-444455556667\n", PipelineFile.ScanTwice, 16, 9)]
+    [InlineData("  - id: old\n    scan: 0193f0c2-1111-7222-8333-444455556666\n    target: main\n  - id: new\n    scan: 0193f0c2-1111-7222-8333-444455556666\n", PipelineFile.ScanTwice, 17, 11)]
+    public void A_scan_named_wrongly_is_refused_where_it_stands(string scans, string code, int line, int column) =>
+        SingleProblem(Example + "scans:\n" + scans, code, line, column);
+
+    [Fact]
+    public void Of_several_targets_a_scan_says_whose_it_is()
+    {
+        var two = Example + "  - id: second\n    thconfig: other.thconfig\n";
+        SingleProblem(two + $"scans:\n  - id: old\n    scan: {Scan}\n", PipelineFile.ScanTargetNeeded, 15, 5);
+
+        // One scan may show the passages of two targets.
+        Validate(two + $"scans:\n  - {{ id: old, scan: {Scan}, target: main }}\n  - {{ id: low, scan: {Scan}, target: second }}\n")
+            .Definition!.Scans.Select(s => s.Target).ShouldBe(["main", "second"]);
+    }
+
+    [Fact]
+    public void A_ninth_scan_is_refused_at_itself()
+    {
+        string Named(int count) => Example + "scans:\n" + string.Concat(
+            Enumerable.Range(0, count).Select(i => $"  - {{ id: s{i}, scan: 0193f0c2-1111-7222-8333-44445555666{i} }}\n"));
+
+        Validate(Named(8)).Definition!.Scans.Count.ShouldBe(8);
+        SingleProblem(Named(9), PipelineFile.ScansTooMany, 21, 5);
+    }
+
+    [Fact]
+    public void Scans_written_back_out_as_a_file_read_as_they_were()
+    {
+        var first = Validate(Example + $"scans:\n  - {{ id: old, scan: {Scan}, target: main, warn-over: 0.5 }}\n");
+
+        var text = PipelineFileWriter.Write(first.Document!);
+
+        text.ShouldContain($"scans:\n  - id: \"old\"\n    scan: \"{Scan}\"\n    target: \"main\"\n    warn-over: 0.5\n");
+        Validate(text).Definition!.Scans.ShouldBe(first.Definition!.Scans);
+    }
 
     [Fact]
     public void A_targets_from_thconfig_key_is_not_in_this_version() =>

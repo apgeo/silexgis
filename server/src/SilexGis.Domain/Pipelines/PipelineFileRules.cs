@@ -58,6 +58,9 @@ public static class PipelineFileRules
     /// <summary>The key of the stages between a build and what the cave shows.</summary>
     public const string StagesKey = "stages";
 
+    /// <summary>The key of the scans each release's survey is measured against.</summary>
+    public const string ScansKey = "scans";
+
     /// <summary>Checks <paramref name="resolved"/> as no particular server would: every target the format allows, and both placements.</summary>
     public static PipelineFileResult Check(JsonObject resolved, string? template) => Check(resolved, template, PipelineFileLimits.Widest);
 
@@ -166,6 +169,7 @@ public static class PipelineFileRules
         var checks = Checks(resolved[ChecksKey], targetIds, problems);
         var steps = Steps(resolved[StepsKey], targets, targetIds, problems);
         var stages = Stages(resolved[StagesKey], problems);
+        var scans = Scans(resolved[ScansKey], targetIds, problems);
         return problems.Count > 0
             ? new PipelineFileResult(null, problems)
             : new PipelineFileResult(
@@ -176,6 +180,7 @@ public static class PipelineFileRules
                     Checks = checks,
                     Steps = steps,
                     Stages = stages,
+                    Scans = scans,
                 },
                 []);
     }
@@ -497,6 +502,107 @@ public static class PipelineFileRules
         return stages;
     }
 
+    /// <summary>
+    /// The scans a definition names, in its order. Each has a name of its own, is named by an id and
+    /// belongs to one target the definition has. Whether such a scan exists is not asked here: this
+    /// runs where nothing of the installation is known, and it is not for a file's checker to tell.
+    /// </summary>
+    private static List<PipelineScan> Scans(JsonNode? node, HashSet<string> targetIds, List<PipelineProblem> problems)
+    {
+        var scans = new List<PipelineScan>();
+        if (node is not JsonArray items)
+        {
+            return scans;
+        }
+
+        if (items.Count > PipelineScan.MaxScans)
+        {
+            problems.Add(new PipelineProblem(
+                PipelineFile.ScansTooMany,
+                $"A pipeline file names at most {PipelineScan.MaxScans} scans.",
+                Pointer: JsonPointers.Append("/" + ScansKey, PipelineScan.MaxScans)));
+            return scans;
+        }
+
+        for (var i = 0; i < items.Count; i++)
+        {
+            var at = JsonPointers.Append("/" + ScansKey, i);
+            if (items[i] is not JsonObject item || Text(item["id"]) is not { } id || HasControl(id) || Text(item["scan"]) is not { } named)
+            {
+                problems.Add(new PipelineProblem(PipelineFile.Schema, $"Scan {i + 1} has no name, or does not say which scan it is.", Pointer: at));
+                continue;
+            }
+
+            if (!Guid.TryParseExact(named, "D", out var scan))
+            {
+                problems.Add(new PipelineProblem(PipelineFile.ScanId, ScanIdSentence(i), Pointer: JsonPointers.Append(at, "scan")));
+                continue;
+            }
+
+            var target = Text(item["target"]);
+            if (target is null && targetIds.Count > 1)
+            {
+                problems.Add(new PipelineProblem(
+                    PipelineFile.ScanTargetNeeded, $"Scan '{PipelineFile.Quote(id)}' does not say which target it is a scan of.", Pointer: at));
+                continue;
+            }
+
+            if (target is not null && !targetIds.Contains(target))
+            {
+                problems.Add(new PipelineProblem(
+                    PipelineFile.TargetUnknown,
+                    $"Scan '{PipelineFile.Quote(id)}' names the target '{PipelineFile.Quote(target)}', which the definition does not have.",
+                    Pointer: JsonPointers.Append(at, "target")));
+                continue;
+            }
+
+            // No target at all is what is wrong then, and is told already.
+            if ((target ?? targetIds.FirstOrDefault()) is not { } of)
+            {
+                continue;
+            }
+
+            if (scans.Any(s => s.Id == id))
+            {
+                problems.Add(new PipelineProblem(
+                    PipelineFile.ScanTwice, $"Two scans have the id '{PipelineFile.Quote(id)}'.", Pointer: JsonPointers.Append(at, "id")));
+                continue;
+            }
+
+            if (scans.Any(s => s.Scan == scan && s.Target == of))
+            {
+                problems.Add(new PipelineProblem(
+                    PipelineFile.ScanTwice,
+                    $"Scan '{PipelineFile.Quote(id)}' is named already for the target '{PipelineFile.Quote(of)}'.",
+                    Pointer: JsonPointers.Append(at, "scan")));
+                continue;
+            }
+
+            double? warnOver = null;
+            if (item["warn-over"] is { } over)
+            {
+                warnOver = Number(over);
+                if (warnOver is not (>= PipelineScan.LeastWarnOverM and <= PipelineScan.MostWarnOverM))
+                {
+                    problems.Add(new PipelineProblem(
+                        PipelineFile.Schema,
+                        FormattableString.Invariant(
+                            $"The distance scan '{PipelineFile.Quote(id)}' warns over must be from {PipelineScan.LeastWarnOverM} to {PipelineScan.MostWarnOverM} metres."),
+                        Pointer: JsonPointers.Append(at, "warn-over")));
+                    continue;
+                }
+            }
+
+            scans.Add(new PipelineScan(id, scan, of, warnOver));
+        }
+
+        return scans;
+    }
+
+    /// <summary>What is wrong with scan <paramref name="index"/>, counted from 0, when it is not named by an id.</summary>
+    public static string ScanIdSentence(int index) =>
+        $"What scan {index + 1} is named by is not the id of a scan. Copy the id from the scan's card on the cave's page.";
+
     /// <summary>A list of names, each once, in its order; null when there is no list.</summary>
     private static List<string>? Names(JsonNode? node) =>
         node is JsonArray items ? [.. items.Select(Text).OfType<string>().Distinct(StringComparer.Ordinal)] : null;
@@ -512,10 +618,9 @@ public static class PipelineFileRules
         var limits = new SortedDictionary<string, double>(StringComparer.Ordinal);
         foreach (var kind in kinds)
         {
-            if (given[kind] is JsonValue value && value.GetValueKind() == System.Text.Json.JsonValueKind.Number)
+            if (Number(given[kind]) is { } limit)
             {
-                using var number = System.Text.Json.JsonDocument.Parse(value.ToJsonString());
-                limits[kind] = number.RootElement.GetDouble();
+                limits[kind] = limit;
             }
         }
 
@@ -844,6 +949,18 @@ public static class PipelineFileRules
         }
 
         return int.MaxValue;
+    }
+
+    /// <summary>The value as a number, however the node holds it; null when it is not one.</summary>
+    private static double? Number(JsonNode? node)
+    {
+        if (node is not JsonValue value || value.GetValueKind() != System.Text.Json.JsonValueKind.Number)
+        {
+            return null;
+        }
+
+        using var number = System.Text.Json.JsonDocument.Parse(value.ToJsonString());
+        return number.RootElement.GetDouble();
     }
 
     private static bool HasControl(string text) => text.Any(char.IsControl);

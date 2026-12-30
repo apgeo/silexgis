@@ -46,6 +46,11 @@ describe('what a pipeline file can say at the cursor', () => {
     expect(offered('steps:\n  - id: a\n    uses: survey.loops\n    ¦')).toEqual(['target', 'needs']);
   });
 
+  it('offers what a named scan has', () => {
+    expect(offered('sc¦')).toContain('scans');
+    expect(offered('scans:\n  - ¦')).toEqual(['id', 'scan', 'target', 'warn-over']);
+  });
+
   it('goes back out where the indentation does', () => {
     expect(offered('steps:\n  - id: a\n    uses: survey.loops\n¦')).toContain('stages');
     expect(offered('steps:\n  - id: a\n    uses: survey.loops\n  - ¦')).toContain('uses');

@@ -43,6 +43,7 @@ public static class PipelineTemplateRules
     public const string ResolvesInvalidCode = "pipeline_template.resolves_invalid";
 
     /// <summary>The sections of a definition a template's body may give.</summary>
+    /// <remarks>A template is read by every link that extends it: it names no outside address and no cave's scan.</remarks>
     private static readonly HashSet<string> Sections = new(StringComparer.Ordinal)
     {
         "targets", PipelineFileRules.StepsKey, PipelineFileRules.ChecksKey, PipelineFileRules.StagesKey,

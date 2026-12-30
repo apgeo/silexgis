@@ -43,13 +43,6 @@ namespace SilexGis.Infrastructure.Pipelines.Planning;
 public static class PipelineFileValidator
 {
     /// <summary>Keys the design of the pipeline file has and this version does not, by where they may appear.</summary>
-    /// <remarks>
-    /// <c>scans</c> changes nothing a build makes. The version that reads it keeps it out of the
-    /// definition's hash, as the addresses told after a build are: naming a scan must not make every
-    /// survey compile again.
-    /// </remarks>
-    private static readonly HashSet<string> LaterTopLevelKeys = new(StringComparer.Ordinal) { "scans" };
-
     private static readonly HashSet<string> LaterTargetKeys = new(StringComparer.Ordinal) { "needs", "from-thconfig", "publish" };
 
     private static readonly HashSet<string> LaterOutputKeys = new(StringComparer.Ordinal) { "needs" };
@@ -68,7 +61,7 @@ public static class PipelineFileValidator
     private static readonly string[] Sections =
     [
         "targets", PipelineFileRules.StepsKey, PipelineFileRules.ChecksKey, PipelineFileRules.StagesKey,
-        PipelineFileRules.AfterBuildKey, PipelineFileRules.AfterPublishKey,
+        PipelineFileRules.AfterBuildKey, PipelineFileRules.AfterPublishKey, PipelineFileRules.ScansKey,
     ];
 
     /// <summary>The one step that may follow a build or a publication in this version.</summary>
@@ -303,6 +296,21 @@ public static class PipelineFileValidator
         {
             problems.AddAtValue(
                 PipelineFile.StepsTooMany, $"A pipeline file adds at most {ExtraSteps.MaxSteps} steps.", JsonPointers.Append(pointer, ExtraSteps.MaxSteps));
+            return;
+        }
+
+        if (error.Keyword == "maxItems" && pointer == "/" + PipelineFileRules.ScansKey)
+        {
+            problems.AddAtValue(
+                PipelineFile.ScansTooMany,
+                $"A pipeline file names at most {PipelineScan.MaxScans} scans.",
+                JsonPointers.Append(pointer, PipelineScan.MaxScans));
+            return;
+        }
+
+        if (error.Keyword == "pattern" && JsonPointers.Segments(pointer) is [PipelineFileRules.ScansKey, var nth, "scan"] && IsIndex(nth, out var scan))
+        {
+            problems.AddAtValue(PipelineFile.ScanId, PipelineFileRules.ScanIdSentence(scan), pointer);
             return;
         }
 
@@ -692,7 +700,6 @@ public static class PipelineFileValidator
         var segments = JsonPointers.Segments(parent);
         return segments switch
         {
-            [] => LaterTopLevelKeys,
             ["targets", _] => LaterTargetKeys,
             ["targets", _, "outputs", _] => LaterOutputKeys,
             ["targets", _, "outputs", _, "publish"] => LaterPublishKeys,
@@ -719,7 +726,7 @@ public static class PipelineFileValidator
             var isIndex = IsIndex(segment, out var index);
 
             // "targets" followed by an index reads as "target 1" alone; so does "outputs".
-            if (!isIndex && segment is "targets" or "outputs" or "checks" or "steps" or "stages" && next is not null && IsIndex(next, out _))
+            if (!isIndex && segment is "targets" or "outputs" or "checks" or "steps" or "stages" or "scans" && next is not null && IsIndex(next, out _))
             {
                 continue;
             }
@@ -729,6 +736,7 @@ public static class PipelineFileValidator
                 ("checks", true) => $"check {index + 1}",
                 ("steps", true) => $"step {index + 1}",
                 ("stages", true) => $"stage {index + 1}",
+                ("scans", true) => $"scan {index + 1}",
                 ("targets", true) => $"target {index + 1}",
                 ("outputs", true) => $"output {index + 1}",
                 (_, true) => $"item {index + 1}",

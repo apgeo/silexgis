@@ -377,6 +377,11 @@ public static class PipelineSchemas
               "type": "array", "maxItems": 8,
               "items": { "$ref": "#/$defs/stage" },
               "description": "Named places a person can move a release to between its build and what the cave shows. Given here, it replaces the template's."
+            },
+            "scans": {
+              "type": "array", "maxItems": 8,
+              "items": { "$ref": "#/$defs/scan" },
+              "description": "Laser scans of the cave each release's survey is measured against. Only shown: a difference never stops a build or a publication, and naming a scan here gives nobody a right to see it."
             }
           },
           "$defs": {
@@ -474,6 +479,21 @@ public static class PipelineSchemas
                 "who": { "enum": ["publish", "build"], "description": "Who may move a release here: those who may publish it, or those who may start builds. Left out: publish." },
                 "checks": { "enum": ["passed", "any"], "description": "Whether a release a check holds back may come here. Left out: passed; for live, any." },
                 "needs": { "$ref": "#/$defs/names", "description": "The stages the release must have been in." }
+              }
+            },
+            "scan": {
+              "type": "object",
+              "required": ["id", "scan"],
+              "additionalProperties": false,
+              "properties": {
+                "id": { "$ref": "#/$defs/id", "description": "A stable name for the scan, shown on the pages." },
+                "scan": {
+                  "type": "string",
+                  "pattern": "^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}(?![\\s\\S])",
+                  "description": "The scan's id: \"Copy the scan's id\" on its card on the cave's page. A scan of a cave this repository does not feed is not found."
+                },
+                "target": { "$ref": "#/$defs/id", "description": "The target whose survey is measured. May be left out when there is one." },
+                "warn-over": { "type": "number", "minimum": 0.05, "maximum": 50, "description": "In metres: a warning is shown when one station in ten or more is further than this from scanned rock. Left out: the figures alone." }
               }
             },
             "check": {
