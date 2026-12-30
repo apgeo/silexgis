@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { inflateRawSync } from 'node:zlib';
 import { expect, type Page } from '@playwright/test';
 import { test } from './consoleGuard.ts';
-import { entranceToPick, login, openScene3dAt } from './helpers.ts';
+import { entranceToPick, login, openScene3dAt, openSection } from './helpers.ts';
 
 // A flyby downloaded as a bundle for Blender, through the panel a person uses.
 //
@@ -98,7 +98,7 @@ test('a flyby round a cave is downloaded as a Blender bundle, and the zip holds 
   await page.getByTestId('flyby-load-route').uncheck();
   await page.getByTestId('flyby-name').fill('Demo round');
   // The relief rises to three times true during the circle, and falls back.
-  await page.getByText('Ready-made changes').click();
+  await openSection(page, 'Ready-made changes');
   await page.getByTestId('flyby-recipe-relief-factor').fill('3');
   await page.getByTestId('flyby-recipe-relief-factor').blur();
   await pickFrom(page, 'flyby-recipe-relief-section', 'In every circle');

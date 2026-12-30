@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { afterAll, afterEach, vi } from 'vitest';
 import { installConsoleErrorReport, noteConsoleError } from './testConsoleErrors.ts';
@@ -8,6 +8,15 @@ import { installConsoleErrorReport, noteConsoleError } from './testConsoleErrors
 // `testConsoleErrors.ts`). Registered first so that its "after" hooks run last and also hear what
 // the unmount below provokes.
 installConsoleErrorReport();
+
+// How long `waitFor` and the `findBy…` queries go on asking. The library gives up after one second,
+// and one answer to a click on a real antd tree can take longer than that when the runner shares
+// its processors: a few tests then failed per run, different ones each time, with "unable to find"
+// for something that was about to be drawn. A wait still ends as soon as what it waits for is
+// there, so this only decides when a missing thing is reported. It stays below the time limit of a
+// whole test (`testTimeout` in the Vite configuration), so that the report still names what was
+// missing.
+configure({ asyncUtilTimeout: 10_000 });
 
 // Testing Library registers its own automatic unmount only when the runner exposes its hooks
 // as globals, and this project keeps them as explicit imports. Without that unmount, every

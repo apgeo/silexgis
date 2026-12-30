@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { App, ConfigProvider } from 'antd';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { DEFAULT_APPEARANCE } from '../../stores/uiPrefsStore.ts';
+import { DEFAULT_APPEARANCE, useUiPrefsStore } from '../../stores/uiPrefsStore.ts';
 import { buildThemeConfig } from '../../theme.ts';
 import { RegistryCorrelationChart } from './RegistryCorrelationChart.tsx';
 
@@ -15,7 +15,15 @@ function renderThemed(node: React.ReactNode) {
   );
 }
 
-afterEach(cleanup);
+// Marks are drawn as they end up, not faded in: the library brings a new mark from transparent to
+// its own opacity over a full second, which is as long as `waitFor` waits, so a test that looks for
+// that opacity passes or fails by which of the two ends first.
+beforeEach(() => useUiPrefsStore.getState().setAppearance({ reduceMotion: true }));
+
+afterEach(() => {
+  cleanup();
+  useUiPrefsStore.getState().setAppearance({ reduceMotion: DEFAULT_APPEARANCE.reduceMotion });
+});
 
 describe('the registry correlation chart', () => {
   it('draws the fitted line between the ends it was handed', async () => {

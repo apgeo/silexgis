@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { expect, type Page } from '@playwright/test';
 import { test } from './consoleGuard.ts';
-import { entranceToPick, login, openScene3dAt } from './helpers.ts';
+import { entranceToPick, login, openScene3dAt, openSection } from './helpers.ts';
 
 // A flyby that stretches the relief, in the real scene.
 //
@@ -63,7 +63,7 @@ test('a flyby grows the relief while it flies, says so over the picture, and giv
   await page.getByText('Look at the start').click();
   await page.getByTestId('flyby-look-relief-on').check();
   await expect(page.getByRole('slider', { name: 'Vertical exaggeration, times true height' })).toHaveAttribute('aria-valuenow', '2');
-  await page.getByText('Ready-made changes').click();
+  await openSection(page, 'Ready-made changes');
   await page.getByTestId('flyby-recipe-relief-factor').fill('3');
   await page.getByTestId('flyby-recipe-relief-factor').blur();
   await pickFrom(page, 'flyby-recipe-relief-section', '2. Circle');
