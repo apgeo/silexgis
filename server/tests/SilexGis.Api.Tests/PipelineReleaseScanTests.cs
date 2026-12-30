@@ -84,8 +84,13 @@ public sealed class PipelineReleaseScanTests(PostgresFixture postgres) : IAsyncL
     [Fact]
     public async Task A_person_has_the_scan_prepared_once_and_the_next_release_is_measured_by_itself()
     {
+        // Named as no other test names them: what is looked through at the end is the whole class's, and
+        // the history of a scan somebody placed on stations rightly holds those stations' names.
+        var word = $"quiet{Guid.NewGuid():N}"[..13];
+        var stations = Stations.Select(s => s with { Name = s.Name.Replace("quiet", word, StringComparison.Ordinal) }).ToList();
+        var worst = stations[1].Name;
         var (caveId, uploadId, scanId, linkId) = await ReadyAsync();
-        var release = await ReleaseAsync(linkId, caveId, Model(Stations));
+        var release = await ReleaseAsync(linkId, caveId, Model(stations));
 
         // By itself: the scan is not prepared, which is said, and the worker is not asked for anything.
         await FollowUpAsync(release);
@@ -105,19 +110,19 @@ public sealed class PipelineReleaseScanTests(PostgresFixture postgres) : IAsyncL
         await bench.RunAsync(uploadId);
         await RunComparisonsAsync();
 
-        ShouldBeTheFigures(line = await LineAsync(release));
+        ShouldBeTheFigures(line = await LineAsync(release), worst);
         line.GetProperty("age").GetString().ShouldBe("current");
         line.GetProperty("warned").GetBoolean().ShouldBeFalse("three stations are too few for a share of them");
         line.GetProperty("scan").GetProperty("scanModelId").GetGuid().ShouldBe(scanId);
 
         // The next release needs nobody and no worker.
         var steps = bench.Worker.Steps.Count;
-        var next = await ReleaseAsync(linkId, caveId, Model([.. Stations.Select(s => s.Name == "quiet.2" ? s with { Z = 0 } : s)]));
+        var next = await ReleaseAsync(linkId, caveId, Model([.. stations.Select(s => s.Name == worst ? s with { Z = 0 } : s)]));
         await FollowUpAsync(next);
         await RunComparisonsAsync();
         (await LineAsync(next)).GetProperty("figures").GetProperty("worstM").GetDouble().ShouldBe(0, 0.15);
         bench.Worker.Steps.Count.ShouldBe(steps);
-        ShouldBeTheFigures(await LineAsync(release));
+        ShouldBeTheFigures(await LineAsync(release), worst);
 
         // Followed up again, as after a build that found the same release: nothing is measured twice.
         await FollowUpAsync(next);
@@ -129,15 +134,15 @@ public sealed class PipelineReleaseScanTests(PostgresFixture postgres) : IAsyncL
 
         // What was found is told on the page alone.
         log.Lines.ShouldContain(l => l.Contains("is measured against 1 scans", StringComparison.Ordinal));
-        List<string?> told =
+        List<string> told =
         [
-            .. log.Events.Select(e => $"{e.RenderMessage()} {e.Exception} {string.Join(' ', e.Properties.Values)}"),
-            .. await bench.ReadAsync(db => db.Notifications.Select(n => n.Placeholders).ToListAsync()),
-            .. await bench.ReadAsync(db => db.PipelineEvents.Select(e => e.Facts).ToListAsync()),
-            .. await bench.ReadAsync(db => db.AuditEntries.Select(a => a.Changes).ToListAsync()),
-            .. await bench.ReadAsync(db => db.ProcessingJobs.Select(j => j.Payload).ToListAsync()),
+            .. log.Events.Select(e => $"log {e.Level}: {e.RenderMessage()} {e.Exception} {string.Join(' ', e.Properties.Values)}"),
+            .. await bench.ReadAsync(db => db.Notifications.Select(n => $"notification {n.TemplateKey}: {n.Placeholders}").ToListAsync()),
+            .. await bench.ReadAsync(db => db.PipelineEvents.Select(e => $"event {e.Type}: {e.Facts}").ToListAsync()),
+            .. await bench.ReadAsync(db => db.AuditEntries.Select(a => $"history {a.EntityType} {a.Action}: {a.Changes}").ToListAsync()),
+            .. await bench.ReadAsync(db => db.ProcessingJobs.Select(j => $"job {j.Kind}: {j.Payload}").ToListAsync()),
         ];
-        told.ShouldNotContain(t => t != null && t.Contains("quiet.", StringComparison.Ordinal));
+        told.Where(t => t.Contains(word, StringComparison.Ordinal)).ShouldBeEmpty();
     }
 
     [Fact]
@@ -350,14 +355,14 @@ public sealed class PipelineReleaseScanTests(PostgresFixture postgres) : IAsyncL
         }
     }
 
-    private static void ShouldBeTheFigures(JsonElement line)
+    private static void ShouldBeTheFigures(JsonElement line, string worst = "quiet.2")
     {
         line.GetProperty("status").GetString().ShouldBe("done", line.ToString());
         var figures = line.GetProperty("figures");
         figures.GetProperty("stations").GetInt32().ShouldBe(4);
         figures.GetProperty("covered").GetInt32().ShouldBe(3);
         figures.GetProperty("nineOfTenM").ValueKind.ShouldBe(JsonValueKind.Null);
-        figures.GetProperty("worstStation").GetString().ShouldBe("quiet.2");
+        figures.GetProperty("worstStation").GetString().ShouldBe(worst);
         figures.GetProperty("worstM").GetDouble().ShouldBe(1, 0.05);
         figures.GetProperty("legs").GetInt32().ShouldBe(3);
         figures.GetProperty("legsThrough").GetInt32().ShouldBe(1);

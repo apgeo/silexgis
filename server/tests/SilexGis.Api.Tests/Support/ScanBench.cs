@@ -127,13 +127,20 @@ internal sealed class ScanBench : IAsyncDisposable
         bench.caveTypeId = await db.CaveTypes.Select(t => t.Id).FirstAsync();
 
         // The database is the test class's and the directories are this bench's: a run a test before
-        // this one left unfinished has nobody to come back for it, and a scan would wait for it.
+        // this one left unfinished has nobody to come back for it, and a scan would wait for it. The same
+        // for comparisons: a test counts those that wait, and the sweep takes up every forgotten one. The
+        // tests of a class run in another order each time, so what is left here is different each time.
         await db.ScanStepRuns.Where(r => r.Status == ScanStepRunStatus.Running)
             .ExecuteUpdateAsync(u => u.SetProperty(r => r.Status, ScanStepRunStatus.Lost));
         await db.ProcessingJobs
-            .Where(j => j.Kind == ProcessingJobKinds.PointCloudPipeline
+            .Where(j => (j.Kind == ProcessingJobKinds.PointCloudPipeline
+                    || j.Kind == ProcessingJobKinds.ScanComparison
+                    || j.Kind == ProcessingJobKinds.ReleaseScanComparison)
                 && (j.Status == ProcessingJobStatus.Queued || j.Status == ProcessingJobStatus.Running))
             .ExecuteUpdateAsync(u => u.SetProperty(j => j.Status, ProcessingJobStatus.Failed));
+        await db.ScanComparisons
+            .Where(c => c.Status == ScanComparisonStatus.Pending || c.Status == ScanComparisonStatus.Running)
+            .ExecuteUpdateAsync(u => u.SetProperty(c => c.Status, ScanComparisonStatus.Failed));
         return bench;
     }
 

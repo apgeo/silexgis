@@ -125,6 +125,18 @@ public class HistoryProtectionTests
         result.Redacted.ShouldContain("Status");
     }
 
+    /// <summary>The pairs a scan was placed by name stations of the survey and say where they are in it.</summary>
+    [Fact]
+    public void The_stations_a_scan_was_placed_on_are_dropped_with_everything_else_of_it_when_hidden()
+    {
+        var changes = Changes(("PlacementControlPoints", null, "{\"pairs\":[{\"station\":\"invented.1\"}]}"), ("Name", "one", "two"));
+
+        var result = HistoryProtection.Redact(nameof(SurveyModel), changes, governingHidden: true, NoLinkHidden, associationHidden: false, mayWriteSubject: true, peopleHidden: false, memberHidden: NoMemberHidden);
+
+        result.Changes.ShouldBeNull();
+        result.Redacted.ShouldContain("PlacementControlPoints");
+    }
+
     [Fact]
     public void An_uploads_log_tail_never_reaches_the_timeline_and_the_rest_does_with_the_exact_view()
     {
