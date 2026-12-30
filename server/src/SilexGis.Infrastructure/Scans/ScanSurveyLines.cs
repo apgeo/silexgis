@@ -32,10 +32,42 @@ public enum ScanSurveyObstacle
 /// The stations of this very survey the scan was placed on, by the names the survey's rows hold, and
 /// how far the placing left each from the point it was paired with; empty when it was not.
 /// </param>
+/// <param name="Pairs">
+/// For a survey that may be another than the one the scan was placed on: the pairs, by which a station
+/// of an equal name is told from the station itself. Null when the name alone says it.
+/// </param>
 public sealed record ScanSurveyFrame(
     ScanPlacement Placement,
     (double X, double Y, double Z) TilesZero,
-    IReadOnlyDictionary<string, double> Fitted);
+    IReadOnlyDictionary<string, double> Fitted,
+    IReadOnlyList<ScanControlRecordPair>? Pairs = null)
+{
+    /// <summary>
+    /// A station moved further than this since the scan was placed on it is no longer near rock because
+    /// of the placing: what it is measured at says something.
+    /// </summary>
+    public const double SameStationM = 1;
+
+    /// <summary>
+    /// How far the placing left this station from the point it was paired with, or null when the scan
+    /// was not placed on it. A name is not enough where <see cref="Pairs"/> are given: stations of
+    /// another part of the cave, or of another project, are often numbered alike.
+    /// </summary>
+    /// <param name="name">Its name.</param>
+    /// <param name="x">Where it is, in the tiles' metres.</param>
+    /// <param name="y">The same.</param>
+    /// <param name="z">The same.</param>
+    public double? ResidualOf(string name, double x, double y, double z)
+    {
+        return Fitted.TryGetValue(name, out var residual)
+            && (Pairs is null || Pairs.Any(p => p.Station == name && Away(p) <= p.DistanceM + SameStationM))
+                ? residual
+                : null;
+
+        double Away(ScanControlRecordPair p) =>
+            Math.Sqrt(((x - p.ScanX) * (x - p.ScanX)) + ((y - p.ScanY) * (y - p.ScanY)) + ((z - p.ScanZ) * (z - p.ScanZ)));
+    }
+}
 
 /// <summary>What a scan that was placed on a survey's stations was placed on.</summary>
 /// <param name="Record">The pairs; null when what was kept of them cannot be read.</param>
@@ -140,9 +172,9 @@ public static class ScanSurveyLines
     /// repository made, standing where its own coordinate system puts it — or why there is none.
     /// </summary>
     /// <remarks>
-    /// Stations of the names the scan was placed on are told apart whichever survey they were taken
-    /// from: a repository's next version names its stations as its last one did, and counted with the
-    /// others they would make the survey look nearer than it is.
+    /// Stations of the names the scan was placed on, and still where it was placed on them, are told
+    /// apart whichever survey they were taken from: a repository's next version names its stations as
+    /// its last one did, and counted with the others they would make the survey look nearer than it is.
     /// </remarks>
     public static (ScanSurveyFrame? Frame, ScanSurveyObstacle? Obstacle) FrameOfRelease(SurveyModel scan, ScanSurveyFit? fit)
     {
@@ -159,7 +191,7 @@ public static class ScanSurveyLines
 
         return fit?.HeightsRelative == true
             ? (null, ScanSurveyObstacle.HeightsRelative)
-            : (new ScanSurveyFrame(placement, zero, FittedOf(fit?.Record)), null);
+            : (new ScanSurveyFrame(placement, zero, FittedOf(fit?.Record), fit?.Record?.Pairs ?? []), null);
     }
 
     private static Dictionary<string, double> FittedOf(ScanControlRecord? record) =>

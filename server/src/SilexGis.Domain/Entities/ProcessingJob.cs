@@ -332,6 +332,13 @@ public static class ProcessingJobKinds
     public const string ScanComparison = "scan-comparison";
 
     /// <summary>
+    /// The same for the survey of a new release beside a scan its repository names, which nobody asked
+    /// for: under a kind of its own because of when it runs, behind everything somebody waits for —
+    /// the reading of the survey just published among it. Payload and work are the comparison's.
+    /// </summary>
+    public const string ReleaseScanComparison = "release-scan-comparison";
+
+    /// <summary>
     /// Closes survey uploads whose device stopped sending before every file arrived. The files
     /// that did arrive stay archived — they are the caver's. Payload: <c>{}</c>.
     /// </summary>
@@ -529,8 +536,9 @@ public static class ProcessingJobKinds
 
     /// <summary>
     /// The kinds nobody is waiting on, which a worker takes only when no other job of its lane is
-    /// ready: sweeps, backfills, prunes, purges, the integrity check, and the reading and
-    /// converting of stored documents.
+    /// ready: sweeps, backfills, prunes, purges, the integrity check, the reading and converting of
+    /// stored documents, and the comparing of each new release's survey with the scans its
+    /// repository names.
     /// </summary>
     /// <remarks>
     /// A queue taken strictly oldest first put forty uploaded documents' text reading, or a
@@ -546,7 +554,7 @@ public static class ProcessingJobKinds
         DocumentConversion, DocumentConversionBackfill, AccessHistoryPrune, FeatureIntegrityVerify,
         UploadSessionSweep, DocumentPurge, TripPurge, TerrainUploadSweep, SurveyUploadSweep,
         StorageCheck, StorageReport, ActivityLogPrune, PipelineRetention,
-        KarstReferenceBackfill, KarstReferenceReading,
+        KarstReferenceBackfill, KarstReferenceReading, ReleaseScanComparison,
     ];
 
     /// <summary>

@@ -170,6 +170,7 @@ public sealed class JobFailureRecordingTests : IAsyncLifetime, IDisposable, ICla
             // How far apart a scan and a survey are: the row waits as Pending rather than Failed
             // while a retry is coming, and an attempt writes all it found in one statement.
             ProcessingJobKinds.ScanComparison,
+            ProcessingJobKinds.ReleaseScanComparison,
             // Record nothing on a subject: a re-run starts over, and what an attempt wrote is
             // either all saved or none of it.
             ProcessingJobKinds.AccessHistoryPrune,
@@ -243,6 +244,7 @@ public sealed class JobFailureRecordingTests : IAsyncLifetime, IDisposable, ICla
     [InlineData(ProcessingJobKinds.PointCloudPipeline)]
     [InlineData(ProcessingJobKinds.KarstAnalysisRun)]
     [InlineData(ProcessingJobKinds.ScanComparison)]
+    [InlineData(ProcessingJobKinds.ReleaseScanComparison)]
     public void The_kinds_that_hold_their_failure_back_are_the_kinds_that_retry(string kind)
     {
         using var scope = factory.Services.CreateScope();

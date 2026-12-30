@@ -100,13 +100,26 @@ internal static class ScanComparisonRequests
         }
 
         var row = await db.ScanComparisons.Where(c => c.ScanModelId == scan.Id).FirstOrDefaultAsync(ofSurvey, ct);
+        if (row is not null && !await HoldAsync(db, row, ct))
+        {
+            // One nobody had asked for, dropped since for a newer release's.
+            db.Entry(row).State = EntityState.Detached;
+            row = null;
+        }
+
+        if (row is not null)
+        {
+            // Queued by itself for a new release, it would go on waiting behind everybody's jobs.
+            await ScanComparisons.BringForwardAsync(db, row.Id, ct);
+        }
+
         if (row is null)
         {
             row = new ScanComparisonRow { CaveFeatureId = scan.CaveFeatureId, ScanModelId = scan.Id };
             name(row);
             db.ScanComparisons.Add(row);
         }
-        else if (outline is not null && await IsUnderWayAsync(db, row, inputs(outline.Id), ct))
+        else if (outline is not null && await IsUnderWayAsync(db, row, inputs(outline.Id), askedBy, ct))
         {
             await transaction.CommitAsync(ct);
             return new AskedComparison(row, outline.Id, null);
@@ -118,7 +131,7 @@ internal static class ScanComparisonRequests
         row.CreatedAt = clock.GetUtcNow();
         if (outline is not null)
         {
-            ScanComparisons.Queue(db, row.Id);
+            ScanComparisons.Queue(db, row.Id, asked: true);
         }
 
         try
@@ -143,19 +156,34 @@ internal static class ScanComparisonRequests
     }
 
     /// <summary>
+    /// Takes the row, so that of two who ask at once the second sees what the first one wrote, and reads
+    /// it anew; false when it is no longer there.
+    /// </summary>
+    private static async Task<bool> HoldAsync(SilexGisDbContext db, ScanComparisonRow row, CancellationToken ct)
+    {
+        if (await db.ScanComparisons.Where(c => c.Id == row.Id).ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, c => c.Status), ct) == 0)
+        {
+            return false;
+        }
+
+        await db.Entry(row).ReloadAsync(ct);
+        return true;
+    }
+
+    /// <summary>
     /// Whether a job of this comparison waits, or runs on just what it would be asked for now. Each
     /// press of the button would otherwise be a job, and they stand in the queue everybody's jobs
-    /// stand in. The row is held first, so that of two who ask at once the second sees the first one's.
+    /// stand in. The caller holds the row.
     /// </summary>
-    private static async Task<bool> IsUnderWayAsync(SilexGisDbContext db, ScanComparisonRow row, string inputs, CancellationToken ct)
+    private static async Task<bool> IsUnderWayAsync(
+        SilexGisDbContext db, ScanComparisonRow row, string inputs, Guid askedBy, CancellationToken ct)
     {
-        await db.ScanComparisons.Where(c => c.Id == row.Id).ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, c => c.Status), ct);
-        await db.Entry(row).ReloadAsync(ct);
         var jobs = (await ScanComparisons.JobsAsync(db, ct))[row.Id].ToList();
         if (jobs.Contains(ProcessingJobStatus.Queued))
         {
             // One of what it was before may have ended while this one waits: it is waited for all the same.
             row.Status = ScanComparisonStatus.Pending;
+            row.RequestedBy ??= askedBy;
             await db.SaveChangesAsync(ct);
             return true;
         }

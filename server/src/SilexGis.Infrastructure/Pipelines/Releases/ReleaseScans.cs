@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 using SilexGis.Domain.Entities;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Scans;
@@ -22,6 +23,11 @@ namespace SilexGis.Infrastructure.Pipelines.Releases;
 /// push could otherwise start it on any scan of the caves; the comparison then says that the scan is
 /// not prepared, and a person has it done.
 /// </para>
+/// <para>
+/// Nobody waits for these, so their jobs stand behind everybody's, the reading of the survey just
+/// published first of all; and once a newer release is measured, what still waits of the ones before
+/// it is dropped, or they would pile up wherever releases come faster than they are measured.
+/// </para>
 /// </remarks>
 public sealed class ReleaseScans(SilexGisDbContext db, TimeProvider clock, ILogger<ReleaseScans> logger)
 {
@@ -34,7 +40,20 @@ public sealed class ReleaseScans(SilexGisDbContext db, TimeProvider clock, ILogg
         try
         {
             db.ChangeTracker.Clear();
-            if (await QueueAsync(releaseId, ct) is > 0 and var queued)
+            int queued;
+            try
+            {
+                queued = await QueueAsync(releaseId, ct);
+            }
+            catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+            {
+                // Somebody asked for one of them, or another follow-up of the release queued some, since
+                // the look. Looked at again, those are there and the rest is still to be queued.
+                db.ChangeTracker.Clear();
+                queued = await QueueAsync(releaseId, ct);
+            }
+
+            if (queued > 0)
             {
                 logger.LogInformation("Release {ReleaseId} is measured against {Count} scans", releaseId, queued);
             }
@@ -50,7 +69,6 @@ public sealed class ReleaseScans(SilexGisDbContext db, TimeProvider clock, ILogg
     {
         var release = await db.PipelineReleases.AsNoTracking()
             .Where(r => r.Id == releaseId && !r.ArchiveOnly)
-            .Select(r => new { r.Id, r.PipelineProjectId })
             .FirstOrDefaultAsync(ct);
         if (release is null || await ProjectScans.NamedAsync(db, release.PipelineProjectId, ct) is not { Count: > 0 } named)
         {
@@ -70,6 +88,13 @@ public sealed class ReleaseScans(SilexGisDbContext db, TimeProvider clock, ILogg
             .DistinctBy(a => (a.Scan.Id, a.TargetId))
             .Where(a => !standing.Any(s => s.ScanModelId == a.Scan.Id && s.TargetId == a.TargetId))
             .ToList();
+        if (asked.Count == 0)
+        {
+            return 0;
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await ScanComparisons.DropWaitingBeforeAsync(db, release, [.. asked.Select(a => a.TargetId).Distinct()], ct);
         foreach (var (scan, target) in asked)
         {
             var row = new ScanComparisonRow
@@ -81,16 +106,11 @@ public sealed class ReleaseScans(SilexGisDbContext db, TimeProvider clock, ILogg
                 CreatedAt = clock.GetUtcNow(),
             };
             db.ScanComparisons.Add(row);
-            ScanComparisons.Queue(db, row.Id);
+            ScanComparisons.Queue(db, row.Id, asked: false);
         }
 
-        if (asked.Count > 0)
-        {
-            // Two follow-ups of one release at once: the second meets the first one's rows, writes
-            // nothing, and the first one's comparisons are the ones there are.
-            await db.SaveChangesAsync(ct);
-        }
-
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         return asked.Count;
     }
 }
