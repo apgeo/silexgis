@@ -49,6 +49,16 @@ internal static class CaveDeniedDocuments
         public Guid? FeatureId { get; init; }
     }
 
+    /// <summary>A <see cref="Tie"/>, with the layer it goes through when the document hangs on one.</summary>
+    private sealed class HungTie
+    {
+        public Guid DocumentId { get; init; }
+
+        public Guid? FeatureId { get; init; }
+
+        public Guid? LayerId { get; init; }
+    }
+
     private static readonly Dictionary<Guid, AccessAction> None = [];
 
     /// <remarks>
@@ -91,22 +101,25 @@ internal static class CaveDeniedDocuments
         AccessAction DeniedOn(Guid? feature) =>
             feature is { } id && deniedOn.TryGetValue(id, out var denied) ? denied : AccessAction.None;
 
-        Guid[] unread = [.. deniedOn.Where(d => (d.Value & AccessAction.Read) != 0).Select(d => d.Key)];
         var withheld = new Dictionary<Guid, AccessAction>();
-        var candidates = Ties(db, unread, deniedFeatures)
+        var candidates = Ties(db)
             .Where(t => t.FeatureId != null && deniedFeatures.Contains(t.FeatureId.Value))
             .Select(t => t.DocumentId)
             .Distinct()
             .ToList();
         if (candidates.Count > 0)
         {
-            var ties = Ties(db, unread, deniedFeatures)
+            var ties = Ties(db)
                 .Where(t => candidates.Contains(t.DocumentId))
-                .Select(t => new { t.DocumentId, t.FeatureId })
+                .Select(t => new { t.DocumentId, t.FeatureId, t.LayerId })
                 .ToList();
             foreach (var document in ties.GroupBy(t => t.DocumentId))
             {
-                var actions = CaveDenyReach.WithheldOverTies(document.Select(t => DeniedOn(t.FeatureId)));
+                // A layer is one tie however many caves it draws, and denies what any of them denies.
+                var layers = document.Where(t => t.LayerId != null).GroupBy(t => t.LayerId)
+                    .Select(layer => layer.Aggregate(AccessAction.None, (denied, t) => denied | DeniedOn(t.FeatureId)));
+                var actions = CaveDenyReach.WithheldOverTies(
+                    [.. document.Where(t => t.LayerId == null).Select(t => DeniedOn(t.FeatureId)), .. layers]);
                 if (actions != AccessAction.None)
                 {
                     withheld[document.Key] = actions;
@@ -204,9 +217,7 @@ internal static class CaveDeniedDocuments
     /// Every recorded tie of every document, one row each, as one query. It states no tracking
     /// option: both readers project to plain values, which are never tracked.
     /// </summary>
-    /// <param name="unread">Of <paramref name="denied"/>, the features denied for Read.</param>
-    /// <param name="denied">The denied features, by which a layer that draws several caves names one of them.</param>
-    private static IQueryable<Tie> Ties(SilexGisDbContext db, Guid[] unread, Guid[] denied)
+    private static IQueryable<HungTie> Ties(SilexGisDbContext db)
     {
         var versions = db.DocumentVersions.IgnoreQueryFilters();
         var files = db.StoredFiles.IgnoreQueryFilters();
@@ -234,22 +245,19 @@ internal static class CaveDeniedDocuments
             select new Tie { DocumentId = a.DocumentId, FeatureId = a.FeatureId };
 
         // Hung on a layer or a map sheet: of the cave that one is of, or a tie elsewhere when it
-        // is of none. A layer a repository wrote draws every cave its builds covered, so it is of a
-        // denied one as soon as one of them is, whichever it is tied to; one denied for Read counts
-        // before one denied for something else.
+        // is of none. A layer a repository wrote draws every cave its builds covered, whichever it is
+        // tied to: a row for each of them, and all of them together are one tie.
         var onLayers =
             from a in attachments
             where a.EntityType == AttachedEntityType.Geofile
             join g in db.Geofiles.IgnoreQueryFilters() on a.EntityId equals (Guid?)g.Id
-            select new Tie
-            {
-                DocumentId = a.DocumentId,
-                FeatureId = g.BuildCaves == null || (g.CaveFeatureId != null && unread.Contains(g.CaveFeatureId.Value))
-                    ? g.CaveFeatureId
-                    : g.BuildCaves.Where(c => unread.Contains(c)).Select(c => (Guid?)c).FirstOrDefault()
-                        ?? g.BuildCaves.Where(c => denied.Contains(c)).Select(c => (Guid?)c).FirstOrDefault()
-                        ?? g.CaveFeatureId,
-            };
+            select new HungTie { DocumentId = a.DocumentId, FeatureId = g.CaveFeatureId, LayerId = g.Id };
+        var onDrawnCaves =
+            from a in attachments
+            where a.EntityType == AttachedEntityType.Geofile
+            join g in db.Geofiles.IgnoreQueryFilters() on a.EntityId equals (Guid?)g.Id
+            from cave in g.BuildCaves!
+            select new HungTie { DocumentId = a.DocumentId, FeatureId = cave, LayerId = g.Id };
 
         var onMaps =
             from a in attachments
@@ -337,7 +345,6 @@ internal static class CaveDeniedDocuments
             select new Tie { DocumentId = v.DocumentId, FeatureId = u.CaveFeatureId };
 
         return attached
-            .Concat(onLayers)
             .Concat(onMaps)
             .Concat(onRecordings)
             .Concat(onScans)
@@ -349,6 +356,9 @@ internal static class CaveDeniedDocuments
             .Concat(convertedFiles)
             .Concat(byBatch)
             .Concat(uploadFiles)
-            .Concat(artefacts);
+            .Concat(artefacts)
+            .Select(t => new HungTie { DocumentId = t.DocumentId, FeatureId = t.FeatureId, LayerId = null })
+            .Concat(onLayers)
+            .Concat(onDrawnCaves);
     }
 }
