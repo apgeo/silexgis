@@ -62,13 +62,16 @@ public sealed class ReleaseSurveyReader(
 
             try
             {
-                CaveModel model;
+                var bytes = new byte[file.SizeBytes];
                 await using (var stream = store.OpenRead(file.Sha256))
-                using (var bytes = new MemoryStream((int)file.SizeBytes))
                 {
-                    await stream.CopyToAsync(bytes, ct);
-                    model = CaveModelReader.Read(bytes.ToArray(), Path.GetFileName(file.Path));
+                    await stream.ReadExactlyAsync(bytes, ct);
                 }
+
+                // What reads a model does not look at the token. It is waited for only as long as the
+                // caller has time: one made to be read slowly holds up itself and nobody else.
+                var name = Path.GetFileName(file.Path);
+                var model = await Task.Run(() => CaveModelReader.Read(bytes, name), CancellationToken.None).WaitAsync(ct);
 
                 // An extended elevation is a drawing, and a model without a passage says nothing.
                 if (model.IsExtendedElevation || ReleaseFigures.OfPassages(model) is null)
@@ -79,7 +82,9 @@ public sealed class ReleaseSurveyReader(
                 // Placed as the published version would be. One that names no coordinate system would
                 // be put at the cave's own point, which is a guess and no place to measure from.
                 return (EpsgOf(figures, targetId) ?? SurveyPlacement.EpsgFrom(model.CoordinateSystem)) is { } epsg
-                    ? new ReleaseSurvey(extractor.Extract(model, Guid.Empty, new SurveySourceDeclaration(epsg, null, null, 0)), null)
+                    ? new ReleaseSurvey(
+                        await Task.Run(() => extractor.Extract(model, Guid.Empty, new SurveySourceDeclaration(epsg, null, null, 0)), CancellationToken.None).WaitAsync(ct),
+                        null)
                     : new ReleaseSurvey(null, ScanComparisonRefusals.SurveyNotPlaced);
             }
             catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
@@ -91,7 +96,7 @@ public sealed class ReleaseSurveyReader(
                 logger.LogWarning("The model {Sha256} of a release could not be placed: {ExceptionType}", file.Sha256, e.GetType().Name);
                 return new ReleaseSurvey(null, ScanComparisonRefusals.SurveyUnreadable);
             }
-            catch (CaveFileFormatException e)
+            catch (Exception e) when (e is CaveFileFormatException or EndOfStreamException)
             {
                 logger.LogWarning("The model {Sha256} of a release could not be read: {ExceptionType}", file.Sha256, e.GetType().Name);
                 refusal = ScanComparisonRefusals.SurveyUnreadable;

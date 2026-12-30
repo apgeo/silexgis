@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using SilexGis.Domain.Scans;
+
 namespace SilexGis.Domain.Pipelines;
 
 /// <summary>A scan a definition names, for each release's survey to be measured against.</summary>
@@ -18,5 +20,9 @@ public sealed record PipelineScan(string Id, Guid Scan, string Target, double? W
     /// <summary>The smallest distance worth a warning: the cells scans are compared by are no finer.</summary>
     public const double LeastWarnOverM = 0.05;
 
-    public const double MostWarnOverM = 50;
+    /// <summary>
+    /// The greatest: a station with no scanned rock within this distance is in no figure, so no figure
+    /// is ever over it, and a warning asked for further out would never come.
+    /// </summary>
+    public const double MostWarnOverM = ScanComparison.ReachM;
 }

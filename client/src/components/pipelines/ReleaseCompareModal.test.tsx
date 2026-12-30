@@ -27,7 +27,9 @@ vi.mock('../../api/hooks.ts', async () => {
   };
 });
 
-const measured = (nineOfTenM: number | null) => [{ name: 'old', targetId: 'main', fromFile: true, figures: nineOfTenM === null ? null : { nineOfTenM } }];
+const measured = (nineOfTenM: number | null, age = 'current', covered = 31) => [
+  { name: 'old', targetId: 'main', fromFile: true, age, figures: nineOfTenM === null ? null : { nineOfTenM, covered, stations: 40 } },
+];
 let scans: Record<number, unknown[]> = {};
 
 vi.mock('../../api/hooks/pipelineScans.ts', () => ({
@@ -94,13 +96,27 @@ describe('the comparison of two releases', () => {
   });
 
   it('puts the distances from a scan side by side, and only where both releases have one', () => {
-    scans = { 5: measured(0.42), 3: measured(1.1) };
+    scans = { 5: measured(0.42), 3: measured(1.1, 'current', 12) };
     show();
-    expect(screen.getByTestId('compare-scan-old').textContent).toBe('Scan: nine of ten stations within (old): 0.42 m · 1.1 m');
+    expect(screen.getByTestId('compare-scan-old').textContent).toBe(
+      'Scan: nine of ten stations within (old): 0.42 m (31 of 40 stations have scanned rock near them) · 1.1 m (12 of 40 stations have scanned rock near them)',
+    );
     cleanup();
     scans = { 5: measured(0.42), 3: measured(null) };
     show();
     expect(screen.queryByTestId('compare-scan-old')).toBeNull();
+  });
+
+  it('puts no figure beside another when one is of the scan as it was before, and says whose is', () => {
+    scans = { 5: measured(0.3), 3: measured(2.1, 'scanMoved') };
+    show();
+    expect(screen.getByTestId('compare-scan-old').textContent).toBe(
+      'Scan: nine of ten stations within (old): not set side by side, because the scan was changed since the figure was made: Release 3. Measure it again first.',
+    );
+    cleanup();
+    scans = { 5: measured(0.3, 'scanReplaced'), 3: measured(2.1, 'scanMoved') };
+    show();
+    expect(screen.getByTestId('compare-scan-old').textContent).toContain('Release 5, Release 3');
   });
 
   it('says when the comparison could not be read', () => {

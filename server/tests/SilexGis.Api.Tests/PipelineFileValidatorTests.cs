@@ -632,13 +632,27 @@ public sealed class PipelineFileValidatorTests
     [InlineData("  - id: Old Scan\n    scan: 0193f0c2-1111-7222-8333-444455556666\n", PipelineFile.Schema, 13, 9)]
     [InlineData("  - id: old\n    scan: 0193f0c2-1111-7222-8333-444455556666\n    target: other\n", PipelineFile.TargetUnknown, 15, 13)]
     [InlineData("  - id: old\n    scan: 0193f0c2-1111-7222-8333-444455556666\n    warn-over: 0.01\n", PipelineFile.Schema, 15, 16)]
-    [InlineData("  - id: old\n    scan: 0193f0c2-1111-7222-8333-444455556666\n    warn-over: 51\n", PipelineFile.Schema, 15, 16)]
+    [InlineData("  - id: old\n    scan: 0193f0c2-1111-7222-8333-444455556666\n    warn-over: 6\n", PipelineFile.Schema, 15, 16)]
     [InlineData("  - id: old\n    scan: 0193f0c2-1111-7222-8333-444455556666\n    warn-over: far\n", PipelineFile.Schema, 15, 16)]
     [InlineData("  - id: old\n    scan: 0193f0c2-1111-7222-8333-444455556666\n    file: old.laz\n", PipelineFile.Schema, 15, 5)]
     [InlineData("  - id: old\n    scan: 0193f0c2-1111-7222-8333-444455556666\n    target: main\n  - id: old\n    scan: 0193f0c2-1111-7222-8333-444455556667\n", PipelineFile.ScanTwice, 16, 9)]
     [InlineData("  - id: old\n    scan: 0193f0c2-1111-7222-8333-444455556666\n    target: main\n  - id: new\n    scan: 0193f0c2-1111-7222-8333-444455556666\n", PipelineFile.ScanTwice, 17, 11)]
     public void A_scan_named_wrongly_is_refused_where_it_stands(string scans, string code, int line, int column) =>
         SingleProblem(Example + "scans:\n" + scans, code, line, column);
+
+    /// <summary>Rock further from a station than the comparison looks is no rock of it, so no distance is ever over that.</summary>
+    [Fact]
+    public void A_distance_no_figure_can_be_over_is_refused_with_the_greatest_there_is()
+    {
+        PipelineScan.MostWarnOverM.ShouldBe(SilexGis.Domain.Scans.ScanComparison.ReachM);
+        var limits = JsonNode.Parse(PipelineSchemas.TherionProjectV1)!["$defs"]!["scan"]!["properties"]!["warn-over"]!;
+        limits["maximum"]!.GetValue<double>().ShouldBe(PipelineScan.MostWarnOverM);
+        limits["minimum"]!.GetValue<double>().ShouldBe(PipelineScan.LeastWarnOverM);
+
+        string Over(string metres) => Example + $"scans:\n  - {{ id: old, scan: {Scan}, warn-over: {metres} }}\n";
+        Validate(Over("5")).Definition!.Scans.ShouldHaveSingleItem().WarnOver.ShouldBe(5);
+        Validate(Over("5.1")).Problems.ShouldHaveSingleItem().Message.ShouldContain("from 0.05 to 5");
+    }
 
     [Fact]
     public void Of_several_targets_a_scan_says_whose_it_is()

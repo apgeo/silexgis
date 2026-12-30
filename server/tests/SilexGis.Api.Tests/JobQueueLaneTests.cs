@@ -7,6 +7,7 @@ using SilexGis.Api.Tests.Support;
 using SilexGis.Domain.Entities;
 using SilexGis.Infrastructure.Jobs;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Scans;
 
 namespace SilexGis.Api.Tests;
 
@@ -80,6 +81,36 @@ public sealed class JobQueueLaneTests : IDisposable, IClassFixture<PostgresFixtu
                     .ShouldHaveSingleItem($"the lanes that claim {kind}");
             }
         }
+    }
+
+    /// <summary>
+    /// Eight scans may be named, and a release's comparisons are queued before the publication's own
+    /// reading of its model: neither that, nor what a person asked for, waits behind them.
+    /// </summary>
+    [Fact]
+    public async Task What_nobody_asked_for_of_a_release_is_measured_after_everything_somebody_waits_for()
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await AloneInTheQueueAsync(db);
+        for (var i = 0; i < 8; i++)
+        {
+            ScanComparisons.Queue(db, Guid.CreateVersion7(), asked: false);
+            await db.SaveChangesAsync();
+        }
+
+        var reading = Queued(ProcessingJobKinds.SurveyGraph);
+        db.ProcessingJobs.Add(reading);
+        await db.SaveChangesAsync();
+        ScanComparisons.Queue(db, Guid.CreateVersion7(), asked: true);
+        await db.SaveChangesAsync();
+        var asked = await db.ProcessingJobs.SingleAsync(j => j.Kind == ProcessingJobKinds.ScanComparison && j.Status == ProcessingJobStatus.Queued);
+
+        (await JobsSql.ClaimNextAsync(db, JobLane.General, Lease, CancellationToken.None)).ShouldBe(reading.Id);
+        (await JobsSql.ClaimNextAsync(db, JobLane.General, Lease, CancellationToken.None)).ShouldBe(asked.Id);
+        var next = await JobsSql.ClaimNextAsync(db, JobLane.General, Lease, CancellationToken.None);
+        (await db.ProcessingJobs.AsNoTracking().SingleAsync(j => j.Id == next)).Kind.ShouldBe(ProcessingJobKinds.ReleaseScanComparison);
     }
 
     [Fact]

@@ -89,6 +89,7 @@ public sealed class PipelineReleaseScanTests(PostgresFixture postgres) : IAsyncL
 
         // By itself: the scan is not prepared, which is said, and the worker is not asked for anything.
         await FollowUpAsync(release);
+        (await QueuedKindsAsync()).ShouldBe([ProcessingJobKinds.ReleaseScanComparison]);
         await RunComparisonsAsync();
         var line = await LineAsync(release);
         line.GetProperty("status").GetString().ShouldBe("refused");
@@ -155,24 +156,31 @@ public sealed class PipelineReleaseScanTests(PostgresFixture postgres) : IAsyncL
     {
         var (caveId, uploadId, scanId, linkId) = await ReadyAsync();
 
-        // A survey fixed to no known place: said before anybody waits for the scan to be prepared.
-        var nowhere = await ReleaseAsync(linkId, caveId, Model(Stations), epsg: null);
-        await FollowUpAsync(nowhere);
+        // Of a scan nobody has prepared that is all there is to say, and the survey is not opened for it.
+        var unread = await ReleaseAsync(linkId, caveId, Model([.. Stations.Select(s => s with { Y = s.Y + 2 })]));
+        await LoseFilesAsync(unread);
+        await FollowUpAsync(unread);
         await RunComparisonsAsync();
-        (await LineAsync(nowhere)).GetProperty("errorCode").GetString().ShouldBe("scan_comparison.survey_not_placed");
+        var before = await LineAsync(unread);
+        before.GetProperty("errorCode").GetString().ShouldBe("scan_comparison.outline_missing");
+        before.GetProperty("age").GetString().ShouldBe("current");
 
         var good = await ReleaseAsync(linkId, caveId, Model(Stations));
         (await AskAsync(good, scanId)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
         await bench.RunAsync(uploadId);
+        await RunComparisonsAsync();
+        (await LineAsync(unread)).GetProperty("age").GetString().ShouldBe("scanReplaced", "the scan is prepared now");
 
+        // Fixed to no known place, not a survey at all, a drawing, thrown away, and elsewhere.
+        var nowhere = await ReleaseAsync(linkId, caveId, Model([.. Stations.Select(s => s with { Y = s.Y + 3 })]), epsg: null);
         var broken = await ReleaseAsync(linkId, caveId, "not a model"u8.ToArray());
         var none = await ReleaseAsync(linkId, caveId, "a drawing"u8.ToArray(), path: "plan.pdf");
         var gone = await ReleaseAsync(linkId, caveId, Model([.. Stations.Select(s => s with { Y = s.Y + 1 })]));
-        var sha = await bench.ReadAsync(db => db.PipelineReleaseOutputs.Where(o => o.PipelineReleaseId == gone.Id).Select(o => o.Sha256).SingleAsync());
-        System.IO.File.Delete(bench.Factory.Services.GetRequiredService<PipelineArtefactStore>().BlobPath(sha));
+        await LoseFilesAsync(gone);
         var far = await ReleaseAsync(linkId, caveId, Model([.. Stations.Select(s => s with { X = s.X + 5000 })]));
         foreach (var (release, code) in new[]
         {
+            (nowhere, "scan_comparison.survey_not_placed"),
             (broken, "scan_comparison.survey_unreadable"),
             (none, "scan_comparison.no_survey"),
             (gone, "scan_comparison.survey_gone"),
@@ -186,7 +194,52 @@ public sealed class PipelineReleaseScanTests(PostgresFixture postgres) : IAsyncL
             line.GetProperty("errorCode").GetString().ShouldBe(code);
             line.GetProperty("figures").ValueKind.ShouldBe(JsonValueKind.Null);
             line.GetProperty("warned").GetBoolean().ShouldBeFalse();
+            line.GetProperty("age").GetString().ShouldBe("current");
         }
+
+        // Of a scan placed elsewhere the last may no longer hold; what is wrong with a survey itself does.
+        await bench.PlaceAsync(scanId, Truth with { HeadingDeg = 41 });
+        (await LineAsync(far)).GetProperty("age").GetString().ShouldBe("scanMoved");
+        (await LineAsync(nowhere)).GetProperty("age").GetString().ShouldBe("current");
+    }
+
+    /// <summary>
+    /// Nobody waits for what a release is measured at by itself; whoever asks for it does, and a newer
+    /// release takes the place of those that still wait.
+    /// </summary>
+    [Fact]
+    public async Task What_waits_unasked_goes_forward_when_somebody_asks_and_goes_away_for_a_newer_release()
+    {
+        var (caveId, uploadId, scanId, linkId) = await ReadyAsync();
+        var first = await ReleaseAsync(linkId, caveId, Model(Stations));
+        (await AskAsync(first, scanId)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        await bench.RunAsync(uploadId);
+        await RunComparisonsAsync();
+
+        var releases = new List<PipelineRelease>();
+        for (var i = 1; i <= 2; i++)
+        {
+            releases.Add(await ReleaseAsync(linkId, caveId, Model([.. Stations.Select(s => s with { Y = s.Y + (i / 10.0) })])));
+            await FollowUpAsync(releases[^1]);
+            if (i == 1)
+            {
+                // Asked for while it waits: the one job there is, among everybody's now.
+                (await QueuedKindsAsync()).ShouldBe([ProcessingJobKinds.ReleaseScanComparison]);
+                (await AskAsync(releases[0], scanId)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+                (await QueuedKindsAsync()).ShouldBe([ProcessingJobKinds.ScanComparison]);
+            }
+        }
+
+        // The first was asked for and stays; the second was not, and the third takes its place.
+        (await QueuedKindsAsync()).ShouldBe([ProcessingJobKinds.ScanComparison, ProcessingJobKinds.ReleaseScanComparison]);
+        var newest = await ReleaseAsync(linkId, caveId, Model([.. Stations.Select(s => s with { Y = s.Y + 0.3 })]));
+        await FollowUpAsync(newest);
+        (await QueuedKindsAsync()).ShouldBe([ProcessingJobKinds.ScanComparison, ProcessingJobKinds.ReleaseScanComparison]);
+        await RunComparisonsAsync();
+        (await LineAsync(releases[0])).GetProperty("status").GetString().ShouldBe("done");
+        (await LineAsync(releases[1])).GetProperty("status").ValueKind.ShouldBe(JsonValueKind.Null, "never measured, and the page offers to");
+        (await LineAsync(newest)).GetProperty("status").GetString().ShouldBe("done");
+        (await LineAsync(first)).GetProperty("status").GetString().ShouldBe("done");
     }
 
     [Fact]
@@ -202,6 +255,9 @@ public sealed class PipelineReleaseScanTests(PostgresFixture postgres) : IAsyncL
         await FollowUpAsync(release);
         await RunComparisonsAsync();
         (await LineAsync(release)).GetProperty("errorCode").GetString().ShouldBe("scan_comparison.not_placed");
+        (await LineAsync(release)).GetProperty("age").GetString().ShouldBe("current");
+        await bench.PlaceAsync(scanId, Truth);
+        (await LineAsync(release)).GetProperty("age").GetString().ShouldBe("scanMoved", "it has a place now");
 
         // Only what the release has, of what the repository names, and a target that is said.
         (await AskAsync(release, scanId, target: "second")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
@@ -255,7 +311,19 @@ public sealed class PipelineReleaseScanTests(PostgresFixture postgres) : IAsyncL
         var figures = (await LineAsync(release)).GetProperty("figures");
         figures.GetProperty("stations").GetInt32().ShouldBe(1);
         figures.GetProperty("fittedStations").GetInt32().ShouldBe(3);
+        figures.GetProperty("placedOnStations").GetInt32().ShouldBe(3);
         figures.GetProperty("worstStation").GetString().ShouldBe("quiet.2");
+
+        // One surveyed anew half a metre off is still the same station; one of an equal name five metres
+        // off is not, and one under another name cannot be known.
+        var next = await ReleaseAsync(linkId, caveId, Model(
+            [Stations[0] with { X = 5.5 }, Stations[1], Stations[2] with { X = 45 }, Stations[3] with { Name = "quiet.four" }]));
+        await FollowUpAsync(next);
+        await RunComparisonsAsync();
+        figures = (await LineAsync(next)).GetProperty("figures");
+        figures.GetProperty("stations").GetInt32().ShouldBe(3);
+        figures.GetProperty("fittedStations").GetInt32().ShouldBe(1);
+        figures.GetProperty("placedOnStations").GetInt32().ShouldBe(3);
     }
 
     // ---- helpers ----
@@ -386,9 +454,21 @@ public sealed class PipelineReleaseScanTests(PostgresFixture postgres) : IAsyncL
         await QueuedJob.RunAsync(bench.Factory.Services, jobId);
     }
 
-    private Task<List<long>> QueuedComparisonsAsync() => bench.ReadAsync(db => db.ProcessingJobs
-        .Where(j => j.Kind == ProcessingJobKinds.ScanComparison && j.Status == ProcessingJobStatus.Queued)
-        .OrderBy(j => j.Id).Select(j => j.Id).ToListAsync());
+    /// <summary>The files a release's row names are no longer in the store.</summary>
+    private async Task LoseFilesAsync(PipelineRelease release)
+    {
+        var sha = await bench.ReadAsync(db => db.PipelineReleaseOutputs.Where(o => o.PipelineReleaseId == release.Id).Select(o => o.Sha256).SingleAsync());
+        System.IO.File.Delete(bench.Factory.Services.GetRequiredService<PipelineArtefactStore>().BlobPath(sha));
+    }
+
+    private Task<List<ProcessingJob>> QueuedAsync() => bench.ReadAsync(db => db.ProcessingJobs.AsNoTracking()
+        .Where(j => (j.Kind == ProcessingJobKinds.ScanComparison || j.Kind == ProcessingJobKinds.ReleaseScanComparison)
+            && j.Status == ProcessingJobStatus.Queued)
+        .OrderBy(j => j.Id).ToListAsync());
+
+    private async Task<List<string>> QueuedKindsAsync() => [.. (await QueuedAsync()).Select(j => j.Kind)];
+
+    private async Task<List<long>> QueuedComparisonsAsync() => [.. (await QueuedAsync()).Select(j => j.Id)];
 
     private async Task RunComparisonsAsync()
     {

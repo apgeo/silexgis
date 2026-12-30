@@ -63,7 +63,7 @@ public class ScanComparisonRow
     /// </summary>
     public Guid? OutlineArtifactId { get; set; }
 
-    /// <summary>Of the scan's placement and its tiles' zero point, when the figures were made.</summary>
+    /// <summary>Of the scan's placement and its tiles' zero point, when the figures were made, or the refusal; null where it had none.</summary>
     public string? PlacementHash { get; set; }
 
     /// <summary>Of the line plot's file and of everything that places it, when the figures were made.</summary>
@@ -86,6 +86,7 @@ public class ScanComparisonRow
     /// <summary>The stations near scanned rock (<see cref="Scans.ScanComparisonDistance"/>), the furthest from it first, as JSON.</summary>
     public string? Stations { get; set; }
 
+    /// <summary>Who asked for it; null for a release's that nobody asked for.</summary>
     public Guid? RequestedBy { get; set; }
 
     /// <summary>When it was last asked for.</summary>

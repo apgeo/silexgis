@@ -857,27 +857,27 @@ public sealed partial class PipelineEngine(
             return null;
         }
 
-        // Whom the link tells and what its surveys are held against is what its newest definition
-        // names, so a build of its own branch that says what the branch has now writes them; a trial,
-        // or a retry of the commit it was asked for, says nothing new of the branch. Neither allows
-        // anything: an address is allowed by a person, and naming a scan opens it to nobody.
-        if (!run.IsTrial
-            && string.Equals(run.Ref, GitRemote.RefOf(project.Branch), StringComparison.Ordinal)
-            && !(run.Trigger == PipelineTrigger.Retry && string.Equals(asked, run.CommitSha, StringComparison.Ordinal)))
-        {
-            if (planned.Wiring is { } wiring)
-            {
-                LinkWiring.Planned(db, project, wiring.Build, wiring.Publish);
-            }
-
-            if (planned.Scans is { } scans)
-            {
-                await ProjectScans.PlannedAsync(db, project, scans, ct);
-            }
-        }
-
         try
         {
+            // Whom the link tells and what its surveys are held against is what its newest definition
+            // names, so a build of its own branch that says what the branch has now writes them; a trial,
+            // or a retry of the commit it was asked for, says nothing new of the branch. Neither allows
+            // anything: an address is allowed by a person, and naming a scan opens it to nobody.
+            if (!run.IsTrial
+                && string.Equals(run.Ref, GitRemote.RefOf(project.Branch), StringComparison.Ordinal)
+                && !(run.Trigger == PipelineTrigger.Retry && string.Equals(asked, run.CommitSha, StringComparison.Ordinal)))
+            {
+                if (planned.Wiring is { } wiring)
+                {
+                    LinkWiring.Planned(db, project, wiring.Build, wiring.Publish);
+                }
+
+                if (planned.Scans is { } scans)
+                {
+                    await ProjectScans.PlannedAsync(db, project, scans, ct);
+                }
+            }
+
             await StorePlanAsync(run, project, plan, steps, asked, ct);
         }
         catch (Exception e) when (!(e is OperationCanceledException && ct.IsCancellationRequested) && (finalAttempt || !JobRetry.IsPassing(e)))

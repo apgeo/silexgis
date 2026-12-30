@@ -70,6 +70,12 @@ public sealed record ScanComparisonFigures
     public IReadOnlyList<ScanComparisonFitted> Fitted { get; init; } = [];
 
     /// <summary>
+    /// How many stations the scan was placed on. More than <see cref="Fitted"/> holds when this survey
+    /// has some of them under another name, or elsewhere; null in figures made before it was kept.
+    /// </summary>
+    public int? PlacedOn { get; init; }
+
+    /// <summary>
     /// How much higher than the survey the scan lies, in metres, when nearly every station is off by
     /// nearly the same height; null otherwise. A hint at two kinds of height, not a finding.
     /// </summary>
@@ -121,6 +127,11 @@ public static class ScanComparisonRefusals
 
     /// <summary>The files of the build are no longer kept.</summary>
     public const string SurveyGone = "scan_comparison.survey_gone";
+
+    /// <summary>
+    /// Whether the reason lies in the survey alone, so that it holds whatever is done with the scan.
+    /// </summary>
+    public static bool IsOfTheSurvey(string? code) => code is NoSurvey or TooLarge or SurveyNotPlaced or SurveyUnreadable or SurveyGone;
 }
 
 /// <summary>

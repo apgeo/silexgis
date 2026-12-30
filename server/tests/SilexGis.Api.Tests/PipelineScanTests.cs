@@ -232,6 +232,32 @@ public sealed class PipelineScanTests(PostgresFixture postgres) : IAsyncLifetime
         (await World["placer"].Client.GetAsync(OfRelease(linkId, release.Number))).StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
+    /// <summary>What a person typed may say what the scan is of; the file's names are read in the file.</summary>
+    [Fact]
+    public async Task The_name_a_person_gave_a_scan_goes_with_the_scan_or_with_the_right_to_change_it()
+    {
+        var gone = await World.CreateCaveAsync();
+        var (scan, _) = await World.DbAsync(db => ScanRows.AddAsync(db, gone, OwnerId));
+        var release = await world.ReleaseAsync(new MadeUpOutput("main", "atlas", "document", PublishingWorld.Bytes("atlas")));
+        await NameAsync(world.LinkId, fromFile: false, "main", ("the-telling-name", scan), ("seen", await ScanAsync(world.CaveId)));
+        await NameAsync(world.LinkId, ("in-file", Guid.CreateVersion7()));
+        await World.AddAsync("viewer", GlobalRoles.Viewer);
+        await World.GrantOnLinkAsync(world.LinkId, (World["viewer"].Id, "read"));
+
+        foreach (var url in new[] { Scans(world.LinkId), OfRelease(world.LinkId, release.Number) })
+        {
+            async Task<List<string?>> NamesAsync(HttpClient client)
+            {
+                var answer = await client.GetFromJsonAsync<JsonElement>(url);
+                return [.. (answer.ValueKind == JsonValueKind.Array ? answer : answer.GetProperty("named")).EnumerateArray()
+                    .Select(l => l.GetProperty("name").GetString())];
+            }
+
+            (await NamesAsync(World["viewer"].Client)).ShouldBe(["in-file", "seen", null], url);
+            (await NamesAsync(Owner)).ShouldBe(["in-file", "seen", "the-telling-name"], url);
+        }
+    }
+
     [Fact]
     public async Task Every_route_asks_for_a_session()
     {
@@ -302,7 +328,7 @@ public sealed class PipelineScanTests(PostgresFixture postgres) : IAsyncLifetime
         await NameAsync(world.LinkId, ("old", survey));
         await World.DbAsync(db => db.PipelineProjectScans.Where(s => s.PipelineProjectId == world.LinkId)
             .ExecuteUpdateAsync(x => x.SetProperty(s => s.WarnOver, 0.05)));
-        await FiguresAsync(release.Id, world.CaveId, model, nineOfTen: 9);
+        await FiguresAsync(release.Id, world.CaveId, model, nineOfTen: 4.5);
         (await LineAsync(release)).GetProperty("warned").GetBoolean().ShouldBeTrue();
 
         (await PlanAsync(release)).ShouldBe(plan, "what is asked before publishing is what it was");
@@ -341,6 +367,91 @@ public sealed class PipelineScanTests(PostgresFixture postgres) : IAsyncLifetime
         (await broken.RunAsync(publication.Number)).End.ShouldBe(PublishRunEnd.Succeeded);
         (await broken.LiveAsync())["main"].ShouldBe(next.Number);
         (await broken.World.DbAsync(db => db.ScanComparisons.CountAsync(c => c.PipelineReleaseId == next.Id))).ShouldBe(0);
+    }
+
+    /// <summary>What a build's file names is read and written inside what ends a build that cannot be planned.</summary>
+    [Fact]
+    public async Task A_build_whose_scans_cannot_be_kept_ends_as_one_that_could_not_be_planned()
+    {
+        var (repository, linkId, _) = await LinkedAsync();
+        repository.Commit((PipelineDefinition.FileName, File + Named(("old", Guid.CreateVersion7(), 0.5))));
+        var runId = await World.BuildAsync(linkId);
+        await World.DbAsync(db => db.Database.ExecuteSqlRawAsync("ALTER TABLE pipeline_project_scans RENAME TO pipeline_project_scans_away"));
+        try
+        {
+            await World.RunBuildAsync(runId);
+        }
+        finally
+        {
+            await World.DbAsync(db => db.Database.ExecuteSqlRawAsync("ALTER TABLE pipeline_project_scans_away RENAME TO pipeline_project_scans"));
+        }
+
+        var run = await World.DbAsync(db => db.PipelineRuns.AsNoTracking().SingleAsync(r => r.Id == runId));
+        run.Status.ShouldBe(PipelineStatus.Failed);
+        run.ErrorCode.ShouldBe(PipelineFailureSentences.PlanInvalid);
+        run.FinishedAt.ShouldNotBeNull();
+    }
+
+    /// <summary>Somebody asks for one of them between the look and the save.</summary>
+    [Fact]
+    public async Task Of_several_scans_one_that_somebody_asks_for_meanwhile_does_not_keep_the_others_from_being_measured()
+    {
+        var race = new AskedMeanwhile();
+        await using var busy = await PublishingWorld.CreateAsync(
+            postgres.ConnectionString, services => services.ConfigureDbContext<SilexGisDbContext>(o => o.AddInterceptors(race)));
+        var owner = busy.World["owner"].Id;
+        var release = await busy.ReleaseAsync(new MadeUpOutput("main", "atlas", "document", PublishingWorld.Bytes("atlas")));
+        var scans = new List<Guid>();
+        for (var i = 0; i < 3; i++)
+        {
+            var (survey, model) = await busy.World.DbAsync(db => ScanRows.AddAsync(db, busy.CaveId, owner));
+            scans.Add(model);
+            await busy.World.DbAsync(async db =>
+            {
+                db.PipelineProjectScans.Add(new PipelineProjectScan
+                {
+                    PipelineProjectId = busy.LinkId, Name = $"scan-{i}", CaveSurveyId = survey, TargetId = "main", FromFile = true,
+                });
+                await db.SaveChangesAsync();
+            });
+        }
+
+        race.Asked = new ScanComparisonRow
+        {
+            CaveFeatureId = busy.CaveId, ScanModelId = scans[1], PipelineReleaseId = release.Id, TargetId = "main", RequestedBy = owner,
+        };
+        race.Elsewhere = busy.Services;
+        await FollowUpAsync(release.Id, busy);
+
+        var rows = await busy.World.DbAsync(db => db.ScanComparisons.AsNoTracking().Where(c => c.PipelineReleaseId == release.Id).ToListAsync());
+        rows.Select(r => r.ScanModelId).ShouldBe(scans, ignoreOrder: true);
+        rows.Where(r => r.RequestedBy == null).Select(r => r.ScanModelId).ShouldBe([scans[0], scans[2]], ignoreOrder: true);
+        var ids = rows.ConvertAll(r => r.Id.ToString());
+        (await busy.World.DbAsync(db => db.ProcessingJobs.AsNoTracking().Where(j => j.Kind == ProcessingJobKinds.ReleaseScanComparison).ToListAsync()))
+            .Count(j => ids.Exists(id => j.Payload.Contains(id, StringComparison.Ordinal))).ShouldBe(2);
+    }
+
+    /// <summary>Has one comparison asked for just before the first save of others.</summary>
+    private sealed class AskedMeanwhile : SaveChangesInterceptor
+    {
+        public ScanComparisonRow? Asked { get; set; }
+
+        public IServiceProvider? Elsewhere { get; set; }
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (Asked is { } row && eventData.Context!.ChangeTracker.Entries<ScanComparisonRow>().Any())
+            {
+                Asked = null;
+                await using var scope = Elsewhere!.CreateAsyncScope();
+                var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+                db.ScanComparisons.Add(row);
+                await db.SaveChangesAsync(cancellationToken);
+            }
+
+            return result;
+        }
     }
 
     /// <summary>A database that takes no comparison of a scan.</summary>
@@ -401,6 +512,7 @@ public sealed class PipelineScanTests(PostgresFixture postgres) : IAsyncLifetime
         var listed = await viewer.GetFromJsonAsync<JsonElement>(Scans(world.LinkId));
         listed.GetProperty("mayEdit").GetBoolean().ShouldBeFalse();
         listed.GetProperty("targets").GetArrayLength().ShouldBe(0);
+        listed.GetProperty("mostWarnOver").GetDouble().ShouldBe(ScanComparison.ReachM);
         (await AddAsync(world.LinkId, "new", survey, client: viewer)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         var row = (await RowsAsync(world.LinkId)).ShouldHaveSingleItem();
         (await viewer.DeleteAsync($"{Scans(world.LinkId)}/{row.Id}")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
@@ -424,7 +536,7 @@ public sealed class PipelineScanTests(PostgresFixture postgres) : IAsyncLifetime
             await AddAsync(world.LinkId, "old", Guid.Empty),
             await AddAsync(world.LinkId, "old", survey, target: ""),
             await AddAsync(world.LinkId, "old", survey, warnOver: 0),
-            await AddAsync(world.LinkId, "old", survey, warnOver: 51),
+            await AddAsync(world.LinkId, "old", survey, warnOver: 5.1),
         })
         {
             response.StatusCode.ShouldBe(HttpStatusCode.BadRequest, await response.Content.ReadAsStringAsync());

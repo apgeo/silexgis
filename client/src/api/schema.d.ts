@@ -20017,7 +20017,7 @@ export interface components {
             publications: number[];
         };
         PipelineReleaseScanDto: {
-            name: string;
+            name: null | string;
             targetId: string;
             /** Format: double */
             warnOver: null | number;
@@ -20166,7 +20166,7 @@ export interface components {
         PipelineScanDto: {
             /** Format: uuid */
             id: string;
-            name: string;
+            name: null | string;
             targetId: string;
             /** Format: double */
             warnOver: null | number;
@@ -20190,6 +20190,8 @@ export interface components {
             /** Format: int32 */
             legsThrough: null | number;
             /** Format: int32 */
+            placedOnStations: number;
+            /** Format: int32 */
             fittedStations: number;
             /** Format: double */
             heightShiftM: null | number;
@@ -20207,6 +20209,8 @@ export interface components {
             mayEdit: boolean;
             available: components["schemas"]["PipelineScanSourceDto"][];
             targets: string[];
+            /** Format: double */
+            mostWarnOver: number;
         };
         PipelineScanSourceDto: {
             /** Format: uuid */
