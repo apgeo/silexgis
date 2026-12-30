@@ -54,6 +54,7 @@ function clustering(overrides: Partial<RegistryClustering> = {}): RegistryCluste
     iterations: 4,
     converged: true,
     basis: 'Computed over the caves you may read.',
+    basisKind: 'readable',
     ...overrides,
   } as RegistryClustering;
 }

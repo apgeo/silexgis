@@ -167,10 +167,56 @@ public static class PolygonMorphometrySql
             parameters);
     }
 
+    /// <summary>
+    /// The measured shape of outlines that are not features — candidates a search has just found —
+    /// by the same measuring as a recorded polygon's, so that recording one does not change its
+    /// numbers. The rows carry the ids given; the caller vouches for who may see them.
+    /// </summary>
+    /// <param name="outlines">Polygons in the stored system, as well-known binary, one for each id.</param>
+    public static (string Sql, DynamicParameters Parameters) BuildForOutlines(
+        Guid[] ids, byte[][] outlines, int workingSrid)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        ArgumentNullException.ThrowIfNull(outlines);
+        if (ids.Length != outlines.Length)
+        {
+            throw new ArgumentException("One outline for each id.", nameof(outlines));
+        }
+
+        var parameters = new DynamicParameters();
+        parameters.Add("mm_ids", ids);
+        parameters.Add("mm_outlines", outlines);
+        parameters.Add(SridParameter, workingSrid);
+
+        return (
+            Measure(
+                """
+                SELECT o.id, NULL::text AS name, ST_GeomFromWKB(o.wkb, 4326) AS geom
+                            FROM unnest(@mm_ids::uuid[], @mm_outlines::bytea[]) AS o(id, wkb)
+                """,
+                string.Empty),
+            parameters);
+    }
+
     private const string SridParameter = "workingSrid";
 
     private static string Build(
-        string narrowing, string candidateCap, string ordering, string visibleSql, string exactSql)
+        string narrowing, string candidateCap, string ordering, string visibleSql, string exactSql) =>
+        Measure(
+            $"""
+            SELECT f.id, f.name, f.geom
+                                FROM features f
+                                WHERE f.deleted_at IS NULL
+                                  AND f.geom IS NOT NULL
+                                  AND ST_Dimension(f.geom) = 2
+                                  {narrowing}
+                                  AND {visibleSql}
+                                  AND {exactSql}{candidateCap}
+            """,
+            ordering);
+
+    /// <param name="candidates">A query giving <c>id</c>, <c>name</c> and <c>geom</c> of the polygons to measure.</param>
+    private static string Measure(string candidates, string ordering)
     {
         // Materialised on purpose. Inlined — which is the planner's default — the transform is
         // substituted into every column that reads it and the projection runs once per column
@@ -185,14 +231,7 @@ public static class PolygonMorphometrySql
             WITH shape AS MATERIALIZED (
                 SELECT c.id, c.name, {projected} AS g
                 FROM (
-                    SELECT f.id, f.name, f.geom
-                    FROM features f
-                    WHERE f.deleted_at IS NULL
-                      AND f.geom IS NOT NULL
-                      AND ST_Dimension(f.geom) = 2
-                      {narrowing}
-                      AND {visibleSql}
-                      AND {exactSql}{candidateCap}
+                    {candidates}
                 ) c
             ),
             envelope AS MATERIALIZED (

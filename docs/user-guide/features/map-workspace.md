@@ -98,6 +98,12 @@ rock lies between it and the ground above: one colour for passage that reads abo
 same one the cave's own overburden panel gives, read at points along the passage and not
 between them, so a narrow thin place can fall between two readings.
 
+Point at a coloured passage to read its band beside the cursor, for example *25 – 50 m of rock over
+this passage*. It is the band the line is coloured by, not a measurement at that exact spot; for
+the figures, open the cave's overburden panel. Where the passage runs under something with a name,
+such as an area or an entrance, the name comes first and the rock is on the line below. Clicking
+the passage does nothing.
+
 You need permission to read elevation data, as for that panel, and the layer is drawn only for
 caves you may see exactly — a cave you may not place is not drawn and is not counted. A cave
 that was surveyed as a plan with no altitudes is not drawn, nor is passage the elevation model

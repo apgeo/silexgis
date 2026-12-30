@@ -395,12 +395,34 @@ public sealed class ImportCommitService(
     /// <summary>The refusal of an undo of a batch that has been undone already.</summary>
     public const string AlreadyRevertedCode = "import_batch.already_reverted";
 
-    public async Task RevertAsync(ImportBatch batch, Guid userId, CancellationToken ct = default)
+    /// <summary>Takes a whole import back; answers how many of its lines had made a feature that was still to be taken back.</summary>
+    public async Task<int> RevertAsync(ImportBatch batch, Guid userId, CancellationToken ct = default)
     {
         // Taking a batch back is a change set of its own, filed under the batch it takes back, so
         // the batch's timeline ends with its undo.
         changes.Begin(ChangeSource.Undo, batch.Id);
 
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+
+        // Claimed first, in one statement under the row lock: two undos of one batch at once both
+        // read it as not yet undone, and without this both would run — recording every removal
+        // twice and answering both as done. The second waits on the lock, then finds the batch
+        // undone and is refused.
+        var revertedAt = DateTimeOffset.UtcNow;
+        var claimed = await db.ImportBatches
+            .Where(b => b.Id == batch.Id && b.RevertedAt == null)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(b => b.RevertedAt, revertedAt)
+                .SetProperty(b => b.RevertedByUserId, userId), ct);
+        if (claimed == 0)
+        {
+            throw new ImportCommitException(AlreadyRevertedCode, "This import has already been undone.");
+        }
+
+        // The lines are read only now that the claim holds the batch: candidates of a search of the
+        // ground are added to its import one acceptance at a time, and one that was being accepted
+        // when the undo was asked for is in the batch once the claim has waited for it.
+        //
         // Read, never written — and read untracked deliberately. A line is deleted by statement
         // when the position it names goes, which the change tracker cannot see; a tracked copy of
         // such a line is then still sitting there when the trip is removed, and the relationship
@@ -412,7 +434,10 @@ public sealed class ImportCommitService(
             .AsNoTracking()
             .Where(i => i.ImportBatchId == batch.Id)
             .ToListAsync(ct);
-        var items = allItems.Where(i => i.FeatureId != null).ToList();
+
+        // A line taken back by itself earlier is not taken back again: its object may have been
+        // restored since, by somebody who meant to keep it.
+        var items = allItems.Where(i => i.FeatureId != null && i.UndoneAt is null).ToList();
 
         var createdIds = items.Select(i => i.FeatureId!.Value).ToHashSet();
         // A line naming a trip is a line that *created* one. The lines of a device-recording
@@ -437,23 +462,6 @@ public sealed class ImportCommitService(
             .Select(e => e.CaveFeatureId)
             .Distinct()
             .ToListAsync(ct);
-
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-
-        // Claimed first, in one statement under the row lock: two undos of one batch at once both
-        // read it as not yet undone, and without this both would run — recording every removal
-        // twice and answering both as done. The second waits on the lock, then finds the batch
-        // undone and is refused.
-        var revertedAt = DateTimeOffset.UtcNow;
-        var claimed = await db.ImportBatches
-            .Where(b => b.Id == batch.Id && b.RevertedAt == null)
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(b => b.RevertedAt, revertedAt)
-                .SetProperty(b => b.RevertedByUserId, userId), ct);
-        if (claimed == 0)
-        {
-            throw new ImportCommitException(AlreadyRevertedCode, "This import has already been undone.");
-        }
 
         BulkWriteHistory.Updated(
             db,
@@ -566,6 +574,12 @@ public sealed class ImportCommitService(
             await db.Attachments.Where(a => attachmentIds.Contains(a.Id)).ExecuteDeleteAsync(ct);
         }
 
+        // Candidates accepted from a search of the ground go back to the list, to be decided again.
+        if (batch.Source == ImportSource.TerrainSearch)
+        {
+            await TerrainSearches.TerrainCandidateDecisions.ReopenAsync(db, batch.Id, createdIds, ct);
+        }
+
         batch.RevertedAt = DateTimeOffset.UtcNow;
         batch.RevertedByUserId = userId;
         await db.SaveChangesAsync(ct);
@@ -577,6 +591,7 @@ public sealed class ImportCommitService(
 
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+        return items.Count;
     }
 
     /// <summary>

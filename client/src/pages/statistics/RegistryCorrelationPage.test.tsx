@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { App, ConfigProvider } from 'antd';
 import { MemoryRouter } from 'react-router-dom';
 import { ApiError } from '../../api/client.ts';
@@ -8,7 +8,7 @@ import i18n from '../../i18n';
 import { lateRouter } from '../../testLateRouter.ts';
 import en from '../../i18n/locales/en.json';
 
-import type { RegistryCorrelation } from '../../api/hooks.ts';
+import type { RegistryCorrelation, RegistryCorrelationPairs } from '../../api/hooks.ts';
 
 /**
  * The relationship page, checked on the two things it can most easily be wrong about.
@@ -24,17 +24,21 @@ import type { RegistryCorrelation } from '../../api/hooks.ts';
  * that nobody made.
  */
 
-const { correlationSpy, distributionSpy } = vi.hoisted(() => ({
+const { correlationSpy, pairsSpy } = vi.hoisted(() => ({
   correlationSpy: vi.fn(),
-  distributionSpy: vi.fn(),
+  pairsSpy: vi.fn(),
 }));
 
 vi.mock('../../api/hooks.ts', () => ({
   useRegistryCorrelation: (params: unknown) => correlationSpy(params),
-  useRegistryDistribution: (params: unknown) => distributionSpy(params),
+  useRegistryCorrelationPairs: (params: unknown) => pairsSpy(params),
   useCaveTypes: () => ({ data: [{ id: 1, name: 'Cave' }] }),
   useRockTypes: () => ({ data: [{ id: 2, name: 'Limestone' }] }),
+  useRegistryFacets: () => ({ data: undefined }),
 }));
+
+// The area picker asks the search route, which is another screen's subject.
+vi.mock('../../components/selector/ObjectSelector.tsx', () => ({ default: () => null }));
 
 vi.mock('../../api/download.ts', () => ({
   downloadFile: vi.fn(() => Promise.resolve()),
@@ -60,12 +64,24 @@ function fit(overrides: Partial<RegistryCorrelation> = {}): RegistryCorrelation 
   };
 }
 
-/**
- * The ends of the horizontal measurement, as the distribution route answers them — the measure
- * included, because that is what says which fit these ends belong to.
- */
-function range(overrides: Record<string, unknown> = {}) {
-  return { measure: 'surveyedLength', minimum: 10, maximum: 4000, ...overrides };
+/** The caves behind the fit, as their own route answers them, with the pair they belong to. */
+function behind(overrides: Partial<RegistryCorrelationPairs> = {}): RegistryCorrelationPairs {
+  return {
+    x: 'surveyedLength',
+    y: 'depth',
+    logarithmic: true,
+    count: 137,
+    xMinimum: 10,
+    xMaximum: 4000,
+    truncated: false,
+    pairs: [
+      { caveId: '00000000-0000-0000-0000-000000000001', name: 'Invented one', x: 10, y: 3 },
+      { caveId: '00000000-0000-0000-0000-000000000002', name: 'Invented two', x: 4000, y: 90 },
+    ],
+    basis: 'Counted over the caves you may read.',
+    basisKind: 'readable',
+    ...overrides,
+  };
 }
 
 function renderPage() {
@@ -88,7 +104,7 @@ afterEach(() => {
 describe('the registry correlation page', () => {
   it('never shows a slope without the goodness and the count it rests on', async () => {
     correlationSpy.mockReturnValue({ data: fit(), isError: false, error: null });
-    distributionSpy.mockReturnValue({ data: range(), isError: false });
+    pairsSpy.mockReturnValue({ data: behind(), isError: false });
 
     renderPage();
 
@@ -108,7 +124,7 @@ describe('the registry correlation page', () => {
       isError: false,
       error: null,
     });
-    distributionSpy.mockReturnValue({ data: range(), isError: false });
+    pairsSpy.mockReturnValue({ data: behind(), isError: false });
 
     renderPage();
 
@@ -122,28 +138,26 @@ describe('the registry correlation page', () => {
   });
 
   /**
-   * The range is a second question, asked of a slower route, and it can fail on its own. Neither
-   * of those is a fact about the caves — but read as a missing pair of ends they used to be
-   * reported as "the horizontal measurement covers no range in this set", which is a claim about
-   * the registry, shown on the ordinary first paint of every load and permanently if that request
-   * failed.
+   * The caves behind the line are a second answer and can fail on their own. Neither of those is a
+   * fact about the caves, so neither may be shown as "the horizontal measurement covers no range
+   * in this set", which is one.
    */
-  it('does not say the measurement covers no range while the range is still on its way', async () => {
+  it('does not say the measurement covers no range while the caves are still on their way', async () => {
     correlationSpy.mockReturnValue({ data: fit(), isError: false, error: null });
-    distributionSpy.mockReturnValue({ data: undefined, isError: false });
+    pairsSpy.mockReturnValue({ data: undefined, isError: false });
 
     renderPage();
 
     const said = await screen.findByTestId('registry-correlation-absent');
-    expect(said.textContent).toMatch(/has not arrived yet/i);
+    expect(said.textContent).toMatch(/have not arrived yet/i);
     expect(said.textContent).not.toMatch(/covers no range/i);
     // The fit is in hand and every figure it carries is shown: only the drawing waits.
     expect(screen.getByTestId('registry-correlation-slope').textContent).toBe('0.482');
   });
 
-  it('says the range could not be read when the question asking for it failed', async () => {
+  it('says the caves could not be read when the question asking for them failed', async () => {
     correlationSpy.mockReturnValue({ data: fit(), isError: false, error: null });
-    distributionSpy.mockReturnValue({ data: undefined, isError: true });
+    pairsSpy.mockReturnValue({ data: undefined, isError: true });
 
     renderPage();
 
@@ -153,18 +167,51 @@ describe('the registry correlation page', () => {
   });
 
   /**
-   * Both answers are kept while a new one loads, and they do not arrive together. A range left
-   * over from the measurement that was on screen a moment ago, drawn under the new pair's axes,
-   * is a line for one relationship stretched across another one's spread.
+   * Both answers are kept while a new one loads, and they do not arrive together. Caves left over
+   * from the pair that was on screen a moment ago, drawn under the new pair's axes, are another
+   * relationship's points beneath this one's line.
    */
-  it('draws no line across a range belonging to a different measurement', async () => {
+  it('draws no line over caves belonging to a different pair', async () => {
     correlationSpy.mockReturnValue({ data: fit(), isError: false, error: null });
-    distributionSpy.mockReturnValue({ data: range({ measure: 'volume' }), isError: false });
+    pairsSpy.mockReturnValue({ data: behind({ x: 'volume', y: 'area' }), isError: false });
 
     renderPage();
 
     await screen.findByTestId('registry-correlation-absent');
     expect(screen.queryByTestId('chart-registry-correlation')).toBeNull();
+  });
+
+  // The same measurements over a narrower set are the same names and other caves. Only the age of
+  // the two answers tells them apart.
+  it('draws no line over caves of the set that was on screen before', async () => {
+    correlationSpy.mockReturnValue({ data: fit(), isError: false, error: null, isPlaceholderData: false });
+    pairsSpy.mockReturnValue({ data: behind(), isError: false, isPlaceholderData: true });
+
+    renderPage();
+
+    await screen.findByTestId('registry-correlation-absent');
+    expect(screen.queryByTestId('chart-registry-correlation')).toBeNull();
+  });
+
+  it('asks for the caves with the very question the fit was asked with', async () => {
+    correlationSpy.mockReturnValue({ data: fit(), isError: false, error: null });
+    pairsSpy.mockReturnValue({ data: behind(), isError: false });
+
+    renderPage();
+    await screen.findByTestId('chart-registry-correlation');
+
+    expect(pairsSpy.mock.calls.at(-1)?.[0]).toEqual(correlationSpy.mock.calls.at(-1)?.[0]);
+    expect(screen.queryByTestId('registry-correlation-cut')).toBeNull();
+  });
+
+  it('says how many caves are drawn where there are too many to draw', async () => {
+    correlationSpy.mockReturnValue({ data: fit({ count: 9000 }), isError: false, error: null });
+    pairsSpy.mockReturnValue({ data: behind({ count: 9000, truncated: true }), isError: false });
+
+    renderPage();
+
+    const said = await screen.findByTestId('registry-correlation-cut');
+    expect(said.textContent).toContain('2 of the 9000');
   });
 
   // The labels name what was computed, not what is being asked for: while a new pair loads the
@@ -175,7 +222,7 @@ describe('the registry correlation page', () => {
       isError: false,
       error: null,
     });
-    distributionSpy.mockReturnValue({ data: range({ measure: 'volume' }), isError: false });
+    pairsSpy.mockReturnValue({ data: behind({ x: 'volume', y: 'area' }), isError: false });
 
     renderPage();
 
@@ -193,7 +240,7 @@ describe('the registry correlation page', () => {
       error: null,
       isPlaceholderData: true,
     });
-    distributionSpy.mockReturnValue({ data: range(), isError: false });
+    pairsSpy.mockReturnValue({ data: behind(), isError: false });
 
     renderPage();
 
@@ -206,7 +253,7 @@ describe('the registry correlation page', () => {
 
   it('asks for the file with the same question the screen is showing', async () => {
     correlationSpy.mockReturnValue({ data: fit(), isError: false, error: null });
-    distributionSpy.mockReturnValue({ data: range(), isError: false });
+    pairsSpy.mockReturnValue({ data: behind(), isError: false });
 
     renderPage();
     await screen.findByTestId('registry-correlation-export');
@@ -222,7 +269,7 @@ describe('the registry correlation page', () => {
 describe('a failed read of the registry figures', () => {
   it('offers to read again after a dropped connection, and not after a refusal that would only repeat', async () => {
     const refetch = vi.fn();
-    distributionSpy.mockReturnValue({ data: range(), isError: false });
+    pairsSpy.mockReturnValue({ data: behind(), isError: false });
     correlationSpy.mockReturnValue({ data: undefined, isError: true, error: new TypeError('Failed to fetch'), refetch });
     const first = renderPage();
 
@@ -240,9 +287,9 @@ describe('a failed read of the registry figures', () => {
 });
 
 describe('RegistryCorrelationPage while the router is late', () => {
-  it('keeps the region asked for, and the words typed since, when another control is turned', () => {
+  it('keeps the region asked for, and the words typed since, when another control is turned', async () => {
     correlationSpy.mockReturnValue({ data: fit(), isError: false, error: null });
-    distributionSpy.mockReturnValue({ data: range(), isError: false });
+    pairsSpy.mockReturnValue({ data: behind(), isError: false });
     const { LateRouter, written, arrive } = lateRouter('/statistics/correlation');
     render(
       <App>
@@ -255,6 +302,8 @@ describe('RegistryCorrelationPage while the router is late', () => {
 
     fireEvent.change(region(), { target: { value: 'Apuseni' } });
     fireEvent.keyDown(region(), { key: 'Enter', code: 'Enter', keyCode: 13 });
+    // The box answers Enter a moment later, once its list has had its say.
+    await act(async () => {});
     expect(written).toEqual(['/statistics/correlation?region=Apuseni']);
 
     fireEvent.mouseDown(within(screen.getByTestId('registry-correlation-rock-type')).getByRole('combobox'));

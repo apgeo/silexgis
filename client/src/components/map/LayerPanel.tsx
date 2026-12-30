@@ -54,6 +54,7 @@ import { SURFACE_FEATURE_LAYER_ID } from '../../map/featureLayer.ts';
 import { ENTRANCE_HEATMAP_LAYER_ID } from '../../map/heatmapLayer.ts';
 import { KARST_DENSITY_LAYER_ID, type KarstDensityBands, type KarstDensityMode } from '../../map/karstDensityLayer.ts';
 import KarstDensityControls from './KarstDensityControls.tsx';
+import HillshadeDirectionSwitch from './HillshadeDirectionSwitch.tsx';
 import { KARST_INDEX_LAYER_ID } from '../../map/karstIndexLayer.ts';
 import KarstIndexControls from './KarstIndexControls.tsx';
 import { PASSAGE_DEPTH_LAYER_ID } from '../../map/passageDepthLayer.ts';
@@ -128,10 +129,14 @@ interface LayerPanelProps {
   terrainDerivatives: TerrainDerivativeLayerInfo[];
   visibleTerrainDerivativeIds: string[];
   onTerrainDerivativeVisibleChange: (id: string, visible: boolean) => void;
+  /** Draws one picture of the ground in the place of others, as the light-direction switch does. */
+  onTerrainDerivativeSwap: (shownId: string | null, hiddenIds: string[]) => void;
   /** The cave-potential results this reader may read. Optional: a panel shown without them lists none. */
   cavePotentialResults?: CavePotentialResultInfo[];
   visibleCavePotentialIds?: string[];
   onCavePotentialVisibleChange?: (id: string, visible: boolean) => void;
+  /** The list of water-flow runs, drawn under the cave-potential maps. */
+  terrainFlow?: ReactNode;
   /** Fired when a layer's checkbox in the composer tree is toggled. */
   onOverlayVisibilityChanged: (layer: OlLayerBase, visible: boolean) => void;
   /** The photo libraries this installation is pointed at, as this account may see them; empty when none. */
@@ -217,9 +222,11 @@ export default function LayerPanel({
   terrainDerivatives,
   visibleTerrainDerivativeIds,
   onTerrainDerivativeVisibleChange,
+  onTerrainDerivativeSwap,
   cavePotentialResults = [],
   visibleCavePotentialIds = [],
   onCavePotentialVisibleChange,
+  terrainFlow,
   onOverlayVisibilityChanged,
   photoLibraries,
   unconfiguredPhotoLibraries,
@@ -1077,6 +1084,11 @@ export default function LayerPanel({
               })}
             </Typography.Text>
           </div>
+          <HillshadeDirectionSwitch
+            derivatives={terrainDerivatives}
+            visibleIds={visibleTerrainDerivativeIds}
+            onSwap={onTerrainDerivativeSwap}
+          />
           <div
             data-testid="terrain-derivative-list"
             style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 4 }}
@@ -1184,6 +1196,7 @@ export default function LayerPanel({
           </div>
         </>
       )}
+      {terrainFlow}
       {rasters.length > 0 && (
         <>
           <Divider style={{ margin: '12px 0' }} />

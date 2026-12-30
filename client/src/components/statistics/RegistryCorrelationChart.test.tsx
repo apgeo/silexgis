@@ -43,6 +43,26 @@ describe('the registry correlation chart', () => {
     );
   });
 
+  it('draws the caves the line was fitted through, and no point of its own without them', async () => {
+    const line = [[10, 3], [1000, 30]] as const;
+    const chart = (caves?: { name: string | null; x: number; y: number }[]) => (
+      <ConfigProvider theme={buildThemeConfig({ ...DEFAULT_APPEARANCE, theme: 'light' })}>
+        <App>
+          <RegistryCorrelationChart line={line} caves={caves} logarithmic xLabel="x" yLabel="y" />
+        </App>
+      </ConfigProvider>
+    );
+    const { rerender } = render(chart());
+    const frame = await screen.findByTestId('chart-registry-correlation');
+    await waitFor(() => expect(frame.querySelector('svg')).not.toBeNull());
+    // A see-through mark is a cave; nothing else on this chart is one.
+    const caves = () => frame.querySelectorAll('path[fill-opacity="0.45"]').length;
+    expect(caves()).toBe(0);
+
+    rerender(chart([{ name: 'One', x: 20, y: 4 }, { name: null, x: 400, y: 20 }, { name: 'Three', x: 90, y: 9 }]));
+    await waitFor(() => expect(caves()).toBe(3));
+  });
+
   /**
    * The one thing this chart must never do: stand there with axes and no line, which reads as a
    * relationship that is flat rather than as a relationship nobody could fit.

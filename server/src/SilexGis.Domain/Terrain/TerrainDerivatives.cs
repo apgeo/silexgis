@@ -18,13 +18,12 @@ namespace SilexGis.Domain.Terrain;
 /// or in a container of its own), and is offered only where that program is available.
 /// </para>
 /// <para>
-/// The list is deliberately shorter than the list of things a geomorphologist would ask for. Two
-/// families are missing on purpose rather than by oversight: <b>curvature</b>, for which there is no
-/// mode — it is a second-derivative convolution that could be written here, but it would be new
-/// arithmetic with nothing to check it against; and <b>flow direction, accumulation and wetness
-/// index</b>, which are a different body of work entirely. Neither is approximated by anything in
-/// this list, and none of the members below may be relabelled as one of them: a slope map presented
-/// as curvature is a lie the reader has no way to detect.
+/// Two families are missing from it on purpose. <b>Curvature</b> has no mode in the raster library,
+/// and <b>flow accumulation and the wetness index</b> cannot be worked out a raster at a time,
+/// since water crosses from one to the next. Both belong to a water-flow run over one area
+/// (<see cref="TerrainFlowProduct"/>). Neither is approximated by anything in this list, and none
+/// of the members below may be relabelled as one of them: a slope map presented as curvature is a
+/// lie the reader has no way to detect.
 /// </para>
 /// </remarks>
 public enum TerrainDerivative : short

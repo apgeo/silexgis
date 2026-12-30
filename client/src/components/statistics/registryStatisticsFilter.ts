@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { TFunction } from 'i18next';
+
 import type {
   RegistryCategoriesParams,
   RegistryCorrelationParams,
@@ -23,7 +25,7 @@ import type {
  * </p>
  */
 export interface RegistryScope {
-  /** A karst area to count within. Carried from the address; there is no control for it yet. */
+  /** An area feature to count within, by the containment written on the caves. */
   areaId?: string;
   caveTypeId?: number;
   rockTypeId?: number;
@@ -253,10 +255,94 @@ export const RegistryMeasureNames = [
   'volume',
   'area',
   'ramificationIndex',
+  'independentLoops',
+  'passageJunctions',
+  'deadEnds',
+  'loopiness',
+  'connectedness',
+  'meanDegree',
+  'junctionCorrelation',
+  'meanBranchLength',
+  'branchLengthVariation',
+  'lengthEntropy',
+  'orientationEntropy',
   'orientationEntropy3D',
+  'meanTortuosity',
+  'averageShortestPath',
+  'centralPointDominance',
   'fractalDimension',
   'conductanceExponent',
+  'measuredLength',
+  'measuredVerticalExtent',
+  'verticality',
+  'horizontality',
+  'linearity',
+  'medianPassageWidth',
+  'medianPassageHeight',
+  'medianPassageArea',
+  'medianWidthHeightRatio',
 ] as const;
+
+export type RegistryMeasureName = (typeof RegistryMeasureNames)[number];
+
+/** Where a measurement's figure comes from; each has its own heading. */
+export type RegistryMeasureSource = 'record' | 'network' | 'survey';
+
+/**
+ * Where each measurement comes from, which is the heading it stands under in a list of them: typed
+ * into the cave's record, read from the passage network of its survey, or measured along the
+ * survey's legs and between its walls. The last group is only there for a cave the reader may
+ * place exactly, as on the cave's own page.
+ */
+export const RegistryMeasureSources: Record<RegistryMeasureName, RegistryMeasureSource> = {
+  surveyedLength: 'record',
+  estimatedLength: 'record',
+  depth: 'record',
+  positiveDepth: 'record',
+  negativeDepth: 'record',
+  realExtension: 'record',
+  projectedExtension: 'record',
+  volume: 'record',
+  area: 'record',
+  ramificationIndex: 'record',
+  independentLoops: 'network',
+  passageJunctions: 'network',
+  deadEnds: 'network',
+  loopiness: 'network',
+  connectedness: 'network',
+  meanDegree: 'network',
+  junctionCorrelation: 'network',
+  meanBranchLength: 'network',
+  branchLengthVariation: 'network',
+  lengthEntropy: 'network',
+  orientationEntropy: 'network',
+  orientationEntropy3D: 'network',
+  meanTortuosity: 'network',
+  averageShortestPath: 'network',
+  centralPointDominance: 'network',
+  fractalDimension: 'network',
+  conductanceExponent: 'network',
+  measuredLength: 'survey',
+  measuredVerticalExtent: 'survey',
+  verticality: 'survey',
+  horizontality: 'survey',
+  linearity: 'survey',
+  medianPassageWidth: 'survey',
+  medianPassageHeight: 'survey',
+  medianPassageArea: 'survey',
+  medianWidthHeightRatio: 'survey',
+};
+
+/** The measurements as a picker offers them, under the three headings. */
+export function registryMeasureOptions(t: TFunction, exclude?: string) {
+  return (['record', 'network', 'survey'] as const).map((source) => ({
+    label: t(`registryStats.measureSources.${source}`),
+    title: source,
+    options: RegistryMeasureNames.filter(
+      (name) => RegistryMeasureSources[name] === source && name !== exclude,
+    ).map((name) => ({ value: name as string, label: t(`registryStats.measures.${name}`) })),
+  }));
+}
 
 /**
  * A regional breakdown is narrowed by the scope and nothing else: it has no measurement to pick
@@ -343,4 +429,21 @@ export function writeRegistryCategoriesFilter(filter: RegistryCategoriesFilter):
 /** What the comparison route is asked. */
 export function registryCategoriesQuery(filter: RegistryCategoriesFilter): RegistryCategoriesParams {
   return { ...registryScopeQuery(filter), measure: filter.measure, category: filter.category };
+}
+
+/** Most caves one side-by-side comparison holds, mirrored from the server so the picker can stop there. */
+export const MaximumComparedCaves = 12;
+
+/** The caves named in the address, in the order they were chosen and none twice. */
+export function readComparedCaves(params: URLSearchParams): string[] {
+  return [...new Set((params.get('caves') ?? '').split(',').map((id) => id.trim()).filter(Boolean))];
+}
+
+/** Write them back; nothing chosen is a bare address. */
+export function writeComparedCaves(caves: readonly string[]): URLSearchParams {
+  const params = new URLSearchParams();
+  if (caves.length > 0) {
+    params.set('caves', caves.join(','));
+  }
+  return params;
 }

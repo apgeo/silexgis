@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { App } from 'antd';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import type { CaveWrite } from '../../api/hooks.ts';
@@ -263,6 +263,7 @@ describe('what a cave save sends', () => {
       isShowCave: true,
       showCaveLength: 120,
       discoverer: 'An invented caver',
+      allEntrancesRecorded: false,
     };
     caveOnScreen = aCave(stored);
     const view = render(page());
@@ -272,6 +273,26 @@ describe('what a cave save sends', () => {
     await waitFor(() => expect(updateCave).toHaveBeenCalledTimes(1));
     const { body } = updateCave.mock.calls[0][0] as { body: CaveWrite };
     expect(body).toMatchObject(stored);
+  });
+
+  it.each([
+    ['nobody has said', null, 'Yes', true],
+    ['it was yes', true, 'Not stated', null],
+    ['it was not', false, 'No', false],
+  ] as const)('keeps three answers about the recorded entrances, starting where %s', async (_label, stored, press, sent) => {
+    caveOnScreen = aCave({ allEntrancesRecorded: stored });
+    const view = render(page());
+    await waitFor(() => expect(nameInput(view.container)).toHaveValue('Peștera de Test'));
+    fireEvent.click(screen.getByRole('button', { name: /Discovery/ }));
+    const answers = within(screen.getByTestId('cave-all-entrances'));
+    const shown = { null: 'Not stated', true: 'Yes', false: 'No' }[String(stored) as 'null' | 'true' | 'false'];
+    expect(answers.getByRole('radio', { name: shown })).toBeChecked();
+
+    fireEvent.click(answers.getByRole('radio', { name: press }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(updateCave).toHaveBeenCalledTimes(1));
+    const { body } = updateCave.mock.calls[0][0] as { body: CaveWrite };
+    expect(body.allEntrancesRecorded).toBe(sent);
   });
 
   it.each([

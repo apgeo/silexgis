@@ -35,9 +35,22 @@ import type {
   TerrainDerivativeLayerInfo,
   CavePotentialModelInfo,
   CavePotentialResultInfo,
+  TerrainFlowProduct,
+  TerrainFlowResultInfo,
 } from '../api/hooks.ts';
+import type {
+  TerrainCandidate,
+  TerrainCandidateState,
+  TerrainSearchInfo,
+  TerrainSearchKind,
+  TerrainSearchParameters,
+} from '../api/hooks/terrainSearch.ts';
 import type { components } from '../api/schema';
 import { FEATURE_TYPE_GROUP_ORDER } from '../components/map/featureTypeGroups.ts';
+import { COMPASS_POINTS } from '../components/map/hillshadeDirections.ts';
+import type { RegistryTileName } from '../pages/dashboard/RegistryTiles.tsx';
+import type { RegistryMeasureSource } from '../components/statistics/registryStatisticsFilter.ts';
+import { TimelineScopeKinds } from '../components/statistics/registryTimelineFilter.ts';
 import { MOVIE_PRESETS } from '../caveview/movie/moviePresets.ts';
 import { MOVIE_VIEW_DIRECTIONS, MOVIE_VIEW_LAYERS } from '../caveview/movie/movieSettings.ts';
 import type { MovieProgress } from '../caveview/movie/movieRecorder.ts';
@@ -510,12 +523,68 @@ const cavePotentialStatuses: Record<CavePotentialResultInfo['status'], true> = {
   failed: true,
 };
 
+/** Where a water-flow run has got to; the badge beside it is looked up from it. */
+const terrainFlowStatuses: Record<TerrainFlowResultInfo['status'], true> = {
+  queued: true,
+  computing: true,
+  ready: true,
+  failed: true,
+};
+
+/** The pictures of a water-flow run; each is named, and has a legend, by the value sent. */
+const terrainFlowProducts: Record<TerrainFlowProduct, true> = {
+  accumulation: true,
+  wetness: true,
+  planCurvature: true,
+  profileCurvature: true,
+};
+
+/** The registry's charts on the dashboard; each tile's title is looked up from its name. */
+const registryTiles: Record<RegistryTileName, true> = {
+  lengths: true,
+  lengthDepth: true,
+  boxes: true,
+  discoveries: true,
+  trips: true,
+};
+
+/** Where a measurement comes from; the heading over it is looked up from that. */
+const registryMeasureSources: Record<RegistryMeasureSource, true> = {
+  record: true,
+  network: true,
+  survey: true,
+};
+
 /** How a cave-potential model comes by its weights; the method's name is looked up from the value sent. */
 const cavePotentialMethods: Record<CavePotentialModelInfo['method'], true> = {
   directWeights: true,
   pairwiseComparison: true,
   frequencyRatio: true,
   weightsOfEvidence: true,
+};
+
+/** The closed vocabularies of a search of the elevation, each looked up from the value sent. */
+const terrainSearchStatuses: Record<TerrainSearchInfo['status'], true> = {
+  queued: true,
+  computing: true,
+  ready: true,
+  failed: true,
+};
+const terrainSearchKinds: Record<TerrainSearchKind, true> = { depressions: true, entrances: true };
+const terrainCandidateKinds: Record<TerrainCandidate['kind'], true> = { depression: true, pit: true, drop: true };
+const terrainCandidateStates: Record<TerrainCandidateState, true> = {
+  new: true,
+  accepted: true,
+  rejected: true,
+  unsure: true,
+};
+const terrainSearchParameters: Record<keyof TerrainSearchParameters, true> = {
+  minDepthM: true,
+  minAreaM2: true,
+  maxAreaM2: true,
+  minRoundness: true,
+  minSideSteepnessDegrees: true,
+  minDropSteepnessDegrees: true,
 };
 
 /** Why a picture is out of date; the hint under the badge is looked up from the reason sent. */
@@ -832,10 +901,48 @@ describe('i18n locales', () => {
     expect(Object.keys(ro.cavePotential.statuses).sort()).toEqual([...names].sort());
   });
 
+  it('every state and picture of a water-flow run is named and explained in both locales', () => {
+    for (const locale of [en, ro]) {
+      expect(Object.keys(locale.terrainFlow.statuses).sort()).toEqual(Object.keys(terrainFlowStatuses).sort());
+      const products = Object.keys(terrainFlowProducts).sort();
+      expect(Object.keys(locale.terrainFlow.products).sort()).toEqual(products);
+      for (const product of products as TerrainFlowProduct[]) {
+        expect(Object.keys(locale.terrainFlow.legend[product]).sort()).toEqual(['high', 'hint', 'low']);
+      }
+    }
+  });
+
+  it('every chart of the registry on the dashboard is titled in both locales', () => {
+    const names = Object.keys(registryTiles);
+    for (const locale of [en, ro]) {
+      const titles: Record<string, string> = locale.dashboard.registry;
+      expect(names.filter((name) => !titles[name])).toEqual([]);
+    }
+  });
+
+  it('every heading of the measurements and every subject of a timeline is named in both locales', () => {
+    for (const locale of [en, ro]) {
+      expect(Object.keys(locale.registryStats.measureSources).sort()).toEqual(
+        Object.keys(registryMeasureSources).sort(),
+      );
+      expect(Object.keys(locale.registryTimeline.scope).sort()).toEqual([...TimelineScopeKinds].sort());
+    }
+  });
+
   it('every method of a cave-potential model is named in both locales', () => {
     const names = Object.keys(cavePotentialMethods);
     expect(Object.keys(en.cavePotential.methods).sort()).toEqual([...names].sort());
     expect(Object.keys(ro.cavePotential.methods).sort()).toEqual([...names].sort());
+  });
+
+  it('everything a search of the elevation can answer with is named in both locales', () => {
+    for (const { terrainSearch: words } of [en, ro]) {
+      expect(Object.keys(words.statuses).sort()).toEqual(Object.keys(terrainSearchStatuses).sort());
+      expect(Object.keys(words.kinds).sort()).toEqual(Object.keys(terrainSearchKinds).sort());
+      expect(Object.keys(words.candidateKinds).sort()).toEqual(Object.keys(terrainCandidateKinds).sort());
+      expect(Object.keys(words.states).sort()).toEqual(Object.keys(terrainCandidateStates).sort());
+      expect(Object.keys(words.parameters).sort()).toEqual(Object.keys(terrainSearchParameters).sort());
+    }
   });
 
   it('every kind of derived picture, its states and its choices are named in both locales', () => {
@@ -852,6 +959,7 @@ describe('i18n locales', () => {
       [[...SLOPE_UNITS], en.terrain.derivativeForm.slopeUnits, ro.terrain.derivativeForm.slopeUnits],
       [[...RUGGEDNESS_FITS], en.terrain.derivativeForm.ruggednessFits, ro.terrain.derivativeForm.ruggednessFits],
       [Object.keys(colourRampProblems), en.terrain.derivativeForm.rampProblems, ro.terrain.derivativeForm.rampProblems],
+      [[...COMPASS_POINTS], en.terrain.directions.compass, ro.terrain.directions.compass],
     ];
     for (const [names, enNames, roNames] of cases) {
       expect(names.filter((name) => !enNames[name])).toEqual([]);

@@ -13,6 +13,7 @@ import {
   InputNumber,
   Select,
   Space,
+  Tooltip,
   Typography,
 } from 'antd';
 import Button from '../../../components/Button.tsx';
@@ -37,6 +38,7 @@ import {
   DEFAULT_LANDFORM_SKIP,
   DEFAULT_Z_FACTOR,
   DERIVATIVE_BUILD_CHOICES,
+  HILLSHADE_DIRECTIONS,
   HILLSHADE_LIGHTINGS,
   MAX_CONTOUR_INTERVAL,
   MAX_LANDFORM_FLATNESS,
@@ -53,6 +55,7 @@ import {
   colourRampProblem,
   contourIntervalValid,
   defaultDerivativeName,
+  directionName,
   hexToRgb,
   landformSettingsValid,
   readsColourRamp,
@@ -125,6 +128,7 @@ export default function TerrainDerivativeForm({ canExecute }: Props) {
   // the kind, and a form that renders from its own store shows them one keystroke late.
   const [kind, setKind] = useState<TerrainDerivativeKind>('hillshade');
   const [lighting, setLighting] = useState<TerrainHillshadeLighting>('single');
+  const [sendingDirections, setSendingDirections] = useState(false);
 
   const initial: FormValues = {
     terrainBuildId: drawn?.id,
@@ -176,15 +180,11 @@ export default function TerrainDerivativeForm({ canExecute }: Props) {
     setKind(next);
   };
 
-  const send = async (values: FormValues) => {
-    if (!values.terrainBuildId) {
-      message.error(t('terrain.derivativeForm.buildRequired'));
-      return;
-    }
+  const bodyOf = (values: FormValues, terrainBuildId: string): TerrainDerivativeCreate => {
     const chosen = values.derivative;
     const lit = readsLight(chosen);
-    const body: TerrainDerivativeCreate = {
-      terrainBuildId: values.terrainBuildId,
+    return {
+      terrainBuildId,
       derivative: chosen,
       name: values.name.trim(),
       lighting: lit ? values.lighting : null,
@@ -214,11 +214,57 @@ export default function TerrainDerivativeForm({ canExecute }: Props) {
           }))
         : null,
     };
+  };
+
+  const send = async (values: FormValues) => {
+    if (!values.terrainBuildId) {
+      message.error(t('terrain.derivativeForm.buildRequired'));
+      return;
+    }
     try {
-      await request.mutateAsync(body);
+      await request.mutateAsync(bodyOf(values, values.terrainBuildId));
       message.success(t('terrain.derivativeForm.requested'));
     } catch (error) {
       message.error(terrainProblemMessage(error, t));
+    }
+  };
+
+  // Eight ordinary requests, one after another. The server answers a picture it already has with
+  // that picture, so pressing again after a refusal asks only for what is missing.
+  const sendDirections = async () => {
+    let values: FormValues;
+    try {
+      values = await form.validateFields();
+    } catch {
+      // The fields themselves say what is wrong with them.
+      return;
+    }
+    if (!values.terrainBuildId) {
+      return;
+    }
+    const body = bodyOf(values, values.terrainBuildId);
+    const name = values.name.trim();
+    let queued = 0;
+    setSendingDirections(true);
+    try {
+      for (const azimuthDegrees of HILLSHADE_DIRECTIONS) {
+        await request.mutateAsync({ ...body, azimuthDegrees, name: directionName(name, azimuthDegrees) });
+        queued += 1;
+      }
+      message.success(t('terrain.derivativeForm.directionsRequested', { total: queued }));
+    } catch (error) {
+      const reason = terrainProblemMessage(error, t);
+      message.error(
+        queued === 0
+          ? reason
+          : t('terrain.derivativeForm.directionsCutShort', {
+              done: queued,
+              total: HILLSHADE_DIRECTIONS.length,
+              reason,
+            }),
+      );
+    } finally {
+      setSendingDirections(false);
     }
   };
 
@@ -639,16 +685,30 @@ export default function TerrainDerivativeForm({ canExecute }: Props) {
           </Form.Item>
         )}
 
-        <Button
-          type="primary"
-          htmlType="submit"
-          icon={<PictureOutlined />}
-          data-testid="terrain-derivative-submit"
-          loading={request.isPending}
-          disabled={!canExecute || finished.length === 0 || kindUnavailable !== null}
-        >
-          {t('terrain.derivativeForm.submit')}
-        </Button>
+        <Space wrap>
+          <Button
+            type="primary"
+            htmlType="submit"
+            icon={<PictureOutlined />}
+            data-testid="terrain-derivative-submit"
+            loading={request.isPending && !sendingDirections}
+            disabled={!canExecute || finished.length === 0 || kindUnavailable !== null || sendingDirections}
+          >
+            {t('terrain.derivativeForm.submit')}
+          </Button>
+          {readsLight(kind) && lighting === 'single' && (
+            <Tooltip title={t('terrain.derivativeForm.submitDirectionsHint')}>
+              <Button
+                data-testid="terrain-derivative-submit-directions"
+                loading={sendingDirections}
+                disabled={!canExecute || finished.length === 0 || kindUnavailable !== null}
+                onClick={() => void sendDirections()}
+              >
+                {t('terrain.derivativeForm.submitDirections')}
+              </Button>
+            </Tooltip>
+          )}
+        </Space>
       </Form>
     </Card>
   );

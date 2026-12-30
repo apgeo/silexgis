@@ -16,8 +16,8 @@ using SilexGis.Infrastructure.Persistence;
 namespace SilexGis.Infrastructure.Migrations
 {
     [DbContext(typeof(SilexGisDbContext))]
-    [Migration("20261228184257_RemoveParallelHierarchies")]
-    partial class RemoveParallelHierarchies
+    [Migration("20261229030356_CaveDiscoveryYearAndEntrancesRecorded")]
+    partial class CaveDiscoveryYearAndEntrancesRecorded
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -1069,6 +1069,59 @@ namespace SilexGis.Infrastructure.Migrations
                     b.ToTable("album_shares", (string)null);
                 });
 
+            modelBuilder.Entity("SilexGis.Domain.Entities.AnalysisResult", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ComputedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("computed_at");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("fingerprint");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid?>("OtherSubjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("other_subject_id");
+
+                    b.Property<string>("Result")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("result");
+
+                    b.Property<Guid>("SubjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subject_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_analysis_results");
+
+                    b.HasIndex("OtherSubjectId")
+                        .HasDatabaseName("ix_analysis_results_other_subject_id");
+
+                    b.HasIndex("SubjectId")
+                        .HasDatabaseName("ix_analysis_results_subject_id");
+
+                    b.HasIndex("Kind", "SubjectId", "OtherSubjectId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_analysis_results_kind_subjects");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("Kind", "SubjectId", "OtherSubjectId"), false);
+
+                    b.ToTable("analysis_results", (string)null);
+                });
+
             modelBuilder.Entity("SilexGis.Domain.Entities.ApiAccessKey", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1541,6 +1594,10 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<bool?>("AllEntrancesRecorded")
+                        .HasColumnType("boolean")
+                        .HasColumnName("all_entrances_recorded");
+
                     b.Property<decimal?>("Altitude")
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)")
@@ -1578,6 +1635,10 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)")
                         .HasColumnName("discovery_date");
+
+                    b.Property<int?>("DiscoveryYear")
+                        .HasColumnType("integer")
+                        .HasColumnName("discovery_year");
 
                     b.Property<int>("EntranceCount")
                         .HasColumnType("integer")
@@ -4920,6 +4981,106 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasFilter("revoked_at IS NULL");
 
                     b.ToTable("git_tokens", (string)null);
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.Hierarchy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("slug");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_hierarchies");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_hierarchies_name");
+
+                    b.HasIndex("Slug")
+                        .IsUnique()
+                        .HasDatabaseName("ix_hierarchies_slug");
+
+                    b.ToTable("hierarchies", (string)null);
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.HierarchyMembership", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("FeatureId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("feature_id");
+
+                    b.Property<Guid>("HierarchyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("hierarchy_id");
+
+                    b.Property<Guid?>("ParentFeatureId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parent_feature_id");
+
+                    b.Property<string>("Path")
+                        .IsRequired()
+                        .HasColumnType("ltree")
+                        .HasColumnName("path");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_hierarchy_memberships");
+
+                    b.HasIndex("FeatureId")
+                        .HasDatabaseName("ix_hierarchy_memberships_feature_id");
+
+                    b.HasIndex("ParentFeatureId")
+                        .HasDatabaseName("ix_hierarchy_memberships_parent_feature_id");
+
+                    b.HasIndex("Path")
+                        .HasDatabaseName("ix_hierarchy_memberships_path");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Path"), "gist");
+
+                    b.HasIndex("HierarchyId", "FeatureId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_hierarchy_memberships_hierarchy_id_feature_id");
+
+                    b.ToTable("hierarchy_memberships", (string)null);
                 });
 
             modelBuilder.Entity("SilexGis.Domain.Entities.ImportBatch", b =>
@@ -13955,6 +14116,22 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasConstraintName("fk_album_shares_albums_album_id");
                 });
 
+            modelBuilder.Entity("SilexGis.Domain.Entities.AnalysisResult", b =>
+                {
+                    b.HasOne("SilexGis.Domain.Entities.Feature", null)
+                        .WithMany()
+                        .HasForeignKey("OtherSubjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_analysis_results_features_other_subject_id");
+
+                    b.HasOne("SilexGis.Domain.Entities.Feature", null)
+                        .WithMany()
+                        .HasForeignKey("SubjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_analysis_results_features_subject_id");
+                });
+
             modelBuilder.Entity("SilexGis.Domain.Entities.ApiAccessKey", b =>
                 {
                     b.HasOne("SilexGis.Infrastructure.Identity.SilexGisUser", null)
@@ -14771,6 +14948,29 @@ namespace SilexGis.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_git_tokens_git_accounts_user_id");
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.HierarchyMembership", b =>
+                {
+                    b.HasOne("SilexGis.Domain.Entities.Feature", null)
+                        .WithMany()
+                        .HasForeignKey("FeatureId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_hierarchy_memberships_features_feature_id");
+
+                    b.HasOne("SilexGis.Domain.Entities.Hierarchy", null)
+                        .WithMany()
+                        .HasForeignKey("HierarchyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_hierarchy_memberships_hierarchies_hierarchy_id");
+
+                    b.HasOne("SilexGis.Domain.Entities.Feature", null)
+                        .WithMany()
+                        .HasForeignKey("ParentFeatureId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_hierarchy_memberships_features_parent_feature_id");
                 });
 
             modelBuilder.Entity("SilexGis.Domain.Entities.ImportBatch", b =>

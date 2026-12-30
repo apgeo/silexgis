@@ -74,6 +74,8 @@ using SilexGis.Api.Features.SurveyUploads;
 using SilexGis.Api.Features.Tags;
 using SilexGis.Api.Features.Taxonomies;
 using SilexGis.Api.Features.Terrain;
+using SilexGis.Api.Features.TerrainFlow;
+using SilexGis.Api.Features.TerrainSearches;
 using SilexGis.Api.Features.Cavers;
 using SilexGis.Api.Features.CavingGroups;
 using SilexGis.Api.Features.TripLogs;
@@ -253,6 +255,7 @@ try
     builder.Services.AddSingleton<IFileAccessTokenService, FileAccessTokenService>();
     builder.Services.AddSingleton<ITerrainRasterTokenService, TerrainRasterTokenService>();
     builder.Services.AddSingleton<ICavePotentialRasterTokenService, CavePotentialRasterTokenService>();
+    builder.Services.AddSingleton<ITerrainFlowRasterTokenService, TerrainFlowRasterTokenService>();
     builder.Services.AddSingleton<IUnsubscribeTokens, UnsubscribeTokenService>();
     // Its own protection purpose, so a token minted for a picture held in a neighbouring photo
     // library can never be redeemed against this application's own stored files.
@@ -821,6 +824,7 @@ builder.Services.AddScoped<GroupAnnouncementThrottle>();
     api.MapExpeditionRosterRoleEndpoints();
     api.MapTripStatisticsEndpoints();
     api.MapRegistryStatisticsEndpoints();
+    api.MapRegistryTimelineEndpoints();
     api.MapTagEndpoints();
     api.MapAuditEndpoints();
     api.MapActivityLogEndpoints();
@@ -840,6 +844,9 @@ builder.Services.AddScoped<GroupAnnouncementThrottle>();
     api.MapSavedFilterEndpoints();
     api.MapCavePotentialModelEndpoints();
     api.MapCavePotentialResultEndpoints();
+    api.MapTerrainFlowEndpoints();
+    api.MapTerrainCatchmentEndpoints();
+    api.MapTerrainSearchEndpoints();
     api.MapAdminSettingsEndpoints();
     api.MapAdminTemplateEndpoints();
     api.MapTerrainBuildEndpoints();
@@ -875,6 +882,12 @@ builder.Services.AddScoped<GroupAnnouncementThrottle>();
         // only; the fraction the browser draws them at is worked out here, by the one conversion
         // there is, rather than by a copy of it in the migration. Nothing to do on every later start.
         await new PlacePointStore(db).RefreshFramesAsync(null);
+        // The year read off each cave's discovery text, for the caves written before it was kept.
+        if (await SilexGis.Infrastructure.Features.DiscoveryYearBackfill.RunAsync(db) is > 0 and var dated)
+        {
+            Log.Information("Discovery year brought into step with the discovery text of {Count} cave(s)", dated);
+        }
+
         await MapLayerStartup.SeedAsync(app.Environment.ContentRootPath, scope.ServiceProvider, db);
         await TermRuleSeeder.SeedAsync(db);
         // Permission groups must exist before the bootstrap admin joins Full Administrators.

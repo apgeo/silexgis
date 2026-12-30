@@ -97,4 +97,29 @@ public static class SurveyLrudSql
 
         return (sql, parameters);
     }
+
+    /// <summary>
+    /// The width and height of the passage at each station of the one survey model that answers for
+    /// a cave, as a statement to read from inside another one: columns <c>width_m</c> and
+    /// <c>height_m</c>, one row per station.
+    /// </summary>
+    /// <remarks>
+    /// The collapse is the one <see cref="CrossSectionMorphometry.Stations"/> makes, written where
+    /// many caves can be read at once: a mean per wall over the readings that measured that wall,
+    /// and no width or height unless both of its walls were measured. Without an access walk, so
+    /// the statement around it has to join it on the exact-placement fragment.
+    /// </remarks>
+    /// <param name="caveExpression">The cave's id in the statement around this one — a column of it
+    /// or a parameter's name, never a value from outside.</param>
+    public static string PassageSizesOf(string caveExpression) => $"""
+        WITH chosen AS (
+            {SurveySegmentSql.ChosenModel(caveExpression)}
+        )
+        SELECT AVG(l.left_m) + AVG(l.right_m) AS width_m,
+               AVG(l.up_m) + AVG(l.down_m) AS height_m
+        FROM survey_lrud l
+        JOIN chosen ON chosen.model_id = l.survey_model_id
+        WHERE l.station_name <> ''
+        GROUP BY l.station_name
+        """;
 }

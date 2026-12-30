@@ -212,6 +212,74 @@ public class RegistryStatisticsSqlTests
         sql.ShouldContain("LIMIT @rs_limit");
     }
 
+    [Fact]
+    public void A_figure_the_caves_page_closes_to_some_readers_is_joined_on_the_same_rule()
+    {
+        // The rule each measure is held to has to be the one its cave-page panel holds it to. A
+        // figure off the survey's legs or its wall distances is refused there to a reader who may
+        // not place the cave; here the cave stays in the count and reads as unmeasured, which takes
+        // the exact-view rule in the join and not in the filter.
+        const string exactViewMarker = "root.location_protected";
+
+        foreach (var measure in Enum.GetValues<RegistryMeasure>())
+        {
+            var (sql, _) = RegistryStatisticsSql.BuildBounds(Caller, new RegistryStatisticsScope(), measure);
+            sql.Contains(exactViewMarker, StringComparison.Ordinal)
+                .ShouldBe(measure.NeedsPlacement(), measure.ToString());
+
+            if (measure.NeedsPlacement())
+            {
+                sql.LastIndexOf(exactViewMarker, StringComparison.Ordinal).ShouldBeLessThan(
+                    sql.IndexOf("f.deleted_at IS NULL", StringComparison.Ordinal), measure.ToString());
+            }
+        }
+
+        // The other way to leak it would be a new column nobody classified: whatever is read from
+        // the legs or the wall distances is one of the closed ones.
+        Enum.GetValues<RegistryMeasure>()
+            .Where(m => RegistryStatisticsSql.ColumnOf(m).StartsWith("legs.", StringComparison.Ordinal)
+                || RegistryStatisticsSql.ColumnOf(m).StartsWith("size.", StringComparison.Ordinal))
+            .ShouldAllBe(m => m.NeedsPlacement());
+    }
+
+    [Fact]
+    public void Counts_beside_the_region_control_are_over_the_caves_that_may_be_placed()
+    {
+        const string exactViewMarker = "root.location_protected";
+        var scope = new RegistryStatisticsScope();
+
+        RegistryStatisticsSql.BuildRegionFacet(Caller, scope).Sql.ShouldContain(exactViewMarker);
+
+        // A cave type says nothing about where a cave is, so its count is over every readable cave
+        // until an area makes the whole question one about places.
+        RegistryStatisticsSql.BuildCategoryFacet(Caller, scope, RegistryCategory.CaveType).Sql
+            .ShouldNotContain(exactViewMarker);
+        RegistryStatisticsSql.BuildCategoryFacet(
+                Caller, scope with { AreaId = AreaId }, RegistryCategory.CaveType).Sql
+            .ShouldContain(exactViewMarker);
+    }
+
+    [Fact]
+    public void A_cut_list_keeps_neither_the_smallest_caves_nor_the_oldest()
+    {
+        var scope = new RegistryStatisticsScope();
+        var sample = RegistryStatisticsSql.BuildSample(
+            Caller, scope, RegistryMeasure.SurveyedLength, 100).Sql;
+        var pairs = RegistryStatisticsSql.BuildCorrelationPairs(
+            Caller, scope, RegistryMeasure.SurveyedLength, RegistryMeasure.Depth, false, 100).Sql;
+
+        foreach (var sql in new[] { sample, pairs })
+        {
+            sql.ShouldContain("ORDER BY md5(f.id::text), f.id");
+            sql.ShouldContain("LIMIT @rs_limit");
+        }
+
+        // Cut first and put in order afterwards. The other way round the limit removes the longest
+        // caves, which are the only ones the tail fit is about.
+        sample.IndexOf("LIMIT @rs_limit", StringComparison.Ordinal)
+            .ShouldBeLessThan(sample.IndexOf("ORDER BY sample.value", StringComparison.Ordinal));
+    }
+
     private static IEnumerable<(string Name, string Sql)> EveryStatement(
         RegistryStatisticsScope scope)
     {
@@ -225,7 +293,16 @@ public class RegistryStatisticsSqlTests
             Caller, scope, RegistryMeasure.SurveyedLength, RegistryMeasure.Depth, true).Sql);
         yield return ("regions", RegistryStatisticsSql.BuildRegionBreakdown(Caller, scope).Sql);
         yield return ("sample", RegistryStatisticsSql.BuildSample(
-            Caller, scope, RegistryMeasure.SurveyedLength).Sql);
+            Caller, scope, RegistryMeasure.SurveyedLength, 100).Sql);
+        yield return ("pairs", RegistryStatisticsSql.BuildCorrelationPairs(
+            Caller, scope, RegistryMeasure.SurveyedLength, RegistryMeasure.Depth, true, 100).Sql);
+        yield return ("cave types", RegistryStatisticsSql.BuildCategoryFacet(
+            Caller, scope, RegistryCategory.CaveType).Sql);
+        yield return ("rock types", RegistryStatisticsSql.BuildCategoryFacet(
+            Caller, scope, RegistryCategory.RockType).Sql);
+        yield return ("region counts", RegistryStatisticsSql.BuildRegionFacet(Caller, scope).Sql);
+        yield return ("compared caves", RegistryStatisticsSql.BuildComparedCaves(
+            Caller, [Guid.NewGuid()], Enum.GetValues<RegistryMeasure>()).Sql);
         yield return ("metric vectors", RegistryStatisticsSql.BuildMetricVectors(
             Caller, scope, [RegistryMeasure.SurveyedLength, RegistryMeasure.Depth], 100).Sql);
     }

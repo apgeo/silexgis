@@ -1,4 +1,4 @@
-# Geology: units, structural readings and the stereonet
+# Geology: units, structural readings, lineaments and the stereonet
 
 🇬🇧 **English** · 🇷🇴 [Română](../ro/features/geology.md)
 
@@ -8,14 +8,17 @@
 
 ---
 
-Two kinds of geological record the application keeps on the map, and what it works out from them:
+The geological records the application keeps on the map, and what it works out from them:
 
 | Record | What it is | What it feeds |
 |---|---|---|
 | **Geological unit** | An outline of one kind of rock, as a geology map draws it | The **Geology inside the area** split on a karst area's statistics |
 | **Structural measurement** | One reading taken at a point — bedding, a joint, a fault plane — as dip direction and dip | A **stereonet** of the readings, and the **Watson U²** test of a cave's passages against their strikes |
+| **Lineament** | A straight line read off a picture of the ground that may be a fracture | The [comparison of directions](#passage-against-the-mapped-lines), when you choose it |
+| **Geophysical survey line** | Where an instrument was carried or laid out: ERT, ground-penetrating radar, microgravity and so on | Nothing: it is a record |
+| **Geophysical anomaly** | What somebody read in the results: a possible void, at an estimated depth | Nothing: it is a record |
 
-Both are ordinary [features](surface-features.md): you draw them, edit them, set their visibility
+All of them are ordinary [features](surface-features.md): you draw them, edit them, set their visibility
 and protect their position the way you do any other feature. What is particular to them is
 described here.
 
@@ -202,6 +205,78 @@ drawn — snapped or not.
 
 ---
 
+## Lineaments
+
+A **Lineament** is a line kind for what you can see in a picture of the ground but have not checked
+at the rock: a straight valley, a row of dolines, a step in the relief, an edge in the vegetation.
+It may be a fracture. Once somebody has found the fracture, draw it as a
+**Fracture line / Fault** instead.
+
+| Field | |
+|---|---|
+| **Seen on** | Shaded relief (hillshade) · Satellite or air photograph · In the field · Other |
+| **Confidence** | Certain · Probable · Possible |
+| **Note** | Free text |
+
+None of the three is required. There is no field for the direction: the application works it out
+from the line you drew, so the two can never disagree.
+
+Draw it on the map like any other line. On a shaded relief,
+[turn the light](terrain.md#turning-the-light-on-a-shaded-relief) before you decide you are done: a
+line that runs along the light does not show. On the map a lineament is a broken violet line, so it
+is not taken for a mapped fault. It is [protected](../admin/location-protection.md) like every
+other line: a reader who may not see its exact position gets no line at all.
+
+---
+
+## Geophysical surveys
+
+Two kinds record a geophysical survey: the line that was measured, and what was read in it. The
+application **does not process** any of it — it inverts no profile and picks no anomaly. It keeps
+the place, the few facts somebody will ask for later, and the files.
+
+### The survey line
+
+A **Geophysical survey line** is a line kind: the profile as it was laid out on the ground.
+
+| Field | |
+|---|---|
+| **Method** | Electrical resistivity (ERT) · Ground-penetrating radar (GPR) · Microgravity · Seismic · Magnetic · Electromagnetic (EM) · Other |
+| **Surveyed on (YYYY-MM-DD)** | The day of the survey |
+| **Instrument** | Free text: the make and model |
+| **Operator's note** | Free text: spacing, array, what went wrong |
+
+Attach the results — the raw data, the inverted section, the report — to the line as
+[documents](documents-and-cabinets.md), like the documents of any other feature.
+
+### The anomaly
+
+A **Geophysical anomaly** is a point or an outline: the place on the surface above what was read.
+
+| Field | |
+|---|---|
+| **Method** | The same list as the line's |
+| **Interpretation** | Void · Filled void · Fracture zone · Water · Unclear |
+| **Estimated depth to the top** and **to the bottom (m below the surface)** | Nought or more; a bottom above its top is refused |
+| **Confidence** | Certain · Probable · Possible |
+| **Note** | Free text |
+
+Nothing is required on either kind, so lines and anomalies already held as a file can come in
+through the [vector import](geodata.md#imports) and be completed later. To say which line an anomaly
+was read on, [link](links.md) the two.
+
+An anomaly is an interpretation, not a cave. It is counted nowhere among caves or entrances, and the
+word **Void** is what somebody read in a section, not something anybody entered.
+
+### On the map
+
+Both are drawn in dark teal and broken: the line in dashes and dots, an anomaly's outline in short dashes
+over a light fill. An anomaly given as a point has a symbol of its own. Both are
+[protected](../admin/location-protection.md) like any other line, outline or point — worth
+remembering, because an anomaly may show where people intend to dig.
+
+---
+
 ## The stereonet
 
 A **stereonet** plots many readings at once, so that a family of joints or the attitude of the
@@ -246,10 +321,27 @@ directions with structure in two ways:
 
 | Against | How |
 |---|---|
-| Mapped fracture and fault **lines** | Rose against rose, by length |
+| Mapped **lines** — fractures and faults, lineaments, or both | Rose against rose, by length |
 | Structural **readings** of the chosen kind | Their strikes, by **Watson's U²** test |
 
-The second answers a statistician's question: *could the passage trends and the strikes have come
+### Passage against the mapped lines
+
+**Compare with** chooses which lines the rose is built from:
+
+| Choice | Lines |
+|---|---|
+| **Fractures and faults** | The lines drawn as **Fracture line / Fault**. This is what the card opens on |
+| **Lineaments** | The lines read off pictures |
+| **Both** | The two together, each line by its length |
+
+The same choice is on the card **Depressions against the mapped structure** of an area. The two
+kinds are kept apart by default because they are not equal evidence: a fault was mapped at the rock,
+while lineaments traced under one light lean towards the directions that light shows best. The card
+says so whenever lineaments are in the rose.
+
+### Passage against the readings
+
+This half answers a statistician's question: *could the passage trends and the strikes have come
 from one distribution?* It reports:
 
 | | |
@@ -293,6 +385,7 @@ card chooses which kind of plane both the test and the stereonet use.
 - It never counts a lithology outside its own list as karstifiable, whatever the form says.
 - It never fills a cave's **Rock type** from the geology map, or the other way round.
 - It never guesses a strike for a reading lying flat.
+- It never counts a lineament as a fault, or adds lineaments to a comparison you did not ask them in.
 - It never decides which of two overlapping units of different rock is right.
 
 ---

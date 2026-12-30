@@ -3,11 +3,13 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using SilexGis.Api.Common;
 using SilexGis.Domain.Access;
+using SilexGis.Domain.Geo;
 using SilexGis.Domain.Statistics;
 using SilexGis.Infrastructure.Documents;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Statistics;
+using SilexGis.Infrastructure.Surveys;
 
 namespace SilexGis.Api.Features.Statistics;
 
@@ -40,6 +42,14 @@ namespace SilexGis.Api.Features.Statistics;
 /// </remarks>
 public static class RegistryStatisticsEndpoints
 {
+    /// <summary>
+    /// Logarithmic unless the caller says otherwise: a length against a depth is a straight line
+    /// only on logarithmic axes, and a line fitted through the linear form of it is a number that
+    /// means nothing and looks like it means something. One value for the fit and for the caves
+    /// behind it, so the two cannot be taken over different sets.
+    /// </summary>
+    private const bool DefaultLogarithmic = true;
+
     public static RouteGroupBuilder MapRegistryStatisticsEndpoints(this RouteGroupBuilder api)
     {
         // Every question here may be scoped by an area, and an area the caller may not use is
@@ -61,12 +71,33 @@ public static class RegistryStatisticsEndpoints
             .WithValidation<RegistryCorrelationRequest>()
             .WithSummary("The same fit, as a spreadsheet.");
 
+        // No export sibling: the file of a relationship is the relationship, and a spreadsheet of
+        // caves with their figures is what the cave list saves.
+        registry.MapGet("/correlation/pairs", CorrelationPairsAsync)
+            .WithValidation<RegistryCorrelationRequest>()
+            .WithSummary(
+                "The caves the same fit was taken over, each with its two readings: the points under "
+                + "the line. At most a few thousand, an even sample past that, and the answer says so.");
+
+        registry.MapGet("/facets", FacetsAsync)
+            .WithValidation<RegistryFacetsRequest>()
+            .WithSummary(
+                "How many caves each cave type, rock type and region would leave, with the other "
+                + "narrowings as they stand. Regions are counted over the caves the caller may place.");
+
         // No export sibling: a spreadsheet of per-cave group labels is a list of caves, which is
         // the one thing this family does not answer.
         registry.MapGet("/clustering", ClusteringAsync)
             .WithValidation<RegistryClusteringRequest>()
             .WithSummary(
                 "Which caves the caller may read resemble each other over the measures they named.");
+
+        registry.MapGet("/caves", CompareCavesAsync)
+            .WithValidation<RegistryCaveComparisonRequest>()
+            .WithSummary(
+                "A few chosen caves side by side: every measure of each, and the rose of its passages. "
+                + "A cave the caller may not read is absent; what its survey measures is left blank for "
+                + "one the caller may not place exactly.");
 
         // No export sibling yet: the page draws the boxes, and a spreadsheet of five numbers per
         // group is a later want rather than a missing piece of this one.
@@ -137,6 +168,48 @@ public static class RegistryStatisticsEndpoints
         return Saved(answer, sheets, "correlation", RegistryStatisticsWorkbook.CorrelationRows);
     }
 
+    private static async Task<Results<Ok<RegistryCorrelationPairs>, UnauthorizedHttpResult, ProblemHttpResult>>
+        CorrelationPairsAsync(
+            [AsParameters] RegistryCorrelationRequest request,
+            SilexGisDbContext db,
+            IAccessContextAccessor accessAccessor,
+            FeatureProtection protection,
+            CancellationToken ct)
+    {
+        var scope = request.ToScope();
+        var (ctx, refusal) = await GuardAsync(scope, db, accessAccessor, protection, ct);
+        if (ctx is null)
+        {
+            return Seen(refusal.As<RegistryCorrelationPairs>());
+        }
+
+        if (!RegistryMeasures.TryParse(request.X, out var x)
+            || !RegistryMeasures.TryParse(request.Y, out var y))
+        {
+            return Seen(new Answer<RegistryCorrelationPairs>(false, Malformed(), null));
+        }
+
+        var pairs = await RegistryStatisticsQuery.CorrelationPairsAsync(
+            db, ctx, scope, x, y, request.Logarithmic ?? DefaultLogarithmic, ct);
+        return Seen(new Answer<RegistryCorrelationPairs>(false, null, pairs));
+    }
+
+    private static async Task<Results<Ok<RegistryFacets>, UnauthorizedHttpResult, ProblemHttpResult>>
+        FacetsAsync(
+            [AsParameters] RegistryFacetsRequest request,
+            SilexGisDbContext db,
+            IAccessContextAccessor accessAccessor,
+            FeatureProtection protection,
+            CancellationToken ct)
+    {
+        var scope = request.ToScope();
+        var (ctx, refusal) = await GuardAsync(scope, db, accessAccessor, protection, ct);
+        return ctx is null
+            ? Seen(refusal.As<RegistryFacets>())
+            : Seen(new Answer<RegistryFacets>(
+                false, null, await RegistryStatisticsQuery.FacetsAsync(db, ctx, scope, ct)));
+    }
+
     private static async Task<Results<Ok<RegistryClusteringDto>, UnauthorizedHttpResult, ProblemHttpResult>>
         ClusteringAsync(
             [AsParameters] RegistryClusteringRequest request,
@@ -147,6 +220,62 @@ public static class RegistryStatisticsEndpoints
     {
         var answer = await AnswerClusteringAsync(request, db, accessAccessor, protection, ct);
         return Seen(answer);
+    }
+
+    /// <summary>
+    /// The chosen caves, their figures and their roses.
+    /// </summary>
+    /// <remarks>
+    /// A rose is read through the same source as the cave page's own, on its default terms, so a
+    /// cave the caller may read and may not place comes back with no line work — the same answer as
+    /// a cave that was never surveyed.
+    /// </remarks>
+    private static async Task<Results<Ok<RegistryCaveComparisonDto>, UnauthorizedHttpResult, ProblemHttpResult>>
+        CompareCavesAsync(
+            [AsParameters] RegistryCaveComparisonRequest request,
+            SilexGisDbContext db,
+            IAccessContextAccessor accessAccessor,
+            CancellationToken ct)
+    {
+        var ctx = await accessAccessor.GetAsync(ct);
+        if (ctx is null)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        if (!RegistryCaveList.TryParse(request.Caves, out var caveIds))
+        {
+            return Malformed();
+        }
+
+        var measures = Enum.GetValues<RegistryMeasure>();
+        var rows = await RegistryStatisticsQuery.ComparedCavesAsync(db, ctx, caveIds, measures, ct);
+
+        var caves = new List<RegistryComparedCaveDto>(rows.Count);
+        foreach (var row in rows)
+        {
+            var set = await SurveySegmentSource.ForCaveAsync(db, ctx, row.Id, ct);
+            caves.Add(new RegistryComparedCaveDto(row.Id, row.Name, row.Values, RoseOf(set)));
+        }
+
+        return TypedResults.Ok(new RegistryCaveComparisonDto(
+            measures, caves, RegistryStatisticsLimits.MaximumComparedCaveCount));
+    }
+
+    private static RegistryCaveRoseDto? RoseOf(SurveySegmentSet set)
+    {
+        if (set.Basis == SurveySegmentBasis.Unavailable)
+        {
+            return null;
+        }
+
+        var (orientation, _) = SurveySegments.Orientation(set);
+        return new RegistryCaveRoseDto(
+            set.Basis == SurveySegmentBasis.SkeletonHeuristic,
+            orientation.SampleCount,
+            orientation.TotalLengthM,
+            orientation.ByLength.MeanAxisDegrees,
+            orientation.Bins);
     }
 
     private static async Task<Results<Ok<RegistryCategoryComparison>, UnauthorizedHttpResult, ProblemHttpResult>>
@@ -257,20 +386,17 @@ public static class RegistryStatisticsEndpoints
             return refusal.As<RegistryCorrelationDto>();
         }
 
-        // Logarithmic unless the caller says otherwise: a length against a depth is a straight line
-        // only on logarithmic axes, and a line fitted through the linear form of it is a number
-        // that means nothing and looks like it means something.
         if (!RegistryMeasures.TryParse(request.X, out var x)
             || !RegistryMeasures.TryParse(request.Y, out var y))
         {
             return new Answer<RegistryCorrelationDto>(false, Malformed(), null);
         }
 
-        var logarithmic = request.Logarithmic ?? true;
+        var logarithmic = request.Logarithmic ?? DefaultLogarithmic;
         var fit = await RegistryStatisticsQuery.CorrelationAsync(
             db, ctx, scope, x, y, logarithmic, ct);
 
-        var basis = RegistryStatisticsQuery.MeasurementBasis(scope);
+        var basis = RegistryStatisticsQuery.MeasurementBasis(scope, x, y);
 
         return new Answer<RegistryCorrelationDto>(
             false,
@@ -285,7 +411,7 @@ public static class RegistryStatisticsEndpoints
                 fit.Correlation,
                 fit.Logarithmic,
                 basis,
-                RegistryStatisticsQuery.MeasurementBasisKind(scope)));
+                RegistryStatisticsQuery.MeasurementBasisKind(scope, x, y)));
     }
 
     /// <summary>
@@ -394,6 +520,7 @@ public static class RegistryStatisticsEndpoints
                 model.Iterations,
                 model.Converged,
                 grouping.Basis,
+                grouping.BasisKind,
                 ProjectionOf(model.Projection, grouping.Measures)));
     }
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { create } from 'zustand';
+import type { CatchmentQuestion, TerrainFlowProduct } from '../api/hooks/terrainFlow.ts';
 import type { ClusterCell } from '../geo/cluster.ts';
 import type { FilterDocument } from '../filters/types.ts';
 import type { FilterLayerSpec } from '../map/filterLayerList.ts';
@@ -167,12 +168,26 @@ interface WorkspaceState {
   visibleTerrainDerivativeIds: string[];
   setTerrainDerivativeVisible: (id: string, visible: boolean) => void;
   /**
+   * Draws one computed picture where others were: they are switched off, and it takes over the
+   * transparency of the one that was showing. With null nothing is drawn in their place.
+   */
+  swapTerrainDerivative: (shownId: string | null, hiddenIds: string[]) => void;
+  /**
    * The cave-potential maps shown on the map. Session state only: a result is listed for a reader
    * under a rule the server re-asks at every reading, so which of them were on is not something a
    * saved view should carry to another reader.
    */
   visibleCavePotentialIds: string[];
   setCavePotentialVisible: (id: string, visible: boolean) => void;
+  /**
+   * The water-flow runs on the map, each with the one picture of it that is shown. Session state
+   * only, for the reason above.
+   */
+  terrainFlowPictures: Record<string, TerrainFlowProduct>;
+  setTerrainFlowPicture: (id: string, product: TerrainFlowProduct | null) => void;
+  /** The place whose catchment is being looked at on the map, asked for there or on a feature's page. */
+  catchmentQuestion: CatchmentQuestion | null;
+  askCatchment: (question: CatchmentQuestion | null) => void;
   /**
    * Per-overlay opacity (0..1) for the built-in vector overlays (keyed by their layer id:
    * 'entrances', 'surface-features', 'centerlines') and for each geofile (keyed by geofile
@@ -392,6 +407,20 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         ? [...new Set([...state.visibleTerrainDerivativeIds, id])]
         : state.visibleTerrainDerivativeIds.filter((x) => x !== id),
     })),
+  swapTerrainDerivative: (shownId, hiddenIds) =>
+    set((state) => {
+      const kept = state.visibleTerrainDerivativeIds.filter((id) => !hiddenIds.includes(id));
+      if (shownId === null || kept.includes(shownId)) {
+        return { visibleTerrainDerivativeIds: kept };
+      }
+      const replaced = state.visibleTerrainDerivativeIds.find((id) => hiddenIds.includes(id));
+      return {
+        visibleTerrainDerivativeIds: [...kept, shownId],
+        ...(replaced === undefined
+          ? {}
+          : { overlayOpacity: { ...state.overlayOpacity, [shownId]: state.overlayOpacity[replaced] ?? 1 } }),
+      };
+    }),
   visibleCavePotentialIds: [],
   setCavePotentialVisible: (id, visible) =>
     set((state) => ({
@@ -399,6 +428,15 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         ? [...new Set([...state.visibleCavePotentialIds, id])]
         : state.visibleCavePotentialIds.filter((x) => x !== id),
     })),
+  terrainFlowPictures: {},
+  setTerrainFlowPicture: (id, product) =>
+    set((state) => {
+      const rest = { ...state.terrainFlowPictures };
+      delete rest[id];
+      return { terrainFlowPictures: product === null ? rest : { ...rest, [id]: product } };
+    }),
+  catchmentQuestion: null,
+  askCatchment: (question) => set({ catchmentQuestion: question }),
   overlayOpacity: {},
   setOverlayOpacity: (key, opacity) =>
     set((state) => ({ overlayOpacity: { ...state.overlayOpacity, [key]: opacity } })),

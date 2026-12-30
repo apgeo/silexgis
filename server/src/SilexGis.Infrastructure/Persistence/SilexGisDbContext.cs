@@ -190,6 +190,12 @@ public class SilexGisDbContext(DbContextOptions<SilexGisDbContext> options)
 
     public DbSet<CavePotentialResult> CavePotentialResults => Set<CavePotentialResult>();
 
+    public DbSet<TerrainFlowResult> TerrainFlowResults => Set<TerrainFlowResult>();
+    /// <summary>Searches of the ground for sinkholes and entrances, and what they found.</summary>
+    public DbSet<TerrainSearch> TerrainSearches => Set<TerrainSearch>();
+
+    public DbSet<TerrainCandidate> TerrainCandidates => Set<TerrainCandidate>();
+
     public DbSet<Checklist> Checklists => Set<Checklist>();
 
     /// <summary>Dated things a club runs that are not trips and not camps.</summary>
@@ -284,6 +290,8 @@ public class SilexGisDbContext(DbContextOptions<SilexGisDbContext> options)
     public DbSet<SurveyTopologyReference> SurveyTopologyReferences => Set<SurveyTopologyReference>();
 
     public DbSet<KarstAnalysis> KarstAnalyses => Set<KarstAnalysis>();
+
+    public DbSet<AnalysisResult> AnalysisResults => Set<AnalysisResult>();
 
     public DbSet<UserAddress> UserAddresses => Set<UserAddress>();
 

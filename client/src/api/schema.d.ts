@@ -1489,6 +1489,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stats/registry/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Caves by year of discovery and of registration, trips and depth reached per year, and passage by survey date, over what the caller may read. */
+        get: operations["registryTimelineTimeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tags": {
         parameters: {
             query?: never;
@@ -1653,6 +1670,23 @@ export interface paths {
         get: operations["mapViewShared"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/terrain/flow/catchment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The ground whose surface water runs to a position or a recorded feature, from a water-flow run. Stores nothing. */
+        post: operations["terrainCatchmentCatchment"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8563,6 +8597,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stats/registry/correlation/pairs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caves the same fit was taken over, each with its two readings: the points under the line. At most a few thousand, an even sample past that, and the answer says so. */
+        get: operations["registryStatisticsCorrelationPairs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stats/registry/facets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How many caves each cave type, rock type and region would leave, with the other narrowings as they stand. Regions are counted over the caves the caller may place. */
+        get: operations["registryStatisticsFacets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stats/registry/clustering": {
         parameters: {
             query?: never;
@@ -8572,6 +8640,23 @@ export interface paths {
         };
         /** Which caves the caller may read resemble each other over the measures they named. */
         get: operations["registryStatisticsClustering"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stats/registry/caves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A few chosen caves side by side: every measure of each, and the rose of its passages. A cave the caller may not read is absent; what its survey measures is left blank for one the caller may not place exactly. */
+        get: operations["registryStatisticsCompareCaves"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9485,6 +9570,197 @@ export interface paths {
         get: operations["cavePotentialResultContent"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/terrain/flow/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether a water-flow run can be asked for here, and within what limits. */
+        get: operations["terrainFlowAvailability"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/terrain/flow/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The water-flow runs the caller may read, newest first, optionally those over one area. */
+        get: operations["terrainFlowList"];
+        put?: never;
+        /** Queues a water-flow run over an area. Needs the right to read the terrain. */
+        post: operations["terrainFlowRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/terrain/flow/results/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One water-flow run. */
+        get: operations["terrainFlowGet"];
+        put?: never;
+        post?: never;
+        /** Deletes a run and its pictures (whoever asked for it, or a full administrator). */
+        delete: operations["terrainFlowDelete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/terrain/flow/results/{id}/content/{product}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One picture of a run as a cloud-optimised raster. Token-validated; supports Range. */
+        get: operations["terrainFlowContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/terrain-searches/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What elevation there is to search over an area, and the settings to start from. */
+        get: operations["terrainSearchOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/terrain-searches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The searches the caller asked for, newest first; every one for a full administrator. */
+        get: operations["terrainSearchList"];
+        put?: never;
+        /** Queues a search of an area's elevation for closed depressions or possible entrances. */
+        post: operations["terrainSearchRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/terrain-searches/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One search with how many of its candidates stand where. */
+        get: operations["terrainSearchGet"];
+        put?: never;
+        post?: never;
+        /** Deletes a search and its undecided candidates; features made from it stay. */
+        delete: operations["terrainSearchDelete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/terrain-searches/{id}/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The candidates of a search, each with what the caller may see is recorded there already. */
+        get: operations["terrainSearchCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/terrain-searches/{id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Marks candidates rejected, unsure or new again. */
+        post: operations["terrainSearchReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/terrain-searches/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Makes a sinkhole of each depression, or an exploration point of each possible entrance. */
+        post: operations["terrainSearchAccept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/terrain-searches/{id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Takes back features made from candidates, and returns those to the list. */
+        post: operations["terrainSearchUndo"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12484,6 +12760,7 @@ export interface components {
             dolines: null | components["schemas"]["OrientationSummary"];
             structure: null | components["schemas"]["OrientationSummary"];
             divergence: null | components["schemas"]["RoseDivergence"];
+            structureLines: string;
         };
         AreaSystemFiguresDto: {
             /** Format: uuid */
@@ -12926,6 +13203,7 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+            allEntrancesRecorded: null | boolean;
         };
         CaveExternalIdDto: {
             system: string;
@@ -13494,6 +13772,7 @@ export interface components {
             structure: null | components["schemas"]["OrientationSummary"];
             divergence: null | components["schemas"]["RoseDivergence"];
             measuredStrikes: components["schemas"]["MeasuredStrikeComparisonDto"];
+            structureLines: string;
         };
         CaveSummaryDto: {
             /** Format: uuid */
@@ -13692,6 +13971,7 @@ export interface components {
             /** Format: uuid */
             cavingGroupId: null | string;
             visibility: components["schemas"]["Visibility"];
+            allEntrancesRecorded?: null | boolean;
         };
         CavingGroupAnnouncementAudienceDto: {
             /** Format: int32 */
@@ -13868,6 +14148,15 @@ export interface components {
             bearingDegrees: null | number;
             from: null | components["schemas"]["ClosestApproachPointDto"];
             to: null | components["schemas"]["ClosestApproachPointDto"];
+            /** Format: date-time */
+            computedAt?: null | string;
+            inputs?: null | components["schemas"]["ClosestApproachInputDto"][];
+        };
+        ClosestApproachInputDto: {
+            /** Format: uuid */
+            caveId: string;
+            lineWorkName: null | string;
+            fromSurvey: boolean;
         };
         ClosestApproachPointDto: {
             /** Format: double */
@@ -14161,6 +14450,15 @@ export interface components {
             /** Format: uuid */
             cabinetId: null | string;
             tagName: null | string;
+        };
+        DiscoverySeries: {
+            /** Format: int32 */
+            caveCount: number;
+            /** Format: int32 */
+            withoutDateCount: number;
+            /** Format: int32 */
+            unclearDateCount: number;
+            periods: components["schemas"]["YearPeriod"][];
         };
         DistributionBin: {
             /** Format: double */
@@ -16390,7 +16688,7 @@ export interface components {
         ImportProvenanceDto: {
             batch: components["schemas"]["ImportBatchDto"];
             item: components["schemas"]["ImportBatchItemDto"];
-            sourceProperties: components["schemas"]["JsonElement"];
+            sourceProperties: null | components["schemas"]["JsonElement"];
         };
         /** @enum {unknown} */
         ImportReviewDecision: "pending" | "accepted" | "rejected" | "superseded" | "failed";
@@ -16425,7 +16723,7 @@ export interface components {
             photoClusterRadiusMeters: number;
         };
         /** @enum {unknown} */
-        ImportSource: "vectorFile" | "photos" | "deviceSync" | "externalCatalogue" | "tripCsv" | "speleolocArchive";
+        ImportSource: "vectorFile" | "photos" | "deviceSync" | "externalCatalogue" | "tripCsv" | "speleolocArchive" | "terrainSearch";
         /** @enum {unknown} */
         ImportTargetKind: "cave" | "caveEntrance" | "surfaceFeature";
         /** @enum {unknown} */
@@ -19966,6 +20264,31 @@ export interface components {
             /** Format: double */
             upperDecile: null | number;
         };
+        RegistryCaveComparisonDto: {
+            measures: components["schemas"]["RegistryMeasure"][];
+            caves: components["schemas"]["RegistryComparedCaveDto"][];
+            /** Format: int32 */
+            maximumCaveCount: number;
+        };
+        RegistryCavePair: {
+            /** Format: uuid */
+            caveId: string;
+            name: null | string;
+            /** Format: double */
+            x: number;
+            /** Format: double */
+            y: number;
+        };
+        RegistryCaveRoseDto: {
+            isApproximation: boolean;
+            /** Format: int32 */
+            segmentCount: number;
+            /** Format: double */
+            totalLengthM: number;
+            /** Format: double */
+            meanAxisDegrees: null | number;
+            bins: components["schemas"]["OrientationBin"][];
+        };
         RegistryClusterAssignmentDto: {
             /** Format: uuid */
             caveId: string;
@@ -20010,6 +20333,7 @@ export interface components {
             iterations: number;
             converged: boolean;
             basis: string;
+            basisKind: string;
             projection: null | components["schemas"]["RegistryClusterProjectionDto"];
         };
         RegistryClusterPopulationDto: {
@@ -20043,6 +20367,13 @@ export interface components {
             /** Format: double */
             ratio: null | number;
         };
+        RegistryComparedCaveDto: {
+            /** Format: uuid */
+            caveId: string;
+            name: null | string;
+            values: (null | number)[];
+            rose: null | components["schemas"]["RegistryCaveRoseDto"];
+        };
         RegistryCorrelationDto: {
             x: components["schemas"]["RegistryMeasure"];
             y: components["schemas"]["RegistryMeasure"];
@@ -20060,6 +20391,21 @@ export interface components {
             basis: string;
             basisKind: string;
         };
+        RegistryCorrelationPairs: {
+            x: components["schemas"]["RegistryMeasure"];
+            y: components["schemas"]["RegistryMeasure"];
+            logarithmic: boolean;
+            /** Format: int32 */
+            count: number;
+            /** Format: double */
+            xMinimum: null | number;
+            /** Format: double */
+            xMaximum: null | number;
+            truncated: boolean;
+            pairs: components["schemas"]["RegistryCavePair"][];
+            basis: string;
+            basisKind: string;
+        };
         RegistryDistribution: {
             measure: components["schemas"]["RegistryMeasure"];
             /** Format: int32 */
@@ -20074,11 +20420,27 @@ export interface components {
             percentiles: components["schemas"]["RegistryPercentileRow"][];
             lognormal: null | components["schemas"]["LognormalFit"];
             paretoTail: null | components["schemas"]["ParetoTailFit"];
+            /** Format: int32 */
+            fitSampleCount: number;
+            fitSampleCut: boolean;
+            basis: string;
+            basisKind: string;
+        };
+        RegistryFacetCount: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int32 */
+            caveCount: number;
+        };
+        RegistryFacets: {
+            caveTypes: components["schemas"]["RegistryFacetCount"][];
+            rockTypes: components["schemas"]["RegistryFacetCount"][];
+            regions: components["schemas"]["RegistryRegionFacet"][];
             basis: string;
             basisKind: string;
         };
         /** @enum {unknown} */
-        RegistryMeasure: "surveyedLength" | "estimatedLength" | "depth" | "positiveDepth" | "negativeDepth" | "realExtension" | "projectedExtension" | "volume" | "area" | "ramificationIndex" | "orientationEntropy3D" | "fractalDimension" | "conductanceExponent";
+        RegistryMeasure: "surveyedLength" | "estimatedLength" | "depth" | "positiveDepth" | "negativeDepth" | "realExtension" | "projectedExtension" | "volume" | "area" | "ramificationIndex" | "orientationEntropy3D" | "fractalDimension" | "conductanceExponent" | "independentLoops" | "passageJunctions" | "deadEnds" | "loopiness" | "connectedness" | "meanDegree" | "junctionCorrelation" | "meanBranchLength" | "branchLengthVariation" | "lengthEntropy" | "orientationEntropy" | "meanTortuosity" | "averageShortestPath" | "centralPointDominance" | "measuredLength" | "measuredVerticalExtent" | "verticality" | "horizontality" | "linearity" | "medianPassageWidth" | "medianPassageHeight" | "medianPassageArea" | "medianWidthHeightRatio";
         RegistryPercentileRow: {
             /** Format: double */
             fraction: number;
@@ -20105,10 +20467,24 @@ export interface components {
             basis: string;
             basisKind: string;
         };
+        RegistryRegionFacet: {
+            region: string;
+            /** Format: int32 */
+            caveCount: number;
+        };
         RegistryRegionRow: {
             region: null | string;
             /** Format: int32 */
             caveCount: number;
+        };
+        RegistryTimeline: {
+            discovered: null | components["schemas"]["DiscoverySeries"];
+            registered: null | components["schemas"]["YearPeriod"][];
+            trips: components["schemas"]["TripYearSeries"];
+            surveyedLength: components["schemas"]["SurveyedLengthSeries"];
+            /** Format: int32 */
+            minimumPeriodCaveCount: number;
+            basisKind: string;
         };
         ReleaseFiguresComparisonDto: {
             targetId: string;
@@ -21266,6 +21642,23 @@ export interface components {
             available: boolean;
             version: null | string;
             outputs: string[];
+        };
+        SurveyedLengthSeries: {
+            /** Format: int32 */
+            surveyedCaveCount: number;
+            /** Format: double */
+            datedLengthM: number;
+            /** Format: double */
+            undatedLengthM: number;
+            years: components["schemas"]["SurveyedYear"][];
+        };
+        SurveyedYear: {
+            /** Format: int32 */
+            year: number;
+            /** Format: double */
+            lengthM: number;
+            /** Format: double */
+            soFarM: number;
         };
         SurveyLogDeclinationDto: {
             date: string;
@@ -22982,6 +23375,13 @@ export interface components {
         };
         /** @enum {unknown} */
         TermStripMode: "none" | "leading" | "trailing" | "anywhere";
+        TerrainAcceptRequest: {
+            candidateIds: string[];
+            visibility: components["schemas"]["Visibility"];
+            /** Format: uuid */
+            cavingGroupId: null | string;
+            locationProtected: boolean;
+        };
         TerrainAccuracyDto: {
             /** Format: double */
             sourceResolutionM: null | number;
@@ -23104,6 +23504,118 @@ export interface components {
             baseBuildId?: null | string;
             accuracy?: null | components["schemas"]["TerrainAccuracyRequest"];
         };
+        TerrainCandidateDecisionDto: {
+            /** Format: uuid */
+            id: string;
+            state: components["schemas"]["TerrainCandidateState"];
+            /** Format: date-time */
+            decidedAt: null | string;
+            /** Format: uuid */
+            featureId: null | string;
+        };
+        TerrainCandidateDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            number: number;
+            /** Format: uuid */
+            parentId: null | string;
+            kind: components["schemas"]["TerrainCandidateKind"];
+            outline: components["schemas"]["GeoJsonGeometry"];
+            /** Format: double */
+            longitude: number;
+            /** Format: double */
+            latitude: number;
+            /** Format: double */
+            depthM: number;
+            /** Format: double */
+            rimElevationM: number;
+            /** Format: double */
+            floorElevationM: number;
+            /** Format: double */
+            areaM2: number;
+            /** Format: double */
+            perimeterM: number;
+            /** Format: double */
+            roundness: number;
+            /** Format: double */
+            longAxisM: null | number;
+            /** Format: double */
+            shortAxisM: null | number;
+            /** Format: double */
+            longAxisAzimuthDegrees: null | number;
+            /** Format: double */
+            volumeM3: null | number;
+            /** Format: double */
+            steepnessDegrees: number;
+            touchesEdge: boolean;
+            /** Format: double */
+            drainedM2: null | number;
+            /** Format: double */
+            depthScore: null | number;
+            /** Format: double */
+            steepnessScore: null | number;
+            /** Format: double */
+            drainageScore: null | number;
+            /** Format: double */
+            score: null | number;
+            state: components["schemas"]["TerrainCandidateState"];
+            /** Format: date-time */
+            decidedAt: null | string;
+            /** Format: uuid */
+            featureId: null | string;
+            recorded: components["schemas"]["TerrainRecordedDto"][];
+        };
+        /** @enum {unknown} */
+        TerrainCandidateKind: "depression" | "pit" | "drop";
+        TerrainCandidateListDto: {
+            candidates: components["schemas"]["TerrainCandidateDto"][];
+            recordedChecked: boolean;
+            /** Format: double */
+            recordedWithinM: number;
+        };
+        /** @enum {unknown} */
+        TerrainCandidateState: "new" | "accepted" | "rejected" | "unsure";
+        TerrainCatchmentDto: {
+            /** Format: uuid */
+            resultId: string;
+            /** Format: uuid */
+            featureId: null | string;
+            outline: components["schemas"]["GeoJsonGeometry"];
+            /** Format: int32 */
+            cells: number;
+            /** Format: double */
+            areaM2: number;
+            reachesEdge: boolean;
+            endsHere: boolean;
+            stopsAtEdge: boolean;
+            /** Format: double */
+            longitude: number;
+            /** Format: double */
+            latitude: number;
+            /** Format: double */
+            movedMeters: null | number;
+            /** Format: double */
+            cellMeters: number;
+            depressions: components["schemas"]["TerrainFlowDepressions"];
+            /** Format: double */
+            shallowMeters: number;
+            /** Format: date-time */
+            computedAt: null | string;
+            sourceIsProtected: boolean;
+        };
+        TerrainCatchmentRequest: {
+            /** Format: uuid */
+            resultId?: null | string;
+            /** Format: double */
+            longitude?: null | number;
+            /** Format: double */
+            latitude?: null | number;
+            /** Format: uuid */
+            featureId?: null | string;
+            /** Format: double */
+            snapMeters?: null | number;
+        };
         TerrainClassRowDto: {
             code: string;
             /** Format: int32 */
@@ -23134,6 +23646,12 @@ export interface components {
             blue?: number;
             /** Format: uint8 */
             alpha?: number;
+        };
+        TerrainDecisionResultDto: {
+            /** Format: int32 */
+            changed: number;
+            candidates: components["schemas"]["TerrainCandidateDecisionDto"][];
+            search: components["schemas"]["TerrainSearchDto"];
         };
         /** @enum {unknown} */
         TerrainDerivative: "hillshade" | "slope" | "aspect" | "ruggednessIndex" | "positionIndex" | "roughness" | "colourRelief" | "contours" | "geomorphons";
@@ -23233,6 +23751,109 @@ export interface components {
             /** Format: double */
             elevationM: null | number;
         };
+        TerrainFlowAvailabilityDto: {
+            analysisAvailable: boolean;
+            unavailableReason: null | string;
+            hasElevation: boolean;
+            /** Format: int64 */
+            maxCells: number;
+            /** Format: double */
+            minCellMeters: number;
+            /** Format: double */
+            maxCellMeters: number;
+            /** Format: double */
+            defaultMarginMeters: number;
+            /** Format: double */
+            maxMarginMeters: number;
+            /** Format: double */
+            maxShallowMeters: number;
+        };
+        /** @enum {unknown} */
+        TerrainFlowDepressions: "keep" | "fill";
+        TerrainFlowPictureDto: {
+            product: components["schemas"]["TerrainFlowProduct"];
+            /** Format: int32 */
+            cells: number;
+            /** Format: double */
+            minimum: null | number;
+            /** Format: double */
+            maximum: null | number;
+            /** Format: double */
+            low: number;
+            /** Format: double */
+            high: number;
+            url: null | string;
+        };
+        /** @enum {unknown} */
+        TerrainFlowProduct: "accumulation" | "wetness" | "planCurvature" | "profileCurvature";
+        TerrainFlowResultDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            areaFeatureId: string;
+            areaName: null | string;
+            /** Format: double */
+            cellMeters: number;
+            /** Format: double */
+            marginMeters: number;
+            depressions: components["schemas"]["TerrainFlowDepressions"];
+            /** Format: double */
+            shallowMeters: number;
+            /** Format: uuid */
+            terrainBuildId: null | string;
+            terrainBuildActive: null | boolean;
+            status: components["schemas"]["TerrainFlowResultStatus"];
+            errorCode: null | string;
+            message: null | string;
+            /** Format: double */
+            west: null | number;
+            /** Format: double */
+            south: null | number;
+            /** Format: double */
+            east: null | number;
+            /** Format: double */
+            north: null | number;
+            /** Format: int32 */
+            columns: null | number;
+            /** Format: int32 */
+            rows: null | number;
+            /** Format: int32 */
+            areaCells: null | number;
+            /** Format: int32 */
+            edgeFedCells: null | number;
+            /** Format: int32 */
+            sinks: null | number;
+            /** Format: double */
+            sourceMeters: null | number;
+            toolVersion: null | string;
+            pictures: components["schemas"]["TerrainFlowPictureDto"][];
+            filesMissing: boolean;
+            /** Format: int64 */
+            sizeBytes: number;
+            /** Format: double */
+            noData: number;
+            areaDeleted: boolean;
+            mine: boolean;
+            requestedByName: null | string;
+            mayDelete: boolean;
+            /** Format: date-time */
+            computedAt: null | string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        /** @enum {unknown} */
+        TerrainFlowResultStatus: "queued" | "computing" | "ready" | "failed";
+        TerrainFlowRunRequest: {
+            /** Format: uuid */
+            areaFeatureId: string;
+            /** Format: double */
+            cellMeters: number;
+            /** Format: double */
+            marginMeters?: null | number;
+            depressions?: null | components["schemas"]["TerrainFlowDepressions"];
+            /** Format: double */
+            shallowMeters?: null | number;
+        };
         /** @enum {unknown} */
         TerrainHeightDatum: "orthometric" | "ellipsoidal";
         /** @enum {unknown} */
@@ -23308,8 +23929,110 @@ export interface components {
             /** Format: int64 */
             sizeBytes: number;
         };
+        TerrainRecordedDto: {
+            /** Format: uuid */
+            id: string;
+            name: null | string;
+            isEntrance: boolean;
+        };
+        TerrainReviewRequest: {
+            candidateIds: string[];
+            state: components["schemas"]["TerrainCandidateState"];
+        };
         /** @enum {unknown} */
         TerrainRuggednessFit: "riley" | "wilson";
+        TerrainSearchCountsDto: {
+            /** Format: int32 */
+            new: number;
+            /** Format: int32 */
+            accepted: number;
+            /** Format: int32 */
+            rejected: number;
+            /** Format: int32 */
+            unsure: number;
+        };
+        TerrainSearchDto: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["TerrainSearchKind"];
+            /** Format: uuid */
+            areaFeatureId: string;
+            areaName: null | string;
+            /** Format: double */
+            cellMeters: number;
+            parameters: null | components["schemas"]["TerrainSearchParameters"];
+            status: components["schemas"]["TerrainSearchStatus"];
+            errorCode: null | string;
+            message: null | string;
+            /** Format: uuid */
+            terrainBuildId: null | string;
+            /** Format: double */
+            resolutionM: null | number;
+            resolutionStated: boolean;
+            coarse: boolean;
+            toolVersion: null | string;
+            /** Format: int32 */
+            foundCount: number;
+            counts: components["schemas"]["TerrainSearchCountsDto"];
+            canUndo: boolean;
+            areaDeleted: boolean;
+            mine: boolean;
+            requestedByName: null | string;
+            /** Format: date-time */
+            computedAt: null | string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        /** @enum {unknown} */
+        TerrainSearchKind: "depressions" | "entrances";
+        TerrainSearchOptionsDto: {
+            available: boolean;
+            unavailableReason: null | string;
+            /** Format: double */
+            resolutionM: null | number;
+            resolutionStated: boolean;
+            coarse: boolean;
+            /** Format: double */
+            verticalAccuracyM: null | number;
+            /** Format: double */
+            minCellMeters: number;
+            /** Format: double */
+            maxCellMeters: number;
+            /** Format: int64 */
+            maxCells: number;
+            starts: components["schemas"]["TerrainSearchStartDto"][];
+        };
+        TerrainSearchParameters: {
+            /** Format: double */
+            minDepthM: number;
+            /** Format: double */
+            minAreaM2: number;
+            /** Format: double */
+            maxAreaM2: null | number;
+            /** Format: double */
+            minRoundness: number;
+            /** Format: double */
+            minSideSteepnessDegrees: number;
+            /** Format: double */
+            minDropSteepnessDegrees: number;
+        };
+        TerrainSearchRequest: {
+            kind: components["schemas"]["TerrainSearchKind"];
+            /** Format: uuid */
+            areaFeatureId: string;
+            /** Format: double */
+            cellMeters: number;
+            parameters: components["schemas"]["TerrainSearchParameters"];
+        };
+        TerrainSearchStartDto: {
+            kind: components["schemas"]["TerrainSearchKind"];
+            /** Format: double */
+            cellMeters: null | number;
+            parameters: null | components["schemas"]["TerrainSearchParameters"];
+            refusal: null | string;
+        };
+        /** @enum {unknown} */
+        TerrainSearchStatus: "queued" | "computing" | "ready" | "failed";
         /** @enum {unknown} */
         TerrainSlopeUnit: "degrees" | "percent";
         TerrainSourceDirectoriesDto: {
@@ -23328,6 +24051,9 @@ export interface components {
         TerrainSourceOrigin: "configured" | "build";
         /** @enum {unknown} */
         TerrainSurfaceFit: "horn" | "zevenbergenThorne";
+        TerrainUndoRequest: {
+            candidateIds: null | string[];
+        };
         TestDataAccessProfile: {
             visibilityPercent?: components["schemas"]["TestDataVisibilityPercent"];
             /** Format: double */
@@ -24702,6 +25428,23 @@ export interface components {
             /** @default false */
             clearWithheldChecklist: boolean;
         };
+        TripYear: {
+            /** Format: int32 */
+            year: number;
+            /** Format: int32 */
+            trips: number;
+            /** Format: double */
+            deepestM: null | number;
+            /** Format: double */
+            deepestSoFarM: null | number;
+        };
+        TripYearSeries: {
+            /** Format: int32 */
+            tripCount: number;
+            /** Format: int32 */
+            tripsWithDepth: number;
+            years: components["schemas"]["TripYear"][];
+        };
         TryPipelineScaleRequest: {
             /** Format: int32 */
             scale: number;
@@ -25155,6 +25898,17 @@ export interface components {
         WorldScope: {
             world: string;
             where?: null | components["schemas"]["FilterNode"];
+        };
+        YearPeriod: {
+            /** Format: int32 */
+            fromYear: number;
+            /** Format: int32 */
+            toYear: number;
+            /** Format: int32 */
+            count: number;
+            /** Format: int32 */
+            soFar: number;
+            joined: boolean;
         };
     };
     responses: never;
@@ -28930,6 +29684,66 @@ export interface operations {
             };
         };
     };
+    registryTimelineTimeline: {
+        parameters: {
+            query?: {
+                areaId?: string;
+                caveId?: string;
+                cavingGroupId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistryTimeline"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     tagListTags: {
         parameters: {
             query?: {
@@ -29289,6 +30103,48 @@ export interface operations {
             };
             /** @description Too Many Requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    terrainCatchmentCatchment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TerrainCatchmentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TerrainCatchmentDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -35264,6 +36120,7 @@ export interface operations {
                 RadiusMetres?: number;
                 AreaId?: string;
                 MeasurementType?: string;
+                StructureLines?: string;
             };
             header?: never;
             path: {
@@ -35306,6 +36163,7 @@ export interface operations {
         parameters: {
             query?: {
                 FeatureTypeId?: number;
+                StructureLines?: string;
             };
             header?: never;
             path: {
@@ -48886,6 +49744,113 @@ export interface operations {
             };
         };
     };
+    registryStatisticsCorrelationPairs: {
+        parameters: {
+            query?: {
+                x?: string;
+                y?: string;
+                logarithmic?: boolean;
+                areaId?: string;
+                caveTypeId?: number;
+                rockTypeId?: number;
+                region?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistryCorrelationPairs"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    registryStatisticsFacets: {
+        parameters: {
+            query?: {
+                areaId?: string;
+                caveTypeId?: number;
+                rockTypeId?: number;
+                region?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistryFacets"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     registryStatisticsClustering: {
         parameters: {
             query?: {
@@ -48909,6 +49874,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RegistryClusteringDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    registryStatisticsCompareCaves: {
+        parameters: {
+            query?: {
+                caves?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistryCaveComparisonDto"];
                 };
             };
             /** @description Bad Request */
@@ -52097,6 +53111,516 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    terrainFlowAvailability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TerrainFlowAvailabilityDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    terrainFlowList: {
+        parameters: {
+            query?: {
+                areaFeatureId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TerrainFlowResultDto"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    terrainFlowRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TerrainFlowRunRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TerrainFlowResultDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    terrainFlowGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TerrainFlowResultDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    terrainFlowDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    terrainFlowContent: {
+        parameters: {
+            query?: {
+                token?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+                product: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    terrainSearchOptions: {
+        parameters: {
+            query: {
+                areaFeatureId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TerrainSearchOptionsDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    terrainSearchList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TerrainSearchDto"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    terrainSearchRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TerrainSearchRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TerrainSearchDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    terrainSearchGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TerrainSearchDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    terrainSearchDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    terrainSearchCandidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TerrainCandidateListDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    terrainSearchReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TerrainReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TerrainDecisionResultDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    terrainSearchAccept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TerrainAcceptRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TerrainDecisionResultDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    terrainSearchUndo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TerrainUndoRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TerrainDecisionResultDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
         };
     };

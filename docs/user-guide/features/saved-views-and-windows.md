@@ -154,6 +154,10 @@ If none of what you selected can be read here, it says so rather than showing an
   invites you to one or puts you on the party."* With a link to *All my trips*.
 - **My saved views**.
 - **Quick actions**, including **Import file**.
+- **The registry in figures** — cave lengths, depth against length, length by rock type, caves by
+  year of discovery, and trips per year. They are counted over what you may read, and **Open** on
+  each goes to the [statistics page](measurements-and-statistics.md#the-whole-registry-explored) it
+  comes from. They arrive a moment after the rest of the page.
 
 You can make the dashboard the page the application opens on — Settings → Accessibility →
 *Open the app on*. That choice stays on the device you set it on.

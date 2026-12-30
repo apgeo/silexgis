@@ -32,6 +32,16 @@ export const surfaceFeaturePalette = {
 } as const;
 
 /**
+ * What was read rather than found: lineaments, geophysical survey lines and the anomalies read off
+ * them. Away from the brown every mapped feature is drawn in; see `lineKindAppearance.ts`.
+ */
+export const interpretedPalette = {
+  lineament: '#7b2d8b',
+  geophysics: '#0b7285',
+  geophysicsFill: 'rgba(11, 114, 133, 0.12)',
+} as const;
+
+/**
  * Geological units, filled by rock class. The karstifiable classes take the blues, violets and
  * teals geology maps conventionally give carbonates and evaporites; the others take earth tones
  * and greys, so karstifiable ground reads as one family at a glance before any one class is
@@ -98,6 +108,13 @@ export const temporaryMarkerPalette = {
  */
 /** The dashed line drawn on the map to ask for a terrain profile. */
 export const terrainProfilePalette = { line: '#fa8c16' } as const;
+
+/** The outline of the ground draining to a place, and the mark on the place itself. */
+export const catchmentPalette = {
+  line: '#0958d9',
+  fill: 'rgba(9, 88, 217, 0.18)',
+  casing: 'rgba(255, 255, 255, 0.85)',
+} as const;
 
 export const overburdenHighlightPalette = {
   mark: '#f5222d',

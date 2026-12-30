@@ -162,6 +162,63 @@ export function useRegistryCorrelation(params: RegistryCorrelationParams) {
   });
 }
 
+/** One cave a relationship was fitted through, with its two readings. */
+export type RegistryCavePair = components['schemas']['RegistryCavePair'];
+
+/** The caves a relationship was fitted through, and the range their horizontal readings cover. */
+export type RegistryCorrelationPairs = components['schemas']['RegistryCorrelationPairs'];
+
+/**
+ * The caves a relationship was fitted through. Asked with the relationship's own question, so the
+ * points and the line drawn through them are over the same caves. The count and the range are over
+ * all of them, also where the list itself was cut.
+ */
+export function useRegistryCorrelationPairs(params: RegistryCorrelationParams) {
+  return useQuery({
+    queryKey: queryKeys.registryCorrelationPairs(params),
+    queryFn: () =>
+      unwrap(api.GET('/api/v1/stats/registry/correlation/pairs', { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** How many caves each choice of the scope controls would leave. */
+export type RegistryFacets = components['schemas']['RegistryFacets'];
+
+/** The scope the counts are asked with, spelled as the route spells it. */
+export type RegistryFacetsParams = NonNullable<
+  paths['/api/v1/stats/registry/facets']['get']['parameters']['query']
+>;
+
+/** How many caves each cave type, rock and region would leave, the other narrowings as they stand. */
+export function useRegistryFacets(params: RegistryFacetsParams) {
+  return useQuery({
+    queryKey: queryKeys.registryFacets(params),
+    queryFn: () => unwrap(api.GET('/api/v1/stats/registry/facets', { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** A few chosen caves side by side: every measure of each, and which way its passages run. */
+export type RegistryCaveComparison = components['schemas']['RegistryCaveComparisonDto'];
+
+/** One cave of that comparison. */
+export type RegistryComparedCave = components['schemas']['RegistryComparedCaveDto'];
+
+/**
+ * The chosen caves side by side, in the order they were named. A cave this caller may not read is
+ * simply not in the answer.
+ */
+export function useRegistryCaveComparison(caves: readonly string[]) {
+  return useQuery({
+    queryKey: queryKeys.registryCaveComparison(caves),
+    queryFn: () =>
+      unwrap(api.GET('/api/v1/stats/registry/caves', { params: { query: { caves: caves.join(',') } } })),
+    enabled: caves.length > 0,
+    placeholderData: keepPreviousData,
+  });
+}
+
 /** One region and how many caves in scope stand under it; a null region is a row of its own. */
 export type RegistryRegionRow = components['schemas']['RegistryRegionRow'];
 

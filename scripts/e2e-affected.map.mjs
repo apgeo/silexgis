@@ -27,6 +27,10 @@ export const specs = {
   analysis: ['terrain-derivatives.spec.ts', 'terrain-landforms.spec.ts'],
   // Cave-potential models: written, run over an area and drawn on the map.
   cavePotential: ['cave-potential.spec.ts'],
+  // Water-flow runs, their pictures on the map, and the catchment above a place.
+  terrainFlow: ['terrain-flow.spec.ts'],
+  // Searches of the elevation for sinkholes and possible entrances: asked for and gone through.
+  terrainSearches: ['terrain-search.spec.ts'],
   // A flyby handed over as a render bundle for Blender: asked for through the movie panel, read back.
   // And rendered on the server by a render node: the node issued, the render followed, the film downloaded.
   flybys: ['scene3d-flyby-bundle.spec.ts', 'scene3d-flyby-render.spec.ts'],
@@ -76,7 +80,7 @@ export const specs = {
   centerlines: ['cave-statistics.spec.ts', 'survey-extraction.spec.ts'],
   checklists: ['checklists.spec.ts'],
   crs: [],
-  dashboard: ['my-trips.spec.ts'],
+  dashboard: ['my-trips.spec.ts', 'dashboard-registry.spec.ts'],
   diagnostics: ['consoleGuard.spec.ts', 'errorReporting.spec.ts'],
   // The relations graph: its server routes and the explorer page, driven on a canvas.
   graph: ['graph-explorer.spec.ts'],
@@ -232,6 +236,8 @@ export const specs = {
     'registry-statistics.spec.ts', 'cave-statistics.spec.ts', 'cave-morphometry.spec.ts',
     'cave-topology.spec.ts', 'cave-levels.spec.ts', 'doline-morphometry.spec.ts',
     'karst-density.spec.ts', 'karst-autocorrelation.spec.ts', 'karst-layers.spec.ts', 'geology.spec.ts', 'trip-stats.spec.ts',
+    // The dashboard draws the statistics pages' own charts.
+    'dashboard-registry.spec.ts',
     // The terrain class charts on an area page.
     'area-terrain-statistics.spec.ts',
     // Structural readings on a stereonet and the passage tested against their strikes.
@@ -405,6 +411,14 @@ export const clientAreas = {
   'client/src/pages/calendar/': 'calendar',
   'client/src/pages/catalogue/': 'catalogue',
   'client/src/pages/cavePotential/': 'cavePotential',
+  'client/src/pages/terrainFlow/': 'terrainFlow',
+  'client/src/api/hooks/terrainFlow': 'terrainFlow',
+  'client/src/components/map/CatchmentCard': 'terrainFlow',
+  'client/src/components/map/TerrainFlow': 'terrainFlow',
+  'client/src/components/map/terrainFlow': 'terrainFlow',
+  'client/src/map/catchmentLayer': 'terrainFlow',
+  'client/src/map/terrainFlow': 'terrainFlow',
+  'client/src/pages/terrainSearch/': 'terrainSearches',
   'client/src/pages/cavers/': 'cavers',
   'client/src/pages/caves/': 'caves',
   'client/src/pages/caves/CaveSurveysSection': 'surveyUploads',

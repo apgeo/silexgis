@@ -11,12 +11,12 @@ import {
   judgmentOf,
   judgmentValue,
   kindIn,
-  mapAddressOf,
   newLayerDraft,
   withJudgment,
   type EvidenceLayerInfo,
   type ModelDraft,
 } from './cavePotentialModel.ts';
+import { mapAddressOf } from '../../map/urlHash.ts';
 
 const slope: EvidenceLayerInfo = {
   code: 'slope',

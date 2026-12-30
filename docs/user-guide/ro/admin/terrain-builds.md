@@ -320,6 +320,10 @@ are nevoie **în grade**), orientarea, poziția topografică, asperitatea, rugoz
 relief. Un model nu calculează singur niciuna, așa că o rulare peste teren a cărui imagine lipsește
 sau este depășită eșuează și numește imaginea.
 
+[Rulările scurgerii apei](../features/water-flow.md) citesc direct altitudinile generării, nu aceste
+imagini. Au nevoie de WhiteboxTools și le poate cere orice cont care are dreptul de a citi relieful;
+fiecare își așteaptă rândul pe același lucrător cu generările și imaginile.
+
 ### Cum se cere una
 
 Cardul **Imagini derivate** de pe pagina Relief, sub generări. Cererea are nevoie de dreptul de
@@ -341,6 +345,13 @@ Setările, pe feluri:
   convenție — și cât de sus stă. **Exagerarea înălțimilor** înmulțește mai întâi fiecare înălțime;
   dincolo de câteva ori, un peisaj blând devine un perete de pixeli saturați, iar formularul refuză
   peste o sută.
+  **Cere toate cele opt direcții** cere aceeași imagine luminată din fiecare optime a busolei — 0°,
+  45°, 90° și așa mai departe până la 315° — dintr-o singură apăsare, cu înălțimea luminii și
+  celelalte setări din formular; direcția se adaugă la fiecare nume. Sunt opt imagini obișnuite:
+  fiecare are rândul ei în registru și spațiul ei pe disc și poate fi ștearsă separat. Una care
+  există deja nu se mai calculează, așa că, dacă cererea se oprește la jumătate, poți apăsa din nou.
+  Pe hartă, [un comutator rotește lumina](../features/terrain.md#rotirea-luminii-pe-un-relief-umbrit)
+  de la una la alta. Butonul apare doar pentru relief umbrit sub o singură lumină.
 - **Pantă** și **orientare**: calculul pantei (Horn, pentru altitudini reale, cu zgomot, sau
   Zevenbergen–Thorne, mai clar pe suprafețe curate) și, pentru pantă, grade sau procente. O pantă desenată în procente se colorează între 0 și 200
 la sută (100 la sută este o pantă de 45 de grade; terenul mai abrupt se desenează la capătul

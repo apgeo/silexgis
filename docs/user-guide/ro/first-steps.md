@@ -61,7 +61,7 @@ poți deschide pur și simplu nu este desenat, în loc să se deschidă spre nim
 [Obiecte](features/surface-features.md) · [Geodate](features/geodata.md) ·
 [Catalogul peșterilor](features/cave-catalogue.md) (pentru cine poate crea obiecte)
 
-**Statistici** — [Distribuții · Corelații · Regiuni · Categorii](features/measurements-and-statistics.md#tot-registrul-explorat)
+**Statistici** — [Distribuții · Corelații · Regiuni · Categorii · Compară peșteri](features/measurements-and-statistics.md#tot-registrul-explorat)
 
 **Bibliotecă** — [Fotografii](features/photographs.md) ·
 [Albume](features/photographs.md#albume) ·

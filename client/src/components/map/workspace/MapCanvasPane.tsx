@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { RefObject } from 'react';
+import { useCallback, type RefObject } from 'react';
 import GeoLocationButton from '@terrestris/react-geo/dist/Button/GeoLocationButton/GeoLocationButton';
 import { App, Tooltip } from 'antd';
 import {
@@ -30,8 +30,10 @@ import { getWorkspaceMap } from '../../../map/mapContext.ts';
 import { type DrawShape, type MapEditController } from '../../../map/mapEdit.ts';
 import type { MapFilter } from '../../../map/mapFilters.ts';
 import { useUiPrefsStore } from '../../../stores/uiPrefsStore.ts';
+import { useWorkspaceStore } from '../../../stores/workspaceStore.ts';
 import { useWorkspacePanesStore, type WorkspacePaneId } from '../../../stores/workspacePanesStore.ts';
 import BaseLayerChooser from '../BaseLayerChooser.tsx';
+import CatchmentCard from '../CatchmentCard.tsx';
 import CenterlineWithheldNotice from '../CenterlineWithheldNotice.tsx';
 import EditToolbar from '../EditToolbar.tsx';
 import { drawShapeForType } from '../featureTypeGroups.ts';
@@ -123,6 +125,11 @@ export default function MapCanvasPane({
   canEdit,
 }: MapCanvasPaneProps) {
   const { t } = useTranslation();
+  const askCatchment = useWorkspaceStore((s) => s.askCatchment);
+  const askCatchmentAbove = useCallback(
+    ([longitude, latitude]: [number, number]) => askCatchment({ longitude, latitude }),
+    [askCatchment],
+  );
   const { message } = App.useApp();
   const mapChromeHidden = useUiPrefsStore((s) => s.mapChromeHidden);
   const setMapChromeHidden = useUiPrefsStore((s) => s.setMapChromeHidden);
@@ -380,6 +387,7 @@ export default function MapCanvasPane({
       )}
     </div>
     {mayReadTerrain && <TerrainProfileTool />}
+    {mayReadTerrain && <CatchmentCard />}
     {toolbarShown && editController && (
       <div className={`map-edit-overlay map-chrome${isMobile || narrowPane ? ' map-edit-overlay-mobile' : ''}`}>
         <EditToolbar
@@ -414,6 +422,7 @@ export default function MapCanvasPane({
         }
       }}
       onPlace={(mode, lonLat) => editController?.requestPlacement(mode, lonLat)}
+      onCatchment={mayReadTerrain ? askCatchmentAbove : undefined}
     />
   </div>
   );

@@ -126,6 +126,7 @@ public static class TestDataContent
         .Concat(Because(Derived,
             "feature_ancestors", "centerlines", "survey_stations", "survey_shots", "survey_lrud", "survey_topology",
             "survey_topology_references", "survey_compilations", "survey_compilation_loops", "karst_analyses",
+            "analysis_results", "terrain_flow_results", "terrain_searches", "terrain_candidates",
             "cave_potential_results", "document_pages", "geofile_features", "scan_artifacts", "scan_step_runs",
             "pipeline_runs", "pipeline_step_runs", "pipeline_step_attempts", "pipeline_step_logs", "pipeline_artefacts",
             "pipeline_releases", "pipeline_release_outputs", "pipeline_publications", "pipeline_publication_outputs",

@@ -122,6 +122,12 @@ Refuză în trei cazuri, fiecare numit:
 - **Cel puțin una a fost desenată în plan, fără adâncimi înregistrate**, deci nu există o distanță
   onestă în trei dimensiuni.
 
+Compararea a două topografii mari poate dura câteva secunde, așa că rezultatul unei perechi se
+**păstrează**. Sub cifre vezi **când a fost calculat** și **după ce topografie sau linie** a fost
+măsurată fiecare peșteră. De îndată ce linia uneia dintre peșteri se schimbă, perechea este măsurată
+din nou la următoarea întrebare. Un rezultat păstrat se arată după aceeași regulă ca unul nou: doar
+unui cititor care poate localiza ambele peșteri.
+
 ---
 
 ## Roca de deasupra
@@ -304,7 +310,7 @@ pagină care au o lungime măsurată. **Peșterile fără lungime lipsesc, nu su
 
 ## Tot registrul, explorat
 
-La **Statistici** în bara laterală, patru ecrane pun întrebări registrului însuși, nu unei
+La **Statistici** în bara laterală, șase ecrane pun întrebări registrului însuși, nu unei
 singure peșteri sau unei pagini de peșteri.
 
 | Ecran | La ce răspunde |
@@ -313,11 +319,17 @@ singure peșteri sau unei pagini de peșteri.
 | **Corelații** | Cum se mișcă împreună două măsurători — panta, R² și corelația însăși |
 | **Regiuni** | Câte peșteri stau sub fiecare regiune |
 | **Categorii** | Cum se compară o măsurătoare între tipurile de peșteră sau între tipurile de rocă |
+| **În timp** | Peșteri, ture, adâncime și galerii topografiate pe ani — [mai jos](#explorarea-în-timp) |
+| **Compară peșteri** | Cum arată una lângă alta cel mult douăsprezece peșteri alese de tine |
 
-Primele trei acceptă aceleași restrângeri — tip de peșteră, tip de rocă, regiune — iar
-**Categorii**, care este grupat chiar după tip, acceptă regiunea. Întrebarea întreagă stă în
-adresă, așa că un link reproduce exact ce vedeai. Primele trei salvează ca foaie de calcul
-exact ce arată în acel moment; fișierul este același răspuns, nu un al doilea.
+Primele patru acceptă aceleași restrângeri: o **zonă**, **tipul de peșteră**, **tipul de rocă** și
+**regiunea**. Zona este una dintre zonele de pe harta ta și cuprinde peșterile așezate sub ea. Lângă
+fiecare tip de peșteră, rocă și regiune stă un număr: câte peșteri pe care le poți citi ar rămâne dacă
+o alegi, cu celelalte alegeri neschimbate. Numărul de lângă o regiune numără doar peșterile pe care le
+poți localiza exact, așa că poate fi mai mic decât ce vezi după ce o alegi. O regiune care nu este în
+listă poate fi totuși scrisă; trebuie să se potrivească exact. Întrebarea întreagă stă în adresă, așa
+că un link reproduce exact ce vedeai. Primele trei salvează ca foaie de calcul exact ce arată în acel
+moment; fișierul este același răspuns, nu un al doilea.
 
 **Categorii** desenează câte o cutie pentru fiecare grupă: *„Fiecare cutie merge de la percentila
 25 la 75, cu mediana în interior și mustăți până la percentilele 10 și 90."* Nu cea mai mică și
@@ -328,11 +340,27 @@ numărătorile și nu are cutie — *Prea puține peșteri măsurate pentru o cu
 percentilele ei ar fi aproape cifrele propriilor peșteri, gata de citit. Este păstrată, nu omisă,
 ca numărătorile să se adune tot la peșterile din domeniu.
 
-Trei dintre măsurători sunt citite din topografia peșterii, nu din fișa ei: cât de uniform sunt
-îndreptate galeriile în toate direcțiile, **dimensiunea fractală** și **exponentul conductanței**. Ultimele
-două există doar la o peșteră la care cineva a rulat analiza respectivă
-([Analize carstice](karst-analyses.md)) și se numără doar o rulare cu valorile propuse inițial de
-formular, pentru că cifrele calculate cu valori diferite nu se pot compara.
+Lista de măsurători are trei părți:
+
+- **Din fișa peșterii**: ce a scris cineva, de exemplu lungimea cartată și denivelarea.
+- **Rețeaua de galerii**: ce spune cartarea despre felul în care se leagă galeriile, de exemplu
+  buclele independente, intersecțiile și cât de uniform sunt îndreptate galeriile în toate
+  direcțiile. Tot aici sunt **dimensiunea fractală** și **exponentul conductanței**; ele există doar
+  la o peșteră la care cineva a rulat analiza respectivă ([Analize carstice](karst-analyses.md)) și
+  se numără doar o rulare cu valorile propuse inițial de formular, pentru că cifrele calculate cu
+  valori diferite nu se pot compara.
+- **Măsurate din cartare**: lungimea și denivelarea cartării, cât de abruptă, de orizontală sau de
+  dreaptă este peștera și lățimea, înălțimea și secțiunea mediană a galeriilor. O peșteră a cărei
+  poziție îți este închisă este numărată ca una fără aceste măsurători, pentru că nici pagina ei nu
+  ți le arată. O peșteră care are doar un traseu desenat nu are aici niciuna dintre ele.
+
+**Compară peșteri** este pentru câteva peșteri la care te gândești deja. Alege cel mult douăsprezece și
+primești o diagramă mică despre încotro merg galeriile fiecăreia și un tabel cu toate măsurătorile lor.
+Toate diagramele sunt desenate pe aceleași cercuri, așa că o petală mai lungă la o peșteră chiar
+înseamnă o parte mai mare din galeriile ei decât una mai scurtă la alta; un singur comutator le trece pe
+toate de la lungime la numărul de vize. O liniuță în tabel este o măsurătoare pe care peștera nu o are
+sau pe care nu o poți vedea. Adresa păstrează peșterile alese, așa că poți trimite comparația altcuiva.
+Acea persoană vede ce îi permite accesul propriu, iar pagina îi spune câte peșteri nu i-a putut arăta.
 
 Citește frazele pe care le tipăresc aceste ecrane, pentru că fac o treabă reală:
 
@@ -343,9 +371,14 @@ Citește frazele pe care le tipăresc aceste ecrane, pentru că fac o treabă re
 - **O relație care lipsește este spusă, nu desenată.** Dacă sunt prea puține perechi ca să se
   ajusteze ceva, sau nu există un domeniu peste care să se ajusteze, primești o frază care spune
   care dintre acestea a fost și niciun grafic. O dreaptă prin două puncte nu este o relație.
-- **Graficul de corelație desenează o ajustare și nicio peșteră.** Nicio peșteră nu este trasată
-  individual; dreapta este trasată peste domeniul măsurătorii orizontale, care poate fi mai larg
-  decât perechile folosite efectiv. Pagina o spune acolo unde se vede.
+- **Graficul de corelație desenează peșterile din spatele dreptei.** Fiecare punct este o peșteră pe
+  care o poți citi și care are ambele măsurători; oprește-te cu cursorul pe el ca să îi vezi numele și
+  cele două cifre. Dreapta merge de la prima dintre ele la ultima. Într-un registru foarte mare sunt
+  desenate doar 5.000 de puncte, alese uniform, iar pagina o spune. Dreapta și cifrele ei sunt calculate
+  tot pe toate peșterile.
+- **O ajustare făcută pe o parte din peșteri spune asta.** Cele două ajustări de lângă o distribuție
+  sunt calculate pe cel mult 20.000 de peșteri, alese uniform. Când sunt mai multe, pagina și fișierul
+  salvat spun câte au fost folosite. Tot restul paginii este calculat pe toate peșterile.
 - **Defalcarea pe regiuni nu se adună, intenționat.** Totalul numără peșterile pe care le poți
   citi; rândurile numără peșterile pe care le poți și *localiza*. Când rândurile rămân în urmă,
   o frază spune cu cât — iar sub ce regiuni stau acele peșteri este exact ceea ce se reține. Nu
@@ -356,6 +389,44 @@ Citește frazele pe care le tipăresc aceste ecrane, pentru că fac o treabă re
 
 Sortarea se face doar după numele regiunii. Ordonarea tabelului după numărători ar dezvălui
 mărimile relative tocmai ale lucrului pe care răspunsul a refuzat să îl spună.
+
+### Explorarea în timp
+
+**Statistici → În timp** desenează cinci grafice, unul sub altul. În fiecare, barele arată ce s-a
+întâmplat într-un an, iar linia arată unde s-a ajuns până la sfârșitul lui.
+
+| Grafic | De unde vine anul |
+|---|---|
+| **Peșteri după anul descoperirii** | **Data descoperirii** din fișa peșterii, când indică un singur an |
+| **Peșteri după anul înregistrării** | Ziua în care peștera a fost introdusă aici, manual sau prin import |
+| **Ture pe an** | Ziua în care a început tura |
+| **Adâncimea maximă atinsă** | Adâncimea trecută la fiecare tură |
+| **Galerii topografiate, după data măsurătorii** | Datele din topografia curentă a peșterii |
+
+Alegi deasupra graficelor dacă ele privesc **tot registrul**, **o zonă**, **o peșteră** sau **un
+grup**. Pentru un grup se numără peșterile înregistrate la el și turele organizate de el. Pentru
+o singură peșteră nu există graficele cu peșteri.
+
+**Descoperirea și înregistrarea sunt două grafice și nimic nu le adună.** Cele mai multe registre
+au fost completate mult după ce peșterile au fost găsite. O peșteră fără data descoperirii nu este
+pusă la anul în care a fost introdusă; este numărată sub grafic ca neavând an.
+
+**Ce se consideră anul descoperirii.** Câmpul din fișa peșterii este text liber și așa rămâne. Anul
+este citit din el când indică exact unul: *1952*, *1952-07*, *14.07.1952*, *iulie 1952*,
+*VII.1952*. Orice este mai puțin sigur — *anii 1970*, *în jur de 1960*, *1970–1975* sau un an care
+nu a venit încă — nu apare la niciun an, iar pagina spune câte peșteri sunt în această situație. Ca
+să aduci o peșteră pe grafic, scrie un an la data descoperirii.
+
+Câteva lucruri de știut când le citești:
+
+- **Anii cu mai puțin de trei peșteri sunt uniți** cu anii vecini și desenați cu altă culoare, ca o
+  bară să nu descrie niciodată una sau două peșteri anume.
+- **Se numără doar turele care au avut loc**: ciorne, confirmate, efectuate și publicate, până
+  astăzi. Cele propuse, planificate, amânate și anulate nu sunt incluse.
+- **Galeriile topografiate se numără doar la peșterile a căror poziție exactă o poți vedea**, pentru
+  că datele fac parte din topografie. Vizele măsurate de două ori, cele de la suprafață și cele spre
+  pereți nu sunt incluse. Galeriile a căror topografie nu are date sunt trecute în metri sub grafic.
+- Pentru **o zonă**, peșterile a căror poziție exactă nu o poți vedea lipsesc din toate graficele.
 
 ---
 

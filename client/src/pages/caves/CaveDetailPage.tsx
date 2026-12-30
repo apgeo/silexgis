@@ -393,6 +393,13 @@ export default function CaveDetailPage() {
           {detailItem(t('caves.fields.altitude'), cave.altitude)}
           {detailItem(t('caves.fields.discoveryDate'), cave.discoveryDate)}
           {detailItem(t('caves.fields.discoverer'), cave.discoverer)}
+          {/* Nothing where nobody has said: "not stated" on every cave would be a row of noise. */}
+          {detailItem(
+            t('caves.fields.allEntrancesRecorded'),
+            cave.allEntrancesRecorded == null
+              ? null
+              : t(cave.allEntrancesRecorded ? 'caves.allEntrances.yes' : 'caves.allEntrances.no'),
+          )}
           <Descriptions.Item label={t('caves.visibility')}>
             <Tag>{t(`caves.visibilityValues.${cave.visibility}`)}</Tag>
           </Descriptions.Item>

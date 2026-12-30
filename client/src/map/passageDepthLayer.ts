@@ -4,11 +4,13 @@ import type { FeatureLike } from 'ol/Feature';
 import MultiLineString from 'ol/geom/MultiLineString';
 import VectorLayer from 'ol/layer/Vector';
 import type Map from 'ol/Map';
+import type { Coordinate } from 'ol/coordinate';
 import { fromLonLat } from 'ol/proj';
 import VectorSource from 'ol/source/Vector';
 import { Stroke, Style } from 'ol/style';
 import { ApiError } from '../api/client.ts';
 import { fetchMapPassageDepth, type PassageDepthLine, type PassageDepthWindow } from '../api/hooks.ts';
+import i18n from '../i18n';
 import { clampToWorld } from './densityCells.ts';
 import { passageDepthPalette as palette } from './markerPalette.ts';
 import { attachWindowLoader } from './windowLoader.ts';
@@ -20,8 +22,13 @@ export const PASSAGE_DEPTH_LAYER_ID = 'passage-depth';
 // What is drawn is exactly what the server answered for this caller: the caves it may place
 // exactly, at the cover it read. A cave that is not in the answer is not drawn and nothing here
 // says it exists — the server leaves out a cave this caller may not place precisely so that its
-// passage cannot be traced by panning, and a placeholder for it would undo that. The layer is
-// deliberately not interactive: a click or a hover on it answers nothing, so the hit-test skips it.
+// passage cannot be traced by panning, and a placeholder for it would undo that.
+//
+// A click on it answers nothing, and the renderer's hit-test skips it: a line spanning a whole cave
+// would be replayed on every pointer move. A hover does answer, by measuring against the lines
+// already held rather than by hit-testing, and says no more than the picture does: the class the
+// line is coloured by. It asks the server nothing and names no cave, so where nothing is drawn
+// nothing is said, and a cave left out of the answer stays unmentioned.
 
 export interface PassageDepthLoadState {
   status: 'idle' | 'loading' | 'ok' | 'refused' | 'error';
@@ -90,6 +97,45 @@ export function passageDepthFeatures(lines: readonly PassageDepthLine[]): Featur
     feature.set('depthClass', line.depthClass);
     return feature;
   });
+}
+
+/**
+ * The class of rock cover drawn within `reach` map units of a place, or null where no passage is.
+ *
+ * Measured against the held vertices. One answer spends at most fifteen hundred ground readings over
+ * every cave it draws, so this is that many short distances at most, on a pointer move.
+ */
+export function passageDepthClassAt(coordinate: Coordinate, reach: number): number | null {
+  const [x, y] = coordinate;
+  let best = reach;
+  let found: number | null = null;
+  for (const feature of source.getFeaturesInExtent([x - reach, y - reach, x + reach, y + reach])) {
+    const [nearX, nearY] = (feature.getGeometry() as MultiLineString).getClosestPoint(coordinate);
+    const distance = Math.hypot(nearX - x, nearY - y);
+    if (distance <= best) {
+      best = distance;
+      found = Number(feature.get('depthClass'));
+    }
+  }
+  return found;
+}
+
+/**
+ * What the map says beside the cursor over a coloured passage: the band of rock over it, from the
+ * edges the server answered with, or undefined where no coloured passage lies within `reach`.
+ */
+export function passageDepthHoverLabel(coordinate: Coordinate, reach: number): string | undefined {
+  const cls = passageDepthClassAt(coordinate, reach);
+  const edges = loadState.classEdgesM;
+  if (cls === null || edges.length === 0) {
+    return undefined;
+  }
+  if (cls <= 0) {
+    return i18n.t('map.passageDepth.hoverAbove');
+  }
+  return cls >= edges.length
+    ? i18n.t('map.passageDepth.hoverOver', { from: edges[edges.length - 1] })
+    : i18n.t('map.passageDepth.hoverBand', { from: edges[cls - 1], to: edges[cls] });
 }
 
 const styleCache = new globalThis.Map<number, Style[]>();

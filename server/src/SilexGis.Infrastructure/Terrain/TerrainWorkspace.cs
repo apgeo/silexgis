@@ -187,6 +187,11 @@ public sealed class TerrainWorkspace(IOptions<TerrainBuildOptions> options, ILog
     /// <summary>Not a build's name: those are thirty-two hexadecimal digits.</summary>
     private const string CavePotentialDirectoryName = "cave-potential";
 
+    /// <summary>Not a build's name either.</summary>
+    private const string FlowDirectoryName = "terrain-flow";
+    /// <summary>Not a build's name either, for the same reason.</summary>
+    private const string TerrainSearchDirectoryName = "terrain-search";
+
     private readonly string root = Path.GetFullPath(options.Value.BuildRoot, AppContext.BaseDirectory);
     private readonly string spool = Path.GetFullPath(options.Value.SpoolRoot, AppContext.BaseDirectory);
     private readonly string published = Path.GetFullPath(options.Value.PublishRoot, AppContext.BaseDirectory);
@@ -347,9 +352,28 @@ public sealed class TerrainWorkspace(IOptions<TerrainBuildOptions> options, ILog
     /// folder is made, so a folder seen here always belongs to a row that was already committed,
     /// and a run started in between simply is not listed.
     /// </remarks>
-    public IReadOnlyList<Guid> CavePotentialFoldersOlderThan(DateTimeOffset cutoff)
+    public IReadOnlyList<Guid> CavePotentialFoldersOlderThan(DateTimeOffset cutoff) =>
+        RunFoldersOlderThan(CavePotentialDirectoryName, cutoff);
+
+    /// <summary>
+    /// Where one water-flow run keeps its pictures and the directions a catchment is walked over.
+    /// Beside the builds rather than inside one, for the reason a cave-potential map is.
+    /// </summary>
+    public string FlowResultFor(Guid resultId) => Path.Combine(root, FlowDirectoryName, resultId.ToString("N"));
+
+    /// <summary>Takes everything one water-flow run wrote away.</summary>
+    public void RemoveFlowResult(Guid resultId) => Discard(FlowResultFor(resultId));
+
+    /// <summary>
+    /// The water-flow runs that have a folder on disk and were last written before
+    /// <paramref name="cutoff"/>, on the same terms as <see cref="CavePotentialFoldersOlderThan"/>.
+    /// </summary>
+    public IReadOnlyList<Guid> FlowFoldersOlderThan(DateTimeOffset cutoff) =>
+        RunFoldersOlderThan(FlowDirectoryName, cutoff);
+
+    private List<Guid> RunFoldersOlderThan(string name, DateTimeOffset cutoff)
     {
-        var directory = new DirectoryInfo(Path.Combine(root, CavePotentialDirectoryName));
+        var directory = new DirectoryInfo(Path.Combine(root, name));
         if (!directory.Exists)
         {
             return [];
@@ -367,6 +391,24 @@ public sealed class TerrainWorkspace(IOptions<TerrainBuildOptions> options, ILog
 
         return found;
     }
+
+    /// <summary>
+    /// An empty directory for one search of the ground to exchange files with the analysis program
+    /// in. Nothing in it outlives the search: what a search finds is kept as rows.
+    /// </summary>
+    public string NewTerrainSearchRun(Guid searchId)
+    {
+        var directory = TerrainSearchRunFor(searchId);
+        Discard(directory);
+        Directory.CreateDirectory(directory);
+        return directory;
+    }
+
+    /// <summary>Takes away what a search left in its directory.</summary>
+    public void RemoveTerrainSearchRun(Guid searchId) => Discard(TerrainSearchRunFor(searchId));
+
+    private string TerrainSearchRunFor(Guid searchId) =>
+        Path.Combine(root, TerrainSearchDirectoryName, searchId.ToString("N"));
 
     /// <summary>Whether this build's pyramid is where terrain is served from, asked of the disk.</summary>
     /// <remarks>

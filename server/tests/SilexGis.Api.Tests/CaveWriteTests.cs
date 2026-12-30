@@ -146,6 +146,7 @@ public sealed class CaveWriteTests : IAsyncLifetime, IDisposable, IClassFixture<
             ["showCaveLength"] = start + 14.14m,
             ["discoveryDate"] = $"19{tag.Length}5",
             ["discoverer"] = $"Discoverer {tag}",
+            ["allEntrancesRecorded"] = show,
         };
 
         static void ShouldHold(JsonElement read, Dictionary<string, object?> written)

@@ -30,7 +30,7 @@ import CavePotentialModelEditor from './CavePotentialModelEditor.tsx';
 import CavePotentialRunForm from './CavePotentialRunForm.tsx';
 import CavePotentialTrainingView from './CavePotentialTrainingView.tsx';
 import { formatAuc } from '../../components/statistics/cavePotentialCurves.ts';
-import { mapAddressOf } from './cavePotentialModel.ts';
+import { mapAddressOf } from '../../map/urlHash.ts';
 import { isDataDriven } from './cavePotentialNames.ts';
 import { cavePotentialFailureText } from '../../components/map/cavePotentialFailure.ts';
 

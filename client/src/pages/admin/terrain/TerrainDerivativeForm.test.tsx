@@ -113,6 +113,44 @@ describe('TerrainDerivativeForm', () => {
     expect(await screen.findByText(/has been queued/)).toBeInTheDocument();
   });
 
+  it('asks for the eight directions of light in one press, as eight ordinary pictures', async () => {
+    show();
+    fireEvent.change(screen.getByLabelText('Light height (°)'), { target: { value: '30' } });
+
+    fireEvent.click(screen.getByTestId('terrain-derivative-submit-directions'));
+
+    await waitFor(() => expect(requestMutate).toHaveBeenCalledTimes(8));
+    const bodies = requestMutate.mock.calls.map((call) => call[0] as TerrainDerivativeCreate);
+    expect(bodies.map((body) => body.azimuthDegrees)).toEqual([0, 45, 90, 135, 180, 225, 270, 315]);
+    expect(bodies[1]).toMatchObject({
+      terrainBuildId: 'drawn',
+      derivative: 'hillshade',
+      name: 'Shaded relief 45°',
+      lighting: 'single',
+      altitudeDegrees: 30,
+    });
+    expect(await screen.findByText(/8 pictures are queued/)).toBeInTheDocument();
+  });
+
+  it('stops at a refusal and says how many directions were asked for before it', async () => {
+    requestMutate
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({})
+      .mockRejectedValue(new ApiError(500, 'internal', 'broken'));
+    show();
+
+    fireEvent.click(screen.getByTestId('terrain-derivative-submit-directions'));
+
+    expect(await screen.findByText(/^2 of 8 directions/)).toBeInTheDocument();
+    expect(requestMutate).toHaveBeenCalledTimes(3);
+  });
+
+  it('offers the eight directions only for shaded relief under one light', async () => {
+    show();
+    await chooseKind('Steepness');
+    expect(screen.queryByTestId('terrain-derivative-submit-directions')).not.toBeInTheDocument();
+  });
+
   it('offers only builds that ran to the end, and nothing at all when none did', async () => {
     builds = [
       build({ id: 'running', status: 'running', phase: 'bake', pyramidVersion: null }),

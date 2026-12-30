@@ -82,3 +82,26 @@ export function attachUrlHash(map: Map): () => void {
     window.clearTimeout(timer);
   };
 }
+
+/**
+ * The map's address looking at a result: its camera over the middle of the grid, far enough out to
+ * hold all of it. The plain map for a result that has no grid yet.
+ */
+export function mapAddressOf(result: {
+  west: number | null;
+  south: number | null;
+  east: number | null;
+  north: number | null;
+}): string {
+  const { west, south, east, north } = result;
+  if (west === null || south === null || east === null || north === null) {
+    return '/map';
+  }
+  // The web map's own arithmetic: at zoom nought the world is 256 pixels across, and each step
+  // doubles it. Six hundred pixels is a width every layout of the map has to spare.
+  const span = Math.max(east - west, north - south, 1e-6);
+  const zoom = Math.min(17, Math.max(3, Math.log2((600 * 360) / (256 * span))));
+  const lat = (south + north) / 2;
+  const lon = (west + east) / 2;
+  return `/map#${zoom.toFixed(2)}/${lat.toFixed(5)}/${lon.toFixed(5)}`;
+}

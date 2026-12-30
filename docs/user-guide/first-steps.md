@@ -60,7 +60,7 @@ at all, rather than opening onto nothing.
 [Features](features/surface-features.md) · [Geodata](features/geodata.md) ·
 [Cave catalogue](features/cave-catalogue.md) (for whoever may create features)
 
-**Statistics** — [Distributions · Correlations · Regions · Categories](features/measurements-and-statistics.md#the-whole-registry-explored)
+**Statistics** — [Distributions · Correlations · Regions · Categories · Compare caves](features/measurements-and-statistics.md#the-whole-registry-explored)
 
 **Library** — [Photographs](features/photographs.md) ·
 [Albums](features/photographs.md#albums) ·

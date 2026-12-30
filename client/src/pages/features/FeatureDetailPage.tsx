@@ -6,6 +6,7 @@ import {
   EditOutlined,
   LinkOutlined,
   LockOutlined,
+  NodeIndexOutlined,
   ShareAltOutlined,
 } from '@ant-design/icons';
 import { Alert, App, Breadcrumb, Card, Descriptions, Flex, Popconfirm, Spin, Tag, Typography } from 'antd';
@@ -97,6 +98,8 @@ export default function FeatureDetailPage() {
   // bridges the first render (the server enforces regardless).
   const { data: effective } = useEffectiveAccess('feature', id);
   const domainFallback = useCan('features', 'write');
+  const mayReadTerrain = useCan('terrain', 'read');
+  const askCatchment = useWorkspaceStore((s) => s.askCatchment);
   const held = effective ? parseAccessActions(effective.actions) : null;
   const canEdit = held ? held.has('write') : domainFallback;
   const canDelete = held ? held.has('delete') : domainFallback;
@@ -162,6 +165,21 @@ export default function FeatureDetailPage() {
     setSelection({ kind: 'feature', featureId: feature.id });
     fitGeoJsonGeometry(feature.geometry);
     navigate('/map');
+  };
+
+  // Offered where water goes underground: a sinkhole, or a place recorded as a sink. Not for a
+  // reader who is shown it only roughly, whom the server would answer as if it were not there.
+  const takesWater =
+    mayReadTerrain
+    && !!feature.geometry
+    && !feature.approximateLocation
+    && (feature.featureTypeCode === 'sinkhole'
+      || (feature.featureTypeCode === 'water_flow'
+        && properties.some(([key, value]) => key === 'flow_kind' && value === 'sink')));
+
+  const showCatchmentOnMap = () => {
+    askCatchment({ featureId: feature.id });
+    showOnMap();
   };
 
   const onEditSubmit = async (values: FeatureAttributeValues) => {
@@ -238,6 +256,11 @@ export default function FeatureDetailPage() {
           <Button icon={<AimOutlined />} disabled={!feature.geometry} onClick={showOnMap}>
             {t('features.showOnMap')}
           </Button>
+          {takesWater && (
+            <Button icon={<NodeIndexOutlined />} onClick={showCatchmentOnMap} data-testid="feature-catchment">
+              {t('terrainFlow.catchment.ofFeature')}
+            </Button>
+          )}
           {typedPagePath && (
             <Button type="primary" icon={<LinkOutlined />} onClick={() => navigate(typedPagePath)}>
               {t('features.openTypedPage')}

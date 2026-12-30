@@ -20,6 +20,10 @@ sau publicat. Fișierul de pipeline al unui depozit o numește după id, iar cin
 depozitul o permite înainte să se trimită ceva. Fiecare mesaj este semnat.
 → [Adrese externe și partajări publice](admin/outside-addresses-and-public-shares.md#adrese-externe)
 
+**Bazin de suprafață** — Terenul a cărui apă de suprafață ajunge într-un loc, calculat doar din
+forma reliefului. În carst, apa subterană îi poate trece marginea.
+→ [Scurgerea apei](features/water-flow.md#bazinul-de-deasupra-unui-loc)
+
 **Cheie de acces** — Un text lung și secret pe care un dispozitiv de teren (TopoDroid pe un telefon) îl
 ține în loc de parola ta, bun doar să încarce topografii în numele tău. Se arată o singură dată, la
 creare, se poate revoca oricând și se gestionează doar când ești autentificat cu parola.
@@ -32,6 +36,10 @@ link propriu. Ștergerea lui nu șterge fotografiile.
 **Ancoră** — Partea dintr-un lucru către care indică o [legătură](features/links.md), în locul
 întregului: o pagină, un pasaj de text, un moment dintr-o înregistrare, o stație topografică, un
 punct de traseu.
+
+**Anomalie geofizică** — Ce a citit cineva în rezultatele unei prospecțiuni geofizice, de pildă un
+posibil gol, desenat ca punct sau contur cu o adâncime estimată. Este o interpretare, nu o peșteră.
+→ [Geologie](features/geology.md#prospecțiuni-geofizice)
 
 **Anunț** — Un rând trimis fiecărui membru cu cont al unui grup de speologie, fiecăruia în felul
 pe care l-a ales.
@@ -65,6 +73,10 @@ tabere, cu un grad de promisiune și o stare.
 
 **Cont** — Cineva care se poate autentifica. Distinct de un **speolog**.
 
+**Căutare de doline** — O citire a elevației unei zone care listează depresiunile ei închise sau
+locurile cu forma unei intrări de peșteră, pe care un membru le acceptă sau le respinge pe rând.
+→ [Căutare de doline](features/sinkhole-search.md)
+
 **Cea mai mică distanță** — Cea mai scurtă distanță dintre liniile topografice a două peșteri, cu
 componentele ei orizontală și verticală — *cele două părți ale aceleiași linii*, nu două măsurători
 separate. → [Măsurători](features/measurements-and-statistics.md#cea-mai-mică-distanță)
@@ -91,6 +103,10 @@ citite din exportul SQL al proiectului, și stațiile marcate ca intrări și co
 modelul 3D publicat. Nimic din ce se
 citește nu se scrie în fișele peșterii până nu acceptă o persoană.
 → [Datele topografiei](features/repository-data-and-sharing.md#datele-topografiei)
+
+**Depresiune închisă** — Teren mai jos decât tot ce îl înconjoară, din care apa ar putea ieși doar
+pe sub pământ sau umplându-l până la margine. Dolinele sunt depresiuni închise; la fel carierele și
+iazurile. → [Căutare de doline](features/sinkhole-search.md#cum-le-găsește)
 
 **Drumuire** — Linia topografică a unei peșteri, proiectată pe hartă și desenată la adâncime în
 3D. Fie încărcată, fie extrasă dintr-o topografie compilată.
@@ -141,6 +157,10 @@ din *Administrare → Conturi* cere un nume și o adresă de e-mail, iar titular
 pentru a-și alege singur parola. Linkul funcționează o singură dată și timp de 24 de ore. Nu este
 același lucru cu invitarea la o tură, care nu acordă nimic. → [Conturi](admin/accounts.md)
 
+**Indice de umezeală** — O valoare pe celulă a unei rulări a scurgerii apei, mare acolo unde mult
+teren se drenează printr-o pantă mică, deci apa stagnează.
+→ [Scurgerea apei](features/water-flow.md#cele-patru-imagini)
+
 **Istoric** — Firul de modificări al unei singure înregistrări, cu restaurare pe câmp. Valorile
 protejate se citesc *„Valoare ascunsă"*. Distinct de **istoricul de modificări**, care este vederea
 pe toată instalarea.
@@ -148,6 +168,9 @@ pe toată instalarea.
 
 **Istoric modificări** — Evidența la nivelul întregii instalări a ce s-a întâmplat. Distinctă de
 **istoricul** propriu al unei înregistrări. → [Istoric și modificări](features/history-and-audit.md)
+
+**Lineament** — O linie citită pe o imagine a terenului, care poate fi o fractură și nu a fost
+verificată la rocă. → [Geologie](features/geology.md#lineamente)
 
 **Link de partajare** — Un link revocabil către o singură înregistrare, public sau doar cu
 autentificare. Afișat o singură dată. Nu dezvăluie niciodată o locație protejată.

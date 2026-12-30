@@ -66,7 +66,11 @@
     "speleolocImport": "Import a recording",
     "registryRegions": "Regions",
     "registryCategories": "Categories",
+    "registryTimeline": "Over time",
+    "registryCompare": "Compare caves",
     "cavePotential": "Cave potential",
+    "terrainSearches": "Sinkhole search",
+    "terrainFlow": "Water flow",
     "publishedTrips": "Published trips",
     "testData": "Test data",
     "renderNodes": "Render nodes",
@@ -277,6 +281,23 @@
         "geomorphons": "Landform classes"
       }
     },
+    "directions": {
+      "title": "Shaded relief, light from",
+      "hint": "A line in the ground that runs along the light vanishes under it. Turn the light to find it.",
+      "none": "Not shown",
+      "previous": "Turn the light anticlockwise",
+      "next": "Turn the light clockwise",
+      "compass": {
+        "n": "N",
+        "ne": "NE",
+        "e": "E",
+        "se": "SE",
+        "s": "S",
+        "sw": "SW",
+        "w": "W",
+        "nw": "NW"
+      }
+    },
     "derivativeForm": {
       "title": "Derived pictures",
       "intro": "A picture of the ground computed from a finished build: shaded relief, steepness, facing, ruggedness, topographic position, roughness, a coloured relief or contour lines. Everybody who may read terrain then finds it in the map's layer list.",
@@ -352,7 +373,11 @@
         "duplicate": "No two stops on a colour ramp sit at the same height."
       },
       "submit": "Request picture",
-      "requested": "The picture has been queued. It appears in the register below, and in the map's layer list once it is ready."
+      "requested": "The picture has been queued. It appears in the register below, and in the map's layer list once it is ready.",
+      "submitDirections": "Request all eight directions",
+      "submitDirectionsHint": "Eight pictures with the settings above, lit from north round to north-west, one every 45°. Each takes its own space on disk. One that already exists is not computed again.",
+      "directionsRequested": "{{total}} pictures are queued or already there. Once they are ready, the map's layer list can step from one light to the next.",
+      "directionsCutShort": "{{done}} of {{total}} directions were asked for before this: {{reason}} Press again to ask for the rest."
     },
     "derivativeList": {
       "title": "Register of derived pictures",
@@ -431,6 +456,21 @@
     }
   },
   "dashboard": {
+    "registry": {
+      "title": "The registry in figures",
+      "note": "Counted over the caves and trips you may read.",
+      "open": "Open",
+      "openNamed": "Open: {{name}}",
+      "empty": "Nothing to draw yet.",
+      "unavailable": "The registry figures could not be shown. Reload the page to try again.",
+      "lengths": "Cave lengths",
+      "lengthDepth": "Depth against length",
+      "boxes": "Length by rock type",
+      "discoveries": "Caves by year of discovery",
+      "trips": "Trips per year",
+      "lengthDepthNote": "The line through {{caves}} caves that have both figures.",
+      "withoutYear": "{{missing}} of the {{total}} caves have no known year of discovery."
+    },
     "title": "Dashboard",
     "openOnStart": "Open on start",
     "counts": {
@@ -693,6 +733,7 @@
     "contextAdd": "Add feature",
     "contextNewCave": "New cave here",
     "contextNewEntrance": "New entrance here",
+    "contextCatchment": "Catchment above this point",
     "contextCopyCoords": "Copy coordinates",
     "coordsCopied": "Coordinates copied.",
     "heatmap": "Entrance heatmap",
@@ -717,6 +758,9 @@
       "legendAbove": "Reads above its ground",
       "legendBand": "{{from}} – {{to}} m of rock",
       "legendOver": "More than {{from}} m of rock",
+      "hoverAbove": "This passage reads above its ground",
+      "hoverBand": "{{from}} – {{to}} m of rock over this passage",
+      "hoverOver": "More than {{from}} m of rock over this passage",
       "refused": {
         "window": "This view cannot be asked about. Move the map to ask again.",
         "terrain": "You do not have the right to read elevation, which this layer needs.",
@@ -1028,6 +1072,7 @@
       "showCaveLength": "Show-cave length (m)",
       "discoveryDate": "Discovery date",
       "discoverer": "Discoverer",
+      "allEntrancesRecorded": "All known entrances are recorded",
       "locationProtected": "Protected location",
       "locationProtectedHint": "Exact coordinates and precise-location fields are hidden from users without explicit permission."
     },
@@ -1036,6 +1081,12 @@
       "cavingGroup": "Caving group",
       "authenticated": "Authenticated users",
       "public": "Public"
+    },
+    "allEntrancesHint": "Every entrance known for this cave has its own record here. Leave it at \"Not stated\" if nobody has checked.",
+    "allEntrances": {
+      "notSaid": "Not stated",
+      "yes": "Yes",
+      "no": "No"
     },
     "unnamedGroup": {
       "formWarning": "No caving group is named. Until one is, only the people who may edit this cave can see it — not the members of any group, and not other signed-in users.",
@@ -1474,7 +1525,8 @@
       "deviceSync": "Phone",
       "externalCatalogue": "File import (catalogue)",
       "tripCsv": "File import (trip sheet)",
-      "speleolocArchive": "File import (SpeleoLoc archive)"
+      "speleolocArchive": "File import (SpeleoLoc archive)",
+      "terrainSearch": "Terrain search"
     },
     "state": {
       "label": "State",
@@ -3714,6 +3766,7 @@
       "showCaveLength": "Show-cave length (m)",
       "discoveryDate": "Discovery date",
       "discoverer": "Discoverer",
+      "allEntrancesRecorded": "All known entrances are recorded",
       "locationProtected": "Protected location",
       "cavingGroupId": "Caving group",
       "kind": "Kind",
@@ -4182,6 +4235,7 @@
     },
     "topology": {
       "title": "Passage network",
+      "computed": "Computed on {{date}}.",
       "sizeTitle": "The network as surveyed",
       "nodes": "Stations in the network",
       "nodesGloss": "Survey stations that at least one passage leg reaches.",
@@ -7764,6 +7818,7 @@
     "batchFromCatalogue": "From the cave catalogue",
     "batchFromTrips": "From a trip spreadsheet",
     "batchFromSpeleoloc": "From a phone's trip recording",
+    "batchFromTerrainSearch": "From a sinkhole search",
     "creating": "Creating {{count}} objects. This runs on the server and keeps going if you leave this page.",
     "creatingHint": "The batch appears under Import batches when it is done, and reverts as one thing.",
     "progress": "{{done}} of {{total}} rows reached",
@@ -10646,7 +10701,9 @@
     "basis": {
       "readable": "Computed over the caves you may read. Somebody with different access sees different figures for the same registry, and both are right.",
       "placeable": "Computed over the caves you may read and may place exactly. A cave whose position is closed to you is counted in the registry's totals and appears under no place, because a count under a place would say where it is.",
-      "area": "Computed over the caves you may read and may place exactly, inside the area you named. A cave whose position is closed to you is absent from these figures altogether, totals included, because a count inside a named area would say it is there."
+      "area": "Computed over the caves you may read and may place exactly, inside the area you named. A cave whose position is closed to you is absent from these figures altogether, totals included, because a count inside a named area would say it is there.",
+      "surveyed": "Computed over the caves you may read, measured from their surveys. A cave whose position is closed to you is counted as one without this measurement, as its own page shows you none of it either. Somebody with different access sees different figures, and both are right.",
+      "facets": "The counts by cave type and by rock are over the caves you may read. The counts by region are only over those you may also place exactly, because a count under a place would say where a cave is; so the two need not add up to the same number."
     },
     "distributionTitle": "Distribution across the registry",
     "asVisibleToYou": "Counted over the caves you may read. Somebody with different access sees different figures for the same registry, and both are right.",
@@ -10658,8 +10715,10 @@
     "rockType": "Rock type",
     "region": "Region",
     "regionPlaceholder": "Exact region name",
+    "area": "Area",
+    "areaPlaceholder": "Search for an area",
     "anyValue": "Any",
-    "filterNote": "These narrowings are matched exactly, and nothing here counts how many caves each one would leave — that count is the question itself, so it is answered below rather than printed on the controls.",
+    "filterNote": "The number beside each choice is how many caves you may read it would leave, with the other choices as they are. A region counts only the caves you may place exactly, so its number can be smaller than what you see after picking it. You can also type a region that is not in the list; it has to match exactly.",
     "linearCount": "Linear",
     "logCount": "Logarithmic",
     "caves": "Caves",
@@ -10702,15 +10761,15 @@
     "pairs": "Taken over",
     "pairsValue": "{{caves}} caves recording both",
     "form": "Fitted",
-    "drawnNote": "The line is the fitted relationship, drawn across the range the horizontal measurement covers in this set. The caves it was fitted through are not drawn: the registry answers this question with the relationship rather than with the caves behind it, and the range drawn across may be wider than the pairs the fit used.",
+    "drawnNote": "Each point is a cave that has both measurements, and the line is the relationship fitted through them. Point at one to see its name. You see only caves you may read.",
     "positiveOnly": "Fitted through the logarithms of both, so a cave recording zero or less on either measurement contributes to nothing rather than being nudged upwards. The count beside the fit says how many were left.",
     "absence": {
       "noPairs": "No cave in this set records both of these measurements, so there is no relationship to fit and none is drawn.",
       "notFitted": "Fewer than two caves record both of these measurements. A line through one point is not a relationship, so none is drawn.",
       "noRange": "The horizontal measurement covers no range in this set, so there is nothing to draw the relationship across. The figures beside it still stand.",
       "noPositiveRange": "The fit is taken over logarithms and the horizontal measurement reaches zero or below in this set, so it has no lower end to draw from. The figures beside it still stand.",
-      "rangeUnknown": "The range this measurement covers in this set has not arrived yet, so there is nothing to draw the relationship across. The figures beside it already stand.",
-      "rangeUnavailable": "The range this measurement covers in this set could not be read, so the relationship is not drawn. That is one figure that failed to arrive rather than anything about the caves, and the figures beside it still stand."
+      "rangeUnknown": "The caves behind these figures have not arrived yet, so there is nothing to draw the relationship across. The figures beside it already stand.",
+      "rangeUnavailable": "The caves behind these figures could not be read, so the relationship is not drawn. The figures beside it still stand."
     },
     "measures": {
       "surveyedLength": "Surveyed length (m)",
@@ -10725,7 +10784,30 @@
       "ramificationIndex": "Ramification index",
       "orientationEntropy3D": "Evenness of passage directions in space (0 to 1)",
       "fractalDimension": "Fractal dimension (karstnet)",
-      "conductanceExponent": "Conductance exponent (karstnet)"
+      "conductanceExponent": "Conductance exponent (karstnet)",
+      "independentLoops": "Independent loops",
+      "passageJunctions": "Junctions",
+      "deadEnds": "Dead ends",
+      "loopiness": "Loopiness (alpha)",
+      "connectedness": "Connectedness (gamma)",
+      "meanDegree": "Passages at an average junction or dead end",
+      "junctionCorrelation": "Do junctions join junctions? (−1 to 1)",
+      "meanBranchLength": "Average branch length (m)",
+      "branchLengthVariation": "Spread of branch lengths",
+      "lengthEntropy": "Evenness of branch lengths (0 to 1)",
+      "orientationEntropy": "Evenness of passage bearings (0 to 1)",
+      "meanTortuosity": "Wandering",
+      "averageShortestPath": "Branches between two places",
+      "centralPointDominance": "Reliance on one junction (0 to 1)",
+      "measuredLength": "Length measured from the survey (m)",
+      "measuredVerticalExtent": "Vertical extent of the survey (m)",
+      "verticality": "Verticality",
+      "horizontality": "Horizontality",
+      "linearity": "Linearity",
+      "medianPassageWidth": "Middle passage width (m)",
+      "medianPassageHeight": "Middle passage height (m)",
+      "medianPassageArea": "Middle passage cross-section (m²)",
+      "medianWidthHeightRatio": "Middle width against height"
     },
     "regionsTitle": "The registry by region",
     "regionsCard": "Caves per region",
@@ -10747,7 +10829,75 @@
     "categoriesNote": "Each box runs from the 25th to the 75th percentile, with the median across it and whiskers to the 10th and 90th. A group measured on fewer than {{count}} caves has its counts and no box.",
     "measured": "Measured",
     "box": "10th · 25th · median · 75th · 90th",
-    "tooFewForABox": "Too few measured caves to draw"
+    "tooFewForABox": "Too few measured caves to draw",
+    "pairsCut": "{{drawn}} of the {{total}} caves are drawn, picked evenly from all of them. The line and the figures beside it are taken over every one.",
+    "fitSampleCut": "Both fits are taken over {{sample}} of the {{measured}} measured caves, picked evenly from all of them, because there are too many to fit at once. Every other figure on this page is over every cave.",
+    "measureSources": {
+      "record": "From the cave's record",
+      "network": "Passage network",
+      "survey": "Measured from the survey"
+    },
+    "compare": {
+      "title": "Caves side by side",
+      "intro": "Choose up to {{max}} caves to see their measurements and passage directions beside each other.",
+      "pick": "Caves",
+      "pickPlaceholder": "Search for caves to compare",
+      "full": "That is the most caves one comparison holds. Take one out to add another.",
+      "failed": "The comparison could not be read.",
+      "none": "Choose the caves to compare.",
+      "absent": "{{missing}} of the caves in this address are not shown: they do not exist, or you may not read them.",
+      "roses": "Which way the passages run",
+      "rosesNote": "Every diagram is drawn against the same rings, so a longer petal in one cave means more of its passage than a shorter one in another.",
+      "roseOf": "Passage directions of {{cave}}",
+      "roseFigures": "{{metres}} m of passage",
+      "noRose": "No survey to draw, or none you may see.",
+      "approximate": "Read off a drawn centerline, not a survey.",
+      "measurement": "Measurement",
+      "measures": "Measurements",
+      "measuresNote": "A dash is a measurement the cave does not have or that you may not see. Figures measured from a survey are shown only for caves you may place exactly, as on their own pages.",
+      "remove": "Take {{cave}} out",
+      "unnamed": "Unnamed cave"
+    }
+  },
+  "registryTimeline": {
+    "title": "Exploration over time",
+    "asVisibleToYou": "Counted over the caves, trips and surveys you may read. Somebody with different access sees different figures, and both are right.",
+    "scope": {
+      "registry": "Whole registry",
+      "area": "One area",
+      "cave": "One cave",
+      "cavingGroup": "One caving group"
+    },
+    "groupNote": "Counts the caves filed under the group and the trips the group organised. A cave the group found but filed elsewhere is not among them.",
+    "chooseFirst": "Choose what to show above.",
+    "failed": "The figures over time could not be read just now.",
+    "soFar": "So far",
+    "discovered": "Caves by year of discovery",
+    "cavesDiscovered": "Caves discovered",
+    "noneDated": "No cave here has a discovery date that names a year.",
+    "tooFew": "Fewer than {{floor}} caves here have a year, which is too few to draw.",
+    "withoutYear": "{{missing}} of the {{total}} caves are in no year: {{blank}} have no discovery date, and for {{unclear}} the date does not name one single year (\"the 1970s\", \"about 1960\").",
+    "joinedNote": "Years with fewer than {{floor}} caves are joined with the years beside them, so that a bar does not describe one or two particular caves.",
+    "registered": "Caves by year of registration",
+    "cavesRegistered": "Caves registered",
+    "noCaves": "There are no caves here that you may read.",
+    "registeredNote": "The year a cave was entered here, by hand or by import. It says when the registry was filled in, not when the caves were found.",
+    "trips": "Trips per year",
+    "tripsPerYear": "Trips",
+    "noTrips": "There are no trips here that you may read.",
+    "tripsNote": "Trips up to today that are written up as a draft, confirmed, done or published. Trips that are proposed, planned, delayed or cancelled are not counted.",
+    "depth": "Greatest depth reached",
+    "deepest": "Deepest that year (m)",
+    "deepestSoFar": "Deepest so far (m)",
+    "noDepths": "No trip here has a depth written on it.",
+    "depthNote": "From the depth written on each trip: {{withDepth}} of the {{total}} trips have one.",
+    "surveyed": "Passage surveyed, by survey date",
+    "metresSurveyed": "Surveyed that year (m)",
+    "noSurveys": "No survey here says when its legs were measured.",
+    "surveyedNote": "From the dates inside the current survey of each cave whose exact position you may see. Caves counted: {{caves}}. Legs measured twice, legs above ground and shots to the walls are left out.",
+    "undated": "Another {{metres}} m have no usable date and are in no year.",
+    "basisReadable": "Computed over what you may read.",
+    "basisArea": "Computed over the caves inside the area whose exact position you may see. Any other cave there is left out of these figures."
   },
   "featurePassages": {
     "title": "Passages beneath this feature",
@@ -10803,7 +10953,10 @@
       "noLineWork": "At least one of these two caves has no line work to measure from.",
       "noAltitudes": "At least one of these two caves was drawn in plan and recorded no depths, so there is no honest distance in three dimensions."
     },
-    "drawnOnMap": "The shortest line is drawn on the map and in the 3D view. On the map you see its plan only; in 3D it runs through the rock at the depths its two ends were surveyed at."
+    "drawnOnMap": "The shortest line is drawn on the map and in the 3D view. On the map you see its plan only; in 3D it runs through the rock at the depths its two ends were surveyed at.",
+    "computed": "Computed on {{date}} from {{first}} and {{second}}. The answer is kept until either line changes.",
+    "inputSurvey": "{{cave}}: survey “{{line}}”",
+    "inputLine": "{{cave}}: line “{{line}}”"
   },
   "viewLinks": {
     "revealGone": "What this link points at no longer exists, so the view stayed where it was.",
@@ -11352,20 +11505,43 @@
     "loading": "Comparing…",
     "passageRose": "Passage trend",
     "noPassageTrend": "This cave's line work has no measurable trend.",
-    "noStructureNearby": "No fracture trace you may place was mapped within reach.",
-    "noStructureInArea": "No fracture trace you may place was mapped in this area.",
+    "linesLabel": "Compare with",
+    "lines": {
+      "faults": "Fractures and faults",
+      "lineaments": "Lineaments",
+      "both": "Both"
+    },
+    "lineamentsNote": "A lineament is a line read off a picture of the ground that may be a fracture. A shaded relief shows best the lines that lie across its light and hides those that run along it, so lineaments traced under one light direction lean towards some directions.",
+    "noStructureNearby": {
+      "faults": "No fracture trace you may place was mapped within reach.",
+      "lineaments": "No lineament you may place was traced within reach.",
+      "both": "No fracture trace or lineament you may place was mapped within reach."
+    },
+    "noStructureInArea": {
+      "faults": "No fracture trace you may place was mapped in this area.",
+      "lineaments": "No lineament you may place was traced in this area.",
+      "both": "No fracture trace or lineament you may place was mapped in this area."
+    },
     "noDolines": "No outline here has a usable alignment.",
     "divergence": "Divergence",
     "meanSeparation": "Mean trends apart",
     "unitDegrees": "°",
     "noDivergence": "One side has nothing in it, so there is no disagreement to report. Nought here would claim agreement with a structure nobody has mapped.",
     "divergenceScale": "Nought means the two lie along each other; one means they lie across each other, a quarter turn apart.",
-    "linesOnly": "Mapped fracture and fault lines are compared here rose against rose, by length. Structural readings taken at a point — bedding, joints, fault planes — are plotted on a stereonet, and a cave's passages are tested against their strikes.",
+    "linesOnly": "Mapped lines are compared here rose against rose, by length. Structural readings taken at a point — bedding, joints, fault planes — are plotted on a stereonet, and a cave's passages are tested against their strikes.",
     "dolineModeElsewhere": "The comparison of depression long axes against fault strikes is asked of an area, on that area's own page.",
-    "structureRose": "Fracture traces ({{count}} within {{radius}} m)",
-    "areaStructureRose": "Fracture traces ({{count}} in this area)",
-    "truncatedNearest": "More fracture traces lie within reach than one comparison takes; the rose is built from the nearest of them.",
-    "truncatedArea": "This area holds more fracture traces than one comparison takes; the rose is built from part of them.",
+    "structureRose": {
+      "faults": "Fracture traces ({{count}} within {{radius}} m)",
+      "lineaments": "Lineaments ({{count}} within {{radius}} m)",
+      "both": "Fracture traces and lineaments ({{count}} within {{radius}} m)"
+    },
+    "areaStructureRose": {
+      "faults": "Fracture traces ({{count}} in this area)",
+      "lineaments": "Lineaments ({{count}} in this area)",
+      "both": "Fracture traces and lineaments ({{count}} in this area)"
+    },
+    "truncatedNearest": "More lines lie within reach than one comparison takes; the rose is built from the nearest of them.",
+    "truncatedArea": "This area holds more lines than one comparison takes; the rose is built from part of them.",
     "unmeasuredDolines_one": "{{count}} outline could not be measured (it crosses itself or has no width) and is left out of the rose.",
     "unmeasuredDolines": "{{count}} outlines could not be measured (they cross themselves or have no width) and are left out of the rose.",
     "dolineRose": "Depression long axes ({{count}} outlines)"
@@ -13652,6 +13828,47 @@
       "unmappedEntrances": "Entrances on unmapped ground"
     }
   },
+  "typedKinds": {
+    "fields": {
+      "seen_on": "Seen on",
+      "confidence": "Confidence",
+      "note": "Note",
+      "method": "Method",
+      "surveyed_on": "Surveyed on (YYYY-MM-DD)",
+      "instrument": "Instrument",
+      "operator_note": "Operator's note",
+      "interpretation": "Interpretation",
+      "depth_top_m": "Estimated depth to the top (m below the surface)",
+      "depth_bottom_m": "Estimated depth to the bottom (m below the surface)"
+    },
+    "seen_on": {
+      "hillshade": "Shaded relief (hillshade)",
+      "imagery": "Satellite or air photograph",
+      "field": "In the field",
+      "other": "Other"
+    },
+    "confidence": {
+      "certain": "Certain",
+      "probable": "Probable",
+      "possible": "Possible"
+    },
+    "method": {
+      "ert": "Electrical resistivity (ERT)",
+      "gpr": "Ground-penetrating radar (GPR)",
+      "microgravity": "Microgravity",
+      "seismic": "Seismic",
+      "magnetic": "Magnetic",
+      "electromagnetic": "Electromagnetic (EM)",
+      "other": "Other"
+    },
+    "interpretation": {
+      "void": "Void",
+      "filled_void": "Filled void",
+      "fracture_zone": "Fracture zone",
+      "water": "Water",
+      "unclear": "Unclear"
+    }
+  },
   "structural": {
     "types": {
       "bedding": "Bedding",
@@ -14255,7 +14472,10 @@
       "cave": "Cave",
       "hill": "Hill",
       "geological_unit": "Geological unit",
-      "structural_measurement": "Structural measurement"
+      "structural_measurement": "Structural measurement",
+      "lineament": "Lineament",
+      "geophysical_line": "Geophysical survey line",
+      "geophysical_anomaly": "Geophysical anomaly"
     },
     "permissionGroups": {
       "full-administrators": "Full Administrators",
@@ -14436,5 +14656,319 @@
     "loadFailed": "The page could not be loaded.",
     "caves": "Caves: {{caves}}",
     "ends": "Available until {{date}}"
+  },
+  "terrainSearch": {
+    "title": "Sinkhole search",
+    "intro": "Reads the elevation over an area for closed hollows, or for places shaped like a cave entrance, and lists what it found for you to go through. Nothing is recorded until you accept it. A search and its list are yours alone; full administrators can read them.",
+    "needsTerrain": "Searching the elevation needs the right to read the terrain, which your account does not hold.",
+    "searches": "Searches",
+    "new": "New search",
+    "none": "No search yet. Start one over an area to see what its ground shows.",
+    "unnamedArea": "Unnamed area",
+    "areaDeletedTag": "Area deleted",
+    "areaDeleted": "The area this search was made over has been deleted, so its list can no longer be read. Delete the search.",
+    "cell": "{{meters}} m cells",
+    "measured": "elevation every {{meters}} m",
+    "coarseTag": "Coarse elevation",
+    "coarse": "The elevation here is measured more than 5 m apart. Only the largest sinkholes can be found in it, and some of what is found may not exist.",
+    "counts": "{{new}} to decide · {{accepted}} accepted · {{unsure}} unsure · {{rejected}} rejected",
+    "review": "Go through",
+    "delete": "Delete the search",
+    "deleteConfirm": "Delete this search and its list? The features already made from it are kept.",
+    "back": "All searches",
+    "reviewTitle": "{{kind}} – {{area}}",
+    "notFound": "There is no such search, or it is not yours to read.",
+    "found_one": "{{count}} candidate.",
+    "found": "{{count}} candidates.",
+    "foundCut": "{{found}} places met the thresholds; the strongest {{shown}} are listed. Raise a threshold, or search a smaller area, to see them all.",
+    "entrancesCaveat": "The score says only how much the ground looks like an entrance: its depth, how steep it is and how much ground drains to it. The figures behind it are this application's own and have not been checked against known caves. Quarries, wells, road cuttings and buildings can score high.",
+    "recordedUnchecked": "Too much is recorded in this area to look through, so no candidate is marked as recorded, whether it is or not.",
+    "recorded": "Recorded",
+    "recordedHint": "A sinkhole or cave entrance you may place is recorded within {{meters}} m.",
+    "recordedHere": "Already recorded here:",
+    "unnamedSinkhole": "Unnamed sinkhole",
+    "unnamedEntrance": "Unnamed entrance",
+    "noCandidates": "No candidate to show. Choose another filter, or search again with lower thresholds.",
+    "filter": "Show",
+    "order": "Order by",
+    "picture": "Picture of the ground",
+    "noPicture": "Background map only",
+    "keys": "Keys: ↓ ↑ move, A accept, R reject, U unsure, N undecided again",
+    "touchesEdge": "It runs to the edge of the elevation, so it may be deeper and larger than measured.",
+    "inside": "Inside candidate {{number}}",
+    "openFeature": "Open the feature made from it",
+    "featureGone": "The feature made from it has been deleted, or you can no longer read it.",
+    "undoFirst": "This one was accepted. Undo it first (N) to decide otherwise.",
+    "undoAll": "Undo all accepted",
+    "undoAllConfirm": "Delete every feature made from this search that still exists? What was changed in them since, and anything filed inside them, goes with them. The candidates become undecided again.",
+    "undone_one": "{{count}} candidate is undecided again.",
+    "undone": "{{count}} candidates are undecided again.",
+    "columns": {
+      "kind": "Looking for",
+      "area": "Area",
+      "ground": "Ground",
+      "status": "State",
+      "asked": "Asked for",
+      "actions": "Actions"
+    },
+    "kinds": {
+      "depressions": "Closed depressions",
+      "entrances": "Possible cave entrances"
+    },
+    "candidateKinds": {
+      "depression": "Hollow",
+      "pit": "Steep-sided hollow",
+      "drop": "Steep drop"
+    },
+    "statuses": {
+      "queued": "Queued",
+      "computing": "Computing",
+      "ready": "Ready",
+      "failed": "Failed"
+    },
+    "states": {
+      "new": "To decide",
+      "accepted": "Accepted",
+      "rejected": "Rejected",
+      "unsure": "Unsure"
+    },
+    "filters": {
+      "all": "All candidates",
+      "new": "To decide",
+      "unsure": "Unsure",
+      "accepted": "Accepted",
+      "rejected": "Rejected",
+      "unrecorded": "Not marked as recorded"
+    },
+    "orders": {
+      "score": "Score",
+      "depth": "Depth",
+      "area": "Area",
+      "length": "Length"
+    },
+    "actions": {
+      "accept": "Accept (A)",
+      "reject": "Reject (R)",
+      "unsure": "Unsure (U)",
+      "reopen": "Undecided again (N)",
+      "undo": "Undo (N)"
+    },
+    "accept": {
+      "title": "Accepted candidates become sinkholes with",
+      "titleEntrances": "Accepted candidates become exploration points with",
+      "protected": "Protect the exact location",
+      "protectedHint": "Depth and diameter are then left empty: somebody who may read the sinkhole, but not see where it is, could find it by them.",
+      "groupMissing": "Choose the group that may see what you accept.",
+      "notAllowed": "Your account may not create features, so it cannot accept candidates."
+    },
+    "candidate": {
+      "title": "Candidate {{number}}",
+      "number": "No.",
+      "kind": "Shape",
+      "score": "Score",
+      "scoreParts": "depth {{depth}} %, steepness {{steepness}} %, drainage {{drainage}} %",
+      "depth": "Depth (m)",
+      "height": "Height (m)",
+      "area": "Area (m²)",
+      "axes": "Length × width (m)",
+      "roundness": "Roundness (1 = circle)",
+      "volume": "Volume (m³)",
+      "steepness": "Steepest ground",
+      "elevation": "Lowest and rim elevation (m)",
+      "drained": "Ground draining to it (m²)",
+      "state": "State"
+    },
+    "parameters": {
+      "minDepthM": "Least depth (m)",
+      "minAreaM2": "Least area (m²)",
+      "maxAreaM2": "Most area (m²)",
+      "minRoundness": "Least roundness (0 to 1)",
+      "minSideSteepnessDegrees": "Hollows: least steepness (°)",
+      "minDropSteepnessDegrees": "Drops: least steepness (°)"
+    },
+    "form": {
+      "title": "New search",
+      "area": "Area",
+      "areaPlaceholder": "Type an area's name",
+      "noArea": "No area with that name.",
+      "start": "Start",
+      "queued": "Search queued.",
+      "failed": "The search could not be started.",
+      "optionsFailed": "This area cannot be searched: you may not read its exact outline, or it has none.",
+      "resolution": "The elevation here is measured every {{meters}} m.",
+      "resolutionUnstated": "The elevation here seems to be measured about every {{meters}} m, but its source does not say so.",
+      "startingPoints": "The figures below are starting points, not published thresholds. Change them if the list comes back too long or too short.",
+      "cell": "Cell size (m)",
+      "refusals": {
+        "too_many_waiting": "You already have as many searches waiting as one account may. Wait for one to finish, or delete one.",
+        "too_many_kept": "You already keep as many searches as one account may. Delete one you no longer need, then ask again."
+      }
+    },
+    "cannot": {
+      "no_elevation": "There is no elevation over this area.",
+      "too_coarse": "The elevation here is too coarse: an entrance shows only in elevation measured every 2 m or finer.",
+      "resolution_unknown": "The elevation does not say how finely it was measured, and an entrance shows only at 2 m or finer.",
+      "area_too_large": "The area is too large for this search. Choose a smaller one."
+    },
+    "failures": {
+      "access_changed": "The account that asked may no longer read the terrain or see the area.",
+      "area_unusable": "The area's outline changed and can no longer be searched with this cell size.",
+      "no_elevation": "There is no elevation over the area.",
+      "too_coarse": "The elevation is too coarse for an entrance to show in it, or does not say how fine it is.",
+      "analysis_unavailable": "The terrain analysis program is not available on this installation. Ask an administrator.",
+      "analysis_timed_out": "The search took longer than this installation allows. Try a larger cell or a smaller area.",
+      "too_many_hollows": "At these thresholds the ground holds too many hollows inside each other. Raise the least depth or the least area, or use a larger cell.",
+      "failed": "The search failed. Try again."
+    },
+    "refusals": {
+      "uploads_need_review": "What your account adds has to be reviewed first, so it cannot accept candidates.",
+      "changed": "The list changed in the meantime. Reload the page and try again.",
+      "nothing_to_undo": "There is nothing left to undo.",
+      "access_create_forbidden": "Your account may not create these features.",
+      "access_caving_group_binding_forbidden": "You may not file features under that group.",
+      "other": "The decision was not saved. Try again."
+    }
+  },
+  "terrainFlow": {
+    "page": {
+      "title": "Water flow",
+      "intro": "Where rain that stays on the surface would run, gather and linger over an area, worked out from the shape of the ground alone. It knows nothing of soil, rock or what happens underground.",
+      "catchmentHint": "Once a run covers a place, its catchment can be drawn: right-click the map there, or use the button on the page of a sinkhole or of a sink.",
+      "runs": "Runs",
+      "newRun": "New run",
+      "noRuns": "No run yet. Ask for one over an area.",
+      "needsTerrain": "Water flow needs the right to read the terrain, which your account does not hold.",
+      "noElevation": "No elevation has been built on this installation yet, so there is no ground to follow water over.",
+      "noProgram": "The terrain-analysis program (WhiteboxTools) is not set up on this installation. An administrator can add it.",
+      "columns": {
+        "area": "Area",
+        "settings": "Settings",
+        "status": "State",
+        "computed": "Date",
+        "requestedBy": "Asked for by",
+        "actions": "Actions"
+      },
+      "unnamedArea": "Unnamed area",
+      "you": "You",
+      "someone": "A club member",
+      "groundReplaced": "Older ground",
+      "groundReplacedHint": "This run was made from an elevation that has since been replaced.",
+      "filesMissing": "The files of this run are no longer on the server. Delete it and run it again.",
+      "filesMissingTag": "Files missing",
+      "areaDeletedTag": "Area deleted",
+      "areaDeletedName": "a deleted area",
+      "areaDeleted": "The area this run was made over has been deleted, so it can no longer be shown. Delete the run.",
+      "summary": "Places where water stops: {{sinks}}. Ground that also takes in water from beyond what was computed: {{edge}} %.",
+      "tooFine": "The elevation here is only as fine as {{source}} m. A larger cell gives a steadier result.",
+      "showOnMap": "Show on map",
+      "deleteConfirm": "Delete this run and its pictures?",
+      "deleteOf": "Delete the run over {{name}}"
+    },
+    "run": {
+      "title": "New water-flow run",
+      "area": "Area",
+      "areaPlaceholder": "Type the name of an area",
+      "noArea": "No area of that name",
+      "cell": "Cell size (m)",
+      "margin": "Ground around the area (m)",
+      "sizeHint": "The ground around the area lets water in from outside it: use more where the area does not reach the watershed. One run covers at most {{cells}} cells.",
+      "hollows": "Closed hollows",
+      "keep": "Keep them: water that runs in stays there (dolines)",
+      "fill": "Fill them: water runs on over them",
+      "shallow": "Fill hollows no deeper than (m)",
+      "shallowHint": "Small hollows are often flaws of the elevation. Leave 0 to keep every hollow.",
+      "start": "Run",
+      "queued": "Queued. The run appears in the list when it is ready.",
+      "failed": "The run could not be queued.",
+      "refusals": {
+        "too_many_waiting": "You already have as many runs waiting as one account may. Wait for one to finish, or delete one.",
+        "too_many_kept": "You already keep as many runs as one account may. Delete one you no longer need, then ask again."
+      }
+    },
+    "hollows": {
+      "kept": "hollows kept",
+      "filled": "hollows filled",
+      "shallowFilled": "hollows up to {{depth}} m filled"
+    },
+    "ground": {
+      "m2": "{{value}} m²",
+      "ha": "{{value}} ha",
+      "km2": "{{value}} km²"
+    },
+    "layers": {
+      "title": "Water flow",
+      "hint": "Surface water over one area, from the shape of the ground. Choose a picture to show.",
+      "cell": "{{meters}} m cells",
+      "pictureOf": "Picture of the run over {{name}}",
+      "notShown": "Not shown"
+    },
+    "products": {
+      "accumulation": "Drained ground",
+      "wetness": "Wetness index",
+      "planCurvature": "Plan curvature",
+      "profileCurvature": "Profile curvature"
+    },
+    "legend": {
+      "perMetre": "{{value}} per m",
+      "accumulation": {
+        "low": "{{value}}",
+        "high": "{{value}}",
+        "hint": "How much ground drains through each cell. The scale is logarithmic: each step of colour is several times the one before."
+      },
+      "wetness": {
+        "low": "Drier ({{value}})",
+        "high": "Wetter ({{value}})",
+        "hint": "High where much ground drains through a gentle slope, so water lingers. Level ground has no value."
+      },
+      "planCurvature": {
+        "low": "Gathers ({{value}})",
+        "high": "Spreads ({{value}})",
+        "hint": "How the contour lines bend. Below nought they bow inwards and water gathers (valleys); above nought they bow outwards and water spreads (spurs)."
+      },
+      "profileCurvature": {
+        "low": "Eases ({{value}})",
+        "high": "Steepens ({{value}})",
+        "hint": "How the slope changes going down it. Below nought it eases (concave); above nought it steepens (convex)."
+      }
+    },
+    "statuses": {
+      "queued": "Queued",
+      "computing": "Computing",
+      "ready": "Ready",
+      "failed": "Failed"
+    },
+    "failures": {
+      "failed": "The run could not be computed.",
+      "access_changed": "The account that asked for it may no longer read the terrain or use the area.",
+      "area_unusable": "The area can no longer be covered at that cell size.",
+      "no_elevation": "The installation holds no elevation over that area.",
+      "analysis_unavailable": "The terrain-analysis program did not answer. Try again later.",
+      "analysis_timed_out": "It took longer than this installation allows. Use a larger cell."
+    },
+    "catchment": {
+      "title": "Catchment above this place",
+      "ofFeature": "Show catchment",
+      "size": "Surface catchment",
+      "atLeast": "Surface catchment, at least",
+      "reachesEdge": "It runs into the edge of the computed ground, so the true catchment may be larger. A run with more ground around the area would show it whole.",
+      "moved": "Taken from the {{cell}} cell where the most water passes, {{distance}} from the place.",
+      "fromOutline": "Taken from the lowest-lying cell inside the outline.",
+      "endsHere": "Water stops here, in a closed hollow.",
+      "runsOn": "Water runs on from here.",
+      "stopsAtEdge": "The computed ground ends here, so where the water goes next is not known.",
+      "run": "Run of {{date}}, {{hollows}}.",
+      "caveat": "Surface water only. On karst, water underground often crosses these lines: the catchment of the cave can be quite different, and only tracing shows it.",
+      "protected": "This place has its location protected, and the outline leads to it. If you save it, keep it protected too.",
+      "save": "Save as a feature",
+      "name": "Surface catchment",
+      "description": "Surface catchment from the shape of the ground: {{size}}, {{cell}} cells, {{hollows}}. Water underground may take another way.",
+      "descriptionProtected": "Surface catchment from the shape of the ground: {{cell}} cells, {{hollows}}. Water underground may take another way.",
+      "failed": "The catchment could not be worked out.",
+      "refusals": {
+        "not_covered": "No water-flow run covers this place yet. Ask for one over an area that holds it, on the Water flow page.",
+        "files_missing": "The files of the run that covers this place are gone. Delete it and run it again.",
+        "no_position": "A catchment can be drawn above a point or an outline, and this feature is neither."
+      }
+    }
   }
 }

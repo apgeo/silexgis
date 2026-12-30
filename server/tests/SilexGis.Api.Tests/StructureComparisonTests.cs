@@ -51,6 +51,7 @@ public sealed class StructureComparisonTests : IAsyncLifetime, IDisposable, ICla
     private HttpClient anonymous = null!;
     private long caveTypeId;
     private long fractureTypeId;
+    private long lineamentTypeId;
     private long karstAreaTypeId;
     private long sinkholeTypeId;
     private long entranceTypeId;
@@ -73,6 +74,8 @@ public sealed class StructureComparisonTests : IAsyncLifetime, IDisposable, ICla
             caveTypeId = await db.CaveTypes.Where(t => t.Code == "cave").Select(t => t.Id).FirstAsync();
             fractureTypeId = await db.FeatureTypes
                 .Where(t => t.Code == FeatureTypeSeeds.FractureLine).Select(t => t.Id).FirstAsync();
+            lineamentTypeId = await db.FeatureTypes
+                .Where(t => t.Code == FeatureTypeSeeds.Lineament).Select(t => t.Id).FirstAsync();
             karstAreaTypeId = await db.FeatureTypes
                 .Where(t => t.Code == "karst_area").Select(t => t.Id).FirstAsync();
             sinkholeTypeId = await db.FeatureTypes
@@ -416,12 +419,12 @@ public sealed class StructureComparisonTests : IAsyncLifetime, IDisposable, ICla
         var admin = new AccessContext(Guid.NewGuid(), isFullAdmin: true, [], []);
 
         var cut = await StructureLineSql.NearCaveAsync(
-            db, admin, cave, fractureTypeId, 1500, maxFeatures: 1, CancellationToken.None);
+            db, admin, cave, [fractureTypeId], 1500, maxFeatures: 1, CancellationToken.None);
         cut.Select(r => r.FeatureId).Distinct().ShouldBe([near]);
         cut.ShouldAllBe(r => r.Truncated);
 
         var whole = await StructureLineSql.NearCaveAsync(
-            db, admin, cave, fractureTypeId, 1500, maxFeatures: 2, CancellationToken.None);
+            db, admin, cave, [fractureTypeId], 1500, maxFeatures: 2, CancellationToken.None);
         whole.Select(r => r.FeatureId).Distinct().ShouldBe([far, near], ignoreOrder: true);
         whole.ShouldAllBe(r => !r.Truncated);
     }
@@ -496,6 +499,68 @@ public sealed class StructureComparisonTests : IAsyncLifetime, IDisposable, ICla
             .StatusCode.ShouldBe(HttpStatusCode.OK);
         (await anonymous.GetAsync($"/api/v1/features/{closed}/structure-comparison"))
             .StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    /// <summary>
+    /// A lineament is structure only to somebody who asked for lineaments: the unasked answer is
+    /// the mapped faults alone, exactly as if the lineament were not in the ground.
+    /// </summary>
+    [Fact]
+    public async Task Lineaments_join_the_rose_only_when_asked_for()
+    {
+        const double latitude = 46.60;
+        var area = await AreaAsync(latitude - 0.01, latitude + 0.02);
+        var cave = await CaveWithPassageAsync(latitude);
+        await FaultAsync(latitude + 0.001, PassageBearing, parentId: area);
+        var faultsOnly = await ReadRawAsync(owner, cave);
+        await FaultAsync(latitude - 0.001, PassageBearing + 45d, parentId: area, typeId: lineamentTypeId);
+
+        (await ReadRawAsync(owner, cave)).ShouldBe(faultsOnly);
+        var unasked = await ReadAsync(owner, cave);
+        unasked.GetProperty("structureLines").GetString().ShouldBe("faults");
+        unasked.GetProperty("divergence").GetProperty("meanAxisSeparationDegrees").GetDouble().ShouldBeLessThan(1d);
+
+        // The lineament's own direction, worked out from its line: a right angle's half away.
+        var lineaments = await ReadJsonAsync(
+            owner, $"/api/v1/caves/{cave}/structure-comparison?structureLines=lineaments");
+        lineaments.GetProperty("structureLines").GetString().ShouldBe("lineaments");
+        lineaments.GetProperty("structureFeatureCount").GetInt32().ShouldBe(1);
+        lineaments.GetProperty("divergence").GetProperty("meanAxisSeparationDegrees")
+            .GetDouble().ShouldBeInRange(43d, 47d);
+
+        (await ReadJsonAsync(owner, $"/api/v1/caves/{cave}/structure-comparison?structureLines=both"))
+            .GetProperty("structureFeatureCount").GetInt32().ShouldBe(2);
+
+        // The same choice on an area.
+        (await ReadAreaAsync(owner, area)).GetProperty("structureFeatureCount").GetInt32().ShouldBe(1);
+        (await ReadJsonAsync(owner, $"/api/v1/features/{area}/structure-comparison?structureLines=both"))
+            .GetProperty("structureFeatureCount").GetInt32().ShouldBe(2);
+
+        foreach (var url in new[] { $"/api/v1/caves/{cave}", $"/api/v1/features/{area}" })
+        {
+            (await owner.GetAsync($"{url}/structure-comparison?structureLines=roads"))
+                .StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        }
+    }
+
+    /// <summary>A lineament is withheld as a fault trace is: asked for by name, it is still absent.</summary>
+    [Fact]
+    public async Task A_lineament_the_reader_may_not_place_is_in_no_rose_and_no_count()
+    {
+        const double latitude = 46.70;
+        var cave = await CaveWithPassageAsync(latitude);
+        var url = $"/api/v1/caves/{cave}/structure-comparison?structureLines=both";
+        await FaultAsync(latitude + 0.001, PassageBearing, typeId: lineamentTypeId);
+        var hidden = await FaultAsync(
+            latitude - 0.001, PassageBearing + 45d, locationProtected: true, typeId: lineamentTypeId);
+        (await viewer.GetAsync($"/api/v1/features/{hidden}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        (await ReadJsonAsync(owner, url)).GetProperty("structureFeatureCount").GetInt32().ShouldBe(2);
+        (await ReadJsonAsync(viewer, url)).GetProperty("structureFeatureCount").GetInt32().ShouldBe(1);
+
+        var withHidden = await (await viewer.GetAsync(url)).Content.ReadAsStringAsync();
+        await owner.DeleteAsync($"/api/v1/features/{hidden}");
+        (await (await viewer.GetAsync(url)).Content.ReadAsStringAsync()).ShouldBe(withHidden);
     }
 
     [Fact]
@@ -577,7 +642,8 @@ public sealed class StructureComparisonTests : IAsyncLifetime, IDisposable, ICla
 
     /// <summary>A mapped fracture trace running dead straight at the given bearing.</summary>
     private async Task<Guid> FaultAsync(
-        double latitude, double bearingDegrees, bool locationProtected = false, Guid? parentId = null)
+        double latitude, double bearingDegrees, bool locationProtected = false, Guid? parentId = null,
+        long? typeId = null)
     {
         var coordinates = new List<double[]>();
         var lon = 25.30;
@@ -592,7 +658,7 @@ public sealed class StructureComparisonTests : IAsyncLifetime, IDisposable, ICla
         {
             kind = "generic",
             name = $"Str Fault {Guid.NewGuid():N}"[..30],
-            featureTypeId = fractureTypeId,
+            featureTypeId = typeId ?? fractureTypeId,
             parents = parentId is null
                 ? null
                 : new[] { new { parentId = parentId.Value, isPrimary = true } },

@@ -121,12 +121,12 @@ async function serveFixtureRaster(page: Page) {
   });
 }
 
-async function openMapWithDerivatives(page: Page) {
+async function openMapWithDerivatives(page: Page, listing: unknown[] = derivativeListing()) {
   await page.route('**/api/v1/terrain/derivatives', (route) =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify(derivativeListing()),
+      body: JSON.stringify(listing),
     }),
   );
   await serveFixtureRaster(page);
@@ -195,4 +195,36 @@ test('a picture drawn from elevation that has since been replaced says so where 
   await expect(
     page.locator('.layer-composer .ant-tree-treenode').filter({ hasText: 'E2E Steepness' }).first(),
   ).toBeVisible({ timeout: 30_000 });
+});
+
+test('the light is turned on a shaded relief by drawing the next picture in place of the last', async ({
+  page,
+}) => {
+  const lit = (layerId: string, name: string, azimuthDegrees: number) => ({
+    ...derivativeListing()[0],
+    id: layerId,
+    name,
+    settings: JSON.stringify({ lighting: 0, azimuthDegrees, altitudeDegrees: 45, zFactor: 1 }),
+    rasters: [rasterOf(layerId)],
+  });
+  await openMapWithDerivatives(page, [
+    lit(LAYER_CURRENT, 'E2E Relief 315', 315),
+    lit(LAYER_STALE, 'E2E Relief 45', 45),
+  ]);
+
+  const directions = page.getByTestId('hillshade-directions');
+  await expect(directions).toBeVisible({ timeout: 30_000 });
+  const drawn = (name: string) =>
+    page.locator('.layer-composer .ant-tree-treenode').filter({ hasText: name });
+
+  // The first press opens on the north-west, the light most readers see relief the right way up in.
+  await directions.getByTestId('hillshade-direction-next').click();
+  await expect(drawn('E2E Relief 315').first()).toBeVisible({ timeout: 30_000 });
+  await expect(directions).toContainText('315°');
+
+  // The next one replaces it: two reliefs lit from two sides, one over the other, show neither.
+  await directions.getByTestId('hillshade-direction-next').click();
+  await expect(drawn('E2E Relief 45').first()).toBeVisible({ timeout: 30_000 });
+  await expect(drawn('E2E Relief 315')).toHaveCount(0);
+  await expect(directions).toContainText('45°');
 });

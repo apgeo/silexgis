@@ -1498,10 +1498,12 @@ account and repository that is not its own.
 ## Terrain analysis with WhiteboxTools (optional)
 
 Some terrain analyses — geomorphons, the landform class (peak, ridge, valley, pit and six more) of
-every cell of the elevation model, first — are not something the application's own raster library
-can compute. They are run by [WhiteboxTools](https://www.whiteboxgeo.com/), a separate program
+every cell of the elevation model, first, and the water-flow runs behind
+[surface catchments](user-guide/features/water-flow.md) — are not something the application's own
+raster library can compute. They are run by [WhiteboxTools](https://www.whiteboxgeo.com/), a separate program
 (the MIT-licensed open core, version 2.4.0), when the installation chooses to run it. Without it
-those analyses are listed as not available, saying why; everything else works as before. What the
+those analyses are listed as not available, saying why; everything else works as before. The search for sinkholes and
+possible entrances needs it too. What the
 program is given is an elevation raster and nothing else — never a cave's position.
 
 **In Docker**, start the analysis overlay and tell the application to use it:
@@ -2713,7 +2715,9 @@ into the same answer; its row is in the database, so a restored installation wit
 list maps nobody can open. `backup.sh` therefore also archives the volume's `builds/cave-potential`
 folder, and only that, as `cave-potential.tar.gz` (no file when no map has been computed). A map whose
 run was deleted, or whose area or account was purged, is removed from that folder by the hourly
-housekeeping pass, so the archive does not grow with maps nobody can reach. Everything else
+housekeeping pass, so the archive does not grow with maps nobody can reach. Water-flow runs
+(`builds/terrain-flow`) are not in it: the same elevation and settings give the same pictures again, so
+after a restore each is listed with its files missing and is deleted and asked for anew. Everything else
 on the volume is left out on purpose, and this is the reasoning so that you can disagree with it
 knowingly:
 
