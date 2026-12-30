@@ -79,6 +79,7 @@ refuzată, cu rândul și coloana ei: o cheie scrisă greșit nu este niciodată
 | `stages` | nu | o listă de cel mult 8 etape (vezi [Etape](#etape)) | Locuri cu nume în care cineva poate muta o ediție, între construirea ei și ce arată peștera. Dată aici, o înlocuiește pe a șablonului. |
 | `after-build` | nu | o listă de cel mult 8 pași (vezi [După o construire, după o publicare](#după-o-construire-după-o-publicare)) | Adresele externe anunțate după fiecare construire a ramurii proprii a depozitului, reușită, eșuată sau oprită. Dată aici, o înlocuiește pe a șablonului. |
 | `after-publish` | nu | la fel | Adresele externe anunțate după fiecare publicare a unei ediții. Dată aici, o înlocuiește pe a șablonului. |
+| `scans` | nu | o listă de cel mult 8 scanări (vezi [Compară fiecare ediție cu o scanare laser](#compară-fiecare-ediție-cu-o-scanare-laser)) | Scanările laser ale peșterii cu care se compară fiecare ediție. Dată aici, o înlocuiește pe a șablonului. |
 
 ### O țintă
 
@@ -379,6 +380,40 @@ până nu o permite cineva care poate modifica depozitul, o dată pentru fiecare
 dintre liste nu compilează nimic din nou și nu face o ediție nouă. Totul este în
 [Anunțarea altor sisteme](repository-data-and-sharing.md#anunțarea-altor-sisteme).
 
+### Compară fiecare ediție cu o scanare laser
+
+Dacă peștera are o scanare laser, fiecare ediție poate spune cât de departe este topografia ei de roca scanată.
+
+1. Pe pagina peșterii, deschide cardul scanării și alege **Copiază id-ul scanării**.
+2. Adaugă scanarea în fișierul de pipeline sau alege **Scanări → Adaugă o scanare** pe cardul depozitului:
+   ```yaml
+   scans:
+     - id: main-passage
+       scan: 00000000-0000-0000-0000-000000000000
+       target: cave
+       warn-over: 1.5
+   ```
+   `warn-over` este în metri, de la 0,05 la 5, și poate lipsi. Cu el, apare un avertisment când una din zece stații sau mai multe
+   sunt mai departe de roca scanată decât atât. Mai mult de 5 se refuză: roca aflată la peste 5 m de o stație nu contează, deci nicio
+   cifră nu depășește vreodată 5. Unde nu există o cifră — scanarea și topografia se află în locuri diferite, prea puține stații au
+   rocă aproape sau încă nu a comparat nimeni — **Publică** o spune.
+3. Construiește. Deschide **Ediții → Scanări** la ediția nouă. Prima dată alege **Pregătește scanarea** și așteaptă câteva minute;
+   edițiile de după ea sunt comparate de la sine.
+
+Cifrele sunt ale stațiilor care au rocă scanată la cel mult 5 m, iar paginile spun câte sunt acestea și din câte. Stațiile după care
+a fost plasată scanarea sunt lăsate deoparte, fiindcă sunt oricum aproape de ea; o stație este socotită una dintre ele când are
+același nume și se află la cel mult un metru de locul unde era atunci. Pagina spune după câte stații a fost plasată scanarea și câte
+dintre ele s-au găsit aici: dacă sunt mai puține, celelalte au alt nume în această topografie sau se află în altă parte și intră în
+cifre. Nici scanarea nu este adevărul: o diferență poate veni din topografie, din scanare sau din felul în care a fost plasată. Ea nu
+oprește niciodată o construire sau o publicare.
+
+Edițiile noi sunt comparate după tot ce așteaptă cineva, iar când o ediție mai nouă îi ia înainte, cea veche rămâne necomparată.
+La acea ediție, deschide **Scanări** și alege **Compară** ca să fie comparată acum. Compararea a două ediții pune cifrele alături doar
+când amândouă sunt ale scanării așa cum este acum; altfel compară din nou cu scanarea ediția pe care o numește.
+
+*Nu s-a găsit o astfel de scanare printre peșterile acestui depozit* înseamnă că id-ul este greșit, că scanarea este a unei peșteri
+pe care depozitul nu o alimentează sau că nu ai voie să o vezi. Faptul că fișierul numește o scanare nu dă nimănui dreptul să o vadă.
+
 ### Nume
 
 `id`-ul unei ținte, al unui rezultat, al unui pas sau al unei etape începe cu o literă mică și conține litere mici, cifre și cratime simple,
@@ -425,7 +460,7 @@ Ce este refuzat și de ce:
 | Fișierul de pipeline nu respectă formatul unui fișier de pipeline. | Un tip greșit, o cheie necunoscută sau lipsă, o valoare în afara intervalului, un nume care nu este un [nume](#nume). Problema spune care. |
 | Fișierul de pipeline are o versiune pe care acest server nu o citește. | Se citește doar versiunea 1. |
 | Fișierul de pipeline descrie un tip de proiect pe care acest server nu îl construiește. | Doar `therion-project`. |
-| Fișierul de pipeline folosește ceva ce nu există în această versiune SilexGIS. | O cheie plănuită pentru mai târziu — `scans` la început; `publish`, `from-thconfig`, `needs` pe o țintă; `needs` pe un rezultat; `visibility` în `publish`; `encoding` într-un `export` — și, cu propoziții proprii (în engleză): verificarea `quality.survey-report`; după o construire sau o publicare, un pas altul decât `webhook` (*„Watchers are always told; remove this step."* pentru `notify.watchers`); `bind` cu `on` sau `propose` (*„Binding without review is not in this version of SilexGIS."*); `bind` cu `surveys` (*„Binding surveys is not in this version of SilexGIS."*). |
+| Fișierul de pipeline folosește ceva ce nu există în această versiune SilexGIS. | O cheie plănuită pentru mai târziu — `publish`, `from-thconfig`, `needs` pe o țintă; `needs` pe un rezultat; `visibility` în `publish`; `encoding` într-un `export` — și, cu propoziții proprii (în engleză): verificarea `quality.survey-report`; după o construire sau o publicare, un pas altul decât `webhook` (*„Watchers are always told; remove this step."* pentru `notify.watchers`); `bind` cu `on` sau `propose` (*„Binding without review is not in this version of SilexGIS."*); `bind` cu `surveys` (*„Binding surveys is not in this version of SilexGIS."*). |
 | Fișierul de pipeline publică un rezultat ca ceva ce acesta nu poate fi. | `survey-model` pe altceva decât un model, `vector-layer` pe altceva decât un KML sau un shapefile, `data` pe altceva decât un export SQL; `current`, `overlay` sau `bind` cu alt `to`. |
 | Fișierul de pipeline preia un fișier scris de exporturile proprii ale configurației, dar nu păstrează acele exporturi (ownExports: true). | Un rezultat `from-thconfig` într-o țintă fără `ownExports: true`. |
 | Fișierul de pipeline cere ca două rezultate ale aceleiași ținte să fie citite ca datele topografiei ei. | Doar un singur rezultat al unei ținte poate fi citit ca date. |
