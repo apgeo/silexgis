@@ -60,12 +60,17 @@ public enum ReleaseFollowUpOutcome
 /// Idempotent: it publishes nothing already Live or applying, and tells nobody twice of one release
 /// or of one reason.
 /// </para>
+/// <para>
+/// After it the release's survey is put beside the scans its link names (<see cref="ReleaseScans"/>),
+/// which decides nothing here.
+/// </para>
 /// </remarks>
 public sealed class ReleaseFollowUpHandler(
     SilexGisDbContext db,
     PublisherFitness fitness,
     PublishFactsReader factsReader,
     PublicationFollowUps followUps,
+    ReleaseScans scans,
     IOptions<PipelineOptions> options,
     ILogger<ReleaseFollowUpHandler> logger) : IProcessingJobHandler
 {
@@ -78,6 +83,10 @@ public sealed class ReleaseFollowUpHandler(
             ?? throw new InvalidOperationException("A release follow-up without a release.");
         var outcome = await FollowUpAsync(payload.ReleaseId, ct);
         logger.LogInformation("Release {ReleaseId} followed up: {Outcome}", payload.ReleaseId, outcome);
+
+        // Last, when everything else of the release is decided and saved: how its survey lies in the
+        // scans is only shown, so it neither changes what was decided nor can undo it.
+        await scans.FollowUpAsync(payload.ReleaseId, ct);
     }
 
     /// <summary>Decides what follows <paramref name="releaseId"/>, does it and saves.</summary>

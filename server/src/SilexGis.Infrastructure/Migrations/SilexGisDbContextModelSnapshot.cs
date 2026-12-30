@@ -6696,6 +6696,65 @@ namespace SilexGis.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineProjectScan", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CaveSurveyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cave_survey_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("FromFile")
+                        .HasColumnType("boolean")
+                        .HasColumnName("from_file");
+
+                    b.Property<Guid?>("LinkedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("linked_by");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("PipelineProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pipeline_project_id");
+
+                    b.Property<string>("TargetId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("target_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<double?>("WarnOver")
+                        .HasColumnType("double precision")
+                        .HasColumnName("warn_over");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pipeline_project_scans");
+
+                    b.HasIndex(new[] { "LinkedBy" }, "ix_pipeline_project_scans_linked_by")
+                        .HasDatabaseName("ix_pipeline_project_scans_linked_by");
+
+                    b.HasIndex(new[] { "PipelineProjectId", "FromFile", "Name" }, "ux_pipeline_project_scans_name")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pipeline_project_scans_name");
+
+                    b.ToTable("pipeline_project_scans", (string)null);
+                });
+
             modelBuilder.Entity("SilexGis.Domain.Entities.PipelineProjectStoreState", b =>
                 {
                     b.Property<Guid>("PipelineProjectId")
@@ -7789,11 +7848,11 @@ namespace SilexGis.Infrastructure.Migrations
                     b.HasIndex(new[] { "DecidedBy" }, "ix_pipeline_station_bindings_decided_by")
                         .HasDatabaseName("ix_pipeline_station_bindings_decided_by");
 
-                    b.HasIndex(new[] { "PipelineProjectId", "TargetId" }, "ix_pipeline_station_bindings_target")
-                        .HasDatabaseName("ix_pipeline_station_bindings_target");
-
                     b.HasIndex(new[] { "FeatureId" }, "ix_pipeline_station_bindings_feature_id")
                         .HasDatabaseName("ix_pipeline_station_bindings_feature_id");
+
+                    b.HasIndex(new[] { "PipelineProjectId", "TargetId" }, "ix_pipeline_station_bindings_target")
+                        .HasDatabaseName("ix_pipeline_station_bindings_target");
 
                     b.HasIndex(new[] { "PipelineProjectId", "TargetId", "Kind", "StationName" }, "ux_pipeline_station_bindings_station")
                         .IsUnique()
@@ -9801,6 +9860,10 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("outline_artifact_id");
 
+                    b.Property<Guid?>("PipelineReleaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pipeline_release_id");
+
                     b.Property<string>("PlacementHash")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
@@ -9827,6 +9890,11 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("smallint")
                         .HasColumnName("status");
 
+                    b.Property<string>("TargetId")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("target_id");
+
                     b.HasKey("Id")
                         .HasName("pk_scan_comparisons");
 
@@ -9842,12 +9910,22 @@ namespace SilexGis.Infrastructure.Migrations
                     b.HasIndex(new[] { "ScanModelId" }, "ix_scan_comparisons_scan_model_id")
                         .HasDatabaseName("ix_scan_comparisons_scan_model_id");
 
+                    b.HasIndex(new[] { "PipelineReleaseId", "TargetId", "ScanModelId" }, "ux_scan_comparisons_release_target_scan")
+                        .IsUnique()
+                        .HasDatabaseName("ux_scan_comparisons_release_target_scan")
+                        .HasFilter("pipeline_release_id IS NOT NULL");
+
                     b.HasIndex(new[] { "ScanModelId", "LineModelId" }, "ux_scan_comparisons_scan_line")
                         .IsUnique()
                         .HasDatabaseName("ux_scan_comparisons_scan_line")
                         .HasFilter("line_model_id IS NOT NULL");
 
-                    b.ToTable("scan_comparisons", (string)null);
+                    b.ToTable("scan_comparisons", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_scan_comparisons_one_survey", "(line_model_id IS NULL) <> (pipeline_release_id IS NULL)");
+
+                            t.HasCheckConstraint("ck_scan_comparisons_target", "(target_id IS NULL) = (pipeline_release_id IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("SilexGis.Domain.Entities.ScanProfileChoice", b =>
@@ -15690,6 +15768,22 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasConstraintName("fk_pipeline_projects_users_owner_user_id");
                 });
 
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineProjectScan", b =>
+                {
+                    b.HasOne("SilexGis.Infrastructure.Identity.SilexGisUser", null)
+                        .WithMany()
+                        .HasForeignKey("LinkedBy")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_pipeline_project_scans_users_linked_by");
+
+                    b.HasOne("SilexGis.Domain.Entities.PipelineProject", null)
+                        .WithMany()
+                        .HasForeignKey("PipelineProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_pipeline_project_scans_pipeline_projects_pipeline_project_id");
+                });
+
             modelBuilder.Entity("SilexGis.Domain.Entities.PipelineProjectStoreState", b =>
                 {
                     b.HasOne("SilexGis.Domain.Entities.PipelineProject", null)
@@ -16353,6 +16447,12 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasForeignKey("LineModelId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .HasConstraintName("fk_scan_comparisons_survey_models_line_model_id");
+
+                    b.HasOne("SilexGis.Domain.Entities.PipelineRelease", null)
+                        .WithMany()
+                        .HasForeignKey("PipelineReleaseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_scan_comparisons_pipeline_releases_pipeline_release_id");
 
                     b.HasOne("SilexGis.Infrastructure.Identity.SilexGisUser", null)
                         .WithMany()

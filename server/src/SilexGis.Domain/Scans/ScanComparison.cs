@@ -112,6 +112,15 @@ public static class ScanComparisonRefusals
 
     /// <summary>What the scan was reduced to is not fit to compare with.</summary>
     public const string OutlineInvalid = "scan_comparison.outline_invalid";
+
+    /// <summary>The survey a build made names no coordinate system, so nothing says where it lies.</summary>
+    public const string SurveyNotPlaced = "scan_comparison.survey_not_placed";
+
+    /// <summary>The survey a build made could not be read.</summary>
+    public const string SurveyUnreadable = "scan_comparison.survey_unreadable";
+
+    /// <summary>The files of the build are no longer kept.</summary>
+    public const string SurveyGone = "scan_comparison.survey_gone";
 }
 
 /// <summary>

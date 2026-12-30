@@ -89,6 +89,8 @@ public class ChangeHistoryCoverageTests
             + "the thing itself is in the history",
         ["PipelineProjectTarget"] = "a binding of a linked repository's target to a cave, kept beside the link, "
             + "whose own row is kept out of the history for its stored token",
+        ["PipelineProjectScan"] = "the name of a scan a linked repository's surveys are held against: what a person names or "
+            + "removes is recorded by hand under the link, and what the repository's file names is read again with every build",
         ["PipelineJoin"] = Machinery + ": one person's work of some days on joining a survey to a linked repository; "
             + "taking its files is recorded by hand, by name, and nothing else of it lasts",
         ["PipelineJoinStation"] = Derived + ": the names of the stations a join's two surveys have, read again with every commit",

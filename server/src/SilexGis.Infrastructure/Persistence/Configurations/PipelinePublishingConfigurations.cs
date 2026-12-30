@@ -2,6 +2,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Pipelines;
 using SilexGis.Infrastructure.Identity;
 
 namespace SilexGis.Infrastructure.Persistence.Configurations;
@@ -242,6 +243,28 @@ public sealed class PipelineSlotConfiguration : IEntityTypeConfiguration<Pipelin
             .HasDatabaseName("ix_pipeline_slots_last_release_id");
         builder.HasIndex(x => x.LastPublicationId, "ix_pipeline_slots_last_publication_id")
             .HasDatabaseName("ix_pipeline_slots_last_publication_id");
+    }
+}
+
+public sealed class PipelineProjectScanConfiguration : IEntityTypeConfiguration<PipelineProjectScan>
+{
+    public void Configure(EntityTypeBuilder<PipelineProjectScan> builder)
+    {
+        builder.ToTable("pipeline_project_scans");
+        builder.Property(x => x.Id).ValueGeneratedNever();
+        builder.Property(x => x.Name).HasMaxLength(PipelineNames.MaxLength);
+        builder.Property(x => x.TargetId).HasMaxLength(PipelineStepRunConfiguration.TargetLength);
+
+        // The scan itself is no foreign key: whoever may push writes the id, and it may be of nothing.
+        builder.HasOne<PipelineProject>().WithMany().HasForeignKey(x => x.PipelineProjectId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<SilexGisUser>().WithMany().HasForeignKey(x => x.LinkedBy).OnDelete(DeleteBehavior.SetNull);
+
+        // A name is one of the definition's or one of the people's; the two are written apart.
+        builder.HasIndex(x => new { x.PipelineProjectId, x.FromFile, x.Name }, "ux_pipeline_project_scans_name")
+            .HasDatabaseName("ux_pipeline_project_scans_name")
+            .IsUnique();
+        builder.HasIndex(x => x.LinkedBy, "ix_pipeline_project_scans_linked_by")
+            .HasDatabaseName("ix_pipeline_project_scans_linked_by");
     }
 }
 

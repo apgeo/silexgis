@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using Microsoft.EntityFrameworkCore;
+using NetTopologySuite.Geometries;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Scans;
 using SilexGis.Domain.Surveys;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Surveys;
 
 namespace SilexGis.Infrastructure.Scans;
 
@@ -46,6 +48,12 @@ public sealed record ScanSurveyStation(string Name, double X, double Y, double Z
 
 /// <summary>One leg of a survey, its ends given as places in the list of stations.</summary>
 public readonly record struct ScanSurveyLeg(int From, int To, bool Surface, bool Duplicate);
+
+/// <summary>A leg of a survey as it is kept: the names of its ends, and what kind of leg it is.</summary>
+public readonly record struct SurveyLegNames(string From, string To, SurveyShotFlags Flags);
+
+/// <summary>A station of a survey as it is kept: its name, where it is, and what kind of station it is.</summary>
+public readonly record struct SurveyStationPlace(string Name, Point Position, SurveyStationFlags Flags);
 
 /// <summary>A survey's stations and legs in a scan's frame.</summary>
 /// <param name="Truncated">The survey holds more than was asked for, and this is a part of it.</param>
@@ -124,13 +132,42 @@ public static class ScanSurveyLines
             return (null, ScanSurveyObstacle.HeightsRelative);
         }
 
-        var fitted = onThisSurvey
-            ? fit!.Record!.Pairs
-                .GroupBy(p => p.Station, StringComparer.Ordinal)
-                .ToDictionary(g => g.Key, g => g.Max(p => p.DistanceM), StringComparer.Ordinal)
-            : [];
-        return (new ScanSurveyFrame(placement, zero, fitted), null);
+        return (new ScanSurveyFrame(placement, zero, FittedOf(onThisSurvey ? fit!.Record : null)), null);
     }
+
+    /// <summary>
+    /// The frame this scan and a survey that is no line plot of the cave's meet in — what a build of a
+    /// repository made, standing where its own coordinate system puts it — or why there is none.
+    /// </summary>
+    /// <remarks>
+    /// Stations of the names the scan was placed on are told apart whichever survey they were taken
+    /// from: a repository's next version names its stations as its last one did, and counted with the
+    /// others they would make the survey look nearer than it is.
+    /// </remarks>
+    public static (ScanSurveyFrame? Frame, ScanSurveyObstacle? Obstacle) FrameOfRelease(SurveyModel scan, ScanSurveyFit? fit)
+    {
+        ArgumentNullException.ThrowIfNull(scan);
+        if (PointCloudFacts.FromJson(scan.PointCloud) is not { } facts || ScanPlacement.TilesZeroPoint(facts) is not { } zero)
+        {
+            return (null, ScanSurveyObstacle.NotTiled);
+        }
+
+        if (ScanAutoPlacement.Read(scan) is not { } placement)
+        {
+            return (null, ScanSurveyObstacle.NotPlaced);
+        }
+
+        return fit?.HeightsRelative == true
+            ? (null, ScanSurveyObstacle.HeightsRelative)
+            : (new ScanSurveyFrame(placement, zero, FittedOf(fit?.Record)), null);
+    }
+
+    private static Dictionary<string, double> FittedOf(ScanControlRecord? record) =>
+        record is null
+            ? []
+            : record.Pairs
+                .GroupBy(p => p.Station, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.Max(p => p.DistanceM), StringComparer.Ordinal);
 
     /// <summary>
     /// The stations and legs of a line plot in the scan's frame, in the order the file held them.
@@ -155,8 +192,42 @@ public static class ScanSurveyLines
                 && l.FromStationName != l.ToStationName)
             .OrderBy(l => l.Id)
             .Take(maxLegs + 1)
-            .Select(l => new { From = l.FromStationName!, To = l.ToStationName!, l.Flags })
+            .Select(l => new SurveyLegNames(l.FromStationName!, l.ToStationName!, l.Flags))
             .ToListAsync(ct);
+        var rows = db.SurveyStations.AsNoTracking()
+            .Where(s => s.SurveyModelId == linePlotId
+                && (s.Flags & (SurveyStationFlags.Anonymous | SurveyStationFlags.Wall)) == 0)
+            .OrderBy(s => s.Id)
+            .Select(s => new SurveyStationPlace(s.Name, s.Position, s.Flags))
+            .AsAsyncEnumerable();
+        return await DrawnAsync(legs, rows, frame, maxStations, maxLegs, ct);
+    }
+
+    /// <summary>
+    /// The same of a survey read out of a file and kept nowhere, by the same rules: which legs and
+    /// which stations count must not depend on whether anybody has published it.
+    /// </summary>
+    public static Task<ScanSurveyLine> ReadAsync(
+        SurveyGraphExtraction survey, ScanSurveyFrame frame, int maxStations, int maxLegs, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(survey);
+        ArgumentNullException.ThrowIfNull(frame);
+        var legs = survey.Shots
+            .Where(l => (l.Flags & SurveyShotFlags.Splay) == 0
+                && l.FromStationName is not null && l.ToStationName is not null
+                && l.FromStationName != l.ToStationName)
+            .Take(maxLegs + 1)
+            .Select(l => new SurveyLegNames(l.FromStationName!, l.ToStationName!, l.Flags))
+            .ToList();
+        var stations = survey.Stations
+            .Where(s => (s.Flags & (SurveyStationFlags.Anonymous | SurveyStationFlags.Wall)) == 0)
+            .Select(s => new SurveyStationPlace(s.Name, s.Position, s.Flags));
+        return DrawnAsync(legs, stations.ToAsyncEnumerable(), frame, maxStations, maxLegs, ct);
+    }
+
+    private static async Task<ScanSurveyLine> DrawnAsync(
+        List<SurveyLegNames> legs, IAsyncEnumerable<SurveyStationPlace> rows, ScanSurveyFrame frame, int maxStations, int maxLegs, CancellationToken ct)
+    {
         var truncated = legs.Count > maxLegs;
         if (truncated)
         {
@@ -173,12 +244,6 @@ public static class ScanSurveyLines
 
         var stations = new List<ScanSurveyStation>(Math.Min(reached.Count, maxStations));
         var placeOf = new Dictionary<string, int>(StringComparer.Ordinal);
-        var rows = db.SurveyStations.AsNoTracking()
-            .Where(s => s.SurveyModelId == linePlotId
-                && (s.Flags & (SurveyStationFlags.Anonymous | SurveyStationFlags.Wall)) == 0)
-            .OrderBy(s => s.Id)
-            .Select(s => new { s.Name, s.Position, s.Flags })
-            .AsAsyncEnumerable();
         await foreach (var row in rows.WithCancellation(ct))
         {
             var at = row.Position;

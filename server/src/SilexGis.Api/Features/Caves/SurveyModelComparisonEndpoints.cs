@@ -3,7 +3,6 @@ using System.Linq.Expressions;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using SilexGis.Api.Common;
 using SilexGis.Domain;
 using SilexGis.Domain.Access;
@@ -30,27 +29,14 @@ namespace SilexGis.Api.Features.Caves;
 /// does not exist.
 /// </para>
 /// <para>
-/// The first comparison of a scan needs its outline, which the scan's own run makes: the run is asked
-/// to go on one step further, as it is for a surface, and what it made before is kept. The comparison
-/// waits as pending until the end of that run queues it, or says that no outline came of it.
+/// Comparisons with what a build of a linked repository made are read with that build and are in no
+/// answer here.
 /// </para>
 /// </remarks>
 public static class SurveyModelComparisonEndpoints
 {
     /// <summary>No comparison of this scan with this id.</summary>
     public const string NotFoundCode = "scan_comparison.not_found";
-
-    /// <summary>The scan has to be prepared first, and no worker that can do it is running.</summary>
-    public const string WorkerUnavailableCode = "scan_comparison.worker_unavailable";
-
-    /// <summary>A step of the scan's processing is being done on another computer, which preparing it would call off.</summary>
-    public const string AwaitingExternalCode = "scan_comparison.awaiting_external";
-
-    /// <summary>How often the scan's run is looked at when it moves on under the look.</summary>
-    private const int PrepareAttempts = 4;
-
-    /// <summary>The code every route answers with that would start a run beside another of the same upload.</summary>
-    private const string RunInProgressCode = "survey_upload.run_in_progress";
 
     public static RouteGroupBuilder MapSurveyModelComparisonEndpoints(this RouteGroupBuilder api)
     {
@@ -121,159 +107,28 @@ public static class SurveyModelComparisonEndpoints
             });
         }
 
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        ScanArtifact? outline;
-        for (var attempt = 1; ; attempt++)
+        var asked = await ScanComparisonRequests.AskAsync(
+            db,
+            scan,
+            c => c.LineModelId == line.Id,
+            row => row.LineModelId = line.Id,
+            outline => ScanComparisons.InputsHash(frame, line, outline),
+            ctx.UserId,
+            schemas,
+            worker,
+            clock,
+            ct);
+        if (asked.Problem is { } problem)
         {
-            outline = await ScanComparisons.OutlineAsync(db, scan, ct);
-            if (outline is not null)
-            {
-                break;
-            }
-
-            var (prepared, problem) = await PrepareAsync(db, scan.SurveyUploadId, schemas, worker, ct);
-            if (problem is not null)
-            {
-                return problem;
-            }
-
-            if (prepared)
-            {
-                break;
-            }
-
-            // The scan's run began or ended while this looked at it, or somebody else has just asked
-            // for the same: looked at again, there is an outline, or a run that makes one.
-            if (attempt == PrepareAttempts)
-            {
-                return InProgress();
-            }
+            return problem;
         }
 
-        var row = await db.ScanComparisons.FirstOrDefaultAsync(c => c.ScanModelId == scan.Id && c.LineModelId == line.Id, ct);
-        if (row is null)
-        {
-            row = new ScanComparisonRow { CaveFeatureId = scan.CaveFeatureId, ScanModelId = scan.Id, LineModelId = line.Id };
-            db.ScanComparisons.Add(row);
-        }
-        else if (outline is not null && await IsUnderWayAsync(db, row, ScanComparisons.InputsHash(frame, line, outline.Id), ct))
-        {
-            await transaction.CommitAsync(ct);
-            return Accepted(row);
-        }
-
-        row.Status = ScanComparisonStatus.Pending;
-        row.ErrorCode = null;
-        row.RequestedBy = ctx.UserId;
-        row.CreatedAt = clock.GetUtcNow();
-        if (outline is not null)
-        {
-            ScanComparisons.Queue(db, row.Id);
-        }
-
-        try
-        {
-            await db.SaveChangesAsync(ct);
-            await transaction.CommitAsync(ct);
-        }
-        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
-        {
-            // Somebody asked for the same at the same moment: theirs is the one both get.
-            await transaction.RollbackAsync(ct);
-            db.ChangeTracker.Clear();
-            row = await db.ScanComparisons.AsNoTracking().FirstOrDefaultAsync(c => c.ScanModelId == scan.Id && c.LineModelId == line.Id, ct);
-            if (row is null)
-            {
-                return ApiProblems.NotFound("survey_model.not_found");
-            }
-        }
-        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation })
-        {
-            // The scan or the line plot has just been deleted.
-            return ApiProblems.NotFound("survey_model.not_found");
-        }
-
-        return Accepted(row);
-
-        Accepted<SurveyModelComparisonDto> Accepted(ScanComparisonRow asked) => TypedResults.Accepted(
-            $"/api/v1/survey-models/{scan.Id}/comparisons/{asked.Id}", ToDto(asked, line, frame, outline?.Id));
+        // Nothing was written: the scan or the line plot has just been deleted.
+        return asked.Row is { } made
+            ? TypedResults.Accepted(
+                $"/api/v1/survey-models/{scan.Id}/comparisons/{made.Id}", ToDto(made, line, frame, asked.OutlineId))
+            : ApiProblems.NotFound("survey_model.not_found");
     }
-
-    /// <summary>
-    /// Whether a job of this comparison waits, or runs on just what it would be asked for now. Each
-    /// press of the button would otherwise be a job, and they stand in the queue everybody's jobs
-    /// stand in. The row is held first, so that of two who ask at once the second sees the first one's.
-    /// </summary>
-    private static async Task<bool> IsUnderWayAsync(SilexGisDbContext db, ScanComparisonRow row, string inputs, CancellationToken ct)
-    {
-        await db.ScanComparisons.Where(c => c.Id == row.Id).ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, c => c.Status), ct);
-        await db.Entry(row).ReloadAsync(ct);
-        var jobs = (await ScanComparisons.JobsAsync(db, ct))[row.Id].ToList();
-        if (jobs.Contains(ProcessingJobStatus.Queued))
-        {
-            // One of what it was before may have ended while this one waits: it is waited for all the same.
-            row.Status = ScanComparisonStatus.Pending;
-            await db.SaveChangesAsync(ct);
-            return true;
-        }
-
-        return jobs.Contains(ProcessingJobStatus.Running) && row.Status == ScanComparisonStatus.Running && row.RunningOf == inputs;
-    }
-
-    /// <summary>
-    /// Has the scan's own run make its outline, or finds that a run already under way will. Answers
-    /// what stands in the way, having written nothing; or neither, when the run moved on meanwhile.
-    /// </summary>
-    private static async Task<(bool Prepared, ProblemHttpResult? Problem)> PrepareAsync(
-        SilexGisDbContext db, Guid? uploadId, ITypedPropertiesValidator schemas, ScanWorkerHandoff worker, CancellationToken ct)
-    {
-        db.ChangeTracker.Clear();
-        var upload = await db.SurveyUploads.FirstOrDefaultAsync(u => u.Id == uploadId, ct);
-        if (upload is null || !ScanOrigins.IsScan(upload.Source))
-        {
-            return (false, ApiProblems.Conflict(
-                ScanComparisonRefusals.OutlineMissing, "The scan's original is no longer here, so it cannot be prepared for comparing."));
-        }
-
-        if (upload.Status is SurveyUploadStatus.Queued or SurveyUploadStatus.Running)
-        {
-            // Held, so that the run does not end between this look and the row that waits for it.
-            return ScanComparisons.IsBeingPrepared(upload)
-                ? (await SurveyUploadWrites.HoldAsync(db, upload.Id, upload.Status, ct), null)
-                : (false, InProgress());
-        }
-
-        if (upload.Stage == SurveyUploadStage.AwaitingExternal)
-        {
-            // A run of its own would end the wait, and with it the offer of the files somebody may be
-            // working on elsewhere.
-            return (false, ApiProblems.Conflict(
-                AwaitingExternalCode, "A step of this scan's processing is being done on another computer. Send its files back first, then compare."));
-        }
-
-        if (!worker.Enabled || worker.ReadCapabilities()?.Find(PointCloudOutlineStep.StepId) is null)
-        {
-            return (false, ApiProblems.Conflict(
-                WorkerUnavailableCode, "The scan has to be prepared for comparing first, and no processing worker that can do it is running on this server."));
-        }
-
-        var recipe = ScanRecipes.FromOptionsJson(upload.Options)
-            ?? (upload.Source == SurveyOrigin.Mandeye
-                ? PointCloudRecipes.ForRecording(schemas, null, null, null, out _)!
-                : PointCloudRecipes.Default(schemas));
-        if (!await SurveyUploadWrites.ClearRunAsync(db, upload.Id, ct))
-        {
-            return (false, null);
-        }
-
-        upload.Options = ScanRecipes.ToOptionsJson(PointCloudRecipes.WithOutline(recipe));
-        upload.Status = SurveyUploadStatus.Queued;
-        SurveyUploadRunQueue.Add(db, upload);
-        return (true, null);
-    }
-
-    private static ProblemHttpResult InProgress() =>
-        ApiProblems.Conflict(RunInProgressCode, "This scan's processing is already queued or running. Ask again when it has ended.");
 
     private static async Task<Results<Ok<IReadOnlyList<SurveyModelComparisonDto>>, UnauthorizedHttpResult, ProblemHttpResult>> ListAsync(
         Guid id,

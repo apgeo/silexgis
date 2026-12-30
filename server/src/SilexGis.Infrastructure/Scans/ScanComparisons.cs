@@ -87,7 +87,14 @@ public static class ScanComparisons
 
     /// <summary>What a comparison is of, as one word: the scan where it stands, the survey, and the outline it is made from.</summary>
     public static string InputsHash(ScanSurveyFrame frame, SurveyModel line, Guid outlineId) =>
-        Hash([PlacementHash(frame), LineHash(line), outlineId]);
+        InputsHash(frame, LineHash(line), outlineId);
+
+    /// <summary>The same for a survey known by <paramref name="lineHash"/> alone.</summary>
+    public static string InputsHash(ScanSurveyFrame frame, string lineHash, Guid outlineId) =>
+        Hash([PlacementHash(frame), lineHash, outlineId]);
+
+    /// <summary>What identifies the survey a release holds of one target: a release is written once and never changes.</summary>
+    public static string ReleaseHash(Guid releaseId, string targetId) => Hash([releaseId, targetId]);
 
     /// <summary>The jobs of comparisons that wait in the queue or are running, by comparison.</summary>
     public static async Task<ILookup<Guid, ProcessingJobStatus>> JobsAsync(SilexGisDbContext db, CancellationToken ct)

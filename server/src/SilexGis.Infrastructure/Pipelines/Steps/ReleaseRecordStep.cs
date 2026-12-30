@@ -47,7 +47,7 @@ public sealed class ReleaseRecordStep(
     public const long MaxLogBytes = 16 * 1024 * 1024;
 
     /// <summary>The largest model read for its figures; a larger one leaves the length and the depth out.</summary>
-    public const long MaxModelBytes = 256L * 1024 * 1024;
+    public const long MaxModelBytes = ReleaseSurveyReader.MaxModelBytes;
 
     /// <summary>The prefix every output of a compile has: the folder a compile writes its outputs to.</summary>
     private const string FilesPrefix = TherionCompileStepRunner.FilesFolder + "/";
@@ -238,11 +238,8 @@ public sealed class ReleaseRecordStep(
         ReleaseTargetParameters target, IReadOnlyList<PipelineArtefact> own, CancellationToken ct)
     {
         var published = target.Outputs.Where(o => PublishingRoles.IsModel(o.Publish)).Select(o => o.Id).ToHashSet(StringComparer.Ordinal);
-        var models = own
-            .Where(a => a.Port == "outputs" && PublishDefaults.Extension(a.Path) is ".lox" or ".3d")
-            .OrderBy(a => a.OutputId is { } id && published.Contains(id) ? 0 : 1)
-            .ThenBy(a => PublishDefaults.Extension(a.Path) == ".lox" ? 0 : 1);
-        foreach (var file in models)
+        foreach (var file in ReleaseSurveyReader.Models(
+            own.Where(a => a.Port == "outputs"), a => a.Path, a => a.OutputId is { } id && published.Contains(id)))
         {
             if (file.SizeBytes > MaxModelBytes || !PipelineArtefactStore.IsBlobName(file.Sha256))
             {

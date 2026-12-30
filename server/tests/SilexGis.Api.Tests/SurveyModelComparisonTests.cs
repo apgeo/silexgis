@@ -356,8 +356,12 @@ public sealed class SurveyModelComparisonTests(PostgresFixture postgres) : IAsyn
     }
 
     private sealed class NoTimeAllowed(
-        SilexGisDbContext db, IFileStore fileStore, TimeProvider clock, Microsoft.Extensions.Logging.ILogger<ScanComparisonHandler> logger)
-        : ScanComparisonHandler(db, fileStore, clock, logger)
+        SilexGisDbContext db,
+        IFileStore fileStore,
+        SilexGis.Infrastructure.Pipelines.Releases.ReleaseSurveyReader releases,
+        TimeProvider clock,
+        Microsoft.Extensions.Logging.ILogger<ScanComparisonHandler> logger)
+        : ScanComparisonHandler(db, fileStore, releases, clock, logger)
     {
         protected override TimeSpan TimeAllowed => TimeSpan.Zero;
     }
