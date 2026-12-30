@@ -90,6 +90,10 @@ vi.mock('../../api/hooks.ts', () => ({
   fetchFeature: vi.fn(),
 }));
 
+/** The charts are asked for after the page is drawn and have tests of their own. */
+const tiles = vi.fn(() => <div data-testid="registry-tiles" />);
+vi.mock('./RegistryTiles.tsx', () => ({ default: () => tiles() }));
+
 // Imported after the mock so the component binds to the mocked hooks.
 const { default: DashboardPage } = await import('./DashboardPage.tsx');
 
@@ -130,6 +134,22 @@ afterEach(() => {
 });
 
 describe('DashboardPage', () => {
+  it('shows the registry figures once they have arrived, and keeps the board when they cannot be drawn', async () => {
+    renderPage();
+    expect(await screen.findByTestId('registry-tiles')).toBeInTheDocument();
+    cleanup();
+
+    const silenced = vi.spyOn(console, 'error').mockImplementation(() => {});
+    tiles.mockImplementation(() => {
+      throw new Error('drawing failed');
+    });
+    renderPage();
+    expect(await screen.findByTestId('dashboard-registry-unavailable')).toBeInTheDocument();
+    expect(countOn('Caves')).toBe('12');
+    tiles.mockImplementation(() => <div data-testid="registry-tiles" />);
+    silenced.mockRestore();
+  });
+
   it('shows each visibility-filtered count on its own tile', () => {
     renderPage();
     // Asserted per tile, not document-wide: the tile keys deliberately differ from the DTO

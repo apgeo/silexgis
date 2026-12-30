@@ -1,4 +1,4 @@
-# Geologie: unități, măsurători structurale și stereograma
+# Geologie: unități, măsurători structurale, lineamente și stereograma
 
 🇬🇧 [English](../../features/geology.md) · 🇷🇴 **Română**
 
@@ -8,15 +8,17 @@
 
 ---
 
-Două feluri de înregistrări geologice pe care aplicația le păstrează pe hartă, și ce calculează din
-ele:
+Înregistrările geologice pe care aplicația le păstrează pe hartă și ce calculează din ele:
 
 | Înregistrare | Ce este | Ce alimentează |
 |---|---|---|
 | **Unitate geologică** | Conturul unui singur fel de rocă, așa cum îl desenează o hartă geologică | Împărțirea **Geologia din interiorul zonei** din statisticile unei zone carstice |
 | **Măsurătoare structurală** | O citire luată într-un punct — stratificație, o diaclază, un plan de falie — ca direcție de înclinare și înclinare | O **stereogramă** a măsurătorilor și testul **Watson U²** al galeriilor unei peșteri față de direcțiile lor |
+| **Lineament** | O linie dreaptă citită pe o imagine a terenului, care poate fi o fractură | [Comparația direcțiilor](#galeriile-față-de-liniile-cartate), când o alegi |
+| **Linie de prospecțiune geofizică** | Pe unde a fost purtat sau întins un instrument: ERT, georadar, microgravimetrie și altele | Nimic: este o înregistrare |
+| **Anomalie geofizică** | Ce a citit cineva în rezultate: un posibil gol, la o adâncime estimată | Nimic: este o înregistrare |
 
-Amândouă sunt [obiecte](surface-features.md) obișnuite: le desenezi, le editezi, le stabilești
+Toate sunt [obiecte](surface-features.md) obișnuite: le desenezi, le editezi, le stabilești
 vizibilitatea și le protejezi poziția la fel ca pentru orice alt obiect. Aici e descris doar ce au
 ele în plus.
 
@@ -210,6 +212,78 @@ Orientarea spune cum stă un plan, nu unde se află, așa că este desenată ori
 
 ---
 
+## Lineamente
+
+Un **lineament** este un tip de linie pentru ce vezi pe o imagine a terenului, dar nu ai verificat la
+rocă: o vale dreaptă, un șir de doline, o treaptă în relief, o margine în vegetație. Poate fi o
+fractură. După ce cineva a găsit fractura, deseneaz-o ca **Linie de fractură / Falie**.
+
+| Câmp | |
+|---|---|
+| **Văzut pe** | Relief umbrit · Imagine satelitară sau aeriană · Pe teren · Altceva |
+| **Încredere** | Sigur · Probabil · Posibil |
+| **Notă** | Text liber |
+
+Niciunul dintre cele trei nu este obligatoriu. Nu există câmp pentru direcție: aplicația o calculează
+din linia desenată de tine, așa că cele două nu se pot contrazice.
+
+Îl desenezi pe hartă ca pe orice altă linie. Pe un relief umbrit,
+[rotește lumina](terrain.md#rotirea-luminii-pe-un-relief-umbrit) înainte să consideri că ai terminat:
+o linie care merge de-a lungul luminii nu se vede. Pe hartă, un lineament este o linie violetă
+întreruptă, ca să nu fie luat drept falie cartată. Este [protejat](../admin/location-protection.md)
+ca orice altă linie: cine nu are voie să-i vadă poziția exactă nu primește deloc linia.
+
+---
+
+## Prospecțiuni geofizice
+
+Două tipuri țin evidența unei prospecțiuni geofizice: linia măsurată și ce s-a citit pe ea. Aplicația
+**nu prelucrează** nimic din toate acestea — nu inversează niciun profil și nu alege nicio anomalie.
+Păstrează locul, cele câteva date pe care le va cere cineva mai târziu și fișierele.
+
+### Linia de prospecțiune
+
+O **linie de prospecțiune geofizică** este un tip de linie: profilul, așa cum a fost întins pe teren.
+
+| Câmp | |
+|---|---|
+| **Metodă** | Rezistivitate electrică (ERT) · Georadar (GPR) · Microgravimetrie · Seismică · Magnetică · Electromagnetică (EM) · Alta |
+| **Măsurată la (AAAA-LL-ZZ)** | Ziua prospecțiunii |
+| **Instrument** | Text liber: marca și modelul |
+| **Nota operatorului** | Text liber: distanța dintre electrozi, dispozitivul, ce nu a mers |
+
+Atașează liniei rezultatele — datele brute, secțiunea inversată, raportul — ca
+[documente](documents-and-cabinets.md), la fel ca documentele oricărui alt obiect.
+
+### Anomalia
+
+O **anomalie geofizică** este un punct sau un contur: locul de la suprafață de deasupra a ce s-a
+citit.
+
+| Câmp | |
+|---|---|
+| **Metodă** | Aceeași listă ca la linie |
+| **Interpretare** | Gol · Gol umplut · Zonă de fractură · Apă · Neclar |
+| **Adâncimea estimată a părții de sus** și **a părții de jos (m sub suprafață)** | Zero sau mai mult; o parte de jos aflată deasupra celei de sus este refuzată |
+| **Încredere** | Sigur · Probabil · Posibil |
+| **Notă** | Text liber |
+
+Nimic nu este obligatoriu la niciunul dintre tipuri, așa că liniile și anomaliile pe care le ai deja
+într-un fișier pot intra prin [importul vectorial](geodata.md#importuri) și pot fi completate mai
+târziu. Ca să spui pe ce linie a fost citită o anomalie, [leagă-le](links.md).
+
+O anomalie este o interpretare, nu o peșteră. Nu este numărată nicăieri printre peșteri sau intrări,
+iar cuvântul **Gol** este ce a citit cineva pe o secțiune, nu ceva în care a intrat cineva.
+
+### Pe hartă
+
+Amândouă sunt desenate în turcoaz închis, cu linie întreruptă: linia cu liniuțe și puncte, iar conturul unei
+anomalii cu liniuțe scurte peste o umplere deschisă. O anomalie dată ca punct are un simbol al ei.
+Amândouă sunt [protejate](../admin/location-protection.md) ca orice altă linie, contur sau punct —
+de ținut minte, pentru că o anomalie poate arăta unde vrea cineva să sape.
+
+---
+
 ## Stereograma
 
 O **stereogramă** pune multe măsurători pe același desen, ca o familie de diaclaze sau poziția
@@ -255,10 +329,27 @@ galeriilor cu structura în două feluri:
 
 | Față de | Cum |
 |---|---|
-| **Liniile** de fractură și de falie cartate | Rozetă cu rozetă, după lungime |
+| **Liniile** cartate — fracturi și falii, lineamente sau amândouă | Rozetă cu rozetă, după lungime |
 | **Măsurătorile** structurale de tipul ales | Direcțiile lor, cu testul **Watson U²** |
 
-Al doilea răspunde la o întrebare de statistică: *pot proveni direcțiile galeriilor și direcțiile
+### Galeriile față de liniile cartate
+
+**Compară cu** alege din ce linii se face rozeta:
+
+| Alegere | Linii |
+|---|---|
+| **Fracturi și falii** | Liniile desenate ca **Linie de fractură / Falie**. Cu ele se deschide cardul |
+| **Lineamente** | Liniile citite pe imagini |
+| **Ambele** | Cele două împreună, fiecare linie după lungimea ei |
+
+Aceeași alegere este și pe cardul **Depresiunile față de structura cartată** al unei zone. Cele două
+feluri sunt ținute separat în mod implicit pentru că nu sunt dovezi egale: o falie a fost cartată la
+rocă, iar lineamentele trasate sub o singură lumină înclină spre direcțiile pe care lumina aceea le
+arată cel mai bine. Cardul o spune ori de câte ori în rozetă sunt lineamente.
+
+### Galeriile față de măsurători
+
+Partea aceasta răspunde la o întrebare de statistică: *pot proveni direcțiile galeriilor și direcțiile
 măsurate din aceeași distribuție?* Arată:
 
 | | |
@@ -302,6 +393,8 @@ card alege tipul de plan folosit atât de test, cât și de stereogramă.
 - Nu socotește carstificabilă o litologie din afara propriei liste, orice ar spune formularul.
 - Nu completează **Tipul de rocă** al unei peșteri din harta geologică și nici invers.
 - Nu ghicește direcția unei măsurători orizontale.
+- Nu socotește un lineament drept falie și nu adaugă lineamente într-o comparație în care nu le-ai
+  cerut.
 - Nu decide care dintre două unități suprapuse, de roci diferite, are dreptate.
 
 ---

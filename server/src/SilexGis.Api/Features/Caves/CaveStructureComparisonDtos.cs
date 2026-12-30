@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using FluentValidation;
+using SilexGis.Domain.Features;
 using SilexGis.Domain.Geo;
 using SilexGis.Infrastructure.Persistence.Configurations;
 
@@ -51,6 +52,8 @@ namespace SilexGis.Api.Features.Caves;
 /// </param>
 /// <param name="MeasuredStrikes">The passage trends against the strikes of the readings in the
 /// same reach.</param>
+/// <param name="StructureLines">Which lines the structure rose was built from, one of
+/// <see cref="StructureLineChoice.All"/>.</param>
 public sealed record CaveStructureComparisonDto(
     Guid CaveId,
     SurveySegmentBasis Basis,
@@ -63,7 +66,8 @@ public sealed record CaveStructureComparisonDto(
     OrientationSummary? Passage,
     OrientationSummary? Structure,
     RoseDivergence? Divergence,
-    MeasuredStrikeComparisonDto MeasuredStrikes);
+    MeasuredStrikeComparisonDto MeasuredStrikes,
+    string StructureLines);
 
 /// <summary>
 /// A cave's passage trends against the strikes of the structural readings around it, by Watson's
@@ -115,8 +119,44 @@ public sealed record MeasuredStrikeComparisonDto(
 /// on, by code. Optional; without it every reading in reach is compared, which mixes planes that
 /// mean different things and is the caller's choice to make.
 /// </param>
+/// <param name="StructureLines">
+/// Which lines are the structure, one of <see cref="StructureLineChoice.All"/>. Optional; without it
+/// the mapped fractures and faults answer, and no lineament is in the rose or the count.
+/// </param>
 public sealed record CaveStructureComparisonRequest(
-    Guid Id, double? RadiusMetres, Guid? AreaId, string? MeasurementType);
+    Guid Id, double? RadiusMetres, Guid? AreaId, string? MeasurementType, string? StructureLines);
+
+/// <summary>
+/// Which mapped lines a comparison reads as the structure.
+/// </summary>
+/// <remarks>
+/// A choice and never a silent mixture: a fault was mapped at the rock, a lineament was read off a
+/// picture of the ground, and a hillshade shows best the lines that lie across its light. A rose of
+/// both is worth having only to somebody who asked for both.
+/// </remarks>
+public static class StructureLineChoice
+{
+    public const string Faults = "faults";
+    public const string Lineaments = "lineaments";
+    public const string Both = "both";
+
+    public static readonly IReadOnlyList<string> All = [Faults, Lineaments, Both];
+
+    /// <summary>What is wrong with a choice outside the list.</summary>
+    public static string Problem => $"The structure lines must be one of: {string.Join(", ", All)}.";
+
+    /// <summary>
+    /// The feature kinds a choice reads, resolved by code rather than by a name a person could
+    /// edit: a kind that has been renamed would make the comparison answer "no structure was mapped
+    /// here", which is a sentence somebody would believe.
+    /// </summary>
+    public static IReadOnlyList<string> KindCodes(string choice) => choice switch
+    {
+        Lineaments => [FeatureTypeSeeds.Lineament],
+        Both => [FeatureTypeSeeds.FractureLine, FeatureTypeSeeds.Lineament],
+        _ => [FeatureTypeSeeds.FractureLine],
+    };
+}
 
 /// <summary>
 /// An area's doline alignments set against the trends of the structure mapped in the same area.
@@ -159,6 +199,8 @@ public sealed record CaveStructureComparisonRequest(
 /// trace this caller may place.</param>
 /// <param name="Divergence">How far apart the two are, or null when either is empty. Zero means the
 /// depressions lie along the mapped structure; one means they lie across it.</param>
+/// <param name="StructureLines">Which lines the structure rose was built from, one of
+/// <see cref="StructureLineChoice.All"/>.</param>
 public sealed record AreaStructureComparisonDto(
     Guid AreaId,
     int DolineCount,
@@ -167,7 +209,8 @@ public sealed record AreaStructureComparisonDto(
     bool StructureTruncated,
     OrientationSummary? Dolines,
     OrientationSummary? Structure,
-    RoseDivergence? Divergence);
+    RoseDivergence? Divergence,
+    string StructureLines);
 
 /// <summary>What a caller asks when comparing an area's depressions against its structure.</summary>
 /// <param name="Id">The area.</param>
@@ -178,7 +221,9 @@ public sealed record AreaStructureComparisonDto(
 /// dolines. The kind is a row a person may rename, so it is named by id here rather than by a word
 /// this code would have to guess.
 /// </param>
-public sealed record AreaStructureComparisonRequest(Guid Id, long? FeatureTypeId);
+/// <param name="StructureLines">Which lines are the structure; see
+/// <see cref="CaveStructureComparisonRequest"/>.</param>
+public sealed record AreaStructureComparisonRequest(Guid Id, long? FeatureTypeId, string? StructureLines);
 
 /// <summary>The rules on the area comparison request.</summary>
 public sealed class AreaStructureComparisonRequestValidator
@@ -187,6 +232,9 @@ public sealed class AreaStructureComparisonRequestValidator
     public AreaStructureComparisonRequestValidator()
     {
         RuleFor(x => x.Id).NotEmpty().WithMessage("An area id is required.");
+        RuleFor(x => x.StructureLines)
+            .Must(c => c is null || StructureLineChoice.All.Contains(c))
+            .WithMessage(StructureLineChoice.Problem);
     }
 }
 
@@ -266,5 +314,8 @@ public sealed class CaveStructureComparisonRequestValidator
         RuleFor(x => x.MeasurementType)
             .Must(t => t is null || StructuralMeasurement.Types.Contains(t))
             .WithMessage($"The measurement type must be one of: {string.Join(", ", StructuralMeasurement.Types)}.");
+        RuleFor(x => x.StructureLines)
+            .Must(c => c is null || StructureLineChoice.All.Contains(c))
+            .WithMessage(StructureLineChoice.Problem);
     }
 }

@@ -137,13 +137,16 @@ describe('the addresses this application hands out', () => {
     expect(pageFor('/calendar')).toBeTruthy();
   });
 
-  // Three addresses the sidebar offers by key, under a group that exists for them alone: a menu
+  // Addresses the sidebar offers by key, under a group that exists for them alone: a menu
   // key with no route behind it lands whoever clicked it on the router's error screen.
   it('include the registry statistics screens the sidebar offers', () => {
     for (const route of [
       '/statistics/distribution',
       '/statistics/correlation',
       '/statistics/regions',
+      '/statistics/timeline',
+      '/statistics/categories',
+      '/statistics/compare',
     ]) {
       const matched = pageFor(route);
       expect(matched, `${route} is offered in the sidebar and answered by no page`).toBeTruthy();

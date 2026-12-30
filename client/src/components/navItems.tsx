@@ -44,10 +44,13 @@ import {
   MobileOutlined,
   MonitorOutlined,
   PictureOutlined,
+  NodeIndexOutlined,
   PieChartOutlined,
+  RadarChartOutlined,
   ProfileOutlined,
   ReadOutlined,
   SafetyCertificateOutlined,
+  ScanOutlined,
   ScheduleOutlined,
   SettingOutlined,
   ShareAltOutlined,
@@ -310,10 +313,18 @@ export function buildNavItems(t: TFunction, gates: NavGates): NavEntry[] {
       { key: 'statistics/correlation', icon: <LineChartOutlined />, label: t('nav.registryCorrelation') },
       { key: 'statistics/regions', icon: <PieChartOutlined />, label: t('nav.registryRegions') },
       { key: 'statistics/categories', icon: <BoxPlotOutlined />, label: t('nav.registryCategories') },
+      { key: 'statistics/timeline', icon: <FieldTimeOutlined />, label: t('nav.registryTimeline') },
+      { key: 'statistics/compare', icon: <RadarChartOutlined />, label: t('nav.registryCompare') },
       // Weighing evidence into a map of where caves may be. A model is saved workspace that every
       // signed-in reader may write; running one and reading its maps need the terrain right, which
       // the page itself says to a reader who lacks it.
       { key: 'cave-potential', icon: <HeatMapOutlined />, label: t('nav.cavePotential') },
+      // Where surface water runs over an area. Everything on it needs the terrain right, which the
+      // page says to a reader who lacks it.
+      { key: 'terrain-flow', icon: <NodeIndexOutlined />, label: t('nav.terrainFlow') },
+      // Looking for sinkholes and entrances in the elevation. Needs the terrain right too, which
+      // the page says itself.
+      { key: 'terrain-searches', icon: <ScanOutlined />, label: t('nav.terrainSearches') },
     ]),
     // The filing tree is readable by anyone who may read documents at all; what
     // is on a shelf is decided per document, not by hiding the shelf.

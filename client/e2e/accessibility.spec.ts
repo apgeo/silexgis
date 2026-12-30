@@ -857,6 +857,8 @@ test.describe('the screens the accessibility sweep found broken', () => {
       // Tables that fit at desktop width and scroll sideways only on a phone.
       '/admin/terrain',
       '/cave-potential',
+      '/terrain-flow',
+      '/terrain-searches',
       '/catalogue/speologie',
     ]) {
       await gotoRoute(page, route);

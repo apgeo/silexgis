@@ -103,6 +103,12 @@ deasupra terenului (de verificat, nu o adâncime), apoi trepte de 0–10, 10–2
 legenda. Valoarea este cea din panoul de acoperire al peșterii, citită în puncte de-a lungul
 galeriei și nu între ele, deci un loc subțire și îngust poate cădea între două citiri.
 
+Ține cursorul pe o galerie colorată ca să-i citești treapta lângă cursor, de exemplu *25 – 50 m de
+rocă deasupra galeriei*. Este treapta după care e colorată linia, nu o măsurătoare exact în acel
+loc; pentru cifre, deschide panoul de acoperire al peșterii. Unde galeria trece pe sub ceva care
+are nume, cum ar fi o zonă sau o intrare, numele vine primul, iar roca pe rândul de dedesubt. Un
+clic pe galerie nu face nimic.
+
 Ai nevoie de dreptul de a citi elevația, ca pentru acel panou, iar stratul se desenează doar
 pentru peșterile pe care le poți vedea exact — o peșteră pe care nu o poți plasa nu se
 desenează și nu se numără. O peșteră ridicată doar ca plan, fără altitudini, nu se desenează,

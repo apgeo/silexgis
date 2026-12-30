@@ -221,12 +221,14 @@ public sealed record ImportBatchItemDto(
 /// <summary>
 /// Where an object came from: which file, which rule, who confirmed it, when. The source
 /// properties are the row's own attributes verbatim — what makes a bad mapping recoverable
-/// months later without the original file.
+/// months later without the original file. They often hold the row's coordinates, so they are null
+/// for a reader who may read the object and not place it exactly, and so is the number of the
+/// source row (<c>Item.SourceFeatureId</c>), which leads to the same values.
 /// </summary>
 public sealed record ImportProvenanceDto(
     ImportBatchDto Batch,
     ImportBatchItemDto Item,
-    System.Text.Json.JsonElement SourceProperties);
+    System.Text.Json.JsonElement? SourceProperties);
 
 public sealed class ImportPreviewRequestValidator : AbstractValidator<ImportPreviewRequest>
 {

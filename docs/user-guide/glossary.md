@@ -83,6 +83,10 @@ is ever refused because a line is unticked.
 and vertical components — *the two parts of that same line*, not two separate measurements.
 → [Measurements](features/measurements-and-statistics.md#closest-approach)
 
+**Closed depression** — Ground lower than all the ground around it, so that water could leave it only
+underground or by filling it to the rim. Sinkholes are closed depressions; so are quarries and ponds.
+→ [Sinkhole search](features/sinkhole-search.md#how-it-finds-them)
+
 **Consistency ratio** — For a model weighed by pairwise comparisons: how far the comparisons
 contradict each other. 0 is none; above 0.1 is warned about, never refused. It says nothing about
 whether the judgments are right. → [Cave potential](features/cave-potential.md#pairwise-comparisons-and-the-consistency-ratio)
@@ -137,6 +141,10 @@ any rule is consulted. It holds no rules.
 **Geofile** — An uploaded vector file (GPX, KML, shapefile…). Becomes a map layer, and can
 then be reviewed into registry records. → [Geodata](features/geodata.md)
 
+**Geophysical anomaly** — Something a person read in the results of a geophysical survey, such as a
+possible void, drawn as a point or an outline with an estimated depth. It is an interpretation, not a
+cave. → [Geology](features/geology.md#geophysical-surveys)
+
 **Geological unit** — An outline of ground that is all one rock class, from a geology map, with
 its lithology chosen from a fixed list. Not the same as a cave's declared *rock type*.
 → [Geology](features/geology.md#geological-units)
@@ -159,6 +167,9 @@ of its list. → [Geology](features/geology.md#the-lithology-list)
 
 **Lead** — Something a trip left open. Collected onto a camp's leads board, with a promise
 grade and a state (open, checked, dead end, continues).
+
+**Lineament** — A line read off a picture of the ground that may be a fracture and has not been
+checked at the rock. → [Geology](features/geology.md#lineaments)
 
 **Link** — A named relation between two or more things of any kind, optionally pointing at a
 part rather than the whole. Distinct from **containment**. → [Links](features/links.md)
@@ -268,6 +279,10 @@ them over. → [Mobile sync](features/mobile-sync.md)
 **Share link** — A revocable link to one record, public or sign-in-only. Shown once. Never
 reveals a protected location. → [Sharing](features/sharing-and-public-pages.md)
 
+**Sinkhole search** — A reading of the elevation over an area that lists its closed depressions, or
+places shaped like a cave entrance, for a member to accept or reject one by one.
+→ [Sinkhole search](features/sinkhole-search.md)
+
 **Short name** *(a caver's)* — What the party calls somebody — the name a surface log is
 written in. Shown on published trips in place of the full name, and matched whole when a sheet
 of reports names somebody by it. Empty, the full name is used.
@@ -287,6 +302,10 @@ of its plane (equal-area, lower hemisphere), shaded by how densely the poles cro
 **Structural measurement** — One reading of a plane taken at a point — bedding, a joint, a fault
 plane — stored as dip direction and dip, and enterable as strike and dip by the right-hand rule.
 → [Geology](features/geology.md#structural-measurements)
+
+**Surface catchment** — The ground whose surface water ends up at one place, worked out from the
+shape of the ground alone. On karst, water underground may cross its edge.
+→ [Water flow](features/water-flow.md#the-catchment-above-a-place)
 
 **Survey data** — What a published release of a linked repository's Therion project says about the
 survey itself: its surveys, sessions, dates and the people each session names, read from the
@@ -311,6 +330,9 @@ One of the three things that decide access.
 **Watson's U²** — The test that compares a cave's passage directions with the strikes of the
 structural readings around it, giving a probability that the two come from one distribution.
 → [Geology](features/geology.md)
+
+**Wetness index** — A value per cell of a water-flow run, high where much ground drains through a
+gentle slope, so water lingers. → [Water flow](features/water-flow.md#the-four-pictures)
 
 **Weights of evidence** — A way of counting, from known entrances, what each class of an evidence
 layer says: a positive weight **W+**, a negative weight **W−**, their **contrast** C, and the

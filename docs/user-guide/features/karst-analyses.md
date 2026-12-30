@@ -298,8 +298,8 @@ cave is; a reader without it sees the result, but not between which stations.
 
 ## The whole registry
 
-The registry-wide screens under **Statistics** — distributions, correlations, regions and
-categories — are described in
+The registry-wide screens under **Statistics** — distributions, correlations, regions,
+categories and caves side by side — are described in
 [The whole registry, explored](measurements-and-statistics.md#the-whole-registry-explored).
 
 ## Where caves might be

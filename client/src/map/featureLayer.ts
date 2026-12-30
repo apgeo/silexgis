@@ -20,6 +20,7 @@ import { surfaceFeaturePalette as palette } from './markerPalette.ts';
 import { symbolImage } from './symbolLibrary.ts';
 import { declutterOption } from './declutter.ts';
 import { GEOLOGICAL_UNIT_TYPE_CODE, lithologyAppearance } from './lithologyAppearance.ts';
+import { lineKindAppearance } from './lineKindAppearance.ts';
 
 // The cross-kind features overlay. The layer id keeps its historical string:
 // saved views persist overlay ids (visibility, opacity, stacking), and renaming
@@ -166,6 +167,25 @@ function geologicalUnitStyle(lithology: unknown, karstifiable: unknown): Style {
   return style;
 }
 
+// One style per kind that has a look of its own, shared by every feature of it.
+const lineKindStyles = new globalThis.Map<string, Style>();
+
+/** The broken line of a kind that records a reading, or undefined for a kind drawn like any other. */
+function lineKindStyle(typeCode: unknown): Style | undefined {
+  const look = lineKindAppearance(typeCode);
+  if (!look) return undefined;
+  const key = typeCode as string;
+  let style = lineKindStyles.get(key);
+  if (!style) {
+    style = new Style({
+      stroke: new Stroke({ color: look.stroke, width: look.width, lineDash: look.lineDash }),
+      fill: look.fill ? new Fill({ color: look.fill }) : undefined,
+    });
+    lineKindStyles.set(key, style);
+  }
+  return style;
+}
+
 const selectionHalo = new Style({
   // Always drawn, for the same reason as the markers.
   image: new CircleStyle({
@@ -305,6 +325,13 @@ function baseFeatureStyle(feature: FeatureLike): Style | Style[] {
     return selected
       ? [new Style({ stroke: new Stroke({ color: palette.highlight, width: 6 }) }), unit]
       : unit;
+  }
+
+  const ofKind = lineKindStyle(feature.get('typeCode'));
+  if (ofKind) {
+    return selected
+      ? [new Style({ stroke: new Stroke({ color: palette.highlight, width: 6 }) }), ofKind]
+      : ofKind;
   }
 
   if (selected) {

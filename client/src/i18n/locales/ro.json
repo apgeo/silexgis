@@ -66,7 +66,11 @@
     "speleolocImport": "Importă o înregistrare",
     "registryRegions": "Regiuni",
     "registryCategories": "Categorii",
+    "registryTimeline": "În timp",
+    "registryCompare": "Compară peșteri",
     "cavePotential": "Potențial speologic",
+    "terrainSearches": "Căutare de doline",
+    "terrainFlow": "Scurgerea apei",
     "publishedTrips": "Ture publicate",
     "testData": "Date de test",
     "renderNodes": "Noduri de randare",
@@ -277,6 +281,23 @@
         "geomorphons": "Forme de relief"
       }
     },
+    "directions": {
+      "title": "Relief umbrit, lumină dinspre",
+      "hint": "O linie din teren care merge de-a lungul luminii dispare sub ea. Rotește lumina ca să o găsești.",
+      "none": "Neafișat",
+      "previous": "Rotește lumina în sens invers acelor de ceasornic",
+      "next": "Rotește lumina în sensul acelor de ceasornic",
+      "compass": {
+        "n": "N",
+        "ne": "NE",
+        "e": "E",
+        "se": "SE",
+        "s": "S",
+        "sw": "SV",
+        "w": "V",
+        "nw": "NV"
+      }
+    },
     "derivativeForm": {
       "title": "Imagini derivate",
       "intro": "O imagine a terenului calculată dintr-o generare încheiată: relief umbrit, pantă, orientare, asperitate, poziție topografică, rugozitate, un relief colorat sau curbe de nivel. Oricine are dreptul de a citi relieful o găsește apoi în lista de straturi a hărții.",
@@ -352,7 +373,11 @@
         "duplicate": "Două trepte ale rampei de culori nu stau la aceeași înălțime."
       },
       "submit": "Cere imaginea",
-      "requested": "Imaginea a fost pusă la coadă. Apare în registrul de mai jos, iar în lista de straturi a hărții odată ce este gata."
+      "requested": "Imaginea a fost pusă la coadă. Apare în registrul de mai jos, iar în lista de straturi a hărții odată ce este gata.",
+      "submitDirections": "Cere toate cele opt direcții",
+      "submitDirectionsHint": "Opt imagini cu setările de mai sus, luminate de la nord până la nord-vest, câte una la fiecare 45°. Fiecare ocupă propriul spațiu pe disc. Una care există deja nu se mai calculează.",
+      "directionsRequested": "{{total}} imagini sunt la coadă sau există deja. Când sunt gata, lista de straturi a hărții poate trece de la o lumină la alta.",
+      "directionsCutShort": "Au fost cerute {{done}} din {{total}} direcții înainte de asta: {{reason}} Apasă din nou ca să le ceri pe celelalte."
     },
     "derivativeList": {
       "title": "Registrul imaginilor derivate",
@@ -431,6 +456,21 @@
     }
   },
   "dashboard": {
+    "registry": {
+      "title": "Registrul în cifre",
+      "note": "Calculat pe peșterile și turele pe care le poți citi.",
+      "open": "Deschide",
+      "openNamed": "Deschide: {{name}}",
+      "empty": "Încă nu este nimic de desenat.",
+      "unavailable": "Cifrele registrului nu au putut fi afișate. Reîncarcă pagina ca să încerci din nou.",
+      "lengths": "Lungimile peșterilor",
+      "lengthDepth": "Denivelare față de lungime",
+      "boxes": "Lungime după tipul de rocă",
+      "discoveries": "Peșteri după anul descoperirii",
+      "trips": "Ture pe an",
+      "lengthDepthNote": "Linia trece prin peșterile care au ambele valori ({{caves}} în total).",
+      "withoutYear": "Peșteri fără un an cunoscut al descoperirii: {{missing}} din {{total}}."
+    },
     "title": "Panou de bord",
     "openOnStart": "Deschide la pornire",
     "counts": {
@@ -693,6 +733,7 @@
     "contextAdd": "Adaugă obiect",
     "contextNewCave": "Peșteră nouă aici",
     "contextNewEntrance": "Intrare nouă aici",
+    "contextCatchment": "Bazinul de deasupra acestui punct",
     "contextCopyCoords": "Copiază coordonatele",
     "coordsCopied": "Coordonate copiate.",
     "heatmap": "Hartă de căldură (intrări)",
@@ -717,6 +758,9 @@
       "legendAbove": "Se citește deasupra terenului",
       "legendBand": "{{from}} – {{to}} m de rocă",
       "legendOver": "Peste {{from}} m de rocă",
+      "hoverAbove": "Galeria se citește deasupra terenului",
+      "hoverBand": "{{from}} – {{to}} m de rocă deasupra galeriei",
+      "hoverOver": "Peste {{from}} m de rocă deasupra galeriei",
       "refused": {
         "window": "Pentru această vedere nu se poate cere un răspuns. Mută harta pentru a cere din nou.",
         "terrain": "Nu ai dreptul de a citi elevația, de care are nevoie acest strat.",
@@ -1027,6 +1071,7 @@
       "showCaveLength": "Lungime amenajată (m)",
       "discoveryDate": "Data descoperirii",
       "discoverer": "Descoperitor",
+      "allEntrancesRecorded": "Toate intrările cunoscute sunt înregistrate",
       "locationProtected": "Locație protejată",
       "locationProtectedHint": "Coordonatele exacte și câmpurile de localizare precisă sunt ascunse utilizatorilor fără permisiune explicită."
     },
@@ -1035,6 +1080,12 @@
       "cavingGroup": "Grup de speologie",
       "authenticated": "Utilizatori autentificați",
       "public": "Publică"
+    },
+    "allEntrancesHint": "Fiecare intrare cunoscută a peșterii are aici fișa ei. Lasă „Nespecificat” dacă nimeni nu a verificat.",
+    "allEntrances": {
+      "notSaid": "Nespecificat",
+      "yes": "Da",
+      "no": "Nu"
     },
     "unnamedGroup": {
       "formWarning": "Nu este numit niciun grup de speologie. Până când este numit unul, doar cei care pot modifica această peșteră o pot vedea — nici membrii vreunui grup, nici alți utilizatori autentificați.",
@@ -1474,7 +1525,8 @@
       "deviceSync": "Telefon",
       "externalCatalogue": "Import de fișier (catalog)",
       "tripCsv": "Import de fișier (foaie de ture)",
-      "speleolocArchive": "Import de fișier (arhivă SpeleoLoc)"
+      "speleolocArchive": "Import de fișier (arhivă SpeleoLoc)",
+      "terrainSearch": "Căutare în relief"
     },
     "state": {
       "label": "Stare",
@@ -3739,6 +3791,7 @@
       "showCaveLength": "Lungime amenajată (m)",
       "discoveryDate": "Data descoperirii",
       "discoverer": "Descoperitor",
+      "allEntrancesRecorded": "Toate intrările cunoscute sunt înregistrate",
       "locationProtected": "Locație protejată",
       "cavingGroupId": "Grup de speologie",
       "kind": "Fel",
@@ -4139,6 +4192,7 @@
     },
     "topology": {
       "title": "Rețeaua de galerii",
+      "computed": "Calculat la {{date}}.",
       "sizeTitle": "Rețeaua așa cum a fost cartată",
       "nodes": "Puncte topografice din rețea",
       "nodesGloss": "Puncte topografice atinse de cel puțin o vizare de galerie.",
@@ -7780,6 +7834,7 @@
     "batchFromCatalogue": "Din catalogul peșterilor",
     "batchFromTrips": "Dintr-un tabel de ture",
     "batchFromSpeleoloc": "Dintr-o tură înregistrată pe telefon",
+    "batchFromTerrainSearch": "Dintr-o căutare de doline",
     "creating": "Se creează {{count}} obiecte. Procesul rulează pe server și continuă dacă părăsești această pagină.",
     "creatingHint": "Lotul apare la Loturi de import când s-a terminat și se anulează ca un întreg.",
     "progress": "{{done}} din {{total}} rânduri parcurse",
@@ -11270,7 +11325,9 @@
     "basis": {
       "readable": "Calculat pe peșterile pe care ai voie să le citești. Cineva cu alt acces vede alte cifre pentru același registru, iar ambele sunt corecte.",
       "placeable": "Calculat pe peșterile pe care ai voie să le citești și să le localizezi exact. O peșteră a cărei poziție îți este închisă este numărată în totalurile registrului și nu apare sub niciun loc, pentru că un număr sub un loc ar spune unde se află.",
-      "area": "Calculat pe peșterile pe care ai voie să le citești și să le localizezi exact, în zona indicată de tine. O peșteră a cărei poziție îți este închisă lipsește cu totul din aceste cifre, totalurile incluse, pentru că un număr într-o zonă numită ar spune că ea se află acolo."
+      "area": "Calculat pe peșterile pe care ai voie să le citești și să le localizezi exact, în zona indicată de tine. O peșteră a cărei poziție îți este închisă lipsește cu totul din aceste cifre, totalurile incluse, pentru că un număr într-o zonă numită ar spune că ea se află acolo.",
+      "surveyed": "Calculat pe peșterile pe care ai voie să le citești, măsurat din cartările lor. O peșteră a cărei poziție îți este închisă este numărată ca una fără această măsurătoare, la fel cum nici pagina ei nu ți-o arată. Cineva cu alt acces vede alte cifre, iar ambele sunt corecte.",
+      "facets": "Numerele pe tip de peșteră și pe rocă sunt calculate pe peșterile pe care ai voie să le citești. Cele pe regiune sunt calculate doar pe peșterile pe care ai voie și să le localizezi exact, pentru că un număr sub un loc ar spune unde se află o peșteră; de aceea cele două nu dau neapărat același total."
     },
     "distributionTitle": "Distribuție în registru",
     "asVisibleToYou": "Calculat pe peșterile pe care le poți citi. Cineva cu alte drepturi vede alte cifre pentru același registru, și amândoi au dreptate.",
@@ -11282,8 +11339,10 @@
     "rockType": "Tip de rocă",
     "region": "Regiune",
     "regionPlaceholder": "Numele exact al regiunii",
+    "area": "Zonă",
+    "areaPlaceholder": "Caută o zonă",
     "anyValue": "Oricare",
-    "filterNote": "Aceste restrângeri se potrivesc exact, iar nimic de aici nu numără câte peșteri ar lăsa fiecare — acel număr este însăși întrebarea, așa că primești răspunsul mai jos, nu pe controale.",
+    "filterNote": "Numărul de lângă fiecare opțiune spune câte peșteri pe care le poți citi ar rămâne dacă o alegi, cu celelalte alegeri neschimbate. O regiune numără doar peșterile pe care le poți localiza exact, așa că numărul ei poate fi mai mic decât ce vezi după ce o alegi. Poți scrie și o regiune care nu este în listă; trebuie să se potrivească exact.",
     "linearCount": "Liniar",
     "logCount": "Logaritmic",
     "caves": "Peșteri",
@@ -11326,15 +11385,15 @@
     "pairs": "Calculat pe",
     "pairsValue": "{{caves}} peșteri care le înregistrează pe amândouă",
     "form": "Ajustat",
-    "drawnNote": "Linia este relația ajustată, trasată peste intervalul acoperit de măsurătoarea orizontală în acest set. Peșterile prin care a fost ajustată nu sunt desenate: registrul răspunde la această întrebare cu relația, nu cu peșterile din spatele ei, iar intervalul trasat poate fi mai larg decât perechile folosite la ajustare.",
+    "drawnNote": "Fiecare punct este o peșteră care are ambele măsurători, iar linia este relația ajustată prin ele. Oprește-te cu cursorul pe un punct ca să îi vezi numele. Vezi doar peșterile pe care le poți citi.",
     "positiveOnly": "Ajustat pe logaritmii ambelor, așa că o peșteră cu zero sau mai puțin la oricare dintre măsurători nu contribuie la nimic, în loc să fie împinsă în sus. Numărul de lângă ajustare spune câte au rămas.",
     "absence": {
       "noPairs": "Nicio peșteră din acest set nu înregistrează ambele măsurători, deci nu există relație de ajustat și nu se trasează niciuna.",
       "notFitted": "Mai puțin de două peșteri înregistrează ambele măsurători. O linie printr-un singur punct nu este o relație, deci nu se trasează niciuna.",
       "noRange": "Măsurătoarea orizontală nu acoperă niciun interval în acest set, deci nu există pe ce să fie trasată relația. Cifrele de alături rămân valabile.",
       "noPositiveRange": "Ajustarea este făcută pe logaritmi, iar măsurătoarea orizontală ajunge la zero sau sub în acest set, deci nu are un capăt inferior de la care să pornească desenul. Cifrele de alături rămân valabile.",
-      "rangeUnknown": "Intervalul acoperit de această măsurătoare în acest set nu a sosit încă, deci nu există pe ce să fie trasată relația. Cifrele de alături sunt deja valabile.",
-      "rangeUnavailable": "Intervalul acoperit de această măsurătoare în acest set nu a putut fi citit, așa că relația nu este trasată. Este o cifră care nu a ajuns, nu ceva despre peșteri, iar cifrele de alături rămân valabile."
+      "rangeUnknown": "Peșterile din spatele acestor cifre nu au sosit încă, deci nu există pe ce să fie trasată relația. Cifrele de alături sunt deja valabile.",
+      "rangeUnavailable": "Peșterile din spatele acestor cifre nu au putut fi citite, așa că relația nu este trasată. Cifrele de alături rămân valabile."
     },
     "measures": {
       "surveyedLength": "Lungime carotată (m)",
@@ -11349,7 +11408,30 @@
       "ramificationIndex": "Indice de ramificație",
       "orientationEntropy3D": "Uniformitatea direcțiilor galeriilor în spațiu (0–1)",
       "fractalDimension": "Dimensiunea fractală (karstnet)",
-      "conductanceExponent": "Exponentul conductanței (karstnet)"
+      "conductanceExponent": "Exponentul conductanței (karstnet)",
+      "independentLoops": "Bucle independente",
+      "passageJunctions": "Intersecții",
+      "deadEnds": "Fundături",
+      "loopiness": "Gradul de buclare (alfa)",
+      "connectedness": "Gradul de conectare (gama)",
+      "meanDegree": "Galerii la o intersecție sau fundătură obișnuită",
+      "junctionCorrelation": "Se leagă intersecțiile de intersecții? (−1 la 1)",
+      "meanBranchLength": "Lungimea medie a unui tronson (m)",
+      "branchLengthVariation": "Împrăștierea lungimilor tronsoanelor",
+      "lengthEntropy": "Uniformitatea lungimilor tronsoanelor (0–1)",
+      "orientationEntropy": "Uniformitatea direcțiilor galeriilor (0–1)",
+      "meanTortuosity": "Sinuozitate",
+      "averageShortestPath": "Tronsoane între două locuri",
+      "centralPointDominance": "Dependența de o singură intersecție (0–1)",
+      "measuredLength": "Lungime măsurată din cartare (m)",
+      "measuredVerticalExtent": "Denivelarea cartării (m)",
+      "verticality": "Verticalitate",
+      "horizontality": "Orizontalitate",
+      "linearity": "Liniaritate",
+      "medianPassageWidth": "Lățimea mediană a galeriei (m)",
+      "medianPassageHeight": "Înălțimea mediană a galeriei (m)",
+      "medianPassageArea": "Secțiunea mediană a galeriei (m²)",
+      "medianWidthHeightRatio": "Raportul median lățime–înălțime"
     },
     "regionsTitle": "Registrul pe regiuni",
     "regionsCard": "Peșteri per regiune",
@@ -11371,7 +11453,75 @@
     "categoriesNote": "Fiecare cutie merge de la percentila 25 la 75, cu mediana în interior și mustăți până la percentilele 10 și 90. O grupă măsurată pe mai puțin de {{count}} peșteri are doar numărătorile, fără cutie.",
     "measured": "Măsurate",
     "box": "P10 · P25 · mediană · P75 · P90",
-    "tooFewForABox": "Prea puține peșteri măsurate pentru o cutie"
+    "tooFewForABox": "Prea puține peșteri măsurate pentru o cutie",
+    "pairsCut": "Peșteri desenate: {{drawn}} din {{total}}, alese uniform dintre toate. Linia și cifrele de alături sunt calculate pe toate.",
+    "fitSampleCut": "Ambele ajustări sunt calculate doar pe o parte dintre peșterile măsurate ({{sample}} din {{measured}}), alese uniform dintre toate, pentru că sunt prea multe pentru a fi ajustate deodată. Toate celelalte cifre din pagină sunt calculate pe toate peșterile.",
+    "measureSources": {
+      "record": "Din fișa peșterii",
+      "network": "Rețeaua de galerii",
+      "survey": "Măsurate din cartare"
+    },
+    "compare": {
+      "title": "Peșteri alăturate",
+      "intro": "Alege până la {{max}} peșteri ca să le vezi măsurătorile și direcțiile galeriilor una lângă alta.",
+      "pick": "Peșteri",
+      "pickPlaceholder": "Caută peșteri de comparat",
+      "full": "Acesta este numărul maxim de peșteri dintr-o comparație. Scoate una ca să adaugi alta.",
+      "failed": "Comparația nu a putut fi citită.",
+      "none": "Alege peșterile de comparat.",
+      "absent": "{{missing}} dintre peșterile din această adresă nu sunt arătate: nu există sau nu ai voie să le citești.",
+      "roses": "Încotro merg galeriile",
+      "rosesNote": "Toate diagramele sunt desenate pe aceleași cercuri, deci o petală mai lungă la o peșteră înseamnă o parte mai mare din galeriile ei decât una mai scurtă la alta.",
+      "roseOf": "Direcțiile galeriilor din {{cave}}",
+      "roseFigures": "{{metres}} m de galerie",
+      "noRose": "Nicio cartare de desenat sau niciuna pe care să o poți vedea.",
+      "approximate": "Citit dintr-un traseu desenat, nu dintr-o cartare.",
+      "measurement": "Măsurătoare",
+      "measures": "Măsurători",
+      "measuresNote": "O liniuță este o măsurătoare pe care peștera nu o are sau pe care nu o poți vedea. Cifrele măsurate dintr-o cartare apar doar la peșterile pe care le poți localiza exact, ca pe paginile lor.",
+      "remove": "Scoate {{cave}}",
+      "unnamed": "Peșteră fără nume"
+    }
+  },
+  "registryTimeline": {
+    "title": "Explorarea în timp",
+    "asVisibleToYou": "Calculat pe peșterile, turele și topografiile pe care le poți citi. Cineva cu alte drepturi vede alte cifre, și ambele sunt corecte.",
+    "scope": {
+      "registry": "Tot registrul",
+      "area": "O zonă",
+      "cave": "O peșteră",
+      "cavingGroup": "Un grup"
+    },
+    "groupNote": "Numără peșterile înregistrate la acest grup și turele organizate de el. O peșteră găsită de grup, dar înregistrată la altul, nu este inclusă.",
+    "chooseFirst": "Alege mai sus ce vrei să vezi.",
+    "failed": "Cifrele în timp nu au putut fi citite acum.",
+    "soFar": "Până atunci",
+    "discovered": "Peșteri după anul descoperirii",
+    "cavesDiscovered": "Peșteri descoperite",
+    "noneDated": "Nicio peșteră de aici nu are o dată a descoperirii care să indice un an.",
+    "tooFew": "Mai puțin de {{floor}} peșteri de aici au un an, prea puține pentru un grafic.",
+    "withoutYear": "Peșteri care nu apar la niciun an: {{missing}} din {{total}}. {{blank}} nu au data descoperirii, iar la {{unclear}} data nu indică un singur an („anii 1970”, „în jur de 1960”).",
+    "joinedNote": "Anii cu mai puțin de {{floor}} peșteri sunt uniți cu anii vecini, ca o bară să nu descrie una sau două peșteri anume.",
+    "registered": "Peșteri după anul înregistrării",
+    "cavesRegistered": "Peșteri înregistrate",
+    "noCaves": "Nu există aici peșteri pe care să le poți citi.",
+    "registeredNote": "Anul în care peștera a fost introdusă aici, manual sau prin import. Arată când a fost completat registrul, nu când au fost găsite peșterile.",
+    "trips": "Ture pe an",
+    "tripsPerYear": "Ture",
+    "noTrips": "Nu există aici ture pe care să le poți citi.",
+    "tripsNote": "Ture până astăzi aflate în starea ciornă, confirmată, efectuată sau publicată. Turele propuse, planificate, amânate sau anulate nu sunt numărate.",
+    "depth": "Adâncimea maximă atinsă",
+    "deepest": "Cea mai mare din acel an (m)",
+    "deepestSoFar": "Cea mai mare până atunci (m)",
+    "noDepths": "Nicio tură de aici nu are trecută o adâncime.",
+    "depthNote": "Din adâncimea trecută la fiecare tură. Ture care au una: {{withDepth}} din {{total}}.",
+    "surveyed": "Galerii topografiate, după data măsurătorii",
+    "metresSurveyed": "Topografiat în acel an (m)",
+    "noSurveys": "Nicio topografie de aici nu spune când au fost măsurate vizele.",
+    "surveyedNote": "Din datele aflate în topografia curentă a fiecărei peșteri a cărei poziție exactă o poți vedea. Peșteri numărate: {{caves}}. Vizele măsurate de două ori, cele de la suprafață și cele spre pereți nu sunt incluse.",
+    "undated": "Alți {{metres}} m nu au o dată utilizabilă și nu apar la niciun an.",
+    "basisReadable": "Calculat pe ceea ce poți citi.",
+    "basisArea": "Calculat pe peșterile din zonă a căror poziție exactă o poți vedea. Orice altă peșteră de acolo lipsește din aceste cifre."
   },
   "featurePassages": {
     "title": "Galerii sub această trăsătură",
@@ -11427,7 +11577,10 @@
       "noLineWork": "Cel puțin una dintre aceste două peșteri nu are traseu topografic din care să se măsoare.",
       "noAltitudes": "Cel puțin una dintre aceste două peșteri a fost desenată în plan și nu a înregistrat adâncimi, deci nu există o distanță tridimensională onestă."
     },
-    "drawnOnMap": "Linia cea mai scurtă este desenată pe hartă și în vizualizarea 3D. Pe hartă vezi doar proiecția ei în plan; în 3D trece prin rocă, la adâncimile la care au fost măsurate cele două capete."
+    "drawnOnMap": "Linia cea mai scurtă este desenată pe hartă și în vizualizarea 3D. Pe hartă vezi doar proiecția ei în plan; în 3D trece prin rocă, la adâncimile la care au fost măsurate cele două capete.",
+    "computed": "Calculat la {{date}} din {{first}} și {{second}}. Rezultatul se păstrează până când se schimbă una dintre linii.",
+    "inputSurvey": "{{cave}}: topografia „{{line}}”",
+    "inputLine": "{{cave}}: linia „{{line}}”"
   },
   "viewLinks": {
     "revealGone": "Ce indică această legătură nu mai există, așa că vederea a rămas unde era.",
@@ -11975,20 +12128,43 @@
     "loading": "Se compară…",
     "passageRose": "Direcția galeriilor",
     "noPassageTrend": "Traseele acestei peșteri nu au o direcție măsurabilă.",
-    "noStructureNearby": "Niciun traseu de fractură pe care îl poți localiza nu este cartat în apropiere.",
-    "noStructureInArea": "Niciun traseu de fractură pe care îl poți localiza nu este cartat în această zonă.",
+    "linesLabel": "Compară cu",
+    "lines": {
+      "faults": "Fracturi și falii",
+      "lineaments": "Lineamente",
+      "both": "Ambele"
+    },
+    "lineamentsNote": "Un lineament este o linie citită pe o imagine a terenului, care poate fi o fractură. Relieful umbrit arată cel mai bine liniile așezate de-a curmezișul luminii și le ascunde pe cele aflate de-a lungul ei, deci lineamentele trasate sub o singură direcție a luminii înclină spre anumite direcții.",
+    "noStructureNearby": {
+      "faults": "Niciun traseu de fractură pe care îl poți localiza nu este cartat în apropiere.",
+      "lineaments": "Niciun lineament pe care îl poți localiza nu este trasat în apropiere.",
+      "both": "Niciun traseu de fractură sau lineament pe care îl poți localiza nu este cartat în apropiere."
+    },
+    "noStructureInArea": {
+      "faults": "Niciun traseu de fractură pe care îl poți localiza nu este cartat în această zonă.",
+      "lineaments": "Niciun lineament pe care îl poți localiza nu este trasat în această zonă.",
+      "both": "Niciun traseu de fractură sau lineament pe care îl poți localiza nu este cartat în această zonă."
+    },
     "noDolines": "Niciun contur de aici nu are o aliniere utilizabilă.",
     "divergence": "Divergență",
     "meanSeparation": "Direcții medii la distanță de",
     "unitDegrees": "°",
     "noDivergence": "O parte nu conține nimic, deci nu există niciun dezacord de raportat. Zero aici ar susține un acord cu o structură pe care nimeni nu a cartat-o.",
     "divergenceScale": "Zero înseamnă că cele două se suprapun ca direcție; unu înseamnă că sunt perpendiculare, la un sfert de tură distanță.",
-    "linesOnly": "Aici se compară liniile de fractură și de falie cartate, rozetă cu rozetă, după lungime. Măsurătorile structurale luate într-un punct — strat, diaclaze, plane de falie — se reprezintă pe o stereogramă, iar galeriile unei peșteri se testează față de direcțiile lor.",
+    "linesOnly": "Aici se compară liniile cartate, rozetă cu rozetă, după lungime. Măsurătorile structurale luate într-un punct — strat, diaclaze, plane de falie — se reprezintă pe o stereogramă, iar galeriile unei peșteri se testează față de direcțiile lor.",
     "dolineModeElsewhere": "Compararea axelor lungi ale depresiunilor cu direcțiile faliilor se face pe o zonă, pe pagina zonei respective.",
-    "structureRose": "Trasee de fractură ({{count}} pe o rază de {{radius}} m)",
-    "areaStructureRose": "Trasee de fractură ({{count}} în această zonă)",
-    "truncatedNearest": "În rază se află mai multe trasee de fractură decât încap într-o comparație; roza este construită din cele mai apropiate dintre ele.",
-    "truncatedArea": "Această zonă conține mai multe trasee de fractură decât încap într-o comparație; roza este construită dintr-o parte a lor.",
+    "structureRose": {
+      "faults": "Trasee de fractură ({{count}} pe o rază de {{radius}} m)",
+      "lineaments": "Lineamente ({{count}} pe o rază de {{radius}} m)",
+      "both": "Trasee de fractură și lineamente ({{count}} pe o rază de {{radius}} m)"
+    },
+    "areaStructureRose": {
+      "faults": "Trasee de fractură ({{count}} în această zonă)",
+      "lineaments": "Lineamente ({{count}} în această zonă)",
+      "both": "Trasee de fractură și lineamente ({{count}} în această zonă)"
+    },
+    "truncatedNearest": "În rază se află mai multe linii decât încap într-o comparație; roza este construită din cele mai apropiate dintre ele.",
+    "truncatedArea": "Această zonă conține mai multe linii decât încap într-o comparație; roza este construită dintr-o parte a lor.",
     "unmeasuredDolines_one": "{{count}} contur nu a putut fi măsurat (se intersectează sau nu are lățime) și este lăsat în afara rozei.",
     "unmeasuredDolines": "{{count}} contururi nu au putut fi măsurate (se intersectează sau nu au lățime) și sunt lăsate în afara rozei.",
     "dolineRose": "Axele lungi ale depresiunilor ({{count}} contururi)"
@@ -14264,6 +14440,47 @@
       "unmappedEntrances": "Intrări pe teren necartat"
     }
   },
+  "typedKinds": {
+    "fields": {
+      "seen_on": "Văzut pe",
+      "confidence": "Încredere",
+      "note": "Notă",
+      "method": "Metodă",
+      "surveyed_on": "Măsurată la (AAAA-LL-ZZ)",
+      "instrument": "Instrument",
+      "operator_note": "Nota operatorului",
+      "interpretation": "Interpretare",
+      "depth_top_m": "Adâncimea estimată a părții de sus (m sub suprafață)",
+      "depth_bottom_m": "Adâncimea estimată a părții de jos (m sub suprafață)"
+    },
+    "seen_on": {
+      "hillshade": "Relief umbrit",
+      "imagery": "Imagine satelitară sau aeriană",
+      "field": "Pe teren",
+      "other": "Altceva"
+    },
+    "confidence": {
+      "certain": "Sigur",
+      "probable": "Probabil",
+      "possible": "Posibil"
+    },
+    "method": {
+      "ert": "Rezistivitate electrică (ERT)",
+      "gpr": "Georadar (GPR)",
+      "microgravity": "Microgravimetrie",
+      "seismic": "Seismică",
+      "magnetic": "Magnetică",
+      "electromagnetic": "Electromagnetică (EM)",
+      "other": "Alta"
+    },
+    "interpretation": {
+      "void": "Gol",
+      "filled_void": "Gol umplut",
+      "fracture_zone": "Zonă de fractură",
+      "water": "Apă",
+      "unclear": "Neclar"
+    }
+  },
   "structural": {
     "types": {
       "bedding": "Stratificație",
@@ -14867,7 +15084,10 @@
       "cave": "Peșteră",
       "hill": "Deal",
       "geological_unit": "Unitate geologică",
-      "structural_measurement": "Măsurătoare structurală"
+      "structural_measurement": "Măsurătoare structurală",
+      "lineament": "Lineament",
+      "geophysical_line": "Linie de prospecțiune geofizică",
+      "geophysical_anomaly": "Anomalie geofizică"
     },
     "permissionGroups": {
       "full-administrators": "Administratori deplini",
@@ -15056,5 +15276,319 @@
     "downloadAllHint": "{{size}} într-un singur fișier.",
     "fixed": "Această pagină arată versiunea {{n}}, publicată la {{date}}, și nu se schimbă când se publică una mai nouă.",
     "newer": "Există o versiune mai nouă. Nu este partajată aici: întreabă persoana care ți-a dat această adresă."
+  },
+  "terrainSearch": {
+    "title": "Căutare de doline",
+    "intro": "Citește elevația unei zone în căutarea depresiunilor închise sau a locurilor cu formă de intrare de peșteră și listează ce a găsit, ca să parcurgi tu lista. Nimic nu se înregistrează până nu accepți. O căutare și lista ei sunt doar ale tale; administratorii cu drepturi depline le pot citi.",
+    "needsTerrain": "Căutarea în elevație cere dreptul de a citi relieful, pe care contul tău nu îl are.",
+    "searches": "Căutări",
+    "new": "Căutare nouă",
+    "none": "Nicio căutare încă. Pornește una pe o zonă ca să vezi ce arată terenul ei.",
+    "unnamedArea": "Zonă fără nume",
+    "areaDeletedTag": "Zonă ștearsă",
+    "areaDeleted": "Zona în care s-a făcut această căutare a fost ștearsă, deci lista ei nu mai poate fi citită. Șterge căutarea.",
+    "cell": "celule de {{meters}} m",
+    "measured": "elevație la fiecare {{meters}} m",
+    "coarseTag": "Elevație grosieră",
+    "coarse": "Elevația de aici este măsurată la mai mult de 5 m distanță. În ea se pot găsi doar cele mai mari doline, iar o parte din ce se găsește poate să nu existe.",
+    "counts": "{{new}} de hotărât · {{accepted}} acceptate · {{unsure}} nesigure · {{rejected}} respinse",
+    "review": "Parcurge lista",
+    "delete": "Șterge căutarea",
+    "deleteConfirm": "Ștergi această căutare și lista ei? Obiectele deja create din ea rămân.",
+    "back": "Toate căutările",
+    "reviewTitle": "{{kind}} – {{area}}",
+    "notFound": "Căutarea nu există sau nu este a ta.",
+    "found_one": "{{count}} candidat.",
+    "found": "Candidați: {{count}}.",
+    "foundCut": "{{found}} locuri au trecut pragurile; sunt listate cele mai puternice {{shown}}. Ridică un prag sau caută într-o zonă mai mică pentru a le vedea pe toate.",
+    "entrancesCaveat": "Scorul spune doar cât de mult seamănă terenul cu o intrare: adâncimea, cât de abrupt este și cât teren se drenează spre el. Cifrele din spatele lui aparțin acestei aplicații și nu au fost verificate pe peșteri cunoscute. Carierele, fântânile, taluzurile de drum și clădirile pot avea scor mare.",
+    "recordedUnchecked": "În această zonă sunt înregistrate prea multe obiecte pentru a fi verificate, așa că niciun candidat nu este marcat ca înregistrat, fie că este sau nu.",
+    "recorded": "Înregistrat",
+    "recordedHint": "O dolină sau o intrare de peșteră pe care o poți localiza este înregistrată la cel mult {{meters}} m.",
+    "recordedHere": "Deja înregistrat aici:",
+    "unnamedSinkhole": "Dolină fără nume",
+    "unnamedEntrance": "Intrare fără nume",
+    "noCandidates": "Niciun candidat de arătat. Alege alt filtru sau caută din nou cu praguri mai mici.",
+    "filter": "Arată",
+    "order": "Ordonează după",
+    "picture": "Imaginea terenului",
+    "noPicture": "Doar harta de fundal",
+    "keys": "Taste: ↓ ↑ mută, A acceptă, R respinge, U nesigur, N din nou de hotărât",
+    "touchesEdge": "Ajunge la marginea elevației, deci poate fi mai adânc și mai mare decât s-a măsurat.",
+    "inside": "În interiorul candidatului {{number}}",
+    "openFeature": "Deschide obiectul creat din el",
+    "featureGone": "Obiectul creat din el a fost șters sau nu îl mai poți citi.",
+    "undoFirst": "Acesta a fost acceptat. Anulează întâi acceptarea (N) pentru a hotărî altfel.",
+    "undoAll": "Anulează toate acceptările",
+    "undoAllConfirm": "Ștergi toate obiectele create din această căutare care mai există? Odată cu ele dispar și modificările făcute între timp și tot ce a fost așezat în interiorul lor. Candidații devin din nou de hotărât.",
+    "undone_one": "{{count}} candidat este din nou de hotărât.",
+    "undone": "Candidați din nou de hotărât: {{count}}.",
+    "columns": {
+      "kind": "Ce caută",
+      "area": "Zonă",
+      "ground": "Teren",
+      "status": "Stare",
+      "asked": "Cerută",
+      "actions": "Acțiuni"
+    },
+    "kinds": {
+      "depressions": "Depresiuni închise",
+      "entrances": "Posibile intrări de peșteră"
+    },
+    "candidateKinds": {
+      "depression": "Adâncitură",
+      "pit": "Adâncitură cu pereți abrupți",
+      "drop": "Prag abrupt"
+    },
+    "statuses": {
+      "queued": "În așteptare",
+      "computing": "Se calculează",
+      "ready": "Gata",
+      "failed": "Eșuat"
+    },
+    "states": {
+      "new": "De hotărât",
+      "accepted": "Acceptat",
+      "rejected": "Respins",
+      "unsure": "Nesigur"
+    },
+    "filters": {
+      "all": "Toți candidații",
+      "new": "De hotărât",
+      "unsure": "Nesiguri",
+      "accepted": "Acceptați",
+      "rejected": "Respinși",
+      "unrecorded": "Nemarcați ca înregistrați"
+    },
+    "orders": {
+      "score": "Scor",
+      "depth": "Adâncime",
+      "area": "Suprafață",
+      "length": "Lungime"
+    },
+    "actions": {
+      "accept": "Acceptă (A)",
+      "reject": "Respinge (R)",
+      "unsure": "Nesigur (U)",
+      "reopen": "Din nou de hotărât (N)",
+      "undo": "Anulează acceptarea (N)"
+    },
+    "accept": {
+      "title": "Candidații acceptați devin doline cu",
+      "titleEntrances": "Candidații acceptați devin puncte de explorare cu",
+      "protected": "Protejează locația exactă",
+      "protectedHint": "Adâncimea și diametrul rămân atunci necompletate: cineva care poate citi dolina, dar nu poate vedea unde este, ar putea-o găsi după ele.",
+      "groupMissing": "Alege grupul care poate vedea ce accepți.",
+      "notAllowed": "Contul tău nu poate crea obiecte, deci nu poate accepta candidați."
+    },
+    "candidate": {
+      "title": "Candidatul {{number}}",
+      "number": "Nr.",
+      "kind": "Formă",
+      "score": "Scor",
+      "scoreParts": "adâncime {{depth}} %, înclinare {{steepness}} %, drenaj {{drainage}} %",
+      "depth": "Adâncime (m)",
+      "height": "Înălțime (m)",
+      "area": "Suprafață (m²)",
+      "axes": "Lungime × lățime (m)",
+      "roundness": "Rotunjime (1 = cerc)",
+      "volume": "Volum (m³)",
+      "steepness": "Cel mai abrupt teren",
+      "elevation": "Altitudinea minimă și a marginii (m)",
+      "drained": "Teren drenat spre el (m²)",
+      "state": "Stare"
+    },
+    "parameters": {
+      "minDepthM": "Adâncime minimă (m)",
+      "minAreaM2": "Suprafață minimă (m²)",
+      "maxAreaM2": "Suprafață maximă (m²)",
+      "minRoundness": "Rotunjime minimă (0–1)",
+      "minSideSteepnessDegrees": "Adâncituri: înclinare minimă (°)",
+      "minDropSteepnessDegrees": "Praguri: înclinare minimă (°)"
+    },
+    "form": {
+      "title": "Căutare nouă",
+      "area": "Zonă",
+      "areaPlaceholder": "Scrie numele unei zone",
+      "noArea": "Nicio zonă cu acest nume.",
+      "start": "Pornește",
+      "queued": "Căutarea a fost pusă în așteptare.",
+      "failed": "Căutarea nu a putut fi pornită.",
+      "optionsFailed": "În această zonă nu se poate căuta: nu îi poți citi conturul exact sau nu are unul.",
+      "resolution": "Elevația de aici este măsurată la fiecare {{meters}} m.",
+      "resolutionUnstated": "Elevația de aici pare măsurată cam la fiecare {{meters}} m, dar sursa ei nu o spune.",
+      "startingPoints": "Cifrele de mai jos sunt puncte de pornire, nu praguri publicate. Schimbă-le dacă lista iese prea lungă sau prea scurtă.",
+      "cell": "Mărimea celulei (m)",
+      "refusals": {
+        "too_many_waiting": "Ai deja în așteptare atâtea căutări câte poate avea un cont. Așteaptă să se termine una sau șterge una.",
+        "too_many_kept": "Păstrezi deja atâtea căutări câte poate avea un cont. Șterge una de care nu mai ai nevoie, apoi cere din nou."
+      }
+    },
+    "cannot": {
+      "no_elevation": "Nu există elevație pentru această zonă.",
+      "too_coarse": "Elevația de aici este prea grosieră: o intrare se vede doar într-o elevație măsurată la 2 m sau mai fin.",
+      "resolution_unknown": "Elevația nu spune cât de fin a fost măsurată, iar o intrare se vede doar la 2 m sau mai fin.",
+      "area_too_large": "Zona este prea mare pentru această căutare. Alege una mai mică."
+    },
+    "failures": {
+      "access_changed": "Contul care a cerut căutarea nu mai poate citi relieful sau vedea zona.",
+      "area_unusable": "Conturul zonei s-a schimbat și nu mai poate fi parcurs cu această mărime a celulei.",
+      "no_elevation": "Nu există elevație pentru această zonă.",
+      "too_coarse": "Elevația este prea grosieră ca o intrare să se vadă în ea sau nu spune cât de fină este.",
+      "analysis_unavailable": "Programul de analiză a terenului nu este disponibil pe această instalare. Întreabă un administrator.",
+      "analysis_timed_out": "Căutarea a durat mai mult decât permite această instalare. Încearcă o celulă mai mare sau o zonă mai mică.",
+      "too_many_hollows": "La aceste praguri terenul are prea multe adâncituri una în alta. Ridică adâncimea minimă sau suprafața minimă ori folosește o celulă mai mare.",
+      "failed": "Căutarea a eșuat. Încearcă din nou."
+    },
+    "refusals": {
+      "uploads_need_review": "Ce adaugă contul tău trebuie verificat întâi, deci nu poate accepta candidați.",
+      "changed": "Lista s-a schimbat între timp. Reîncarcă pagina și încearcă din nou.",
+      "nothing_to_undo": "Nu mai este nimic de anulat.",
+      "access_create_forbidden": "Contul tău nu poate crea aceste obiecte.",
+      "access_caving_group_binding_forbidden": "Nu poți încadra obiecte la acest grup.",
+      "other": "Hotărârea nu a fost salvată. Încearcă din nou."
+    }
+  },
+  "terrainFlow": {
+    "page": {
+      "title": "Scurgerea apei",
+      "intro": "Pe unde ar curge, s-ar aduna și ar stagna apa de ploaie rămasă la suprafață într-o zonă, calculat doar din forma reliefului. Nu știe nimic despre sol, rocă sau ce se întâmplă în subteran.",
+      "catchmentHint": "După ce o rulare acoperă un loc, bazinul lui poate fi desenat: clic dreapta pe hartă în acel loc sau butonul din pagina unei doline ori a unui ponor.",
+      "runs": "Rulări",
+      "newRun": "Rulare nouă",
+      "noRuns": "Nicio rulare încă. Cere una pentru o zonă.",
+      "needsTerrain": "Scurgerea apei cere dreptul de a citi relieful, pe care contul tău nu îl are.",
+      "noElevation": "Pe această instalare nu există încă un model de altitudine, deci nu este relief pe care să fie urmărită apa.",
+      "noProgram": "Programul de analiză a reliefului (WhiteboxTools) nu este configurat pe această instalare. Un administrator îl poate adăuga.",
+      "columns": {
+        "area": "Zonă",
+        "settings": "Setări",
+        "status": "Stare",
+        "computed": "Data",
+        "requestedBy": "Cerută de",
+        "actions": "Acțiuni"
+      },
+      "unnamedArea": "Zonă fără nume",
+      "you": "Tu",
+      "someone": "Un membru al clubului",
+      "groundReplaced": "Relief mai vechi",
+      "groundReplacedHint": "Această rulare a fost făcută dintr-un model de altitudine care a fost înlocuit între timp.",
+      "filesMissing": "Fișierele acestei rulări nu mai sunt pe server. Șterge-o și ruleaz-o din nou.",
+      "filesMissingTag": "Fișiere lipsă",
+      "areaDeletedTag": "Zonă ștearsă",
+      "areaDeletedName": "o zonă ștearsă",
+      "areaDeleted": "Zona pentru care s-a făcut această rulare a fost ștearsă, deci rularea nu mai poate fi arătată. Șterge rularea.",
+      "summary": "Locuri unde apa se oprește: {{sinks}}. Teren care primește apă și din afara zonei calculate: {{edge}} %.",
+      "tooFine": "Altitudinea de aici are un detaliu de numai {{source}} m. O celulă mai mare dă un rezultat mai sigur.",
+      "showOnMap": "Arată pe hartă",
+      "deleteConfirm": "Ștergi această rulare și imaginile ei?",
+      "deleteOf": "Șterge rularea pentru {{name}}"
+    },
+    "run": {
+      "title": "Rulare nouă a scurgerii apei",
+      "area": "Zonă",
+      "areaPlaceholder": "Scrie numele unei zone",
+      "noArea": "Nicio zonă cu acest nume",
+      "cell": "Mărimea celulei (m)",
+      "margin": "Teren în jurul zonei (m)",
+      "sizeHint": "Terenul din jurul zonei lasă să intre apa din afara ei: folosește mai mult acolo unde zona nu ajunge la cumpăna apelor. O rulare acoperă cel mult {{cells}} de celule.",
+      "hollows": "Depresiuni închise",
+      "keep": "Se păstrează: apa care intră rămâne acolo (doline)",
+      "fill": "Se umplu: apa curge mai departe peste ele",
+      "shallow": "Umple depresiunile nu mai adânci de (m)",
+      "shallowHint": "Depresiunile mici sunt adesea greșeli ale modelului de altitudine. Lasă 0 pentru a le păstra pe toate.",
+      "start": "Rulează",
+      "queued": "Pusă în așteptare. Rularea apare în listă când este gata.",
+      "failed": "Rularea nu a putut fi pusă în așteptare.",
+      "refusals": {
+        "too_many_waiting": "Ai deja în așteptare atâtea rulări câte poate avea un cont. Așteaptă să se termine una sau șterge una.",
+        "too_many_kept": "Păstrezi deja atâtea rulări câte poate avea un cont. Șterge una de care nu mai ai nevoie, apoi cere din nou."
+      }
+    },
+    "hollows": {
+      "kept": "depresiuni păstrate",
+      "filled": "depresiuni umplute",
+      "shallowFilled": "depresiuni de până la {{depth}} m umplute"
+    },
+    "ground": {
+      "m2": "{{value}} m²",
+      "ha": "{{value}} ha",
+      "km2": "{{value}} km²"
+    },
+    "layers": {
+      "title": "Scurgerea apei",
+      "hint": "Apa de suprafață într-o zonă, din forma reliefului. Alege imaginea de arătat.",
+      "cell": "celule de {{meters}} m",
+      "pictureOf": "Imaginea rulării pentru {{name}}",
+      "notShown": "Nu este arătată"
+    },
+    "products": {
+      "accumulation": "Teren drenat",
+      "wetness": "Indice de umezeală",
+      "planCurvature": "Curbură în plan",
+      "profileCurvature": "Curbură în profil"
+    },
+    "legend": {
+      "perMetre": "{{value}} pe m",
+      "accumulation": {
+        "low": "{{value}}",
+        "high": "{{value}}",
+        "hint": "Cât teren se drenează prin fiecare celulă. Scara este logaritmică: fiecare treaptă de culoare este de câteva ori mai mare decât cea dinainte."
+      },
+      "wetness": {
+        "low": "Mai uscat ({{value}})",
+        "high": "Mai umed ({{value}})",
+        "hint": "Mare acolo unde mult teren se drenează printr-o pantă mică, deci apa stagnează. Terenul orizontal nu are valoare."
+      },
+      "planCurvature": {
+        "low": "Se adună ({{value}})",
+        "high": "Se împrăștie ({{value}})",
+        "hint": "Cum se curbează liniile de nivel. Sub zero se curbează spre interior și apa se adună (văi); peste zero se curbează spre exterior și apa se împrăștie (culmi)."
+      },
+      "profileCurvature": {
+        "low": "Se domolește ({{value}})",
+        "high": "Se accentuează ({{value}})",
+        "hint": "Cum se schimbă panta coborând pe ea. Sub zero se domolește (concavă); peste zero se accentuează (convexă)."
+      }
+    },
+    "statuses": {
+      "queued": "În așteptare",
+      "computing": "Se calculează",
+      "ready": "Gata",
+      "failed": "Eșuat"
+    },
+    "failures": {
+      "failed": "Rularea nu a putut fi calculată.",
+      "access_changed": "Contul care a cerut-o nu mai poate citi relieful sau folosi zona.",
+      "area_unusable": "Zona nu mai poate fi acoperită la această mărime a celulei.",
+      "no_elevation": "Instalarea nu are date de altitudine pentru acea zonă.",
+      "analysis_unavailable": "Programul de analiză a reliefului nu a răspuns. Încearcă mai târziu.",
+      "analysis_timed_out": "A durat mai mult decât permite această instalare. Folosește o celulă mai mare."
+    },
+    "catchment": {
+      "title": "Bazinul de deasupra acestui loc",
+      "ofFeature": "Arată bazinul",
+      "size": "Bazin de suprafață",
+      "atLeast": "Bazin de suprafață, cel puțin",
+      "reachesEdge": "Ajunge la marginea terenului calculat, deci bazinul real poate fi mai mare. O rulare cu mai mult teren în jurul zonei l-ar arăta întreg.",
+      "moved": "Luat din celula de {{cell}} prin care trece cea mai multă apă, la {{distance}} de acest loc.",
+      "fromOutline": "Luat din celula cea mai joasă din interiorul conturului.",
+      "endsHere": "Apa se oprește aici, într-o depresiune închisă.",
+      "runsOn": "Apa curge mai departe de aici.",
+      "stopsAtEdge": "Terenul calculat se termină aici, deci nu se știe încotro merge apa mai departe.",
+      "run": "Rulare din {{date}}, {{hollows}}.",
+      "caveat": "Doar apa de suprafață. În carst, apa subterană trece adesea peste aceste linii: bazinul peșterii poate fi cu totul altul și numai trasarea îl arată.",
+      "protected": "Acest loc are poziția protejată, iar conturul duce la el. Dacă îl salvezi, păstrează-l și pe el protejat.",
+      "save": "Salvează ca obiect",
+      "name": "Bazin de suprafață",
+      "description": "Bazin de suprafață din forma reliefului: {{size}}, celule de {{cell}}, {{hollows}}. Apa subterană poate avea alt drum.",
+      "descriptionProtected": "Bazin de suprafață din forma reliefului: celule de {{cell}}, {{hollows}}. Apa subterană poate avea alt drum.",
+      "failed": "Bazinul nu a putut fi calculat.",
+      "refusals": {
+        "not_covered": "Nicio rulare a scurgerii apei nu acoperă încă acest loc. Cere una pentru o zonă care îl cuprinde, în pagina Scurgerea apei.",
+        "files_missing": "Fișierele rulării care acoperă acest loc nu mai există. Șterge-o și ruleaz-o din nou.",
+        "no_position": "Un bazin poate fi desenat deasupra unui punct sau a unui contur, iar acest obiect nu este niciunul."
+      }
+    }
   }
 }

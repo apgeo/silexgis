@@ -16,6 +16,7 @@ import { GEOFILE_LAYER_PREFIX, syncGeofileLayers } from '../../map/geofileLayers
 import { RASTER_LAYER_PREFIX, syncRasterLayers } from '../../map/rasterLayers.ts';
 import { syncTerrainDerivativeLayers, terrainDerivativeIdOf } from '../../map/terrainDerivativeLayers.ts';
 import { syncCavePotentialLayers } from '../../map/cavePotentialLayers.ts';
+import { syncTerrainFlowLayers } from '../../map/terrainFlowLayers.ts';
 import { applyPendingOverlayOrder, getOverlayGroup, getWorkspaceMap, setLayerOpacity } from '../../map/mapContext.ts';
 import { useWorkspaceStore } from '../../stores/workspaceStore.ts';
 
@@ -27,11 +28,13 @@ export interface OverlayLayerSyncInput {
   readyRasters: Parameters<typeof syncRasterLayers>[0];
   derivativeLayers: Parameters<typeof syncTerrainDerivativeLayers>[0];
   cavePotentialResults: Parameters<typeof syncCavePotentialLayers>[0];
+  terrainFlowResults: Parameters<typeof syncTerrainFlowLayers>[0];
   visibleGeofileIds: string[];
   visibleTileOverlayIds: number[];
   visibleRasterIds: string[];
   visibleTerrainDerivativeIds: string[];
   visibleCavePotentialIds: string[];
+  terrainFlowPictures: Parameters<typeof syncTerrainFlowLayers>[1];
   overlayOpacity: Record<string, number>;
   tileOverlayOpacity: Record<number, number>;
   rasterOpacity: Record<string, number>;
@@ -50,11 +53,13 @@ export function useOverlayLayerSync({
   readyRasters,
   derivativeLayers,
   cavePotentialResults,
+  terrainFlowResults,
   visibleGeofileIds,
   visibleTileOverlayIds,
   visibleRasterIds,
   visibleTerrainDerivativeIds,
   visibleCavePotentialIds,
+  terrainFlowPictures,
   overlayOpacity,
   tileOverlayOpacity,
   rasterOpacity,
@@ -135,6 +140,16 @@ export function useOverlayLayerSync({
     );
     applyPendingOverlayOrder();
   }, [cavePotentialResults, visibleCavePotentialIds, overlayOpacity]);
+
+  // The pictures of water-flow runs, in a pass of their own on the same terms.
+  useEffect(() => {
+    syncTerrainFlowLayers(
+      terrainFlowResults,
+      terrainFlowPictures,
+      new globalThis.Map(Object.entries(overlayOpacity)),
+    );
+    applyPendingOverlayOrder();
+  }, [terrainFlowResults, terrainFlowPictures, overlayOpacity]);
 
   // Mirrors opacity changes made on the OL layers (the composer's transparency
   // sliders write layer.setOpacity directly) back into the workspace store, which

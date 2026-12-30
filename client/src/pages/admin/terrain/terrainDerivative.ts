@@ -45,6 +45,10 @@ export const RUGGEDNESS_FITS: readonly TerrainRuggednessFit[] = ['riley', 'wilso
  * holds too, so a form that opens on it asks for exactly what a request naming nothing would get.
  */
 export const DEFAULT_AZIMUTH = 315;
+
+/** The light directions a set is asked for in: eight, an eighth of a turn apart, clockwise from north. */
+export const HILLSHADE_DIRECTIONS: readonly number[] = [0, 45, 90, 135, 180, 225, 270, 315];
+
 export const DEFAULT_ALTITUDE = 45;
 export const DEFAULT_Z_FACTOR = 1;
 
@@ -240,6 +244,16 @@ export function defaultDerivativeName(
   t: ReturnType<typeof useTranslation>['t'],
 ): string {
   return t(`terrain.derivatives.kinds.${kind}`);
+}
+
+/**
+ * What one picture of a set of directions is called: the name given, then where its light stands.
+ * In degrees rather than by compass letter, since the name is stored once and read in every
+ * language. A name too long to carry the direction gives way to it.
+ */
+export function directionName(name: string, azimuthDegrees: number): string {
+  const direction = ` ${azimuthDegrees}°`;
+  return name.slice(0, MAX_NAME_LENGTH - direction.length).trimEnd() + direction;
 }
 
 /** The settings a picture was computed with, as far as the register is able to read them. */

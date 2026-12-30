@@ -69,7 +69,15 @@ Stadiul explorării (necunoscut / în desfășurare / încheiat / abandonat) · 
 Peșteră amenajată · Lungimea amenajată
 
 ### Descoperire
-Data descoperirii · Descoperitor
+Data descoperirii · Descoperitor · Toate intrările cunoscute sunt înregistrate
+
+**Data descoperirii** este text liber. Când indică un singur an, peștera apare la acel an și pe
+[graficele în timp](measurements-and-statistics.md#explorarea-în-timp).
+
+**Toate intrările cunoscute sunt înregistrate** are trei răspunsuri: *Nespecificat*, *Da* și *Nu*.
+Alege *Da* când fiecare intrare cunoscută a peșterii are aici fișa ei. Alege *Nu* când știi una care
+nu o are. Folosește la studii care compară peșterile după numărul de intrări, unde o peșteră cu
+lista incompletă trebuie lăsată deoparte. Pagina peșterii arată răspunsul după ce există unul.
 
 ### Acces
 **Vizibilitate** — privată / grup de speologie / utilizatori autentificați / publică.

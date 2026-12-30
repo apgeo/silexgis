@@ -99,22 +99,17 @@ public static class CaveStructureComparisonEndpoints
             ? OrientationStatistics.Summarize(passageSamples)
             : null;
 
-        // Resolved by code rather than by a name a person could edit: a kind that has been renamed
-        // makes this answer "no structure was mapped near this cave", which is a sentence somebody
-        // would believe.
-        var typeId = await db.FeatureTypes.AsNoTracking()
-            .Where(t => t.Code == FeatureTypeSeeds.FractureLine)
-            .Select(t => (long?)t.Id)
-            .FirstOrDefaultAsync(ct);
+        var structureLines = request.StructureLines ?? StructureLineChoice.Faults;
+        var typeIds = await StructureKindIdsAsync(db, structureLines, ct);
 
-        var structureRows = typeId is null
+        var structureRows = typeIds.Count == 0
             ? []
             : request.AreaId is { } areaId
                 ? await StructureLineSql.InAreaAsync(
-                    db, ctx, areaId, typeId.Value,
+                    db, ctx, areaId, typeIds,
                     CaveStructureComparisonLimits.MaxStructureFeatures, ct)
                 : await StructureLineSql.NearCaveAsync(
-                    db, ctx, request.Id, typeId.Value, radius,
+                    db, ctx, request.Id, typeIds, radius,
                     CaveStructureComparisonLimits.MaxStructureFeatures, ct);
 
         // A piece whose two ends coincide has no bearing and no length; a piece of zero length
@@ -155,7 +150,19 @@ public static class CaveStructureComparisonEndpoints
             passage,
             structure,
             divergence,
-            measuredStrikes));
+            measuredStrikes,
+            structureLines));
+    }
+
+    /// <summary>The kinds of line a choice reads, as this installation numbers them.</summary>
+    private static async Task<IReadOnlyList<long>> StructureKindIdsAsync(
+        SilexGisDbContext db, string choice, CancellationToken ct)
+    {
+        var codes = StructureLineChoice.KindCodes(choice);
+        return await db.FeatureTypes.AsNoTracking()
+            .Where(t => codes.Contains(t.Code))
+            .Select(t => t.Id)
+            .ToListAsync(ct);
     }
 
     /// <summary>
@@ -254,15 +261,13 @@ public static class CaveStructureComparisonEndpoints
 
         var dolines = dolineSamples.Count > 0 ? OrientationStatistics.Summarize(dolineSamples) : null;
 
-        var typeId = await db.FeatureTypes.AsNoTracking()
-            .Where(t => t.Code == FeatureTypeSeeds.FractureLine)
-            .Select(t => (long?)t.Id)
-            .FirstOrDefaultAsync(ct);
+        var structureLines = request.StructureLines ?? StructureLineChoice.Faults;
+        var typeIds = await StructureKindIdsAsync(db, structureLines, ct);
 
-        var structureRows = typeId is null
+        var structureRows = typeIds.Count == 0
             ? []
             : await StructureLineSql.InAreaAsync(
-                db, ctx, request.Id, typeId.Value,
+                db, ctx, request.Id, typeIds,
                 CaveStructureComparisonLimits.MaxStructureFeatures, ct);
 
         var structureSamples = structureRows
@@ -294,6 +299,7 @@ public static class CaveStructureComparisonEndpoints
             structureRows.Any(r => r.Truncated),
             dolines,
             structure,
-            divergence));
+            divergence,
+            structureLines));
     }
 }

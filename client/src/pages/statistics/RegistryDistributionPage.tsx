@@ -9,7 +9,6 @@ import {
   Descriptions,
   Empty,
   Flex,
-  Input,
   InputNumber,
   Row,
   Segmented,
@@ -25,13 +24,9 @@ import { basisSentence } from './basisSentence';
 
 import { ApiError, isSettledRefusal } from '../../api/client.ts';
 import { downloadFile, registryDistributionExportUrl } from '../../api/download.ts';
-import {
-  useCaveTypes,
-  useRegistryDistribution,
-  useRockTypes,
-  type RegistryPercentileRow,
-} from '../../api/hooks.ts';
+import { useRegistryDistribution, type RegistryPercentileRow } from '../../api/hooks.ts';
 import { useSearchParamsAtOnce } from '../../hooks/useSearchParamsAtOnce.ts';
+import RegistryScopeControls from './RegistryScopeControls.tsx';
 import { RegistryDistributionChart } from '../../components/statistics/RegistryDistributionChart.tsx';
 import {
   distributionBars,
@@ -43,12 +38,12 @@ import {
   DefaultRegistryBinCount,
   RegistryBinCaveCountBounds,
   RegistryBinCountBounds,
-  RegistryMeasureNames,
   readRegistryDistributionFilter,
   registryDistributionQuery,
+  registryMeasureOptions,
   writeRegistryDistributionFilter,
   type RegistryDistributionFilter,
-} from './registryStatisticsFilter.ts';
+} from '../../components/statistics/registryStatisticsFilter.ts';
 
 /**
  * How one measurement is spread across the registry, over the caves this reader may read.
@@ -127,8 +122,6 @@ export default function RegistryDistributionPage() {
 
   const query = useMemo(() => registryDistributionQuery(filter), [filter]);
   const { data, isError, error, isPlaceholderData, refetch } = useRegistryDistribution(query);
-  const { data: caveTypes } = useCaveTypes();
-  const { data: rockTypes } = useRockTypes();
 
   const number = (value: number) => value.toLocaleString();
 
@@ -192,10 +185,7 @@ export default function RegistryDistributionPage() {
               style={{ width: 240, display: 'block' }}
               value={filter.measure}
               onChange={(value: string) => apply({ measure: value })}
-              options={RegistryMeasureNames.map((name) => ({
-                value: name,
-                label: t(`registryStats.measures.${name}`),
-              }))}
+              options={registryMeasureOptions(t)}
             />
           </label>
           <label>
@@ -226,49 +216,7 @@ export default function RegistryDistributionPage() {
               onPressEnter={commitFloor}
             />
           </label>
-          <label>
-            <Typography.Text type="secondary">{t('registryStats.caveType')}</Typography.Text>
-            <Select
-              data-testid="registry-cave-type"
-              allowClear
-              style={{ width: 200, display: 'block' }}
-              placeholder={t('registryStats.anyValue')}
-              value={filter.caveTypeId}
-              onChange={(value?: number) => apply({ caveTypeId: value })}
-              options={caveTypes?.map((type) => ({ value: Number(type.id), label: type.name }))}
-            />
-          </label>
-          <label>
-            <Typography.Text type="secondary">{t('registryStats.rockType')}</Typography.Text>
-            <Select
-              data-testid="registry-rock-type"
-              allowClear
-              style={{ width: 200, display: 'block' }}
-              placeholder={t('registryStats.anyValue')}
-              value={filter.rockTypeId}
-              onChange={(value?: number) => apply({ rockTypeId: value })}
-              options={rockTypes?.map((type) => ({ value: Number(type.id), label: type.name }))}
-            />
-          </label>
-          <label>
-            <Typography.Text type="secondary">{t('registryStats.region')}</Typography.Text>
-            <Input
-              data-testid="registry-region"
-              // Keyed on the narrowing in force so the box follows the address rather than only
-              // seeding from it: the value lives in the URL, and a Back navigation that changed it
-              // would otherwise leave the previous text sitting in a field nothing is filtering by.
-              // Keyed rather than controlled so typing does not re-render the page per keystroke.
-              key={filter.region ?? ''}
-              allowClear
-              style={{ width: 200, display: 'block' }}
-              placeholder={t('registryStats.regionPlaceholder')}
-              defaultValue={filter.region}
-              onBlur={(event) => apply({ region: event.target.value.trim() || undefined })}
-              onPressEnter={(event) =>
-                apply({ region: event.currentTarget.value.trim() || undefined })
-              }
-            />
-          </label>
+          <RegistryScopeControls scope={filter} onChange={apply} testIdPrefix="registry" />
           <Segmented
             data-testid="registry-scale"
             value={logCount ? 'log' : 'linear'}
@@ -279,8 +227,6 @@ export default function RegistryDistributionPage() {
             ]}
           />
         </Flex>
-        {/* The counts on the controls are not offered, because there are none to offer: nothing
-            counts how many caves a narrowing would leave without answering the question itself. */}
         <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>
           {t('registryStats.filterNote')}
         </Typography.Paragraph>
@@ -409,6 +355,15 @@ export default function RegistryDistributionPage() {
 
           <Col xs={24} xl={12}>
             <Card size="small" title={t('registryStats.fits')} data-testid="registry-fits">
+              {/* Only the two fits are over a sample; every other figure here is over every cave. */}
+              {data.fitSampleCut && (
+                <Typography.Paragraph data-testid="registry-fits-sample">
+                  {t('registryStats.fitSampleCut', {
+                    sample: number(data.fitSampleCount),
+                    measured: number(data.measuredCount),
+                  })}
+                </Typography.Paragraph>
+              )}
               {data.lognormal === null ? (
                 <Typography.Paragraph type="secondary" data-testid="registry-lognormal-absent">
                   {t('registryStats.lognormalAbsent')}

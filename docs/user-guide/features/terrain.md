@@ -60,6 +60,27 @@ caves.
   drawn by a separate analysis program an installation may not run; where it does not, none are
   listed unless some were drawn earlier.
 
+### Turning the light on a shaded relief
+
+A line in the ground that runs along the light vanishes under it: a fault valley pointing at the
+light has no lit side and no dark one. One shaded relief therefore never shows every fracture or
+every row of dolines, and you find the rest by turning the light.
+
+Where the installation holds the same relief lit from two or more directions, **Shaded relief,
+light from** appears above the list of pictures:
+
+- The two arrows turn the light one step anticlockwise or clockwise among the directions that
+  exist, past north and round again. The first press opens on the light nearest the north-west.
+- The list between them goes straight to a direction, and clearing it takes the relief off the map.
+- One direction is drawn at a time. The next one takes the place of the last, with the same
+  transparency and at the same height in the stack.
+
+Reliefs that differ in the height of the light, the exaggeration or the build are separate sets,
+each with its own switch. A picture marked **Out of date** is left out of the switch and stays in
+the list. Turning the light computes nothing: if there is no switch, somebody with the right to ask
+for pictures can request
+[all eight directions](../admin/terrain-builds.md#asking-for-one) on the Terrain page.
+
 ## What it costs to have
 
 Terrain is built by an administrator, one rectangle at a time. Free 30-metre elevation

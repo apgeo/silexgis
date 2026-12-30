@@ -146,6 +146,8 @@ public class GeofileReadCoverageTests
             ["server/src/SilexGis.Infrastructure/Import/ImportSql.cs"] = "the statements themselves",
             ["server/src/SilexGis.Infrastructure/Import/VectorHeldCandidates.cs"] = "the held review's candidates, of a layer the handler chose through the rule",
             ["server/src/SilexGis.Infrastructure/DependencyInjection.cs"] = "registers the services",
+            ["server/src/SilexGis.Infrastructure/TerrainSearches/TerrainCandidateDecisions.cs"] = "undoes the batch its own search wrote, which came from no layer; reads no layer row",
+            ["server/src/SilexGis.Api/Features/TerrainSearches/TerrainSearchEndpoints.cs"] = "names the refusal code of that undo; calls nothing",
             ["server/src/SilexGis.Infrastructure/Jobs/ImportCommitHandler.cs"] = "the confirmation job: the layer is chosen through the rule with the requester's context",
             ["server/src/SilexGis.Infrastructure/TestData/TestDataGeodataWriter.cs"] = Seeding,
             ["server/src/SilexGis.Api/Features/Import/StagedImportEndpoints.cs"] = "the staged import's routes: the layer is chosen through the rule",

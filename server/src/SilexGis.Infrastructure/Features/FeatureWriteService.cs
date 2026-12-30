@@ -1168,6 +1168,12 @@ public sealed class FeatureWriteService(
             feature.Properties = normalized!;
         }
 
+        if (featureType.Code == FeatureTypeSeeds.GeophysicalAnomaly
+            && GeophysicalSurvey.DepthProblem(feature.Properties) is { } depthProblem)
+        {
+            throw new FeatureWriteException("feature.properties_invalid", [depthProblem]);
+        }
+
         var errors = propertiesValidator.Validate(featureType.PropertiesSchema, feature.Properties);
         if (errors.Count > 0)
         {

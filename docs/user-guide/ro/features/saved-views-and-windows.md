@@ -161,6 +161,10 @@ Dacă nimic din ce ai selectat nu poate fi citit aici, o spune, în loc să arat
   mele*.
 - **Vederile mele salvate**.
 - **Acțiuni rapide**, inclusiv **Importă fișier**.
+- **Registrul în cifre** — lungimile peșterilor, denivelarea față de lungime, lungimea după tipul de
+  rocă, peșterile după anul descoperirii și turele pe an. Sunt calculate pe ceea ce poți citi, iar
+  **Deschide** duce la [pagina de statistici](measurements-and-statistics.md#tot-registrul-explorat)
+  din care provine fiecare. Apar la o clipă după restul paginii.
 
 Poți face panoul de bord pagina pe care se deschide aplicația — Setări → Accesibilitate →
 *Deschide aplicația pe*. Acea alegere rămâne pe dispozitivul pe care ai făcut-o.

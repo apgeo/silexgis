@@ -69,7 +69,15 @@ Exploration status (unknown / ongoing / finished / abandoned) · Protection clas
 Show cave · Show-cave length
 
 ### Discovery
-Discovery date · Discoverer
+Discovery date · Discoverer · All known entrances are recorded
+
+**Discovery date** is free text. When it names one year, the cave also stands in that year on the
+[charts over time](measurements-and-statistics.md#exploration-over-time).
+
+**All known entrances are recorded** has three answers: *Not stated*, *Yes* and *No*. Say *Yes* when
+every entrance known for the cave has its own record here. Say *No* when you know of one that has
+not. It is there for studies that compare caves by their number of entrances, where a cave whose
+list is incomplete has to be left aside. The cave's page shows the answer once there is one.
 
 ### Access
 **Visibility** — private / caving group / authenticated users / public.

@@ -5,9 +5,11 @@ import Map from 'ol/Map';
 import MapBrowserEvent from 'ol/MapBrowserEvent';
 import VectorSource from 'ol/source/Vector';
 import View from 'ol/View';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ENTRANCE_LAYER_ID } from './entranceLayer.ts';
 import { attachHoverTooltip, setHoverLabelsSuppressed } from './hoverTooltip.ts';
+import { attachPassageDepthLoader, setPassageDepthEnabled } from './passageDepthLayer.ts';
+import i18n from '../i18n';
 
 /**
  * The name label that follows the cursor over the map. While the map's context menu is open the
@@ -73,6 +75,54 @@ describe('the hover label while the context menu is open', () => {
     move();
     expect(overlay.getPosition()).toEqual([10, 10]);
     expect(overlay.getElement()?.textContent).toBe('Entrance A');
+    detach();
+  });
+});
+
+describe('the rock over a coloured passage', () => {
+  it('is said on its own, and under the name of whatever lies over the passage', async () => {
+    await i18n.changeLanguage('en');
+    const map = mountedMap();
+    const detach = attachHoverTooltip(map);
+    const overlay = labelOverlay(map);
+    // Invented passage running north through the place the cursor is put.
+    const detachLoader = attachPassageDepthLoader(map, async () => ({
+      hasTerrain: true,
+      classEdgesM: [0, 10, 25],
+      caveCount: 1,
+      truncated: false,
+      maxCaves: 25,
+      lines: [{ caveId: '00000000-0000-0000-0000-000000000001', depthClass: 1, paths: [[[0, -0.01], [0, 0.01]]] }],
+    }));
+    map.setSize([400, 300]);
+    setPassageDepthEnabled(true);
+
+    let named: Feature | null = null;
+    const layer = new VectorLayer({ source: new VectorSource() });
+    layer.set('id', ENTRANCE_LAYER_ID);
+    map.forEachFeatureAtPixel = ((_pixel: unknown, callback: (f: Feature, l: VectorLayer) => unknown) => {
+      if (named) callback(named, layer);
+    }) as unknown as Map['forEachFeatureAtPixel'];
+    const move = () => {
+      const event = new MapBrowserEvent('pointermove', map, new MouseEvent('pointermove') as PointerEvent);
+      event.coordinate = [0, 0];
+      event.pixel = [5, 5];
+      map.dispatchEvent(event);
+    };
+
+    await vi.waitFor(() => {
+      move();
+      expect(overlay.getElement()?.textContent).toBe('0 – 10 m of rock over this passage');
+    });
+    // A click on the line opens nothing, so the cursor does not promise it does.
+    expect(map.getTargetElement().style.cursor).toBe('');
+
+    named = new Feature({ name: 'Entrance A' });
+    move();
+    expect(overlay.getElement()?.textContent).toBe('Entrance A\n0 – 10 m of rock over this passage');
+
+    setPassageDepthEnabled(false);
+    detachLoader();
     detach();
   });
 });

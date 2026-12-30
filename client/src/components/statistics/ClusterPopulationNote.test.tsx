@@ -3,6 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { App, ConfigProvider } from 'antd';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import en from '../../i18n/locales/en.json';
 import { buildThemeConfig } from '../../theme.ts';
 import { DEFAULT_APPEARANCE } from '../../stores/uiPrefsStore.ts';
 import type { RegistryClustering } from '../../api/hooks.ts';
@@ -44,6 +45,7 @@ function clustering(over: Partial<RegistryClustering> = {}): RegistryClustering 
     iterations: 7,
     converged: true,
     basis: 'Computed over the caves you may read.',
+    basisKind: 'readable',
     ...over,
   } as RegistryClustering;
 }
@@ -158,12 +160,16 @@ describe('the account of who the grouping was computed over', () => {
     expect(screen.getByTestId('cave-cluster-arbitrary')).toBeTruthy();
   });
 
-  it('renders the server’s own sentence about what it counted over, unchanged', () => {
-    renderNote(clustering());
+  it('says what it counted over, in the reader’s language, by the kind the answer names', () => {
+    renderNote(clustering({ basis: 'The server’s English.', basisKind: 'area' }));
 
-    expect(screen.getByTestId('cave-cluster-basis').textContent).toBe(
-      'Computed over the caves you may read.',
-    );
+    expect(screen.getByTestId('cave-cluster-basis').textContent).toBe(en.registryStats.basis.area);
+  });
+
+  it('shows the server’s own sentence for a kind it has none for', () => {
+    renderNote(clustering({ basis: 'The server’s English.', basisKind: 'something-new' }));
+
+    expect(screen.getByTestId('cave-cluster-basis').textContent).toBe('The server’s English.');
   });
 
   it('says the grouping was not asked for when the list is narrowed beyond its reach', () => {

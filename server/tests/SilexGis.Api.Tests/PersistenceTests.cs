@@ -109,6 +109,26 @@ public sealed class PersistenceTests : IDisposable, IClassFixture<PostgresFixtur
                 .ShouldBe(["measurement_type", "dip_direction", "dip", "note", "measured_on"], ignoreOrder: true);
         }
 
+        // Lineaments and geophysical surveys: lines, and anomalies as marks or outlines. None needs a
+        // parent, and what a reader without exact view is shown of them is the ordinary answer.
+        GeometryClass[] lines = [GeometryClass.LineString, GeometryClass.MultiLineString];
+        GeometryClass[] marksAndOutlines =
+            [GeometryClass.Point, GeometryClass.MultiPoint, GeometryClass.Polygon, GeometryClass.MultiPolygon];
+        foreach (var (code, shapes) in new[]
+        {
+            (FeatureTypeSeeds.Lineament, lines),
+            (FeatureTypeSeeds.GeophysicalLine, lines),
+            (FeatureTypeSeeds.GeophysicalAnomaly, marksAndOutlines),
+        })
+        {
+            var kind = await db.FeatureTypes.SingleAsync(x => x.Code == code);
+            kind.Category.ShouldBe(FeatureCategory.Surface, code);
+            kind.RequiresParent.ShouldBeFalse(code);
+            kind.ProtectedDisplay.ShouldBe(ProtectedDisplay.SnapPoint, code);
+            kind.AcceptedGeometryClasses.ShouldBe(shapes, ignoreOrder: true, code);
+            kind.PropertiesSchema.ShouldNotBeNull(code);
+        }
+
         // The place's identifier keys, asserted as a set and as a shape.
         //
         // Flat and primitive is the contract, not a preference: the typed-properties renderers

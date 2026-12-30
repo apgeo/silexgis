@@ -37,6 +37,7 @@ const answer = {
   passage: null,
   structure: null,
   divergence: null,
+  structureLines: 'faults',
 };
 
 const readRefetch = vi.fn();
@@ -65,6 +66,22 @@ describe('CaveStructurePanel', () => {
     const title = screen.getByTestId('right-title').textContent ?? '';
     expect(title).not.toMatch(/\d+ m\b/);
     expect(title).toContain('3');
+  });
+
+  it('opens on the mapped faults and asks for lineaments only when they are picked', () => {
+    show(answer);
+    expect(comparisonSpy.mock.lastCall?.[3]).toBe('faults');
+    expect(screen.queryByTestId('cave-structure-lines-note')).toBeNull();
+
+    fireEvent.click(within(screen.getByTestId('cave-structure-lines')).getByText('Both'));
+    expect(comparisonSpy.mock.lastCall?.[3]).toBe('both');
+    // What a lineament is, and which way a hillshade biases them, is said as soon as one can be in.
+    expect(screen.getByTestId('cave-structure-lines-note')).toBeTruthy();
+  });
+
+  it('names the rose by what the answer holds rather than by what is picked', () => {
+    show({ ...answer, structureLines: 'lineaments' });
+    expect(screen.getByTestId('right-title').textContent).toContain('Lineaments (3 within 1000 m)');
   });
 });
 

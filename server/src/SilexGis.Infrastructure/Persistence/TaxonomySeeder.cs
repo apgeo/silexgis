@@ -606,7 +606,7 @@ public static class TaxonomySeeder
             ("peak", "Peak", FeatureCategory.Surface, point, false, snap, "peak.png", null),
             ("wall", "Wall / Crag", FeatureCategory.Surface, line, false, snap, "fracture_line.png", null),
             ("bivouac", "Bivouac", FeatureCategory.Surface, point, false, snap, "bivouac.png", null),
-            ("exploration_point", "Exploration point", FeatureCategory.Surface, point, false, snap, "exploration_point.png", null),
+            (FeatureTypeSeeds.ExplorationPoint, "Exploration point", FeatureCategory.Surface, point, false, snap, "exploration_point.png", null),
             ("desobstruction", "Desobstruction", FeatureCategory.Surface, point, false, snap, "desobstruction.png", null),
             // By the shared constant rather than a literal: something else resolves this kind by
             // code and answers with an empty board if it is not found, which a rename here would
@@ -679,6 +679,17 @@ public static class TaxonomySeeder
             // ordinary hierarchy, and like every point kind it is snapped where its reader may not
             // place it exactly. It needs no parent: most readings are taken at outcrops.
             (FeatureTypeSeeds.StructuralMeasurement, "Structural measurement", FeatureCategory.Surface, point, false, snap, "fgdc_bedding_inclined.svg", StructuralMeasurement.PropertiesSchemaJson()),
+
+            // A lineament is drawn as a line and carries how it was seen and how sure its reader
+            // was; its direction is worked out from the line. Kept apart from the mapped fracture,
+            // which is what a comparison against structure reads unless it is asked otherwise.
+            (FeatureTypeSeeds.Lineament, "Lineament", FeatureCategory.Surface, line, false, snap, null, Lineament.PropertiesSchemaJson()),
+
+            // A geophysical survey: the line it was measured along, and what was read off it. An
+            // anomaly is a mark where only a place along the line is known and an outline where the
+            // body was followed. The result files are attached to either as ordinary documents.
+            (FeatureTypeSeeds.GeophysicalLine, "Geophysical survey line", FeatureCategory.Surface, line, false, snap, "fgdc_survey_station.svg", GeophysicalSurvey.LinePropertiesSchemaJson()),
+            (FeatureTypeSeeds.GeophysicalAnomaly, "Geophysical anomaly", FeatureCategory.Surface, [.. point, .. area], false, snap, "qgis_question.svg", GeophysicalSurvey.AnomalyPropertiesSchemaJson()),
         ];
     }
 }

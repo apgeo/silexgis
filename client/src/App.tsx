@@ -64,7 +64,12 @@ const RegistryCorrelationPage = lazyRetrying(
 );
 const RegistryRegionsPage = lazyRetrying(() => import('./pages/statistics/RegistryRegionsPage.tsx'));
 const RegistryCategoriesPage = lazyRetrying(() => import('./pages/statistics/RegistryCategoriesPage.tsx'));
+const RegistryTimelinePage = lazyRetrying(() => import('./pages/statistics/RegistryTimelinePage.tsx'));
+const RegistryComparePage = lazyRetrying(() => import('./pages/statistics/RegistryComparePage.tsx'));
 const CavePotentialPage = lazyRetrying(() => import('./pages/cavePotential/CavePotentialPage.tsx'));
+const TerrainFlowPage = lazyRetrying(() => import('./pages/terrainFlow/TerrainFlowPage.tsx'));
+const TerrainSearchPage = lazyRetrying(() => import('./pages/terrainSearch/TerrainSearchPage.tsx'));
+const TerrainSearchReviewPage = lazyRetrying(() => import('./pages/terrainSearch/TerrainSearchReviewPage.tsx'));
 const TripLogDetailPage = lazyRetrying(() => import('./pages/trips/TripLogDetailPage.tsx'));
 const TripReportPage = lazyRetrying(() => import('./pages/trips/TripReportPage.tsx'));
 const EventListPage = lazyRetrying(() => import('./pages/events/EventListPage.tsx'));
@@ -274,7 +279,12 @@ export const routes: RouteObject[] = guarded([
           { path: '/statistics/correlation', element: <Loadable><RegistryCorrelationPage /></Loadable> },
           { path: '/statistics/regions', element: <Loadable><RegistryRegionsPage /></Loadable> },
           { path: '/statistics/categories', element: <Loadable><RegistryCategoriesPage /></Loadable> },
+          { path: '/statistics/timeline', element: <Loadable><RegistryTimelinePage /></Loadable> },
+          { path: '/statistics/compare', element: <Loadable><RegistryComparePage /></Loadable> },
           { path: '/cave-potential', element: <Loadable><CavePotentialPage /></Loadable> },
+          { path: '/terrain-flow', element: <Loadable><TerrainFlowPage /></Loadable> },
+          { path: '/terrain-searches', element: <Loadable><TerrainSearchPage /></Loadable> },
+          { path: '/terrain-searches/:id', element: <Loadable><TerrainSearchReviewPage /></Loadable> },
           { path: '/trip-logs/import', element: <Loadable><TripImportPage /></Loadable> },
           { path: '/trip-logs/import/:fileId', element: <Loadable><TripImportPage /></Loadable> },
           { path: '/trip-logs/speleoloc-import', element: <Loadable><SpeleolocImportPage /></Loadable> },

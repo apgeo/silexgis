@@ -8,7 +8,6 @@ import {
   Col,
   Descriptions,
   Flex,
-  Input,
   Row,
   Segmented,
   Select,
@@ -21,8 +20,9 @@ import { basisSentence } from './basisSentence';
 
 import { ApiError, isSettledRefusal } from '../../api/client.ts';
 import { downloadFile, registryCorrelationExportUrl } from '../../api/download.ts';
-import { useCaveTypes, useRegistryCorrelation, useRegistryDistribution, useRockTypes } from '../../api/hooks.ts';
+import { useRegistryCorrelation, useRegistryCorrelationPairs } from '../../api/hooks.ts';
 import { useSearchParamsAtOnce } from '../../hooks/useSearchParamsAtOnce.ts';
+import RegistryScopeControls from './RegistryScopeControls.tsx';
 import { RegistryCorrelationChart } from '../../components/statistics/RegistryCorrelationChart.tsx';
 import {
   correlationLine,
@@ -30,21 +30,20 @@ import {
 } from '../../components/statistics/registryCorrelation.ts';
 import {
   DefaultCorrelationLogarithmic,
-  RegistryMeasureNames,
   readRegistryCorrelationFilter,
   registryCorrelationQuery,
-  registryScopeQuery,
+  registryMeasureOptions,
   writeRegistryCorrelationFilter,
   type RegistryCorrelationFilter,
-} from './registryStatisticsFilter.ts';
+} from '../../components/statistics/registryStatisticsFilter.ts';
 
 /**
  * How two measurements of a cave move together, over the caves this reader may read.
  *
  * <p>
- * The registry answers with the relationship and not with the caves behind it, so this page draws
- * one line and no observations, and puts everything that says how much the line is worth right
- * beside it: the goodness of the fit, the correlation with its sign, and the number of pairs the
+ * The line is drawn over the caves it was fitted through — each of them a cave this reader may
+ * read, with two figures its own page shows them — and everything that says how much the line is
+ * worth stands right beside it: the goodness of the fit, the correlation with its sign, and the number of pairs the
  * whole thing was taken over. None of those is decoration. A slope quoted without its goodness is
  * a claim with its evidence removed, and a slope over eleven caves and one over eleven hundred
  * look identical drawn and mean entirely different things.
@@ -69,55 +68,43 @@ export default function RegistryCorrelationPage() {
 
   const query = useMemo(() => registryCorrelationQuery(filter), [filter]);
   const { data, isError, error, isPlaceholderData, refetch } = useRegistryCorrelation(query);
-  const { data: caveTypes } = useCaveTypes();
-  const { data: rockTypes } = useRockTypes();
 
-  // Where the line starts and ends. The registry publishes no pair of coordinates, so the only
-  // honest ends for a drawn line are the ends of the horizontal measurement itself over the same
-  // narrowed set — asked of the published distribution of that measurement, not worked out here.
-  // Its intervals are not read; two intervals are asked for because none can be.
-  const boundsQuery = useMemo(
-    () => ({ ...registryScopeQuery(filter), measure: filter.x, bins: 2 }),
-    [filter],
-  );
+  // The caves the line was fitted through. They are drawn under it, and their range is where the
+  // line starts and ends, so it never runs on past the last cave it describes.
   const {
-    data: bounds,
-    isError: boundsFailed,
-    isPlaceholderData: boundsArePrevious,
-  } = useRegistryDistribution(boundsQuery);
+    data: pairs,
+    isError: pairsFailed,
+    isPlaceholderData: pairsArePrevious,
+  } = useRegistryCorrelationPairs(query);
 
   const logarithmic = data?.logarithmic ?? filter.logarithmic ?? DefaultCorrelationLogarithmic;
 
   /**
-   * The ends of the horizontal measurement, and whether they are known at all.
+   * The caves, once they are known to be the ones behind the figures on screen.
    *
-   * Two separate answers meet here and they do not arrive together: the range is asked of the
-   * distribution route, which does strictly more work than the fit, so on an ordinary load the fit
-   * is in hand while the range is still on its way. A pair of nulls read as "no range in this set"
-   * would put a sentence about the registry on screen every time — and permanently, if that
-   * request failed. The ends are also refused unless they belong to the same measurement the fit
-   * was taken over: both queries keep the previous answer while a new one loads, so a range left
-   * over from the pair that was on screen a moment ago would otherwise be drawn across as this
-   * pair's own.
-   *
-   * Matching the measurement is not enough to establish that, because narrowing the set — a cave
-   * type, a region — changes neither measurement's name. What settles it is that the two answers
-   * are equally old: both fresh means both describe the narrowing now in force, and both stale
-   * means both describe the one that was, which is the pair whose figures are on screen anyway.
-   * One of each is the only incoherent combination, and it is exactly what a narrowing produces
-   * while the slower of the two requests is still out.
+   * The fit and the caves are two answers and do not arrive together, and both keep the previous
+   * one while a new one loads. So caves left over from the pair that was on screen a moment ago
+   * would otherwise be drawn under this pair's line. The two measurements and the form have to
+   * match, and the two answers have to be equally old: narrowing the set changes neither
+   * measurement's name, and one fresh answer beside one stale one is exactly what it produces while
+   * the slower of the two is still out.
    */
+  const behind =
+    data !== undefined
+    && pairs !== undefined
+    && pairs.x === data.x
+    && pairs.y === data.y
+    && pairs.logarithmic === data.logarithmic
+    && pairsArePrevious === isPlaceholderData
+      ? pairs
+      : undefined;
+
   const domain = useMemo<CorrelationDomain>(() => {
-    if (
-      data !== undefined
-      && bounds !== undefined
-      && bounds.measure === data.x
-      && boundsArePrevious === isPlaceholderData
-    ) {
-      return { state: 'answered', minimum: bounds.minimum, maximum: bounds.maximum };
+    if (behind !== undefined) {
+      return { state: 'answered', minimum: behind.xMinimum, maximum: behind.xMaximum };
     }
-    return boundsFailed ? { state: 'unavailable' } : { state: 'pending' };
-  }, [data, bounds, boundsFailed, boundsArePrevious, isPlaceholderData]);
+    return pairsFailed ? { state: 'unavailable' } : { state: 'pending' };
+  }, [behind, pairsFailed]);
 
   const drawn = useMemo(() => correlationLine(data, domain), [data, domain]);
 
@@ -137,12 +124,6 @@ export default function RegistryCorrelationPage() {
       message.error(t('common.saveFailed')),
     );
   };
-
-  const measureOptions = (exclude: string) =>
-    RegistryMeasureNames.filter((name) => name !== exclude).map((name) => ({
-      value: name,
-      label: label(name),
-    }));
 
   return (
     <div style={{ padding: 24 }} data-testid="registry-correlation">
@@ -176,7 +157,7 @@ export default function RegistryCorrelationPage() {
               onChange={(value: string) => apply({ x: value })}
               /* The two cannot be the same measurement — the registry refuses to fit one against
                  itself — so the other one is not offered here rather than offered and refused. */
-              options={measureOptions(filter.y)}
+              options={registryMeasureOptions(t, filter.y)}
             />
           </label>
           <label>
@@ -186,52 +167,10 @@ export default function RegistryCorrelationPage() {
               style={{ width: 240, display: 'block' }}
               value={filter.y}
               onChange={(value: string) => apply({ y: value })}
-              options={measureOptions(filter.x)}
+              options={registryMeasureOptions(t, filter.x)}
             />
           </label>
-          <label>
-            <Typography.Text type="secondary">{t('registryStats.caveType')}</Typography.Text>
-            <Select
-              data-testid="registry-correlation-cave-type"
-              allowClear
-              style={{ width: 200, display: 'block' }}
-              placeholder={t('registryStats.anyValue')}
-              value={filter.caveTypeId}
-              onChange={(value?: number) => apply({ caveTypeId: value })}
-              options={caveTypes?.map((type) => ({ value: Number(type.id), label: type.name }))}
-            />
-          </label>
-          <label>
-            <Typography.Text type="secondary">{t('registryStats.rockType')}</Typography.Text>
-            <Select
-              data-testid="registry-correlation-rock-type"
-              allowClear
-              style={{ width: 200, display: 'block' }}
-              placeholder={t('registryStats.anyValue')}
-              value={filter.rockTypeId}
-              onChange={(value?: number) => apply({ rockTypeId: value })}
-              options={rockTypes?.map((type) => ({ value: Number(type.id), label: type.name }))}
-            />
-          </label>
-          <label>
-            <Typography.Text type="secondary">{t('registryStats.region')}</Typography.Text>
-            <Input
-              data-testid="registry-correlation-region"
-              // Keyed on the narrowing in force so the box follows the address rather than only
-              // seeding from it: the value lives in the URL, and a Back navigation that changed it
-              // would otherwise leave the previous text sitting in a field nothing is filtering by.
-              // Keyed rather than controlled so typing does not re-render the page per keystroke.
-              key={filter.region ?? ''}
-              allowClear
-              style={{ width: 200, display: 'block' }}
-              placeholder={t('registryStats.regionPlaceholder')}
-              defaultValue={filter.region}
-              onBlur={(event) => apply({ region: event.target.value.trim() || undefined })}
-              onPressEnter={(event) =>
-                apply({ region: event.currentTarget.value.trim() || undefined })
-              }
-            />
-          </label>
+          <RegistryScopeControls scope={filter} onChange={apply} testIdPrefix="registry-correlation" />
           {/* Logarithmic unless somebody says otherwise, which is what the registry does when
               asked nothing — so the control starts where the answer already is. */}
           <Segmented
@@ -292,12 +231,11 @@ export default function RegistryCorrelationPage() {
                 <>
                   <RegistryCorrelationChart
                     line={drawn.line}
+                    caves={behind?.pairs}
                     logarithmic={logarithmic}
                     xLabel={xLabel}
                     yLabel={yLabel}
                   />
-                  {/* Said plainly, because a single confident line over empty axes invites the
-                      reading that the caves were looked at and lay along it. */}
                   <Typography.Paragraph
                     type="secondary"
                     data-testid="registry-correlation-drawn-note"
@@ -305,6 +243,15 @@ export default function RegistryCorrelationPage() {
                   >
                     {t('registryStats.drawnNote')}
                   </Typography.Paragraph>
+                  {behind?.truncated && (
+                    <Typography.Paragraph
+                      type="secondary"
+                      data-testid="registry-correlation-cut"
+                      style={{ marginTop: 4, marginBottom: 0 }}
+                    >
+                      {t('registryStats.pairsCut', { drawn: behind.pairs.length, total: behind.count })}
+                    </Typography.Paragraph>
+                  )}
                 </>
               )}
               {/* The server's own sentence about what it counted over, in its own words. */}

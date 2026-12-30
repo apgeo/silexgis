@@ -839,12 +839,21 @@ export async function chooseOption(
   await expect(option).toBeVisible({ timeout: 15_000 });
   // Counted rather than read off the option: a list longer than its window keeps only the rows in
   // view, so on the way round to a row above the starting one that row is not on the page for a while.
-  const highlighted = option.and(page.locator('.ant-select-item-option-active'));
-  for (let step = 0; step < 30; step++) {
+  const active = page.locator('.ant-select-dropdown:visible .ant-select-item-option-active');
+  const highlighted = option.and(active);
+  for (let step = 0; step < 60; step++) {
     if ((await highlighted.count()) > 0) {
       break;
     }
+    // One press at a time: on a busy machine a second press can land before the first has been
+    // drawn, and the highlight then walks past the row without ever being seen on it.
+    const before = (await active.allTextContents()).join('|');
     await page.keyboard.press('ArrowDown');
+    await expect
+      .poll(async () => (await active.allTextContents()).join('|'), { timeout: 2_000 })
+      .not.toBe(before)
+      // A list of one row keeps its highlight where it is.
+      .catch(() => undefined);
   }
   await expect(option).toHaveClass(/ant-select-item-option-active/);
   await page.keyboard.press('Enter');

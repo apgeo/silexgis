@@ -747,6 +747,8 @@ export function useRevertImportBatch() {
 /**
  * Where an object came from. Absent for anything nobody imported, which is most of them —
  * hence no retry: a 404 here is the normal answer, not a failure worth asking again about.
+ * The values of the source row, and the name it had in its file, are null for a reader who may
+ * read the feature and not place it exactly: a row can hold the coordinates.
  */
 export function useImportProvenance(featureId: string | undefined, enabled = true) {
   return useQuery({

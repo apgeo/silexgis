@@ -70,4 +70,9 @@
     <ProjectReference Include="..\..\src\SilexGis.PipelineLint\SilexGis.PipelineLint.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Ground of known shape, shared with the tests of the pure delineation. -->
+    <Compile Include="..\SilexGis.Domain.Tests\InventedGround.cs" Link="Support\InventedGround.cs" />
+  </ItemGroup>
+
 </Project>

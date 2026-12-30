@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, App, Card, Collapse, Flex, Form, Input, InputNumber, Select, Spin, Switch, Typography } from 'antd';
+import { Alert, App, Card, Collapse, Flex, Form, Input, InputNumber, Radio, Select, Spin, Switch, Typography } from 'antd';
+import type { RadioChangeEvent } from 'antd';
 import Button from '../../components/Button.tsx';
 import { useDiscardGuard, useFormEdits, useLeaveGuard } from '../../components/useDiscardGuard.ts';
 import { useTranslation } from 'react-i18next';
@@ -371,6 +372,30 @@ export default function CaveFormPage() {
                       <Form.Item name="discoverer" label={t('caves.fields.discoverer')} style={{ width: 340, maxWidth: '100%' }}>
                         <Input />
                       </Form.Item>
+                      {/* Three answers and not a switch: a switch left alone would say no for every
+                          cave nobody has thought about. */}
+                      <Form.Item
+                        name="allEntrancesRecorded"
+                        label={t('caves.fields.allEntrancesRecorded')}
+                        extra={t('caves.allEntrancesHint')}
+                        // The buttons carry words: a radio input cannot take null for its value.
+                        getValueProps={(value: boolean | null | undefined) => ({
+                          value: value == null ? 'notSaid' : value ? 'yes' : 'no',
+                        })}
+                        getValueFromEvent={(event: RadioChangeEvent) =>
+                          event.target.value === 'notSaid' ? null : event.target.value === 'yes'
+                        }
+                      >
+                        <Radio.Group
+                          optionType="button"
+                          data-testid="cave-all-entrances"
+                          options={[
+                            { value: 'notSaid', label: t('caves.allEntrances.notSaid') },
+                            { value: 'yes', label: t('caves.allEntrances.yes') },
+                            { value: 'no', label: t('caves.allEntrances.no') },
+                          ]}
+                        />
+                      </Form.Item>
                     </Flex>
                   ),
                 },
@@ -439,6 +464,10 @@ export default function CaveFormPage() {
                   : []),
               ].map((section) => ({
                 ...section,
+                // Drawn while folded too. A save writes every field of the cave, and antd submits
+                // only the fields that are on the page: a section nobody opened would be sent
+                // empty and wipe what is stored.
+                forceRender: true,
                 // Marks which section a field lives in, for the refused save to open it.
                 children: <div data-cave-section={section.key}>{section.children}</div>,
               }))}

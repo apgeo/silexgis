@@ -52,6 +52,13 @@ public static class FeatureTypeSeeds
     public const string Sinkhole = "sinkhole";
 
     /// <summary>
+    /// A place somebody means to go and look at. Resolved by this code when a possible cave entrance
+    /// found in the terrain is accepted: nobody has stood there yet, so it is recorded as a place to
+    /// check and not as a cave.
+    /// </summary>
+    public const string ExplorationPoint = "exploration_point";
+
+    /// <summary>
     /// A karst area: an outline a registry files caves under. With <see cref="Massif"/> it is the
     /// kind the karstification index is published for in a map window, so a rename fails the build
     /// rather than leaving that layer answering, plausibly, with no areas anywhere.
@@ -98,4 +105,20 @@ public static class FeatureTypeSeeds
     /// of those into "no readings here" without failing anything.
     /// </summary>
     public const string StructuralMeasurement = "structural_measurement";
+
+    /// <summary>
+    /// A lineament: a trace read off a picture of the ground that may be a fracture. Resolved by
+    /// this code where a rose of structure is built from lineaments instead of, or together with,
+    /// mapped fractures; see <see cref="FractureLine"/> for what a silent rename would do to that.
+    /// </summary>
+    public const string Lineament = "lineament";
+
+    /// <summary>The line a geophysical survey was measured along.</summary>
+    public const string GeophysicalLine = "geophysical_line";
+
+    /// <summary>
+    /// Something read off a geophysical survey: a possible void, a fracture zone, water. Resolved by
+    /// this code where its two depths are checked against each other on every way it is written.
+    /// </summary>
+    public const string GeophysicalAnomaly = "geophysical_anomaly";
 }

@@ -312,6 +312,10 @@ reads its terrain evidence from: steepness (which it needs **in degrees**), faci
 position, ruggedness, roughness and the landform classes. A model computes none of them itself, so
 a run over ground whose picture is missing or out of date fails and names the picture.
 
+[Water-flow runs](../features/water-flow.md) read the build's elevation itself, not these pictures.
+They need WhiteboxTools, and any account that may read the terrain can ask for one; each waits its
+turn on the same worker as builds and pictures.
+
 ### Asking for one
 
 The **Derived pictures** card on the Terrain page, below the builds. Asking needs the right to
@@ -331,6 +335,13 @@ The settings, by kind:
   light, where it stands — clockwise from north, with the north-west as the convention — and how
   high. **Height exaggeration** multiplies every height first; past a few times a gentle landscape
   is a wall of saturated pixels, and the form refuses more than a hundred.
+  **Request all eight directions** asks for the same picture lit from each eighth of the compass —
+  0°, 45°, 90° and so on to 315° — in one press, with the light's height and the other settings of
+  the form; the direction is added to each name. They are eight ordinary pictures: each has its own
+  row in the register and its own space on disk, and can be deleted alone. One that already exists
+  is not computed again, so if the asking stops half-way you can press again. On the map,
+  [a switch turns the light](../features/terrain.md#turning-the-light-on-a-shaded-relief) from one
+  to the next. The button is there only for shaded relief under one light.
 - **Steepness** and **facing**: the slope arithmetic (Horn, for real and noisy elevation, or
   Zevenbergen–Thorne, sharper on clean surfaces) and, for steepness, degrees or percent. A steepness picture drawn as a percentage is coloured
   across 0 to 200 per cent (100 per cent is a 45-degree slope; steeper ground is drawn at the end

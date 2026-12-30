@@ -12,6 +12,7 @@ import {
   roseSummary,
   wedgePath,
   type RoseBin,
+  type RoseScale,
   type RoseWeighting,
 } from './roseGeometry.ts';
 
@@ -43,6 +44,15 @@ export interface RoseDiagramProps {
   defaultWeighting?: RoseWeighting;
   /** Edge length of the square drawing, in pixels. */
   size?: number;
+  /**
+   * The weighting, where something around the diagram chooses it: several roses side by side are
+   * comparable only under one weighting, so they share one choice and none draws its own.
+   */
+  weighting?: RoseWeighting;
+  /** The rings to draw against, for the same reason. The diagram's own when left out. */
+  scale?: RoseScale;
+  /** What the drawing is called to a reader who cannot see it. */
+  title?: string;
 }
 
 const VIEW = 240;
@@ -52,14 +62,24 @@ const LABEL_RADIUS = 104;
 /** The bearings that get a full diameter drawn through the diagram. */
 const SPOKE_BEARINGS = [0, 45, 90, 135];
 
-export default function RoseDiagram({ bins, meanAxis, defaultWeighting = 'length', size = 260 }: RoseDiagramProps) {
+export default function RoseDiagram({
+  bins,
+  meanAxis,
+  defaultWeighting = 'length',
+  size = 260,
+  weighting: givenWeighting,
+  scale: givenScale,
+  title,
+}: RoseDiagramProps) {
   const { t } = useTranslation();
   const { token } = theme.useToken();
   const id = useId();
-  const [weighting, setWeighting] = useState<RoseWeighting>(defaultWeighting);
+  const [ownWeighting, setWeighting] = useState<RoseWeighting>(defaultWeighting);
+  const weighting = givenWeighting ?? ownWeighting;
 
   const petals = useMemo(() => rosePetals(bins, weighting), [bins, weighting]);
-  const scale = useMemo(() => roseScale(bins, weighting), [bins, weighting]);
+  const ownScale = useMemo(() => roseScale(bins, weighting), [bins, weighting]);
+  const scale = givenScale ?? ownScale;
   const summary = useMemo(() => roseSummary(bins, weighting), [bins, weighting]);
 
   // Nothing was measured in any direction. A set of empty rings would read as "the passages of
@@ -97,16 +117,18 @@ export default function RoseDiagram({ bins, meanAxis, defaultWeighting = 'length
   return (
     <div data-testid="chart-rose">
       <Space orientation="vertical" size={8} style={{ width: '100%' }}>
-        <Segmented
-          size="small"
-          aria-label={t('statistics.orientation.weighting')}
-          value={weighting}
-          onChange={(value) => setWeighting(value as RoseWeighting)}
-          options={[
-            { value: 'length', label: t('statistics.orientation.byLength') },
-            { value: 'count', label: t('statistics.orientation.byCount') },
-          ]}
-        />
+        {givenWeighting === undefined && (
+          <Segmented
+            size="small"
+            aria-label={t('statistics.orientation.weighting')}
+            value={weighting}
+            onChange={(value) => setWeighting(value as RoseWeighting)}
+            options={[
+              { value: 'length', label: t('statistics.orientation.byLength') },
+              { value: 'count', label: t('statistics.orientation.byCount') },
+            ]}
+          />
+        )}
         <svg
           role="img"
           aria-labelledby={`${id}-title ${id}-desc`}
@@ -116,7 +138,7 @@ export default function RoseDiagram({ bins, meanAxis, defaultWeighting = 'length
           // draws correctly inside a panel that has not been opened yet and needs no observer.
           style={{ width: '100%', maxWidth: size, height: 'auto', display: 'block' }}
         >
-          <title id={`${id}-title`}>{t('statistics.orientation.rose')}</title>
+          <title id={`${id}-title`}>{title ?? t('statistics.orientation.rose')}</title>
           <desc id={`${id}-desc`}>{description}</desc>
 
           {scale.rings.map((ring) => (

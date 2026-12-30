@@ -317,9 +317,9 @@ feature and walkthroughs of whole jobs.
   hollow, footslope, valley and pit, at a search distance the administrator chooses) are drawn by
   WhiteboxTools, an optional analysis program the installation runs in a locked-down container of
   its own or natively beside the server, and handed nothing but elevation; without it they are
-  listed as not available, saying why. Other relief measures that neither produces here — curvature,
-  and flow direction, accumulation and the wetness index — are simply absent rather than
-  approximated under a borrowed name.
+  listed as not available, saying why. Flow accumulation, the wetness index and curvature are not
+  among these pictures: they are worked out over one chosen area at a time, by the water-flow runs
+  described below.
 - **The ground and the cave measured against each other** — a cave's depth profile along its
   passages, a terrain profile along any line drawn on the map, the depth and height of a system
   across all its entrances, entrance altitudes compared with the ground beneath them, and an area's
@@ -434,12 +434,17 @@ feature and walkthroughs of whole jobs.
   Where a trip counts into more than one bar — it went to two areas, it had four people — the page
   says so, and where there are more names than bars it says how many it is showing out of how many
   there are.
-- **The registry, explored** — four screens ask questions of the cave registry itself: how one
+- **The registry, explored** — five screens ask questions of the cave registry itself: how one
   measurement is spread, how two move together, how many caves stand under each region, and how
   one measurement compares across cave types or rock types — drawn as the middle of each group (the
   10th to the 90th percentile) rather than its extremes, which are single caves' own figures, and
-  with no box at all for a group measured on fewer than six caves. Everything is counted over the
-  caves you may read, and the whole question lives in the address.
+  with no box at all for a group measured on fewer than six caves. The fifth sets up to twelve
+  chosen caves side by side, with a small rose of each on one scale and every measurement in a
+  table. The measurements are the ones typed into the record, the figures of the passage network,
+  and what is measured along the survey itself. The narrowings (area, cave type, rock, region) show
+  how many caves each choice would leave. Everything is counted over the caves you may read, a
+  figure measured along the survey only for those you may place exactly, and the whole question
+  lives in the address.
 - **Where caves might be, as a judgment you can read** — a cave-potential model says which evidence
   counts and how much: the shape of the ground (elevation, slope, facing, topographic position,
   ruggedness, roughness, landform), the mapped rock, the distance to faults and to sinkholes, and
@@ -453,6 +458,24 @@ feature and walkthroughs of whole jobs.
   from recorded positions is shown only to accounts that may place every one of them, asked afresh
   at each reading — nobody chooses who sees a map. Maps are never exported and never on a shared
   link.
+- **Where surface water runs, and the catchment above a sink** — a water-flow run over one area gives
+  four pictures from the shape of the ground: how much ground drains through each cell, the
+  topographic wetness index, and plan and profile curvature, each with a key that says which way its
+  sign runs. Closed hollows are kept as places where water ends, because on karst a doline is one;
+  filling them all, or only the shallow ones, is a choice, and every result says which was made.
+  Right-click the map, or use the button on a sinkhole or a sink, and the ground whose surface water
+  ends there is outlined with its size, called *at least* when it reaches the edge of what was
+  computed. It says each time that water underground may take another way. An outline can be kept as an
+  ordinary feature. The catchment of a protected feature is given only to somebody who may place it.
+  Needs WhiteboxTools and prepared elevation.
+- **Sinkholes found in the elevation, for you to confirm** — a search fills the closed hollows of an
+  area's elevation and lists what it filled: depth, area, length, roundness, volume, and which hollow
+  lies inside which. A second kind of search, on elevation measured every 2 m or finer, lists places
+  shaped like a cave entrance, ordered by a score whose three parts are always shown. The list stands
+  beside a map with one key for each decision. Accepting makes an ordinary feature and can be undone,
+  one by one or for the whole search. The search and its list belong to the member who asked. It never
+  reads where anything is recorded, and marks as recorded only what the reader may place exactly.
+  Elevation coarser than 5 m is searched with a warning. Needs the optional terrain-analysis program.
 - **Years of trips typed up in a spreadsheet become trips** — the club's centralizator is uploaded
   and read on a review screen, not imported blind: every row says what it would create, which people
   and caves it matched, and what it could not settle, and nothing is written until you confirm.

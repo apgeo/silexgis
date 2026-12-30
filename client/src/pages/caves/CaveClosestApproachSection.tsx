@@ -4,7 +4,7 @@ import { Alert, Card, Col, Empty, Row, Statistic, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../api/client.ts';
-import { useClosestApproach } from '../../api/hooks.ts';
+import { useClosestApproach, type ClosestApproachInput } from '../../api/hooks.ts';
 import ObjectSelector from '../../components/selector/ObjectSelector.tsx';
 import type { SelectorScope } from '../../filters/selection.ts';
 import {
@@ -111,7 +111,7 @@ interface BodyProps {
 const TOO_COSTLY_CODE = 'cave.closest_approach_too_costly';
 
 function Body({ data, isError, error, isLoading }: BodyProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   const unitMetres = t('closestApproach.unitMetres');
 
@@ -184,6 +184,13 @@ function Body({ data, isError, error, isLoading }: BodyProps) {
   const fromName = data.caveAName;
   const toName = data.caveBName;
 
+  // Which line each cave was measured by. A cave can hold several, and the figures are about one.
+  const input = (of: ClosestApproachInput, cave: string | null) =>
+    t(of.fromSurvey ? 'closestApproach.inputSurvey' : 'closestApproach.inputLine', {
+      cave: cave ?? '—',
+      line: of.lineWorkName ?? '—',
+    });
+
   return (
     <div data-testid="closest-approach" style={{ marginTop: 16 }}>
       <Row gutter={[16, 16]}>
@@ -225,6 +232,19 @@ function Body({ data, isError, error, isLoading }: BodyProps) {
       <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
         {t('closestApproach.drawnOnMap')}
       </Typography.Paragraph>
+      {data.computedAt && data.inputs?.length === 2 && (
+        <Typography.Paragraph
+          type="secondary"
+          data-testid="closest-approach-computed"
+          style={{ marginBottom: 0 }}
+        >
+          {t('closestApproach.computed', {
+            date: new Date(data.computedAt).toLocaleString(i18n.language),
+            first: input(data.inputs[0], fromName),
+            second: input(data.inputs[1], toName),
+          })}
+        </Typography.Paragraph>
+      )}
     </div>
   );
 }

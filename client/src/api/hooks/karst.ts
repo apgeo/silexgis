@@ -265,15 +265,22 @@ export function useClearCaveLevelBands(caveId: string) {
  *
  * `areaId` scopes the structure to an area of the containment hierarchy instead of a buffer; it is
  * part of the query key because the two scopes are two different answers to two different
- * questions, and caching them together would show one under the other's heading.
+ * questions, and caching them together would show one under the other's heading. So is
+ * `structureLines`, which says whether mapped faults, lineaments or both are the structure.
  */
 export function useCaveStructureComparison(
   caveId: string | undefined,
   areaId?: string,
   measurementType?: string,
+  structureLines?: string,
 ) {
   return useQuery({
-    queryKey: queryKeys.caveStructureComparison(caveId ?? '', areaId ?? '', measurementType ?? ''),
+    queryKey: queryKeys.caveStructureComparison(
+      caveId ?? '',
+      areaId ?? '',
+      measurementType ?? '',
+      structureLines ?? '',
+    ),
     queryFn: () =>
       unwrap(
         api.GET('/api/v1/caves/{id}/structure-comparison', {
@@ -285,6 +292,7 @@ export function useCaveStructureComparison(
             query: {
               ...(areaId ? { AreaId: areaId } : {}),
               ...(measurementType ? { MeasurementType: measurementType } : {}),
+              ...(structureLines ? { StructureLines: structureLines } : {}),
             },
           },
         }),
@@ -295,13 +303,16 @@ export function useCaveStructureComparison(
   });
 }
 
-export function useAreaStructureComparison(areaId: string | undefined, enabled = true) {
+export function useAreaStructureComparison(areaId: string | undefined, enabled = true, structureLines?: string) {
   return useQuery({
-    queryKey: queryKeys.areaStructureComparison(areaId ?? ''),
+    queryKey: queryKeys.areaStructureComparison(areaId ?? '', structureLines ?? ''),
     queryFn: () =>
       unwrap(
         api.GET('/api/v1/features/{id}/structure-comparison', {
-          params: { path: { id: areaId! } },
+          params: {
+            path: { id: areaId! },
+            query: structureLines ? { StructureLines: structureLines } : {},
+          },
         }),
       ),
     enabled: !!areaId && enabled,
@@ -559,6 +570,9 @@ export function useFeatureMorphometry(id: string | undefined, enabled = true) {
  * and both are different from "these two have not been compared".
  */
 export type ClosestApproach = components['schemas']['ClosestApproachDto'];
+
+/** The line work of one cave that the closest approach was measured on. */
+export type ClosestApproachInput = components['schemas']['ClosestApproachInputDto'];
 
 /**
  * Asks how close two caves come.

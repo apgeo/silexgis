@@ -3,6 +3,7 @@ import { Alert, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
 
 import type { RegistryClustering } from '../../api/hooks.ts';
+import { basisSentence } from '../../pages/statistics/basisSentence.ts';
 
 interface ClusterPopulationNoteProps {
   /** The grouping the colours came from, or `undefined` while none has been answered. */
@@ -163,7 +164,7 @@ export default function ClusterPopulationNote({ clustering, unaskable, axes = fa
             </Typography.Paragraph>
           )}
 
-          {/* The server's own sentence about what it counted over, in its own words, because two
+          {/* What it was counted over, because two
               readers with different access get different groupings of the same registry and both
               are right. */}
           <Typography.Paragraph
@@ -171,7 +172,7 @@ export default function ClusterPopulationNote({ clustering, unaskable, axes = fa
             style={{ marginBottom: 0 }}
             data-testid="cave-cluster-basis"
           >
-            {clustering.basis}
+            {basisSentence(t, clustering.basisKind, clustering.basis)}
           </Typography.Paragraph>
         </>
       }

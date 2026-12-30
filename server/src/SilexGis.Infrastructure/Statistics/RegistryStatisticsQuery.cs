@@ -62,14 +62,37 @@ public static class RegistryStatisticsQuery
         + "included, because a count inside a named area would say it is there.";
 
     /// <summary>
-    /// The basis sentence for an answer about measurements over the given scope: the readable
-    /// caves, or the readable and placeable ones inside the area the scope names.
+    /// What the figures were computed over when one of the measures is summed from the survey's legs
+    /// or wall distances, which a cave's own page shows only to a reader who may place the cave.
     /// </summary>
-    public static string MeasurementBasis(RegistryStatisticsScope scope)
-    {
-        ArgumentNullException.ThrowIfNull(scope);
-        return scope.IsSpatiallyScoped ? AreaBasis : ReadableBasis;
-    }
+    public const string SurveyedBasis =
+        "Computed over the caves you may read. This measurement is worked out from a cave's survey, "
+        + "which is shown only to somebody who may see where the cave is, so a cave whose position "
+        + "is closed to you is counted here as one without the measurement.";
+
+    /// <summary>
+    /// What the counts beside the scope controls were computed over when no area is named: those by
+    /// type and by rock over every cave in scope the caller may read, those by region only over the
+    /// ones they may also place.
+    /// </summary>
+    public const string FacetsBasis =
+        "The counts by cave type and by rock are over the caves you may read. The counts by region are "
+        + "only over those you may also place exactly, because a count under a place would say where a "
+        + "cave is; so the two need not add up to the same number.";
+
+    /// <summary>
+    /// The basis sentence for an answer about measurements over the given scope: the readable
+    /// caves, or the readable and placeable ones inside the area the scope names — and, for a
+    /// measure only a reader who may place the cave sees, what becomes of the other caves.
+    /// </summary>
+    public static string MeasurementBasis(
+        RegistryStatisticsScope scope, params IEnumerable<RegistryMeasure> measures) =>
+        MeasurementBasisKind(scope, measures) switch
+        {
+            "area" => AreaBasis,
+            "surveyed" => SurveyedBasis,
+            _ => ReadableBasis,
+        };
 
     /// <summary>
     /// The basis sentence for an answer broken down by place over the given scope. Narrowing to an
@@ -84,13 +107,17 @@ public static class RegistryStatisticsQuery
 
     /// <summary>
     /// The language-neutral name of the sentence <see cref="MeasurementBasis"/> returns, so a client
-    /// can show that sentence in the reader's own language instead of the English text: "readable"
-    /// or "area".
+    /// can show that sentence in the reader's own language instead of the English text: "readable",
+    /// "area" or "surveyed". Inside an area every cave counted is one the caller may place, so there
+    /// the area's sentence covers the survey's measures too.
     /// </summary>
-    public static string MeasurementBasisKind(RegistryStatisticsScope scope)
+    public static string MeasurementBasisKind(
+        RegistryStatisticsScope scope, params IEnumerable<RegistryMeasure> measures)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        return scope.IsSpatiallyScoped ? "area" : "readable";
+        return scope.IsSpatiallyScoped ? "area"
+            : measures.Any(m => m.NeedsPlacement()) ? "surveyed"
+            : "readable";
     }
 
     /// <summary>
@@ -103,6 +130,23 @@ public static class RegistryStatisticsQuery
         return scope.IsSpatiallyScoped ? "area" : "placeable";
     }
 
+    /// <summary>The basis sentence for the counts beside the scope controls.</summary>
+    public static string ControlCountsBasis(RegistryStatisticsScope scope)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        return scope.IsSpatiallyScoped ? AreaBasis : FacetsBasis;
+    }
+
+    /// <summary>
+    /// The language-neutral name of the sentence <see cref="ControlCountsBasis"/> returns: "facets"
+    /// or "area".
+    /// </summary>
+    public static string ControlCountsBasisKind(RegistryStatisticsScope scope)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        return scope.IsSpatiallyScoped ? "area" : "facets";
+    }
+
     /// <summary>
     /// A measure summarised over a scope: its extent, its histogram, its quantiles and the two
     /// distribution fits, in one pass.
@@ -110,6 +154,8 @@ public static class RegistryStatisticsQuery
     /// <param name="binCount">Sectors the histogram is asked for, before the publication rule joins
     /// any that hold too few caves. Bounded by the request's own validation.</param>
     /// <param name="minimumBinCaveCount">The floor a published sector must clear.</param>
+    /// <param name="fitSampleLimit">Most values the two fits are taken over; the rest of the answer
+    /// is always over every cave.</param>
     public static async Task<RegistryDistribution> DistributionAsync(
         SilexGisDbContext db,
         AccessContext ctx,
@@ -118,12 +164,13 @@ public static class RegistryStatisticsQuery
         int binCount,
         int minimumBinCaveCount,
         IReadOnlyList<double> fractions,
-        CancellationToken ct)
+        CancellationToken ct,
+        int fitSampleLimit = RegistryStatisticsLimits.MaximumFitSampleCount)
     {
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(scope);
 
-        var basis = MeasurementBasis(scope);
+        var basis = MeasurementBasis(scope, measure);
 
         // The extent, the histogram, the quantiles and the sample are four statements, and a cave
         // written between two of them would make the sectors add up to a different count from the
@@ -133,6 +180,10 @@ public static class RegistryStatisticsQuery
             ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct)
             : null;
         var connection = db.Database.GetDbConnection();
+        if (snapshot is not null && measure.NeedsPlacement())
+        {
+            await db.Database.ExecuteSqlRawAsync(PlannerSql.WithoutJit, ct);
+        }
 
         var (boundsSql, boundsParameters) = RegistryStatisticsSql.BuildBounds(ctx, scope, measure);
         var bounds = await connection.QuerySingleAsync<RegistryMeasureBoundsRow>(
@@ -155,8 +206,10 @@ public static class RegistryStatisticsQuery
                 [],
                 null,
                 null,
+                0,
+                false,
                 basis,
-                MeasurementBasisKind(scope));
+                MeasurementBasisKind(scope, measure));
         }
 
         var bins = await HistogramAsync(
@@ -175,7 +228,7 @@ public static class RegistryStatisticsQuery
         }
 
         var (sampleSql, sampleParameters) =
-            RegistryStatisticsSql.BuildSample(ctx, scope, measure);
+            RegistryStatisticsSql.BuildSample(ctx, scope, measure, fitSampleLimit);
         var sample = (await connection.QueryAsync<double>(
             new CommandDefinition(sampleSql, sampleParameters, cancellationToken: ct))).ToList();
 
@@ -189,8 +242,10 @@ public static class RegistryStatisticsQuery
             percentiles,
             DistributionFits.FitLognormal(sample),
             DistributionFits.FitParetoTail(sample),
+            sample.Count,
+            sample.Count < bounds.MeasuredCount,
             basis,
-            MeasurementBasisKind(scope));
+            MeasurementBasisKind(scope, measure));
     }
 
     /// <summary>
@@ -207,6 +262,7 @@ public static class RegistryStatisticsQuery
     {
         ArgumentNullException.ThrowIfNull(db);
 
+        await using var settled = await WithoutJitAsync(db, ct, x, y);
         var (sql, parameters) = RegistryStatisticsSql.BuildCorrelation(ctx, scope, x, y, logarithmic);
 
         // Which axes were asked for is the caller's own choice, not something the database knows,
@@ -215,6 +271,82 @@ public static class RegistryStatisticsQuery
             new CommandDefinition(sql, parameters, cancellationToken: ct));
         return new RegistryCorrelationRow(
             fit.Count, fit.Slope, fit.Intercept, fit.RSquared, fit.Correlation, logarithmic);
+    }
+
+    /// <summary>
+    /// The caves a relationship was fitted through, with their two readings — at most
+    /// <paramref name="limit"/> of them, the total and the horizontal range counted over all.
+    /// </summary>
+    public static async Task<RegistryCorrelationPairs> CorrelationPairsAsync(
+        SilexGisDbContext db,
+        AccessContext ctx,
+        RegistryStatisticsScope scope,
+        RegistryMeasure x,
+        RegistryMeasure y,
+        bool logarithmic,
+        CancellationToken ct,
+        int limit = RegistryStatisticsLimits.MaximumPairCount)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+
+        await using var settled = await WithoutJitAsync(db, ct, x, y);
+        var (sql, parameters) =
+            RegistryStatisticsSql.BuildCorrelationPairs(ctx, scope, x, y, logarithmic, limit);
+        var rows = (await db.Database.GetDbConnection().QueryAsync<CorrelationPairRow>(
+            new CommandDefinition(sql, parameters, cancellationToken: ct))).ToList();
+
+        // Every row carries the totals; no row means there is nothing to total.
+        var first = rows.Count > 0 ? rows[0] : null;
+        return new RegistryCorrelationPairs(
+            x,
+            y,
+            logarithmic,
+            first?.Total ?? 0,
+            first?.XMinimum,
+            first?.XMaximum,
+            first is not null && first.Total > rows.Count,
+            [.. rows.Select(r => new RegistryCavePair(r.CaveId, r.Name, r.X, r.Y))],
+            MeasurementBasis(scope, x, y),
+            MeasurementBasisKind(scope, x, y));
+    }
+
+    /// <summary>
+    /// Leaves the JIT compiler out of a statement that measures caves from their surveys. The planner
+    /// prices the legs of every cave it might visit and compiles for that; for twelve caves the
+    /// compiling took over two seconds and the statement a few hundredths of one.
+    /// </summary>
+    private static async Task<IAsyncDisposable?> WithoutJitAsync(
+        SilexGisDbContext db, CancellationToken ct, params RegistryMeasure[] measures) =>
+        measures.Any(m => m.NeedsPlacement()) ? await PlannerSql.WithoutJitAsync(db.Database, ct) : null;
+
+    private sealed record CorrelationPairRow(
+        Guid CaveId, string? Name, double X, double Y, int Total, double? XMinimum, double? XMaximum);
+
+    /// <summary>
+    /// How many caves each choice of the scope controls would leave, with the other narrowings as
+    /// they stand.
+    /// </summary>
+    public static async Task<RegistryFacets> FacetsAsync(
+        SilexGisDbContext db, AccessContext ctx, RegistryStatisticsScope scope, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        var connection = db.Database.GetDbConnection();
+
+        async Task<IReadOnlyList<RegistryFacetCount>> Of(RegistryCategory category)
+        {
+            var (sql, parameters) = RegistryStatisticsSql.BuildCategoryFacet(ctx, scope, category);
+            return [.. await connection.QueryAsync<RegistryFacetCount>(
+                new CommandDefinition(sql, parameters, cancellationToken: ct))];
+        }
+
+        var caveTypes = await Of(RegistryCategory.CaveType);
+        var rockTypes = await Of(RegistryCategory.RockType);
+        var (regionSql, regionParameters) = RegistryStatisticsSql.BuildRegionFacet(ctx, scope);
+        var regions = await connection.QueryAsync<RegistryRegionFacet>(
+            new CommandDefinition(regionSql, regionParameters, cancellationToken: ct));
+
+        return new RegistryFacets(
+            caveTypes, rockTypes, [.. regions], ControlCountsBasis(scope), ControlCountsBasisKind(scope));
     }
 
     /// <summary>
@@ -247,6 +379,7 @@ public static class RegistryStatisticsQuery
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(scope);
 
+        await using var settled = await WithoutJitAsync(db, ct, measure);
         var (sql, parameters) = RegistryStatisticsSql.BuildCategoryGroups(ctx, scope, measure, category);
         var rows = await db.Database.GetDbConnection().QueryAsync<RegistryCategoryGroupRow>(
             new CommandDefinition(sql, parameters, cancellationToken: ct));
@@ -262,7 +395,8 @@ public static class RegistryStatisticsQuery
             .ToList();
 
         return new RegistryCategoryComparison(
-            measure, category, floor, groups, MeasurementBasis(scope), MeasurementBasisKind(scope));
+            measure, category, floor, groups,
+            MeasurementBasis(scope, measure), MeasurementBasisKind(scope, measure));
     }
 
     /// <summary>One group as the statement returns it, before the floor is applied.</summary>
@@ -370,12 +504,13 @@ public static class RegistryStatisticsQuery
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(measures);
 
-        var basis = MeasurementBasis(scope);
+        var basis = MeasurementBasis(scope, measures);
         var connection = db.Database.GetDbConnection();
 
         // One more than the cap, so a scope that is merely at the cap is answered and one past it
         // is refused — asking for exactly the cap could not tell the two apart.
         var limit = RegistryStatisticsLimits.MaximumClusteredCaveCount + 1;
+        await using var settled = await WithoutJitAsync(db, ct, [.. measures]);
         var (sql, parameters) = RegistryStatisticsSql.BuildMetricVectors(ctx, scope, measures, limit);
 
         // Read through the reader rather than by mapping onto a row type, because the readings come
@@ -408,6 +543,38 @@ public static class RegistryStatisticsQuery
             .ToArray();
 
         return new RegistryClustering(
-            measures, MetricClustering.Compute(names, subjects, clusterCount), basis);
+            measures, MetricClustering.Compute(names, subjects, clusterCount), basis,
+            MeasurementBasisKind(scope, measures));
+    }
+
+    /// <summary>
+    /// The named caves with their readings of every measure asked for, in the order the caves were
+    /// named. One the caller may not read is absent, exactly like one that does not exist.
+    /// </summary>
+    public static async Task<IReadOnlyList<RegistryComparedCaveRow>> ComparedCavesAsync(
+        SilexGisDbContext db,
+        AccessContext ctx,
+        IReadOnlyList<Guid> caveIds,
+        IReadOnlyList<RegistryMeasure> measures,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(caveIds);
+
+        await using var settled = await WithoutJitAsync(db, ct, [.. measures]);
+        var (sql, parameters) = RegistryStatisticsSql.BuildComparedCaves(ctx, caveIds, measures);
+        var byId = new Dictionary<Guid, RegistryComparedCaveRow>();
+        await using var reader = await db.Database.GetDbConnection().ExecuteReaderAsync(
+            new CommandDefinition(sql, parameters, cancellationToken: ct));
+        while (await reader.ReadAsync(ct))
+        {
+            var id = reader.GetFieldValue<Guid>(0);
+            byId[id] = new RegistryComparedCaveRow(
+                id,
+                await reader.IsDBNullAsync(1, ct) ? null : reader.GetString(1),
+                reader.GetFieldValue<double?[]>(2));
+        }
+
+        return [.. caveIds.Where(byId.ContainsKey).Select(id => byId[id])];
     }
 }

@@ -493,6 +493,11 @@ deosebirea.
 | Structural measurement / structural reading | Măsurătoare structurală |
 | Measured plane | Planul măsurat |
 | Bedding · Joint · Fault plane · Cleavage · Fracture | Stratificație · Diaclază · Plan de falie · Clivaj · Fractură |
+| Lineament · Lineaments | Lineament · Lineamente |
+| Compare with (fractures and faults · lineaments · both) | Compară cu (fracturi și falii · lineamente · ambele) |
+| Geophysical survey line | Linie de prospecțiune geofizică |
+| Geophysical anomaly | Anomalie geofizică |
+| Void · Filled void · Fracture zone | Gol · Gol umplut · Zonă de fractură |
 | Dip direction · Dip | Direcția de înclinare · Înclinare |
 | Strike (right-hand rule) | Direcția stratului (regula mâinii drepte) |
 | Orientation entered as | Orientare introdusă ca |
@@ -502,6 +507,29 @@ deosebirea.
 | Passage against the mapped structure | Galeriile față de structura cartată |
 | Passage against measured strikes (Watson U²) | Galeriile față de direcțiile măsurate (Watson U²) |
 | Probability | Probabilitate |
+
+## Scurgerea apei
+
+| Engleză | Română |
+|---|---|
+| Water flow · Water-flow run | Scurgerea apei · Rulare a scurgerii apei |
+| Surface catchment | Bazin de suprafață |
+| Drained ground · Wetness index | Teren drenat · Indice de umezeală |
+| Plan curvature · Profile curvature | Curbură în plan · Curbură în profil |
+| Closed hollow | Depresiune închisă |
+| Watershed | Cumpăna apelor |
+
+## Căutare de doline
+
+| Engleză | Română |
+|---|---|
+| Sinkhole search | Căutare de doline |
+| Closed depression · Possible cave entrance | Depresiune închisă · Posibilă intrare de peșteră |
+| Hollow · Steep-sided hollow · Steep drop (a candidate's shape) | Adâncitură · Adâncitură cu pereți abrupți · Prag abrupt |
+| To decide · Accepted · Rejected · Unsure | De hotărât · Acceptat · Respins · Nesigur |
+| Recorded (a mark on a candidate) | Înregistrat |
+| Rim | Margine |
+| Least depth · Least roundness | Adâncime minimă · Rotunjime minimă |
 
 ## Potențial speologic
 

@@ -9,6 +9,7 @@ import type {
   LibraryPhotoHealth,
   LibraryPhotoProvider,
   MapLayerInfo,
+  TerrainDerivativeLayerInfo,
 } from '../../api/hooks.ts';
 import type { LibraryPhotoLoadState, LibraryPhotoLoadStates } from '../../map/libraryPhotoLayer.ts';
 import type { TripLayerFilter } from '../../map/tripLayer.ts';
@@ -98,6 +99,9 @@ const answered: LibraryPhotoLoadState = {
 };
 
 interface PanelOverrides {
+  terrainDerivatives?: TerrainDerivativeLayerInfo[];
+  visibleTerrainDerivativeIds?: string[];
+  onTerrainDerivativeSwap?: (shownId: string | null, hiddenIds: string[]) => void;
   layers?: MapLayerInfo[];
   activeBaseId?: number;
   photoLibraries?: LibraryPhotoProvider[];
@@ -140,9 +144,10 @@ function panel(overrides: PanelOverrides = {}) {
       rasters={[]}
       visibleRasterIds={[]}
       onRasterVisibleChange={vi.fn()}
-      terrainDerivatives={[]}
-      visibleTerrainDerivativeIds={[]}
+      terrainDerivatives={overrides.terrainDerivatives ?? []}
+      visibleTerrainDerivativeIds={overrides.visibleTerrainDerivativeIds ?? []}
       onTerrainDerivativeVisibleChange={vi.fn()}
+      onTerrainDerivativeSwap={overrides.onTerrainDerivativeSwap ?? vi.fn()}
       cavePotentialResults={overrides.cavePotentialResults}
       visibleCavePotentialIds={overrides.visibleCavePotentialIds}
       onCavePotentialVisibleChange={overrides.onCavePotentialVisibleChange}
@@ -729,5 +734,57 @@ describe('the trips overlay in the layer panel', () => {
     // "No trips here" is a claim about the ground, and nothing was asked.
     expect(screen.queryByTestId('map-trip-count')).toBeNull();
     expect(screen.queryByTestId('map-trips-carried')).toBeNull();
+  });
+});
+
+describe('the light-direction switch of the ground pictures', () => {
+  function relief(id: string, azimuthDegrees: number, overrides: Partial<TerrainDerivativeLayerInfo> = {}) {
+    return {
+      id,
+      terrainBuildId: 'build',
+      derivative: 'hillshade',
+      name: id,
+      settings: JSON.stringify({ lighting: 0, azimuthDegrees, altitudeDegrees: 45, zFactor: 1 }),
+      status: 'ready',
+      stale: false,
+      staleReason: null,
+      sizeBytes: 1024,
+      rasters: [],
+      ...overrides,
+    } as unknown as TerrainDerivativeLayerInfo;
+  }
+
+  const three = [relief('north', 0), relief('east', 90), relief('north-west', 315)];
+
+  it('draws the next direction in place of the one shown, round past north', () => {
+    const onSwap = vi.fn();
+    renderPanel({
+      terrainDerivatives: three,
+      visibleTerrainDerivativeIds: ['north-west'],
+      onTerrainDerivativeSwap: onSwap,
+    });
+
+    expect(screen.getByTestId('hillshade-directions')).toHaveTextContent('NW · 315°');
+    fireEvent.click(screen.getByTestId('hillshade-direction-next'));
+    expect(onSwap).toHaveBeenLastCalledWith('north', ['east', 'north-west']);
+    fireEvent.click(screen.getByTestId('hillshade-direction-previous'));
+    expect(onSwap).toHaveBeenLastCalledWith('east', ['north', 'north-west']);
+  });
+
+  it('opens on the north-west when no direction is drawn yet', () => {
+    const onSwap = vi.fn();
+    renderPanel({ terrainDerivatives: three, onTerrainDerivativeSwap: onSwap });
+
+    fireEvent.click(screen.getByTestId('hillshade-direction-next'));
+    expect(onSwap).toHaveBeenLastCalledWith('north-west', ['north', 'east']);
+  });
+
+  it('is not offered where there is one direction, or the others are out of date', () => {
+    renderPanel({
+      terrainDerivatives: [three[0], relief('old', 90, { stale: true, staleReason: 'elevationReplaced' })],
+    });
+
+    expect(screen.getByTestId('terrain-derivative-list')).toBeInTheDocument();
+    expect(screen.queryByTestId('hillshade-directions')).not.toBeInTheDocument();
   });
 });

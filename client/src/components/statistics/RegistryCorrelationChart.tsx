@@ -2,21 +2,50 @@
 import { theme } from 'antd';
 import { useMemo } from 'react';
 import type { EChartsOption } from 'echarts';
+import { useTranslation } from 'react-i18next';
 
-import { axisStyle, paletteFor } from './chartTheme.ts';
+import { formatSignificant } from '../../i18n/numberFormat.ts';
+import { axisStyle, paletteFor, themedTooltip } from './chartTheme.ts';
 import { useECharts } from './useECharts.ts';
 import type { CorrelationLine } from './registryCorrelation.ts';
 
+/** One list for every chart without caves, so an absent list is the same one on every drawing. */
+const NoCaves: readonly CorrelationCave[] = [];
+
+/** One cave the relationship was fitted through. */
+export interface CorrelationCave {
+  name: string | null;
+  x: number;
+  y: number;
+}
+
 /**
- * The fitted relationship, drawn as a line and as nothing else.
+ * What a point says when it is pointed at: whose it is and its two readings. Built as an element
+ * and not as text, because the chart library writes text into the page as markup and a cave's name
+ * is whatever somebody typed.
+ */
+function caveTooltip(cave: CorrelationCave, xLabel: string, yLabel: string, language: string): HTMLElement {
+  const box = document.createElement('div');
+  for (const [i, text] of [
+    cave.name ?? '',
+    `${xLabel}: ${formatSignificant(cave.x, language)}`,
+    `${yLabel}: ${formatSignificant(cave.y, language)}`,
+  ].entries()) {
+    const line = document.createElement('div');
+    line.textContent = text;
+    if (i === 0) line.style.fontWeight = '600';
+    box.append(line);
+  }
+  return box;
+}
+
+/**
+ * The fitted relationship, drawn as a line over the caves it was fitted through.
  *
  * <p>
- * There are no observations here because the registry does not publish them: it answers this
- * question with the relationship, worked out over the caves the reader may read, and the caves
- * themselves stay where they are. So the picture is one line and the axes it runs between, and
- * the figures that say how much weight it carries — the goodness and the number of pairs — belong
- * beside it rather than in it. A cloud of points invented to sit under the line would be a
- * picture of caves nobody was shown.
+ * The points say how well the line describes the caves, which the line alone cannot: the same
+ * slope goes through a narrow band and through a cloud. The caves are the ones the registry
+ * answered with and no others, and where they have not arrived the line stands without them.
  * </p>
  * <p>
  * The axes are logarithmic exactly when the fit was, because a relationship fitted through the
@@ -31,6 +60,7 @@ import type { CorrelationLine } from './registryCorrelation.ts';
  */
 export function RegistryCorrelationChart({
   line,
+  caves = NoCaves,
   logarithmic,
   xLabel,
   yLabel,
@@ -38,6 +68,8 @@ export function RegistryCorrelationChart({
   testId = 'chart-registry-correlation',
 }: {
   line: CorrelationLine | null;
+  /** The caves the line was fitted through, where they are known. */
+  caves?: readonly CorrelationCave[];
   logarithmic: boolean;
   xLabel: string;
   yLabel: string;
@@ -45,6 +77,7 @@ export function RegistryCorrelationChart({
   testId?: string;
 }) {
   const { token } = theme.useToken();
+  const { i18n } = useTranslation();
 
   const option = useMemo<EChartsOption | null>(() => {
     if (line === null) return null;
@@ -67,18 +100,39 @@ export function RegistryCorrelationChart({
         nameGap: 60,
         ...axisStyle(token),
       },
+      tooltip: {
+        ...themedTooltip(palette),
+        trigger: 'item',
+        formatter: (params: unknown) => {
+          const at = params as { seriesType?: string; dataIndex?: number };
+          const cave = at.seriesType === 'scatter' ? caves[at.dataIndex ?? -1] : undefined;
+          return cave === undefined ? '' : caveTooltip(cave, xLabel, yLabel, i18n.language);
+        },
+      },
       series: [
+        ...(caves.length > 0
+          ? [
+              {
+                type: 'scatter' as const,
+                symbolSize: 7,
+                data: caves.map((cave) => [cave.x, cave.y]),
+                // See-through, so a crowd of caves in one place looks like a crowd.
+                itemStyle: { color: palette.series[0], opacity: 0.45 },
+              },
+            ]
+          : []),
         {
           type: 'line',
           name: yLabel,
           symbol: 'none',
           data: line.map(([x, y]) => [x, y]),
-          lineStyle: { color: palette.series[0] },
-          itemStyle: { color: palette.series[0] },
+          z: 3,
+          lineStyle: { color: palette.fit },
+          itemStyle: { color: palette.fit },
         },
       ],
     };
-  }, [line, logarithmic, xLabel, yLabel, token]);
+  }, [line, caves, logarithmic, xLabel, yLabel, token, i18n.language]);
 
   const container = useECharts(option);
   return <div ref={container} data-testid={testId} style={{ width: '100%', height }} />;
