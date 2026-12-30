@@ -21,6 +21,9 @@ export const SCAN_COMPARISON_PROBLEM_KEYS: Record<string, string> = {
   'scan_comparison.too_large': 'scene3d.pointCloud.comparison.problem.tooLarge',
   'scan_comparison.worker_unavailable': 'scene3d.pointCloud.comparison.problem.workerUnavailable',
   'scan_comparison.awaiting_external': 'scene3d.pointCloud.comparison.problem.awaitingExternal',
+  'scan_comparison.survey_not_placed': 'scene3d.pointCloud.comparison.problem.surveyNotPlaced',
+  'scan_comparison.survey_unreadable': 'scene3d.pointCloud.comparison.problem.surveyUnreadable',
+  'scan_comparison.survey_gone': 'scene3d.pointCloud.comparison.problem.surveyGone',
   'scan_comparison.not_found': 'scene3d.pointCloud.comparison.problem.failed',
   'scan_comparison.failed': 'scene3d.pointCloud.comparison.problem.failed',
 };

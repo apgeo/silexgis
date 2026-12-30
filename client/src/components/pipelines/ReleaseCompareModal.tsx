@@ -10,9 +10,11 @@ import {
   type PipelineRelease,
   type PipelineReleaseComparison,
 } from '../../api/hooks.ts';
+import { useReleaseScans } from '../../api/hooks/pipelineScans.ts';
 import Button from '../Button.tsx';
 import { formatSize } from '../attachments/fileFormat.ts';
 import { recordValue } from './publishing.ts';
+import { comparedScans } from './scans/scanWords.ts';
 
 type OutputRow = PipelineReleaseComparison['outputs'][number];
 type FiguresRow = PipelineReleaseComparison['targets'][number];
@@ -39,6 +41,11 @@ export default function ReleaseCompareModal({ projectId, release, releases, onCl
   const others = releases.filter((r) => r.number !== release.number);
   const [other, setOther] = useState<number | null>(others[0]?.number ?? null);
   const { data: comparison, isError, isPending } = usePipelineReleaseComparison(projectId, release.number, other);
+
+  // Two answers and not one of the server's: each release's figures are given where it is opened.
+  const { data: ours } = useReleaseScans(projectId, release.number);
+  const { data: theirs } = useReleaseScans(projectId, other);
+  const scans = comparedScans(ours ?? [], theirs ?? []);
 
   const save = async (number: number, row: OutputRow) => {
     try {
@@ -146,6 +153,12 @@ export default function ReleaseCompareModal({ projectId, release, releases, onCl
                 ]}
               />
             )}
+            {scans.map((scan) => (
+              <Typography.Text key={`${scan.targetId}/${scan.name}`} data-testid={`compare-scan-${scan.name}`}>
+                {t('pipelines.scans.compared')} ({scan.name}
+                {scans.length > 1 && `, ${scan.targetId}`}): {recordValue(scan.here, t, i18n.language)} · {recordValue(scan.there, t, i18n.language)}
+              </Typography.Text>
+            ))}
           </>
         )}
       </Flex>

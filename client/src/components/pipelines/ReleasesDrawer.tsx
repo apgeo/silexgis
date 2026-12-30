@@ -14,6 +14,7 @@ import {
   type PipelinePublication,
   type PipelineRelease,
 } from '../../api/hooks.ts';
+import { usePipelineScans } from '../../api/hooks/pipelineScans.ts';
 import Button from '../Button.tsx';
 import { formatSize } from '../attachments/fileFormat.ts';
 import BuildChecks from './BuildChecks.tsx';
@@ -21,6 +22,7 @@ import { checksSummary } from './checkWords.ts';
 import { publishCodeText } from './pipelineProblems.ts';
 import { actionNotes, recordValue, roleText } from './publishing.ts';
 import ReleaseCompareModal from './ReleaseCompareModal.tsx';
+import ReleaseScansModal from './scans/ReleaseScansModal.tsx';
 import { StageLines, StagesButton, StageTags } from './ReleaseStages.tsx';
 
 interface ReleasesDrawerProps {
@@ -39,7 +41,9 @@ interface ReleasesDrawerProps {
 export default function ReleasesDrawer({ project, onPublish, onClose }: ReleasesDrawerProps) {
   const { t, i18n } = useTranslation();
   const { data: page, isError } = usePipelineReleases(project.id);
+  const { data: scans } = usePipelineScans(project.id);
   const [filesOf, setFilesOf] = useState<number | null>(null);
+  const [scansOf, setScansOf] = useState<number | null>(null);
   const [comparing, setComparing] = useState<PipelineRelease | null>(null);
   const releases = page?.items ?? [];
   const liveNumbers = (project.targets ?? []).map((target) => target.liveReleaseNumber).filter((n): n is number => n != null);
@@ -152,6 +156,11 @@ export default function ReleasesDrawer({ project, onPublish, onClose }: Releases
                               </Button>
                             )}
                             <StagesButton projectId={project.id} release={release} />
+                            {!release.archiveOnly && (scans?.named.length ?? 0) > 0 && (
+                              <Button size="small" onClick={() => setScansOf(release.number)} data-testid={`release-scans-${release.number}`}>
+                                {t('pipelines.scans.open')}
+                              </Button>
+                            )}
                             {releases.length > 1 && (
                               <Button size="small" onClick={() => setComparing(release)} data-testid={`release-compare-${release.number}`}>
                                 {t('pipelines.releases.compare')}
@@ -174,6 +183,7 @@ export default function ReleasesDrawer({ project, onPublish, onClose }: Releases
         ]}
       />
       {filesOf != null && <ReleaseFiles projectId={project.id} number={filesOf} onClose={() => setFilesOf(null)} />}
+      {scansOf != null && <ReleaseScansModal projectId={project.id} number={scansOf} onClose={() => setScansOf(null)} />}
       {comparing && (
         <ReleaseCompareModal projectId={project.id} release={comparing} releases={releases} onClose={() => setComparing(null)} />
       )}

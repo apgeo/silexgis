@@ -12,9 +12,11 @@ import {
   type PublishAction,
   type PublishPreview,
 } from '../../api/hooks.ts';
+import { useReleaseScans } from '../../api/hooks/pipelineScans.ts';
 import { checkNotes } from './BuildChecks.tsx';
 import { pipelineRequestErrorText, publishCodeText } from './pipelineProblems.ts';
 import PublishNotes from './PublishNotes.tsx';
+import { scanNotes } from './scans/scanWords.ts';
 import {
   actionNotes,
   actionsByTarget,
@@ -54,13 +56,14 @@ interface PublishDialogProps {
  * when its files are in place, and may withhold an output that changed meanwhile; the result says so.
  */
 export default function PublishDialog({ caveId, project, release, rollback = false, onClose }: PublishDialogProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { message } = App.useApp();
   // Null publishes every target of the release; a list, only those.
   const [targets, setTargets] = useState<string[] | null>(null);
   const [agreed, setAgreed] = useState<ReadonlySet<string>>(new Set());
   const [publicationNumber, setPublicationNumber] = useState<number | null>(null);
   const preview = usePublishPreview(project.id, release, { targets, rollback });
+  const { data: scans } = useReleaseScans(project.id, release);
   const publish = usePublishPipelineRelease(caveId, project.id);
   const { data: publication } = usePipelinePublication(project.id, publicationNumber);
 
@@ -188,7 +191,12 @@ export default function PublishDialog({ caveId, project, release, rollback = fal
                 data-testid="publish-refusal"
               />
             )}
-            <PublishNotes notes={checkNotes(preview.data.checks ?? [], (allTargets?.length ?? 0) > 1, t)} />
+            <PublishNotes
+              notes={[
+                ...checkNotes(preview.data.checks ?? [], (allTargets?.length ?? 0) > 1, t),
+                ...scanNotes(scans ?? [], targets, t, i18n.language),
+              ]}
+            />
             <ActionTables actions={preview.data.actions} caveId={caveId} several={(allTargets?.length ?? 0) > 1} />
             {replacesModel(preview.data.actions) && (
               <Typography.Text type="secondary" data-testid="publish-station-links-later">
