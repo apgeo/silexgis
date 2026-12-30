@@ -91,15 +91,16 @@ internal static class CaveDeniedDocuments
         AccessAction DeniedOn(Guid? feature) =>
             feature is { } id && deniedOn.TryGetValue(id, out var denied) ? denied : AccessAction.None;
 
+        Guid[] unread = [.. deniedOn.Where(d => (d.Value & AccessAction.Read) != 0).Select(d => d.Key)];
         var withheld = new Dictionary<Guid, AccessAction>();
-        var candidates = Ties(db)
+        var candidates = Ties(db, unread, deniedFeatures)
             .Where(t => t.FeatureId != null && deniedFeatures.Contains(t.FeatureId.Value))
             .Select(t => t.DocumentId)
             .Distinct()
             .ToList();
         if (candidates.Count > 0)
         {
-            var ties = Ties(db)
+            var ties = Ties(db, unread, deniedFeatures)
                 .Where(t => candidates.Contains(t.DocumentId))
                 .Select(t => new { t.DocumentId, t.FeatureId })
                 .ToList();
@@ -203,7 +204,9 @@ internal static class CaveDeniedDocuments
     /// Every recorded tie of every document, one row each, as one query. It states no tracking
     /// option: both readers project to plain values, which are never tracked.
     /// </summary>
-    private static IQueryable<Tie> Ties(SilexGisDbContext db)
+    /// <param name="unread">Of <paramref name="denied"/>, the features denied for Read.</param>
+    /// <param name="denied">The denied features, by which a layer that draws several caves names one of them.</param>
+    private static IQueryable<Tie> Ties(SilexGisDbContext db, Guid[] unread, Guid[] denied)
     {
         var versions = db.DocumentVersions.IgnoreQueryFilters();
         var files = db.StoredFiles.IgnoreQueryFilters();
@@ -231,12 +234,22 @@ internal static class CaveDeniedDocuments
             select new Tie { DocumentId = a.DocumentId, FeatureId = a.FeatureId };
 
         // Hung on a layer or a map sheet: of the cave that one is of, or a tie elsewhere when it
-        // is of none.
+        // is of none. A layer a repository wrote draws every cave its builds covered, so it is of a
+        // denied one as soon as one of them is, whichever it is tied to; one denied for Read counts
+        // before one denied for something else.
         var onLayers =
             from a in attachments
             where a.EntityType == AttachedEntityType.Geofile
             join g in db.Geofiles.IgnoreQueryFilters() on a.EntityId equals (Guid?)g.Id
-            select new Tie { DocumentId = a.DocumentId, FeatureId = g.CaveFeatureId };
+            select new Tie
+            {
+                DocumentId = a.DocumentId,
+                FeatureId = g.BuildCaves == null || (g.CaveFeatureId != null && unread.Contains(g.CaveFeatureId.Value))
+                    ? g.CaveFeatureId
+                    : g.BuildCaves.Where(c => unread.Contains(c)).Select(c => (Guid?)c).FirstOrDefault()
+                        ?? g.BuildCaves.Where(c => denied.Contains(c)).Select(c => (Guid?)c).FirstOrDefault()
+                        ?? g.CaveFeatureId,
+            };
 
         var onMaps =
             from a in attachments
