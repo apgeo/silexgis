@@ -123,7 +123,7 @@ public sealed class VectorLayerSlotWriter(
         return write.Kind switch
         {
             PublishActionKind.Create => await CreateAsync(write, content, expected, drawn, ct),
-            PublishActionKind.Update => await UpdateAsync(write, content, drawn, ct),
+            PublishActionKind.Update => await UpdateAsync(write, content, ct),
             _ => throw new InvalidOperationException($"A vector layer is not written for a {write.Kind} action."),
         };
     }
@@ -203,7 +203,7 @@ public sealed class VectorLayerSlotWriter(
         return new SlotWritten(layer.Id, layer.FileId, new SlotNotes());
     }
 
-    private async Task<SlotWritten> UpdateAsync(SlotWrite write, StoredContent content, IReadOnlyList<Guid> drawn, CancellationToken ct)
+    private async Task<SlotWritten> UpdateAsync(SlotWrite write, StoredContent content, CancellationToken ct)
     {
         if (write.Slot?.GeofileId is not { } id
             || await db.Geofiles.FirstOrDefaultAsync(g => g.Id == id, ct) is not { } layer)
@@ -215,11 +215,8 @@ public sealed class VectorLayerSlotWriter(
         {
             await sources.ReplaceAsync(layer, content, write.Publisher.UserId, ct);
 
-            // After the replace, which reads the row again under its lock, and in the publication's own
-            // transaction: the import that puts the file's rows in is not seen by its queue before this is.
-            layer.CaveFeatureId = write.Cave.Id;
-            Mark(layer, drawn);
-
+            // The tie and the caves are written next, by TendAsync, in this same transaction: the import that
+            // puts the file's rows in is not seen by its queue before they are.
             // The layer goes on being drawn from the file it holds until the new one has been read, so
             // there is no stored file of this publication to name yet.
             return new SlotWritten(layer.Id, null, new SlotNotes());
@@ -256,8 +253,8 @@ public sealed class VectorLayerSlotWriter(
     /// <summary>
     /// Of these caves, those that are protected — by its own flag, by an ancestor's, or by the derived
     /// column, whichever says so: the one reading of protection by which a publisher is told who will see a
-    /// layer, and by which a saved document is made private. A cave that no longer exists, purged for good, counts as protected:
-    /// nobody places it, and the position of a cave somebody removed is still its position.
+    /// layer, and by which a saved document is made private. A cave that no longer exists, purged for good,
+    /// counts as protected: nobody places it, and the position of a cave somebody removed is still its position.
     /// </summary>
     public static async Task<IReadOnlySet<Guid>> ProtectedAsync(
         SilexGisDbContext db, FeatureProtection protection, IReadOnlyCollection<Guid> caves, CancellationToken ct)
