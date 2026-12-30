@@ -160,7 +160,10 @@ public sealed class JoinChecker
 
         var text = JoinCopy.Edited(survey, new JoinCopyOptions(ownFixes, request.CoordinateSystem, request.Declination, request.Sketches, missing));
         var copy = text == survey.Text.Text ? drawn.Tree.Read(drawn.Entry)! : JoinCopy.Encode(survey.Text, drawn.Entry, text);
-        CheckReferences(drawn, text, missing);
+        if (JoinCopy.OutsideReference(added.Scan, text, request.Sketches, missing) is { } outside)
+        {
+            findings.Add(outside);
+        }
 
         // The project may have the survey already: then only what ties it is left to add.
         var known = Holding(project, raw, copy);
@@ -728,14 +731,6 @@ public sealed class JoinChecker
         if (changed.Count > MaxChangedFiles || changed.Sum(c => (long)c.After.Length) > MaxChangedBytes)
         {
             Find(JoinCodes.ChangesTooLarge);
-        }
-    }
-
-    private void CheckReferences(JoinUploadFiles drawn, string text, IReadOnlyList<string> missing)
-    {
-        if (JoinCopy.OutsideReference(drawn.Entry, text, drawn.Tree.Paths, missing) is { } finding)
-        {
-            findings.Add(finding);
         }
     }
 

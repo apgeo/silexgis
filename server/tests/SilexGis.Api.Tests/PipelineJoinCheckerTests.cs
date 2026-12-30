@@ -523,6 +523,24 @@ public sealed class PipelineJoinCheckerTests : IDisposable
         result.Files.ShouldBeEmpty();
     }
 
+    [Theory]
+    [InlineData("input /etc/hostname\n")]
+    [InlineData("scrap b -sk\\\netch /etc/hostname 0 0\nendscrap\n")]
+    [InlineData("inp\\")]
+    public void A_drawing_that_reads_a_file_it_did_not_bring_or_breaks_off_is_refused(string last)
+    {
+        var survey = JoinSurveys.Survey();
+        survey = survey with { Tree = survey.Tree.With(new Dictionary<string, byte[]> { ["branch-1p.th2"] = Encoding.UTF8.GetBytes(JoinSurveys.NewDrawing + last) }) };
+
+        var result = Check(JoinSurveys.Request(), survey: survey);
+
+        result.Check.Findings.ShouldContain(f => f.Code == JoinCodes.OutsideReference && f.File == "branch-1p.th2");
+        result.Files.ShouldBeEmpty();
+
+        // Left behind, it is no matter what it names.
+        Check(JoinSurveys.Request() with { Sketches = false }, survey: survey).Check.Stopped.ShouldBeFalse();
+    }
+
     [Fact]
     public void A_drawing_the_survey_names_and_did_not_bring_is_a_note()
     {

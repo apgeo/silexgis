@@ -143,13 +143,24 @@ internal static class JoinCopy
         || Commands(survey.Ast.Children).Any(c => c is SurfaceCommand || (c is StationFix && ownFixes == JoinRequest.OwnFixesComment));
 
     /// <summary>
-    /// The live lines of the survey and of its drawings that would read a file it did not bring, by the
-    /// file they are in; a drawing that is only missing is not one of them.
+    /// The first file of the survey, itself or a drawing it brings in, with a live line that would read a
+    /// file it did not bring, or that ends in the middle of a line, with which the compiler would go on in
+    /// the project's file; null when there is none. A drawing the survey names and does not have is not
+    /// such a file.
     /// </summary>
-    public static JoinFinding? OutsideReference(string entry, string text, IReadOnlyCollection<string> files, IReadOnlyCollection<string> missingSketches) =>
-        TherionCompileCopy.UnsafeReferences(entry, text, [.. files, .. missingSketches]).Count == 0
-            ? null
-            : JoinFindings.Of(JoinCodes.OutsideReference, file: entry);
+    /// <param name="text">The survey's own file as it would go into the project.</param>
+    /// <param name="drawings">Whether its drawings are to go there too; those that stay behind may name what they like.</param>
+    public static JoinFinding? OutsideReference(JoinScan survey, string text, bool drawings, IReadOnlyCollection<string> missingSketches)
+    {
+        ArgumentNullException.ThrowIfNull(survey);
+        var files = survey.Tree.Paths;
+        var file = TherionCompileCopy.UnsafeReferences(survey.Entry, text, [.. files, .. missingSketches]).Count > 0
+            ? survey.Entry
+            : survey.Drawings.FirstOrDefault(d => drawings && TherionCompileCopy.UnsafeReferences(d, TextOf(d), files).Count > 0);
+        return file is null ? null : JoinFindings.Of(JoinCodes.OutsideReference, file: file);
+
+        string TextOf(string drawing) => JoinScan.Decode(JoinScan.FullOf(survey.Root, drawing), drawing, survey.Tree.Read(drawing)!).Text;
+    }
 
     /// <summary>The drawings the survey's lines name by a plain name and it did not bring.</summary>
     public static IReadOnlyList<string> MissingSketches(JoinScan scan) =>

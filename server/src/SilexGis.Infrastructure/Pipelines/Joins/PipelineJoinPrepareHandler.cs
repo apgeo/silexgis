@@ -109,10 +109,9 @@ public sealed class PipelineJoinPrepareHandler(
         }
 
         var added = JoinSide.Read(survey.Tree, survey.Entry, root, limits, ct);
-        if (JoinCopy.OutsideReference(
-                survey.Entry, added.Scan.Sources[survey.Entry].Text.Text, survey.Tree.Paths, JoinCopy.MissingSketches(added.Scan)) is not null)
+        if (JoinCopy.OutsideReference(added.Scan, added.Scan.Sources[survey.Entry].Text.Text, drawings: false, JoinCopy.MissingSketches(added.Scan)) is { } outside)
         {
-            throw new JoinRefusal(JoinCodes.OutsideReference, survey.Entry);
+            throw new JoinRefusal(outside.Code, outside.File);
         }
 
         if (added.Stations.Count == 0)

@@ -288,6 +288,36 @@ public sealed class PipelineJoinScanTests : IDisposable
         RefusedWith(One("survey a\n"), entry: "other.th").ShouldBe(JoinCodes.EntryMissing);
     }
 
+    [Theory]
+    [InlineData("utf-8", true)]
+    [InlineData("iso8859-2", true)]
+    [InlineData("cp1250", true)]
+    [InlineData("cp932", false)]
+    [InlineData("cp1200", false)]
+    public void A_file_is_read_only_in_an_encoding_the_compiler_has(string encoding, bool read)
+    {
+        var files = One($"encoding {encoding}\nsurvey a\nendsurvey\n");
+        if (read)
+        {
+            Read(files).Sources.Count.ShouldBe(1);
+        }
+        else
+        {
+            RefusedWith(files).ShouldBe(JoinCodes.EncodingUnknown);
+        }
+    }
+
+    [Fact]
+    public void A_file_of_two_bytes_a_letter_is_refused()
+    {
+        foreach (var encoding in new[] { Encoding.Unicode, Encoding.BigEndianUnicode })
+        {
+            byte[] bytes = [.. encoding.GetPreamble(), .. encoding.GetBytes("survey a\nendsurvey\n")];
+            Should.Throw<JoinRefusal>(() => JoinScan.Read(JoinTree.Of(new Dictionary<string, byte[]> { ["main.th"] = bytes }), "main.th", root, JoinLimits.Default, CancellationToken.None))
+                .Code.ShouldBe(JoinCodes.EncodingUnknown);
+        }
+    }
+
     [Fact]
     public void The_lines_of_a_survey_are_measured_before_anything_looks_for_its_drawings_in_them()
     {

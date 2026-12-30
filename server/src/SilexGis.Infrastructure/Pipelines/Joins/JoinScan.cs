@@ -244,7 +244,7 @@ public sealed class JoinScan
     /// A file as text, once its size, its lines and its words were found to be within the limits:
     /// before anything else is done with a file, by whoever does it.
     /// </summary>
-    /// <exception cref="JoinRefusal">It is too large, or has too long a line.</exception>
+    /// <exception cref="JoinRefusal">It is too large, has too long a line, or is in an encoding the compiler has not.</exception>
     public static SourceFile ReadText(string fullPath, string path, byte[] content, JoinLimits limits) =>
         ReadText(fullPath, path, content, limits, out _);
 
@@ -269,9 +269,27 @@ public sealed class JoinScan
     private static SourceFile ReadText(string fullPath, string path, byte[] content, JoinLimits limits, out int words)
     {
         CheckSize(content, path, limits);
-        var text = SourceFileIo.Read(fullPath, content);
+        var text = Decode(fullPath, path, content);
         words = CheckText(text.Text, path, limits);
         return text;
+    }
+
+    /// <summary>
+    /// The code pages of the encodings Therion reads: ASCII, UTF-8, and the Windows and ISO ones for the
+    /// west, the middle and the east of Europe and for Greek.
+    /// </summary>
+    private static readonly HashSet<int> CodePages = [20127, 65001, 1250, 1251, 1252, 1253, 28591, 28592, 28595, 28597];
+
+    /// <summary>
+    /// A file's bytes as text. The parser knows encodings Therion does not, two bytes for a letter among
+    /// them, and in those a line can say one thing to the one and another to the other: what is checked
+    /// here would not be what is built. In all of Therion's a letter of a command is the byte it always is.
+    /// </summary>
+    /// <exception cref="JoinRefusal">It is in an encoding Therion does not read.</exception>
+    public static SourceFile Decode(string fullPath, string path, byte[] content)
+    {
+        var text = SourceFileIo.Read(fullPath, content);
+        return CodePages.Contains(text.Encoding.CodePage) ? text : throw new JoinRefusal(JoinCodes.EncodingUnknown, path);
     }
 
     private static void CheckSize(byte[] content, string path, JoinLimits limits)
