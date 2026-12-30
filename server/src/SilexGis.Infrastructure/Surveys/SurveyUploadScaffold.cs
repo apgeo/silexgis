@@ -77,9 +77,13 @@ public static class SurveyUploadScaffold
         {
             var first = refused[0];
             throw new SurveyPipelineException(
-                SurveyPipelineFailures.SourceInvalid,
+                first.Picture is null ? SurveyPipelineFailures.SourceInvalid : SurveyPipelineFailures.PictureName,
                 string.Create(CultureInfo.InvariantCulture, $"{first.File}, line {first.Line}: ") + first.Command switch
                 {
+                    _ when first.Picture is { } picture =>
+                        $"the picture '{picture}' has a sign in its name that is not accepted there. Rename the file, with letters, digits, blanks, dots, dashes and underscores only, write the new name in this line, and send the survey again.",
+                    "bitmap" or "-sketch" =>
+                        $"'{first.Command}' names something that is not a picture sent with this upload. Take the picture out of the survey and send it again.",
                     TherionCompileCopy.CodeCommand =>
                         "a layout's 'code' block is not accepted in an uploaded survey. The server writes the layout a compile uses itself.",
                     TherionCompileCopy.UnfinishedLine =>
