@@ -33,7 +33,12 @@ public sealed class PhotoPositionReadTests : IAsyncLifetime, IDisposable, IClass
     private readonly string filesRoot;
     private readonly string connectionString;
     private readonly string tag = Guid.NewGuid().ToString("N")[..8];
-    private readonly double lon = 25 + Random.Shared.NextDouble();
+
+    // The tests of this class share a database, and each looks at a small box round its own
+    // photographs and expects nobody else's there. So each gets a stretch of ground of its own: two
+    // places drawn at random came close enough, once in a while, for one test to see another's.
+    private static int places;
+    private readonly double lon = 25 + (0.2 * Interlocked.Increment(ref places));
     private readonly double lat = 45 + Random.Shared.NextDouble();
 
     private HttpClient owner = null!;
