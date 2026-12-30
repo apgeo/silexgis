@@ -276,6 +276,58 @@ public sealed class PipelineSlotLayerTests : IAsyncLifetime, IDisposable, IClass
         }
     }
 
+    /// <summary>
+    /// The repository's file was refused, and so was the one somebody then tried by hand: the layer still
+    /// holds what the pipeline left there. A file put there by hand that is taken is a change, as ever.
+    /// </summary>
+    [Fact]
+    public async Task A_file_refused_from_a_hand_after_the_published_one_is_no_change_by_hand()
+    {
+        var (caveId, projectId) = await LinkAsync("private");
+        var made = await PublishAsync(await ReleaseAsync(projectId, caveId, FirstKml), caveId, publisherId, slot: null, PublishActionKind.Create);
+        var id = made.Written!.EntityId;
+        await WaitAsync(id);
+
+        var sent = await PublishAsync(await ReleaseAsync(projectId, caveId, Kml()), caveId, publisherId, made.Slot, PublishActionKind.Update);
+        var first = await RefusedAsync();
+        await ReplaceByHandAsync(id, [.. Kml(), (byte)'\n']);
+        await RefusedAsync();
+        await ReplaceByHandAsync(id, [.. Kml(), (byte)'\n', (byte)'\n']);
+        var last = await RefusedAsync();
+        last.ReplacementSha256.ShouldBe(first.ReplacementSha256);
+
+        var again = await PublishAsync(await ReleaseAsync(projectId, caveId, SecondKml), caveId, publisherId, sent.Slot, PublishActionKind.Update);
+        again.Before!.CurrentSha256.ShouldBe(Sha(FirstKml));
+        again.Before.LastSha256.ShouldBe(Sha(FirstKml), "nothing put there by hand was taken");
+        await WaitAsync(id);
+
+        var refusedAgain = await PublishAsync(await ReleaseAsync(projectId, caveId, Kml()), caveId, publisherId, again.Slot, PublishActionKind.Update);
+        await RefusedAsync();
+        await ReplaceByHandAsync(id, HandKml);
+        await WaitAsync(id);
+        var next = await PublishAsync(await ReleaseAsync(projectId, caveId, FirstKml), caveId, publisherId, refusedAgain.Slot, PublishActionKind.Update);
+        next.Before!.CurrentSha256.ShouldBe(Sha(HandKml));
+        next.Before.LastSha256.ShouldNotBe(next.Before.CurrentSha256);
+        await WaitAsync(id);
+
+        async Task<Geofile> RefusedAsync()
+        {
+            var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
+            while (true)
+            {
+                var layer = await LayerAsync(id);
+                if (!layer.ReplacementPending)
+                {
+                    layer.ReplacementError.ShouldNotBeNullOrEmpty();
+                    return layer;
+                }
+
+                DateTimeOffset.UtcNow.ShouldBeLessThan(deadline, "the file was neither taken nor refused");
+                await Task.Delay(100);
+            }
+        }
+    }
+
     /// <summary>The position of a cave somebody removed for good is still its position, and nobody can say who may know it.</summary>
     [Fact]
     public async Task No_layer_is_made_from_a_repository_that_also_covers_a_cave_that_is_gone()

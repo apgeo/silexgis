@@ -88,6 +88,20 @@ public sealed class ShapefileArchiveTests : IDisposable
         Read(MadeUpShapefile.Zip(Points)).Features.Count.ShouldBe(1);
     }
 
+    /// <summary>A table left in the archive holds nothing to place, so it needs no coordinate system; one alone is no layer.</summary>
+    [Fact]
+    public void A_table_that_belongs_to_no_shapefile_does_not_refuse_the_archive_it_lies_in()
+    {
+        (string, byte[]) table = ("notes.dbf", MadeUpShapefile.Files(Points)[".dbf"]);
+        var parts = MadeUpShapefile.Files(Projected, epsg: 32635);
+
+        ReadsRightly(MadeUpShapefile.Archive([.. parts.Select(p => ("points" + p.Key, p.Value)), table])).ShouldBeTrue();
+
+        Should.Throw<VectorIOException>(() => Read(MadeUpShapefile.Archive(table)));
+        Should.Throw<VectorIOException>(() => Read(MadeUpShapefile.Archive(
+            [.. parts.Where(p => p.Key != ".prj").Select(p => ("points" + p.Key, p.Value)), table]))).Message.ShouldContain("coordinate system");
+    }
+
     /// <summary>A place in metres of a projection, which are no degrees: 25.6 east, 45.8 north.</summary>
     private static readonly (string, double, double)[] Projected = [("Invented shaft", 391205.1, 5072779.5)];
 

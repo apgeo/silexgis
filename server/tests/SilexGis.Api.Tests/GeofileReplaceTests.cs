@@ -322,6 +322,165 @@ public sealed class GeofileReplaceTests : IAsyncLifetime, IDisposable, IClassFix
         StoredFileCount().ShouldBe(stored);
     }
 
+    /// <summary>
+    /// The queue gives a reading up while its worker, slow rather than lost, has just read the file. What was
+    /// said then holds: the file it goes on with is no longer stored, and nothing may name it.
+    /// </summary>
+    [Fact]
+    public async Task A_reading_that_ends_after_it_was_given_up_changes_nothing()
+    {
+        var before = await LayerAsync();
+        var stored = StoredFileCount();
+        ProcessingJob job;
+        using (Reader.Holding())
+        {
+            await ReplaceAsync(SecondGpx, "springs-again.gpx");
+            job = await HeldJobAsync();
+            await using var scope = factory.Services.CreateAsyncScope();
+            var handler = scope.ServiceProvider.GetServices<IProcessingJobHandler>().Single(h => h.Kind == ProcessingJobKinds.GeofileImport);
+            await handler.AbandonedAsync(job, CancellationToken.None);
+            StoredFileCount().ShouldBe(stored);
+        }
+
+        await EndedAsync(job.Id);
+
+        var after = await LayerAsync();
+        (after.FileId, after.FeatureCount, after.ImportStatus).ShouldBe((before.FileId, before.FeatureCount, GeofileImportStatus.Imported));
+        after.ReplacementError.ShouldNotBeNullOrEmpty();
+        (await DrawnNamesAsync()).Count.ShouldBe(2);
+        StoredFileCount().ShouldBe(stored);
+    }
+
+    /// <summary>The file asked for last is the one the layer gets, however late an earlier one's reading ends.</summary>
+    [Fact]
+    public async Task An_earlier_file_read_late_does_not_take_the_place_of_the_one_asked_for_since()
+    {
+        const string thirdGpx = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1">
+              <wpt lat="45.91" lon="25.91"><name>Invented third spring</name></wpt>
+            </gpx>
+            """;
+        var before = await LayerAsync();
+        var stored = StoredFileCount();
+        ProcessingJob newer;
+        using (Reader.Holding())
+        {
+            await ReplaceAsync(SecondGpx, "springs-again.gpx");
+            var earlier = await HeldJobAsync();
+
+            // Given up without a word to the layer, as by a sweep that stopped there; the newer file waits.
+            await using var scope = factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            await db.ProcessingJobs.Where(j => j.Id == earlier.Id).ExecuteUpdateAsync(s => s.SetProperty(j => j.Status, ProcessingJobStatus.Failed));
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            var content = await StoredAsync(scope.ServiceProvider, thirdGpx, "springs-third.gpx");
+            await scope.ServiceProvider.GetRequiredService<GeofileSources>()
+                .ReplaceAsync(await db.Geofiles.SingleAsync(g => g.Id == layerId), content, editorId, CancellationToken.None);
+            newer = db.ProcessingJobs.Local.Single();
+            newer.NotBefore = DateTimeOffset.UtcNow.AddHours(1);
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+            StoredFileCount().ShouldBe(stored + 2);
+        }
+
+        // The earlier reading ends by removing its own file, and leaves the newer one awaited.
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
+        while (StoredFileCount() != stored + 1)
+        {
+            DateTimeOffset.UtcNow.ShouldBeLessThan(deadline, "the earlier file is still stored");
+            await Task.Delay(100);
+        }
+
+        var between = await LayerAsync();
+        (between.FileId, between.ReplacementPending).ShouldBe((before.FileId, true));
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<SilexGisDbContext>().ProcessingJobs.Where(j => j.Id == newer.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(j => j.NotBefore, (DateTimeOffset?)null));
+        }
+
+        (await SettledAsync()).ShouldBeNull();
+        (await DrawnNamesAsync()).ShouldBe(["Invented third spring"]);
+    }
+
+    // ---- reading the layer's own file again ---------------------------------------------------------
+
+    /// <summary>
+    /// A shapefile taken before one had to name its coordinate system is not read any more. Asking for it to
+    /// be read again must not cost its readers the layer they have.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_layer_whose_own_file_is_refused_on_a_second_reading_stays_on_the_map(bool givenUp)
+    {
+        (string, double, double)[] points = [("Invented shaft", 25.61, 45.71)];
+        await UploadedAsync(MadeUpShapefile.Zip(points), $"shafts-{tag}.zip");
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        var before = await LayerAsync();
+        before.FeatureCount.ShouldBe(1);
+        var path = await db.StoredFiles.Where(f => f.Id == before.FileId).Select(f => f.StoragePath).SingleAsync();
+        await File.WriteAllBytesAsync(
+            scope.ServiceProvider.GetRequiredService<IFileStore>().GetAbsolutePath(path), MadeUpShapefile.Zip(points, leaveOut: [".prj"]));
+
+        if (givenUp)
+        {
+            await SetAsync(s => s.SetProperty(g => g.ImportStatus, GeofileImportStatus.Uploaded));
+            var handler = scope.ServiceProvider.GetServices<IProcessingJobHandler>().Single(h => h.Kind == ProcessingJobKinds.GeofileImport);
+            await handler.AbandonedAsync(
+                new ProcessingJob
+                {
+                    Kind = ProcessingJobKinds.GeofileImport,
+                    Payload = JsonSerializer.Serialize(new GeofileImportPayload(layerId), JsonSerializerOptions.Web),
+                },
+                CancellationToken.None);
+        }
+        else
+        {
+            (await editor.PostAsJsonAsync($"/api/v1/geofiles/{layerId}/reimport", new { })).StatusCode.ShouldBe(HttpStatusCode.OK);
+            await WaitAsync("imported");
+        }
+
+        var after = await LayerAsync();
+        (after.ImportStatus, after.FileId, after.FeatureCount).ShouldBe((GeofileImportStatus.Imported, before.FileId, 1));
+        after.ImportError.ShouldNotBeNullOrEmpty();
+        (await ReadyAsync()).GetProperty("importError").GetString().ShouldBe(after.ImportError);
+        (await DrawnNamesAsync()).ShouldBe(["Invented shaft"]);
+    }
+
+    /// <summary>Columns that could not be read leave the layer the ones its rows were read by, which its next file is held to.</summary>
+    [Fact]
+    public async Task Columns_a_second_reading_is_refused_for_do_not_stay_with_the_layer()
+    {
+        await UploadedAsync(Encoding.UTF8.GetBytes("lat,lon,name\n45.71,25.71,Invented spring\n"), $"table-{tag}.csv");
+        await RefusedColumnsAsync();
+        (await LayerAsync()).SourceOptions.ShouldBeNull();
+
+        var chosen = await editor.PostAsJsonAsync(
+            $"/api/v1/geofiles/{layerId}/reimport", new { sourceOptions = new { delimited = new { latitudeColumn = "lat", longitudeColumn = "lon" } } });
+        chosen.StatusCode.ShouldBe(HttpStatusCode.OK, await chosen.Content.ReadAsStringAsync());
+        await WaitAsync("imported");
+        var before = await LayerAsync();
+        before.ImportError.ShouldBeNull();
+        before.SourceOptions.ShouldNotBeNull();
+
+        await RefusedColumnsAsync();
+        (await LayerAsync()).SourceOptions.ShouldBe(before.SourceOptions);
+        (await DrawnNamesAsync()).ShouldBe(["Invented spring"]);
+
+        async Task RefusedColumnsAsync()
+        {
+            var wrong = await editor.PostAsJsonAsync(
+                $"/api/v1/geofiles/{layerId}/reimport", new { sourceOptions = new { delimited = new { latitudeColumn = "no such", longitudeColumn = "lon" } } });
+            wrong.StatusCode.ShouldBe(HttpStatusCode.OK, await wrong.Content.ReadAsStringAsync());
+            await WaitAsync("imported");
+            (await LayerAsync()).ImportError.ShouldNotBeNullOrEmpty();
+        }
+    }
+
     // ---- the route ----------------------------------------------------------------------------------
 
     [Fact]
@@ -484,6 +643,46 @@ public sealed class GeofileReplaceTests : IAsyncLifetime, IDisposable, IClassFix
     }
 
     // ---- helpers ----------------------------------------------------------------------------------
+
+    /// <summary>Another layer of the editor's, imported, in the place of the one every test starts with.</summary>
+    private async Task UploadedAsync(byte[] bytes, string fileName)
+    {
+        var content = new ByteArrayContent(bytes);
+        content.Headers.ContentType = new("application/octet-stream");
+        using var form = new MultipartFormDataContent { { content, "file", fileName } };
+        var uploaded = await editor.PostAsync("/api/v1/geofiles", form);
+        uploaded.StatusCode.ShouldBe(HttpStatusCode.Created, await uploaded.Content.ReadAsStringAsync());
+        layerId = (await uploaded.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        await WaitAsync("imported");
+    }
+
+    /// <summary>The import of the layer whose reading is being held, once the file has been read.</summary>
+    private async Task<ProcessingJob> HeldJobAsync()
+    {
+        await Reader.HeldAsync();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var running = await scope.ServiceProvider.GetRequiredService<SilexGisDbContext>().ProcessingJobs.AsNoTracking()
+            .Where(j => j.Kind == ProcessingJobKinds.GeofileImport && j.Status == ProcessingJobStatus.Running)
+            .ToListAsync();
+        return running.Single(j => j.Payload.Contains(layerId.ToString(), StringComparison.OrdinalIgnoreCase));
+    }
+
+    private async Task EndedAsync(long jobId)
+    {
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
+        while (true)
+        {
+            await using var scope = factory.Services.CreateAsyncScope();
+            if (await scope.ServiceProvider.GetRequiredService<SilexGisDbContext>().ProcessingJobs.AsNoTracking()
+                .AnyAsync(j => j.Id == jobId && (j.Status == ProcessingJobStatus.Succeeded || j.Status == ProcessingJobStatus.Failed)))
+            {
+                return;
+            }
+
+            DateTimeOffset.UtcNow.ShouldBeLessThan(deadline, "the import did not end");
+            await Task.Delay(100);
+        }
+    }
 
     private async Task<HttpResponseMessage> PostFileAsync(HttpClient client, byte[] bytes, string fileName, string? ifMatch = null)
     {
@@ -650,9 +849,15 @@ public sealed class GeofileReplaceTests : IAsyncLifetime, IDisposable, IClassFix
 
         public bool AppendRefusedRow { get; set; }
 
-        /// <summary>Keeps every reading waiting until what this answers is disposed of.</summary>
+        private TaskCompletionSource held = new();
+
+        /// <summary>Completes once a reading has read its file and waits, since <see cref="Holding"/> was last asked for.</summary>
+        public Task HeldAsync() => held.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
+        /// <summary>Keeps every reading waiting, its file read, until what this answers is disposed of.</summary>
         public IDisposable Holding()
         {
+            held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             gate = new ManualResetEventSlim();
             return new Release(this);
         }
@@ -664,8 +869,13 @@ public sealed class GeofileReplaceTests : IAsyncLifetime, IDisposable, IClassFix
 
         public VectorDataset Read(string absolutePath, GeofileFormat format, GeofileSourceOptions? sourceOptions = null)
         {
-            gate?.Wait(TimeSpan.FromSeconds(60));
             var dataset = inner.Read(absolutePath, format, sourceOptions);
+            if (gate is { IsSet: false } holding)
+            {
+                held.TrySetResult();
+                holding.Wait(TimeSpan.FromSeconds(60));
+            }
+
             if (!AppendRefusedRow)
             {
                 return dataset;

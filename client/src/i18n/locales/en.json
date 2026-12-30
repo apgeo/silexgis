@@ -2184,7 +2184,8 @@
     "replacedByRepository": "A repository writes this. The next publication will replace it again.",
     "replacement": {
       "pending": "A new file is being read",
-      "failed": "The new file was not taken"
+      "failed": "The new file was not taken",
+      "reread": "The file could not be read again"
     },
     "replaceLayer": {
       "title": "Replace the layer's file?",
@@ -9918,7 +9919,8 @@
       "action": "Save as a document of the cave",
       "actionOf": "Save {{file}} as a document of the cave",
       "title": "Save {{file}} as a document",
-      "ofCave": "It becomes a document of the cave {{cave}}.",
+      "ofCave": "It becomes a document of the cave {{cave}}, listed on its page for whoever may read every cave this repository covers and see where each one is.",
+      "ofCavePrivate": "It becomes a document of the cave {{cave}}.",
       "documentTitle": "Title of the document",
       "revisionOf": "Add a revision to “{{title}}”, saved on {{date}}",
       "another": "Make another document",

@@ -28,7 +28,7 @@ public sealed class PipelineOutputDocumentTests(PostgresFixture postgres) : IAsy
     public ValueTask DisposeAsync() => world.DisposeAsync();
 
     [Fact]
-    public async Task A_plan_saved_is_a_map_of_the_cave_the_persons_own_and_open_as_the_cave_is()
+    public async Task A_plan_saved_is_a_map_of_the_cave_the_persons_own_and_read_as_the_cave_is()
     {
         var caveId = await world.CreateCaveAsync();
         var (runId, plan) = await BuiltAsync(await LinkAsync(caveId));
@@ -45,9 +45,12 @@ public sealed class PipelineOutputDocumentTests(PostgresFixture postgres) : IAsy
         var (document, attachment) = await ReadAsync(saved);
         document.Title.ShouldBe("Invented plan");
         document.OwnerUserId.ShouldBe(world["owner"].Id);
-        document.Visibility.ShouldBe(Visibility.Authenticated);
+        document.Visibility.ShouldBe(Visibility.Private, "it is read through the cave, by whoever reads every cave it may draw at that moment");
         attachment.ShouldNotBeNull().FeatureId.ShouldBe(caveId);
         attachment.Role.ShouldBe(AttachmentRole.Map2d);
+        var reader = await ReaderAsync();
+        await ReachedAsync(reader, caveId, saved, reached: true);
+        (await reader.GetStringAsync("/api/v1/documents/unfiled?pageSize=100")).ShouldContain(document.Id.ToString());
         (await Owner.GetAsync($"/api/v1/documents/{document.Id}")).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
@@ -124,6 +127,7 @@ public sealed class PipelineOutputDocumentTests(PostgresFixture postgres) : IAsy
         var made = await SavedAsync(firstRun, first, new { });
         var (before, hung) = await ReadAsync(made);
         hung.ShouldNotBeNull("the fixture: an open cave's document");
+        await world.DbAsync(db => db.Documents.Where(d => d.Id == before.Id).ExecuteUpdateAsync(s => s.SetProperty(d => d.Visibility, Visibility.Authenticated)));
         var trip = await TripAsync(hung.FileId);
         var (secondRun, second) = await LaterAsync(linkId);
         await world.DbAsync(db => db.Features.Where(f => f.Id == caveId)
@@ -132,7 +136,6 @@ public sealed class PipelineOutputDocumentTests(PostgresFixture postgres) : IAsy
         var revised = await SavedAsync(secondRun, second, new { revisionOf = before.Id });
 
         // What saving did to the document, and where else it is still reached from, is answered.
-        revised.GetProperty("narrowed").GetBoolean().ShouldBeTrue();
         revised.GetProperty("detached").GetBoolean().ShouldBeTrue();
         revised.GetProperty("attachedElsewhere").GetInt32().ShouldBe(1);
         (await ReadAsync(revised)).Document.Visibility.ShouldBe(Visibility.Private);
@@ -197,6 +200,76 @@ public sealed class PipelineOutputDocumentTests(PostgresFixture postgres) : IAsy
         await world.DbAsync(db => db.Documents.Where(d => d.Id == documentId).ExecuteUpdateAsync(s => s.SetProperty(d => d.Visibility, Visibility.Authenticated)));
         (await reader.GetAsync($"/api/v1/documents/{documentId}")).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await world.DbAsync(db => db.Attachments.CountAsync(a => a.FileId == fileId && a.FeatureId == caveId))).ShouldBe(1);
+    }
+
+    /// <summary>
+    /// The audience of a cave the file may draw is not a thing of the day it was saved: made private later,
+    /// that cave takes the document from its readers as a protected one does, and gives it back when opened.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_cave_the_build_covered_made_private_later_takes_the_document_from_who_may_not_read_it(bool ownCave)
+    {
+        var caveId = await world.CreateCaveAsync();
+        var neighbour = await world.CreateCaveAsync();
+        var linkId = await LinkAsync(caveId);
+        await world.DbAsync(db => PublishingTestData.BindAsync(db, linkId, "neighbour", neighbour, world["owner"].Id));
+        var (runId, plan) = await BuiltAsync(linkId);
+        var saved = await SavedAsync(runId, plan, new { });
+        var reader = await ReaderAsync();
+        await ReachedAsync(reader, caveId, saved, reached: true);
+        var narrowed = ownCave ? caveId : neighbour;
+
+        await ChangeAsync(narrowed, "visibility", "private");
+
+        (await reader.GetAsync($"/api/v1/caves/{narrowed}")).StatusCode.ShouldBe(HttpStatusCode.NotFound, "the fixture: the reader reads the cave no more");
+        var document = $"/api/v1/documents/{saved.GetProperty("documentId").GetGuid()}";
+        var file = $"/api/v1/files/{saved.GetProperty("fileId").GetGuid()}";
+        if (ownCave)
+        {
+            (await reader.GetAsync(document)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+            (await reader.GetAsync(file)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        }
+        else
+        {
+            await ReachedAsync(reader, caveId, saved, reached: false);
+        }
+
+        (await Owner.GetAsync(document)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await Owner.GetAsync(file)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        await ChangeAsync(narrowed, "visibility", "authenticated");
+        await ReachedAsync(reader, caveId, saved, reached: true);
+    }
+
+    /// <summary>
+    /// A cave open to a club is not read by somebody given the private one beside it by name, though no
+    /// audience is the narrower one of the two. In the bin it is read by nobody, and asks only for its place.
+    /// </summary>
+    [Fact]
+    public async Task Somebody_given_only_the_documents_own_cave_does_not_read_a_drawing_of_the_clubs()
+    {
+        var caveId = await world.CreateCaveAsync(visibility: "private");
+        var neighbour = await world.CreateCaveAsync(visibility: "cavingGroup");
+        var linkId = await LinkAsync(caveId);
+        await world.DbAsync(db => PublishingTestData.BindAsync(db, linkId, "neighbour", neighbour, world["owner"].Id));
+        var (runId, plan) = await BuiltAsync(linkId);
+        (await OfferAsync(runId, plan)).GetProperty("private").GetBoolean().ShouldBeFalse("the fixture: neither audience is the narrower");
+        var saved = await SavedAsync(runId, plan, new { });
+        (await ReadAsync(saved)).Attachment.ShouldNotBeNull();
+        var reader = await ReaderAsync();
+        await world.GrantOnCaveAsync(caveId, (world["reader"].Id, "read", "allow"));
+
+        await ReachedAsync(reader, caveId, saved, reached: false);
+
+        await world.GrantOnCaveAsync(neighbour, (world["reader"].Id, "read", "allow"));
+        await ReachedAsync(reader, caveId, saved, reached: true);
+
+        await world.GrantOnCaveAsync(neighbour);
+        await ReachedAsync(reader, caveId, saved, reached: false);
+        (await Owner.DeleteAsync($"/api/v1/caves/{neighbour}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await ReachedAsync(reader, caveId, saved, reached: true);
     }
 
     /// <summary>A rule that denies somebody a cave reaches the drawings saved of it, whichever of the build's caves it names.</summary>
@@ -389,10 +462,12 @@ public sealed class PipelineOutputDocumentTests(PostgresFixture postgres) : IAsy
     }
 
     /// <summary>Protects a cave as a person does, through its route.</summary>
-    private async Task ProtectAsync(Guid caveId)
+    private Task ProtectAsync(Guid caveId) => ChangeAsync(caveId, "locationProtected", true);
+
+    private async Task ChangeAsync(Guid caveId, string field, JsonNode value)
     {
         var cave = JsonNode.Parse(await Owner.GetStringAsync($"/api/v1/caves/{caveId}"))!.AsObject();
-        cave["locationProtected"] = true;
+        cave[field] = value;
         var response = await Owner.PutWithIfMatchAsync($"/api/v1/caves/{caveId}", cave);
         response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
     }

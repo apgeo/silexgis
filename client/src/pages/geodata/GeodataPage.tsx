@@ -331,9 +331,16 @@ export default function GeodataPage() {
               // A new file is told of beside the status, never instead of it: the layer goes on being
               // drawn from the file it has until the new one has been read.
               <Flex vertical gap={4} align="start">
-                <Tooltip title={record.importError}>
+                <Tooltip title={status === 'imported' ? undefined : record.importError}>
                   <Tag color={statusColor[status]}>{t(`geodata.statusValues.${status}`)}</Tag>
                 </Tooltip>
+                {status === 'imported' && record.importError && (
+                  <Tooltip title={record.importError}>
+                    <Tag color="warning" tabIndex={0} data-testid={`geodata-reread-${record.id}`}>
+                      {t('geodata.replacement.reread')}
+                    </Tag>
+                  </Tooltip>
+                )}
                 {record.replacementPending && (
                   <Tag color="processing" data-testid={`geodata-replacement-${record.id}`}>
                     {t('geodata.replacement.pending')}

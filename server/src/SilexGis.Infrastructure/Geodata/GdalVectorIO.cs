@@ -161,6 +161,12 @@ public sealed class GdalVectorIO(
 
             if (format == GeofileFormat.Shapefile)
             {
+                // A .dbf of the archive that no .shp goes with is listed too: a table, with nothing to place.
+                if (layer.GetGeomType() == wkbGeometryType.wkbNone)
+                {
+                    continue;
+                }
+
                 RequireCoordinateSystem(layer);
             }
 

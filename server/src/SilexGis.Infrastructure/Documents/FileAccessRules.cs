@@ -76,9 +76,11 @@ public static class FileAccessRules
     /// attachment reaches only a caller who may also place the feature exactly: the cave's survey
     /// terms, the same ones every route of the upload itself answers on. A drawing saved out of a
     /// linked repository's build may draw every cave the build covered, so it reaches only a caller
-    /// who may place each of them as well; one purged for good is placed by nobody. It is decided at every
-    /// read, so protecting a cave later withholds what was hung on it earlier, whatever audience the
-    /// document itself was given. (Protecting a cave also narrows that audience to the uploader,
+    /// who may read each of them and place it as well: a cave opened to a club does not show that club a
+    /// private one beside it. One in the bin is read by nobody meanwhile and asks only for the placing,
+    /// and one purged for good is placed by nobody. It is decided at every
+    /// read, so protecting a cave or making it private later withholds what was hung on it earlier,
+    /// whatever audience the document itself was given. (Protecting a cave also narrows that audience to the uploader,
     /// one way — see <see cref="SurveyUploadDocuments.NarrowOnProtectionAsync"/>.)
     /// </para>
     /// <para>
@@ -120,9 +122,12 @@ public static class FileAccessRules
         }
 
         var surveyLinks = links.Where(l => surveyFiles.ContainsKey(l.FileId)).ToList();
-        var placeable = await ProtectionOf(db)
+        var protection = ProtectionOf(db);
+        var placeable = await protection
             .ExactViewIdsAsync(ctx, [.. surveyLinks.Select(l => l.FeatureId).Concat(surveyFiles.Values.SelectMany(c => c)).Distinct()], ct);
-        return [.. surveyLinks.Where(l => !placeable.Contains(l.FeatureId) || !surveyFiles[l.FileId].All(placeable.Contains))];
+        var unreadable = await protection.UnreadableIdsAsync(ctx, [.. surveyFiles.Values.SelectMany(c => c)], ct);
+        return [.. surveyLinks.Where(l => !placeable.Contains(l.FeatureId)
+            || !surveyFiles[l.FileId].All(c => placeable.Contains(c) && !unreadable.Contains(c)))];
     }
 
     /// <summary>

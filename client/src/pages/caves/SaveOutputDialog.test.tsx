@@ -57,7 +57,9 @@ describe('SaveOutputDialog', () => {
   it('names the cave, takes a title and links to the document made', async () => {
     save.mockResolvedValue({ outcome: 'created', documentId: 'd9', fileId: 'f9', narrowed: false, detached: false, attachedElsewhere: 0 });
     show();
-    expect(screen.getByTestId('save-output-dialog').textContent).toContain('It becomes a document of the cave Invented Cave.');
+    expect(screen.getByTestId('save-output-dialog').textContent).toContain(
+      'It becomes a document of the cave Invented Cave, listed on its page for whoever may read every cave this repository covers and see where each one is.',
+    );
     expect(screen.queryByTestId('save-output-private')).toBeNull();
     const title = screen.getByTestId('save-output-title') as HTMLInputElement;
     expect(title.value).toBe('Invented repository · plan-pdf');
@@ -104,6 +106,8 @@ describe('SaveOutputDialog', () => {
     const text = screen.getByTestId('save-output-private').textContent;
     expect(text).toContain('private to its owner');
     expect(text).toContain(said);
+    // Nothing beside it says that the cave's page lists it.
+    expect(screen.getByTestId('save-output-dialog').textContent).toContain('It becomes a document of the cave Invented Cave.');
   });
 
   it.each([

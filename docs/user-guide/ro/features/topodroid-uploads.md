@@ -313,9 +313,11 @@ versiune nouă a unei topografii a peșterii, întocmai ca și cum cineva ar fi 
   fiecare commit.
 - Lângă fiecare fișier compilat de o construire, **Salvează ca document al peșterii** păstrează doar acel fișier, fără să
   publici ediția. Prima dată alegi un titlu; data următoare când salvezi același rezultat, SilexGIS îți propune să îl adaugi
-  ca revizie nouă a acelui document. Când depozitul cuprinde și o peșteră cu poziția protejată, sau una pe care o pot citi
-  mai puține persoane, documentul îl vezi doar tu, pentru că fișierul o poate desena și pe ea. La fel se întâmplă mai târziu,
-  de la sine, când o astfel de peșteră devine protejată.
+  ca revizie nouă a acelui document. Documentul este al tău și apare pe pagina peșterii. Fiindcă fișierul poate desena toate
+  peșterile cuprinse în depozit, îl găsesc acolo doar cei care le pot citi pe toate și le pot vedea poziția; când una dintre
+  peșteri devine mai târziu privată sau protejată, cine pierde peștera pierde, de la sine, și documentul. Când depozitul
+  cuprinde o peșteră cu poziția deja protejată, sau una pe care o pot citi mai puține persoane, documentul îl vezi doar tu și
+  nu apare pe pagina peșterii.
 - Când se publică o ediție dintr-un depozit ținut pe serverul git al acestei instalări, pe commitul ei rămâne o etichetă
   git (`silexgis/live/…`), ca oricine clonează depozitul să vadă ce s-a publicat și când. Eticheta conține numere și o
   oră, fără niciun nume. **Etichetează fiecare publicare**, în setările depozitului, o oprește.

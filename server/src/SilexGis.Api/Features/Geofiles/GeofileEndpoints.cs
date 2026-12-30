@@ -506,8 +506,10 @@ public static class GeofileEndpoints
                 "The file is still being read; re-import it once this import has finished.");
         }
 
+        string? optionsBefore = null;
         if (request?.SourceOptions is { } sourceOptions)
         {
+            optionsBefore = geofile.SourceOptions ?? string.Empty;
             geofile.SourceOptions = ImportJson.Serialize(sourceOptions);
         }
 
@@ -516,7 +518,7 @@ public static class GeofileEndpoints
         db.ProcessingJobs.Add(new ProcessingJob
         {
             Kind = ProcessingJobKinds.GeofileImport,
-            Payload = JsonSerializer.Serialize(new GeofileImportPayload(geofile.Id), JsonSerializerOptions.Web),
+            Payload = JsonSerializer.Serialize(new GeofileImportPayload(geofile.Id, SourceOptionsBefore: optionsBefore), JsonSerializerOptions.Web),
             RequestedBy = user.UserId,
         });
         await db.SaveChangesAsync(ct);

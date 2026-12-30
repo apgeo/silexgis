@@ -278,6 +278,13 @@ describe('GeodataPage', () => {
     expect((await screen.findByTestId('replace-layer-failure')).textContent).toContain(i18n.t(`geodata.upload.errors.${key}`));
   });
 
+  it('says beside a layer still drawn that its file could not be read again', async () => {
+    rows = () => [{ ...row(1), importError: 'No coordinate system.' } as GeofileInfo, row(2)];
+    show();
+    expect((await screen.findByTestId('geodata-reread-geo-1')).textContent).toBe(i18n.t('geodata.replacement.reread'));
+    expect(screen.queryByTestId('geodata-reread-geo-2')).toBeNull();
+  });
+
   it('says beside a layer that a new file is being read or was not taken, and goes on offering it to the map', async () => {
     rows = () => [
       { ...row(1), replacementPending: true } as GeofileInfo,

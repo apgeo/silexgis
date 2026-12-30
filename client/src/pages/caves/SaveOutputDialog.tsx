@@ -122,7 +122,9 @@ export default function SaveOutputDialog({ runId, file, onClose }: { runId: stri
           </>
         ) : (
           <>
-            <Typography.Text>{t('pipelines.saveDocument.ofCave', { cave: offer.data.caveName })}</Typography.Text>
+            <Typography.Text>
+              {t(offer.data.private ? 'pipelines.saveDocument.ofCavePrivate' : 'pipelines.saveDocument.ofCave', { cave: offer.data.caveName })}
+            </Typography.Text>
             {existing && (
               <Radio.Group value={asNew ? 'new' : 'revision'} onChange={(event) => setAsNew(event.target.value === 'new')}>
                 <Flex vertical gap={4}>
