@@ -2,6 +2,7 @@
 using Microsoft.EntityFrameworkCore;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
+using SilexGis.Infrastructure.Geodata;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Infrastructure.Permissions;
@@ -114,8 +115,9 @@ public static class AccessContextResolver
     /// The context from the caller's resolved facts: the entries as snapshots, and — when a deny
     /// on a cave reaches the caller — the way to find the documents it withholds from them, asked
     /// on the first question about a document and once, so that every decision, list and search of
-    /// the request asks the same answer and a request about no document asks nothing. A full
-    /// administrator is above every deny, so there is nothing to find for one.
+    /// the request asks the same answer and a request about no document asks nothing. The documents of
+    /// the layers the caller is not shown are found the same way, for every caller. A full
+    /// administrator is above every deny and is shown every layer, so there is nothing to find for one.
     /// </summary>
     /// <remarks>
     /// The finding runs on <paramref name="db"/>, so a context answers about documents only while
@@ -131,14 +133,23 @@ public static class AccessContextResolver
         CancellationToken ct)
     {
         var snapshots = await SnapshotsAsync(db, entries, ct);
-        return new AccessContext(
+
+        // Which layers the caller is not shown is asked with the very context being made; the question is
+        // about caves, never about documents, so it does not come back here.
+        AccessContext? context = null;
+        context = new AccessContext(
             userId,
             isFullAdmin,
             cavingGroupIds,
             snapshots,
             isFullAdmin || !snapshots.Any(s => s.ReachesCaveContents)
                 ? null
-                : () => CaveDeniedDocuments.Resolve(db, snapshots));
+                : () => CaveDeniedDocuments.Resolve(db, snapshots),
+            isFullAdmin
+                ? null
+                : () => GeofileReads.WithheldDocumentIdsAsync(
+                    db, new FeatureProtection(db, new AccessService(db)), context!, CancellationToken.None).GetAwaiter().GetResult());
+        return context;
     }
 
     /// <summary>

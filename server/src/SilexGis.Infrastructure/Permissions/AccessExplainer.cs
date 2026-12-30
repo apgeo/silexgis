@@ -80,8 +80,11 @@ public sealed class AccessExplainer(SilexGisDbContext db)
         if (deciding is null)
         {
             // Ownership, visibility, full administration, or nothing at all —
-            // none of which names anything the caller cannot already see.
-            return new AccessExplanation(action, decision.Allowed, decision.Source, decision.Level, null, false);
+            // none of which names anything the caller cannot already see. A refusal at a level with no
+            // rule in it is a document kept from them with the layer it is the file of: that there is
+            // something they are not told is all that is said.
+            return new AccessExplanation(
+                action, decision.Allowed, decision.Source, decision.Level, null, Redacted: decision.Source == AccessDecisionSource.Entries);
         }
 
         var key = AnchorKey(deciding, decision.Level);

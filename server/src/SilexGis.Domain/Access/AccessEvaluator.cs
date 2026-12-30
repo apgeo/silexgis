@@ -156,6 +156,15 @@ public static class AccessEvaluator
             (collectionLevel ??= []).AddRange(CaveDenyReach.Deciding(ctx, action));
         }
 
+        // So is the file of a layer the caller is not shown, at the same level: no rule decided it, but
+        // the caves the layer draws, so there is no entry to name.
+        if (domain == AccessDomain.Documents
+            && target?.ObjectId is { } layerDocumentId
+            && ctx.DocumentsWithheldWithLayer.Contains(layerDocumentId))
+        {
+            return new AccessDecision(false, AccessDecisionSource.Entries, AccessLevel.Collection, []);
+        }
+
         if (DecideLevel(collectionLevel, AccessLevel.Collection) is { } atCollection)
         {
             return atCollection;

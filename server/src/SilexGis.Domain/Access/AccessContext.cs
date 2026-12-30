@@ -14,10 +14,14 @@ public sealed class AccessContext(
     bool isFullAdmin,
     IReadOnlyList<Guid> cavingGroupIds,
     IReadOnlyList<AccessEntrySnapshot> entries,
-    Func<IReadOnlyDictionary<Guid, AccessAction>>? documentsWithheldByCaveDeny = null)
+    Func<IReadOnlyDictionary<Guid, AccessAction>>? documentsWithheldByCaveDeny = null,
+    Func<IReadOnlySet<Guid>>? documentsWithheldWithLayer = null)
 {
     private readonly Lazy<IReadOnlyDictionary<Guid, AccessAction>>? withheldDocuments =
         documentsWithheldByCaveDeny is null ? null : new(documentsWithheldByCaveDeny);
+
+    private readonly Lazy<IReadOnlySet<Guid>>? withheldLayerDocuments =
+        documentsWithheldWithLayer is null ? null : new(documentsWithheldWithLayer);
 
     private readonly ConcurrentDictionary<(AccessDomain Domain, AccessAction Action), AccessFilterSet> filterSets = new();
 
@@ -53,6 +57,15 @@ public sealed class AccessContext(
     public bool WithholdsDocument(Guid documentId, AccessAction action) =>
         DocumentsWithheldByCaveDeny.TryGetValue(documentId, out var withheld) && (withheld & action) != 0;
 
+    /// <summary>
+    /// The documents that hold the file of a vector layer the caller is not shown because of the caves it
+    /// draws, the caller's own left out: withheld for every action, as the layer is. Resolved like the
+    /// documents a cave deny withholds — by whoever builds the context, once, at the first question
+    /// about a document.
+    /// </summary>
+    public IReadOnlySet<Guid> DocumentsWithheldWithLayer =>
+        withheldLayerDocuments?.Value ?? System.Collections.Frozen.FrozenSet<Guid>.Empty;
+
     /// <summary>The flattened (domain, action) slice for the filter twins, cached per
     /// context. <paramref name="action"/> must be a single flag.</summary>
     public AccessFilterSet For(AccessDomain domain, AccessAction action) =>
@@ -65,14 +78,16 @@ public sealed class AccessContext(
                 set = set with { WithheldByRead = read };
             }
 
-            return key.Domain == AccessDomain.Documents && DocumentsWithheldByCaveDeny.Count > 0
+            return key.Domain == AccessDomain.Documents
+                && (DocumentsWithheldByCaveDeny.Count > 0 || DocumentsWithheldWithLayer.Count > 0)
                 ? set with
                 {
                     WithheldObjectIds =
                     [
                         .. DocumentsWithheldByCaveDeny
                             .Where(d => (d.Value & key.Action) != 0)
-                            .Select(d => d.Key),
+                            .Select(d => d.Key)
+                            .Union(DocumentsWithheldWithLayer),
                     ],
                 }
                 : set;
