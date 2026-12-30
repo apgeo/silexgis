@@ -20,12 +20,6 @@ namespace SilexGis.Domain.Pipelines.Publishing;
 /// own cave, where its publication files the sources. False when not asked, so a plan that was not
 /// told refuses rather than writes.
 /// </param>
-/// <param name="ProtectedCoveredCaves">
-/// Of the caves the release or the publication covers, those whose location is protected — by the
-/// cave's own mark or its ancestry. A target's configuration may draw every one of them into its own
-/// file, so no vector layer is made while any cave but its own is here, and none of its own cave
-/// when that is here. Null for none.
-/// </param>
 /// <param name="LayerFileProblems">
 /// Of the release's files meant for a layer, by hash: the code of what keeps one off the map — a part
 /// of a shapefile missing, or its coordinate system. Null for none.
@@ -36,7 +30,6 @@ public sealed record PublishFacts(
     IReadOnlyList<SlotFacts> Slots,
     PublishSettings Settings,
     bool ArchiveCaveWritable = false,
-    IReadOnlyCollection<Guid>? ProtectedCoveredCaves = null,
     IReadOnlyDictionary<string, string>? LayerFileProblems = null);
 
 /// <summary>One target of a publication and the cave it feeds.</summary>
@@ -80,14 +73,7 @@ public sealed record PublisherPowers(bool MayCreateDocument, bool MayCreateMapSh
 /// Whether the link has published automatically since the mode was last switched on: until it has,
 /// a standing acknowledgement may still give the creating powers.
 /// </param>
-public sealed record PublishSettings(bool PlacementByBboxBuilt, bool Automatic, bool PublishedAutomaticallySinceSwitch)
-{
-    /// <summary>
-    /// No vector layer is made of a cave whose location is protected: a layer's features are its
-    /// coordinates. A constant, not a setting, until the question of such layers is answered.
-    /// </summary>
-    public const bool VectorLayersOfProtectedCaves = false;
-}
+public sealed record PublishSettings(bool PlacementByBboxBuilt, bool Automatic, bool PublishedAutomaticallySinceSwitch);
 
 /// <summary>
 /// One slot and its thing as they are now, as the thing's writer reads them. "Unchanged" is decided on

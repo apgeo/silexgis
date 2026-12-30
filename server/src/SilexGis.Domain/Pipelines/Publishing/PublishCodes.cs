@@ -33,14 +33,6 @@ public static class PublishCodes
     public const string OutputMissing = "pipeline_publish.output_missing";
     public const string CreateForbidden = "pipeline_publish.create_forbidden";
     public const string EntityBusy = "pipeline_publish.entity_busy";
-    public const string CaveProtected = "pipeline_publish.cave_protected";
-
-    /// <summary>
-    /// No vector layer is written from a repository that covers a cave whose location is protected,
-    /// whichever cave the layer is for: the target's file may draw every cave the repository holds.
-    /// </summary>
-    public const string CoveredCaveProtected = "pipeline_publish.covered_cave_protected";
-
     public const string NotGeoreferenced = "pipeline_publish.not_georeferenced";
 
     /// <summary>The shapefile is too large, holds too many files, or is not an archive of shapefiles that can be read.</summary>

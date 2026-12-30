@@ -10,6 +10,7 @@ using SilexGis.Domain.Pipelines.Checks;
 using SilexGis.Domain.Pipelines.Publishing;
 using SilexGis.Domain.Pipelines.Stages;
 using SilexGis.Domain.Settings;
+using SilexGis.Infrastructure.Geodata;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines;
@@ -88,6 +89,7 @@ internal static class PipelinePublishEndpoints
         IReadOnlyDictionary<string, TargetLive> Live,
         bool OlderThanLive,
         IReadOnlySet<string> ProtectedTargets,
+        bool LayersForPlacers,
         StageRefusal? StageRefusal);
 
     private static async Task<Results<Ok<PublishPreviewDto>, UnauthorizedHttpResult, ProblemHttpResult>> PreviewAsync(
@@ -118,7 +120,7 @@ internal static class PipelinePublishEndpoints
         }
 
         var plan = decision!.Plan;
-        var (actions, record) = await ViewAsync(db, decision.Read.Manifest, decision.Targets, plan, ct);
+        var (actions, record) = await ViewAsync(db, protection, ctx, decision, ct);
         return TypedResults.Ok(new PublishPreviewDto(
             decision.Release.Number,
             LiveOf(decision.Read.Manifest.Targets, decision.Live),
@@ -309,7 +311,7 @@ internal static class PipelinePublishEndpoints
         var releases = await ReleaseNumbersAsync(db, [publication], ct);
         var labels = await ProfileDirectory.ResolveLabelsAsync(
             db, await userAccessor.GetAsync(ct), publication.PublishedBy is { } by ? [by] : [], ct);
-        var result = await ResultViewAsync(db, publication, ct);
+        var result = await ResultViewAsync(db, protection, ctx, publication, ct);
         return TypedResults.Ok(ToDto(
             publication,
             releases.GetValueOrDefault(publication.PipelineReleaseId),
@@ -441,9 +443,7 @@ internal static class PipelinePublishEndpoints
         }
 
         var live = await PipelinePublications.LiveAsync(db, id, ct);
-        // The caves the publication would be held to, as the publish route records them on its row.
-        var covered = await PipelineCaves.OfPublicationAsync(db, project, release, wanted, ct);
-        var facts = await factsReader.ReadAsync(project, read.Manifest, wanted, covered, ctx, automatic: false, forUpdate: false, ct);
+        var facts = await factsReader.ReadAsync(project, read.Manifest, wanted, ctx, automatic: false, forUpdate: false, ct);
         var plan = PublishPlanner.Plan(read.Manifest, facts, new PublishAsk(targets, rollback, acknowledged, read.CaveRecord));
 
         // A file the plan writes must still be in the build store: a build no longer kept takes its
@@ -460,7 +460,12 @@ internal static class PipelinePublishEndpoints
         var older = wanted.Any(t => live.TryGetValue(t, out var held) && held.ReleaseNumber > release.Number);
         var protectedTargets = facts.Targets.Where(t => t.Protected).Select(t => t.TargetId).ToHashSet(StringComparer.Ordinal);
         var stageRefusal = await ReleaseStages.LiveRefusalAsync(db, release, ct);
-        return (new Decision(project, release, read, wanted, plan, live, older, protectedTargets, stageRefusal), null);
+
+        // The caves the publication would be held to, as the publish route records them on its row: a layer
+        // may draw every one of them.
+        var covered = await PipelineCaves.OfPublicationAsync(db, project, release, wanted, ct);
+        var layersForPlacers = await LayersForPlacersAsync(db, protection, id, covered, ct);
+        return (new Decision(project, release, read, wanted, plan, live, older, protectedTargets, layersForPlacers, stageRefusal), null);
     }
 
     /// <summary>The status a planner's refusal is answered with.</summary>
@@ -483,8 +488,9 @@ internal static class PipelinePublishEndpoints
     /// slot's thing, its cave's name and, for a thing changed by hand, the release last written into it.
     /// </summary>
     private static async Task<(IReadOnlyList<PublishActionDto> Actions, IReadOnlyList<CaveRecordChangeDto> Record)> ViewAsync(
-        SilexGisDbContext db, ReleaseManifest manifest, IReadOnlyList<string> targets, PublishPlan plan, CancellationToken ct)
+        SilexGisDbContext db, FeatureProtection protection, AccessContext ctx, Decision decision, CancellationToken ct)
     {
+        var (manifest, targets, plan) = (decision.Read.Manifest, decision.Targets, decision.Plan);
         var slotIds = plan.Actions.Select(a => a.SlotId).OfType<Guid>().ToList();
         var slots = await db.PipelineSlots.AsNoTracking().Where(s => slotIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, ct);
         var lastReleases = slots.Values.Select(s => s.LastReleaseId).OfType<Guid>().Distinct().ToList();
@@ -501,6 +507,7 @@ internal static class PipelinePublishEndpoints
         var caveIds = plan.Actions.Select(a => a.CaveId).Concat(plan.CaveRecord.Select(c => (Guid?)c.CaveId)).OfType<Guid>().Distinct().ToList();
         var names = await CaveNamesAsync(db, caveIds, ct);
         var protectedCaves = await ProtectedCavesAsync(db, caveIds, ct);
+        var layers = await LayersAsync(db, protection, ctx, result, ct);
 
         var actions = new List<PublishActionDto>();
         for (var i = 0; i < result.Actions.Count; i++)
@@ -512,15 +519,19 @@ internal static class PipelinePublishEndpoints
                 && releaseNumbers.TryGetValue(last, out var lastNumber)
                     ? lastNumber
                     : null;
-            actions.Add(ActionOf(result.Actions[i], caveId, names, protectedCaves, since));
+            actions.Add(ActionOf(result.Actions[i], caveId, names, protectedCaves, decision.LayersForPlacers, layers, since));
         }
 
         return (actions, [.. result.CaveRecord.Select(RecordOf)]);
     }
 
-    /// <summary>What a publication did, from its result, with the caves of the slots its rows name.</summary>
+    /// <summary>
+    /// What a publication did, from its result, with the caves of the slots its rows name. A layer keeps
+    /// the caves of every publication that wrote it, so a publication may be open to a person whom its
+    /// layer is not shown: what it did to that layer is left out for them.
+    /// </summary>
     private static async Task<(IReadOnlyList<PublishActionDto> Actions, IReadOnlyList<CaveRecordChangeDto> Record)?> ResultViewAsync(
-        SilexGisDbContext db, PipelinePublication publication, CancellationToken ct)
+        SilexGisDbContext db, FeatureProtection protection, AccessContext ctx, PipelinePublication publication, CancellationToken ct)
     {
         if (publication.Status != PipelinePublicationStatus.Applied)
         {
@@ -543,12 +554,17 @@ internal static class PipelinePublishEndpoints
         var names = await CaveNamesAsync(
             db, [.. caves.Select(c => c.CaveFeatureId).Concat(result.CaveRecord.Select(c => c.Cave)).Distinct()], ct);
         var protectedCaves = await ProtectedCavesAsync(db, [.. caves.Select(c => c.CaveFeatureId).Distinct()], ct);
+        var layers = await LayersAsync(db, protection, ctx, result, ct);
+        var layersForPlacers = await LayersForPlacersAsync(db, protection, publication.PipelineProjectId, publication.CoveredCaves, ct);
         var actions = result.Actions
+            .Where(a => !(a.EntityId is { } entity && layers.Hidden.Contains(entity)))
             .Select(a => ActionOf(
                 a,
                 caveOf.GetValueOrDefault((a.Target, a.Output)) ?? caveOfTarget.GetValueOrDefault(a.Target),
                 names,
                 protectedCaves,
+                layersForPlacers,
+                layers,
                 since: null))
             .ToList();
         return (actions, [.. result.CaveRecord.Select(RecordOf)]);
@@ -559,6 +575,8 @@ internal static class PipelinePublishEndpoints
         Guid? caveId,
         IReadOnlyDictionary<Guid, string?> names,
         IReadOnlySet<Guid> protectedCaves,
+        bool layersForPlacers,
+        ResultLayers layers,
         int? since) => new(
         action.Target,
         caveId,
@@ -572,7 +590,7 @@ internal static class PipelinePublishEndpoints
             _ => action.Outcome,
         },
         action.Code,
-        action.EntityId,
+        action.EntityId is { } entity && layers.Hidden.Contains(entity) ? null : action.EntityId,
         action.ChangedByHand,
         since,
         action.Notes is { } notes
@@ -585,7 +603,43 @@ internal static class PipelinePublishEndpoints
         NotOnCaveDocuments: action.Role == PublicationResult.RoleName(PipelineSlotRole.Document)
             && action.Outcome != PublicationResult.OutcomeName(PipelinePublishOutcome.Withheld)
             && caveId is { } documentCave
-            && protectedCaves.Contains(documentCave));
+            && protectedCaves.Contains(documentCave),
+        OnlyForPlacers: (layersForPlacers || (action.EntityId is { } held && layers.ForPlacers.Contains(held)))
+            && action.Role == PublicationResult.RoleName(PipelineSlotRole.VectorLayer)
+            && action.Outcome != PublicationResult.OutcomeName(PipelinePublishOutcome.Withheld));
+
+    /// <summary>
+    /// Whether the location of a cave the link's layers may draw is protected, or that cave is gone for
+    /// good: such a layer is shown only to whoever may place every one of those caves.
+    /// </summary>
+    private static async Task<bool> LayersForPlacersAsync(
+        SilexGisDbContext db, FeatureProtection protection, Guid projectId, IReadOnlyCollection<Guid> covered, CancellationToken ct) =>
+        (await VectorLayerSlotWriter.ProtectedAsync(
+            db, protection, [.. await VectorLayerSlotWriter.DrawnCavesAsync(db, projectId, covered, ct)], ct)).Count > 0;
+
+    /// <summary>
+    /// Of the layers a result names: those the caller is not shown, and those that draw a cave whose
+    /// location is protected — of an earlier publication too, whose cave the link covers no more.
+    /// </summary>
+    private sealed record ResultLayers(IReadOnlySet<Guid> Hidden, IReadOnlySet<Guid> ForPlacers);
+
+    private static async Task<ResultLayers> LayersAsync(
+        SilexGisDbContext db, FeatureProtection protection, AccessContext ctx, PublicationResult result, CancellationToken ct)
+    {
+        var ids = result.Actions
+            .Where(a => a.Role == PublicationResult.RoleName(PipelineSlotRole.VectorLayer))
+            .Select(a => a.EntityId).OfType<Guid>().Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return new ResultLayers(new HashSet<Guid>(), new HashSet<Guid>());
+        }
+
+        var caves = await GeofileReads.CavesOfAsync(db, ids, ct);
+        var protectedCaves = await VectorLayerSlotWriter.ProtectedAsync(db, protection, [.. caves.Values.SelectMany(c => c).Distinct()], ct);
+        return new ResultLayers(
+            await GeofileReads.WithheldIdsAsync(db, protection, ctx, ids, ct),
+            caves.Where(c => c.Value.Overlaps(protectedCaves)).Select(c => c.Key).ToHashSet());
+    }
 
     private static CaveRecordChangeDto RecordOf(PublicationResultRecord change) => new(
         change.Target,

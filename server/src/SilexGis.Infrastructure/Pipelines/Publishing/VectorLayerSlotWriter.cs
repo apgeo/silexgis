@@ -20,21 +20,24 @@ namespace SilexGis.Infrastructure.Pipelines.Publishing;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A layer's features are coordinates — the cave's outline or its passages — so a layer is only ever
-/// made of a cave whose location is not protected, and only from a target that has a coordinate system
+/// A layer's features are coordinates — the cave's outline or its passages — so a layer is only made
+/// from a target that has a coordinate system
 /// (without one, Therion writes metres where a KML holds degrees, and a shapefile that does not say
 /// where its metres are). A shapefile is checked as well: every part a map needs, and a coordinate
-/// system it names itself. A cave that is protected now has its
-/// output withheld, and a layer made before it was protected is neither replaced nor removed: it stays
-/// tied to the cave, and everything that reads a layer withholds it from whoever may not place the cave.
+/// system it names itself.
 /// </para>
 /// <para>
-/// Protection is read from each cave's own flag and its ancestry, not from the derived column alone, so
-/// a layer is not made in the moment that column lags behind a change. And it is read of every cave the
-/// repository covers, not of the target's alone: a repository that holds the fixed points of several
-/// caves may draw all of them into one target's file — a configuration's own export of the whole system
-/// does — and nothing in the file says which cave a shape belongs to. So a repository that covers a
-/// protected cave writes no layer at all, for any target.
+/// A cave whose location is protected gets its layer like any other, and the layer is shown only to
+/// whoever may place the cave: everything that reads a layer asks that (<see cref="GeofileReads"/>).
+/// What it asks by is written here, in the save that makes the layer and in the one that gives it a new
+/// file, before a row of that file is read: the tie to the cave, and every cave the file may draw
+/// (<see cref="Geofile.BuildCaves"/>) — a repository that holds the fixed points of several caves may
+/// draw all of them into one target's file, a configuration's own export of the whole system does, and
+/// nothing in the file says which cave a shape belongs to.
+/// </para>
+/// <para>
+/// The readers ask by the derived column of the caves' protection. So no layer is written in the moment
+/// that column lags behind a change of a cave's own flag or of what contains it.
 /// </para>
 /// <para>
 /// A layer made here belongs to the publisher, takes the cave's audience — a public cave's gives every
@@ -54,10 +57,6 @@ public sealed class VectorLayerSlotWriter(
     private const int MaxNameLength = 200;
 
     public PipelineSlotRole Role => PipelineSlotRole.VectorLayer;
-
-    /// <summary>Whether a layer may be written where a cave of this protection is involved, on this server.</summary>
-    private static bool MayWriteWith(bool cavesProtected) =>
-        !cavesProtected || PublishSettings.VectorLayersOfProtectedCaves;
 
     public async Task<SlotFacts> FactsAsync(PipelineSlot slot, bool forUpdate, CancellationToken ct)
     {
@@ -94,18 +93,11 @@ public sealed class VectorLayerSlotWriter(
     public async Task<SlotWritten> WriteAsync(SlotWrite write, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(write);
-        if (!MayWriteWith(await AnyProtectedAsync([write.Cave.Id], ct)))
+        var drawn = await DrawnCavesAsync(
+            db, write.Publication.PipelineProjectId, [write.Cave.Id, .. write.Release.CoveredCaves, .. write.Publication.CoveredCaves], ct);
+        if (await ProtectionLagsAsync(drawn, ct))
         {
-            throw new SlotRefused(PublishCodes.CaveProtected, "No vector layer is made of a cave whose location is protected.");
-        }
-
-        var covered = write.Release.CoveredCaves.Concat(write.Publication.CoveredCaves)
-            .Where(id => id != write.Cave.Id).Distinct().ToList();
-        if (!MayWriteWith(await AnyProtectedAsync(covered, ct)))
-        {
-            throw new SlotRefused(
-                PublishCodes.CoveredCaveProtected,
-                "No vector layer is made from a repository that also covers a cave whose location is protected.");
+            throw new SlotRefused(PublishCodes.ChangedMeanwhile, "The protection of a cave the layer draws is being changed.");
         }
 
         if (!Georeferenced(write.Release, write.Output.TargetId))
@@ -130,20 +122,25 @@ public sealed class VectorLayerSlotWriter(
 
         return write.Kind switch
         {
-            PublishActionKind.Create => await CreateAsync(write, content, expected, ct),
-            PublishActionKind.Update => await UpdateAsync(write, content, ct),
+            PublishActionKind.Create => await CreateAsync(write, content, expected, drawn, ct),
+            PublishActionKind.Update => await UpdateAsync(write, content, drawn, ct),
             _ => throw new InvalidOperationException($"A vector layer is not written for a {write.Kind} action."),
         };
     }
 
     public async Task<SlotNotes> TendAsync(
-        PipelineSlot slot, Feature cave, SurveyUpload? version, AccessContext publisher, CancellationToken ct)
+        PipelineSlot slot, Feature cave, IReadOnlyCollection<Guid> coveredCaves, SurveyUpload? version, AccessContext publisher, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(slot);
         ArgumentNullException.ThrowIfNull(cave);
         if (slot.GeofileId is not { } id
-            || await db.Geofiles.FirstOrDefaultAsync(g => g.Id == id, ct) is not { } layer
-            || layer.CaveFeatureId == cave.Id)
+            || await db.Geofiles.FirstOrDefaultAsync(g => g.Id == id, ct) is not { } layer)
+        {
+            return new SlotNotes();
+        }
+
+        Mark(layer, await DrawnCavesAsync(db, slot.PipelineProjectId, [cave.Id, .. coveredCaves], ct));
+        if (layer.CaveFeatureId == cave.Id)
         {
             return new SlotNotes();
         }
@@ -152,7 +149,31 @@ public sealed class VectorLayerSlotWriter(
         return new SlotNotes(TieRestored: true);
     }
 
-    private async Task<SlotWritten> CreateAsync(SlotWrite write, StoredContent content, GeofileFormat format, CancellationToken ct)
+    /// <summary>
+    /// Every cave a file of a repository may draw: those given — the target's, the release's and the
+    /// publication's — and each the repository is linked to now, in the bin or purged as well.
+    /// </summary>
+    public static async Task<IReadOnlyList<Guid>> DrawnCavesAsync(
+        SilexGisDbContext db, Guid projectId, IEnumerable<Guid> covered, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(covered);
+        var project = await db.PipelineProjects.AsNoTracking().FirstAsync(p => p.Id == projectId, ct);
+        return [.. covered.Concat(await PipelineCaves.UnfilteredAsync(db, project, ct)).Distinct()];
+    }
+
+    /// <summary>Adds the caves to those the layer is judged by; none is taken away, the earlier revisions of its file draw them.</summary>
+    private static void Mark(Geofile layer, IReadOnlyList<Guid> drawn)
+    {
+        var held = layer.BuildCaves ?? [];
+        if (layer.BuildCaves is null || drawn.Except(held).Any())
+        {
+            layer.BuildCaves = [.. held.Union(drawn)];
+        }
+    }
+
+    private async Task<SlotWritten> CreateAsync(
+        SlotWrite write, StoredContent content, GeofileFormat format, IReadOnlyList<Guid> drawn, CancellationToken ct)
     {
         var cave = write.Cave;
         var publisher = write.Publisher;
@@ -177,12 +198,12 @@ public sealed class VectorLayerSlotWriter(
         }
 
         var layer = await sources.CreateAsync(
-            new NewGeofile(content, NameOf(write.Output), format, publisher.UserId, cave.Id, club, visibility),
+            new NewGeofile(content, NameOf(write.Output), format, publisher.UserId, cave.Id, drawn, club, visibility),
             ct);
         return new SlotWritten(layer.Id, layer.FileId, new SlotNotes());
     }
 
-    private async Task<SlotWritten> UpdateAsync(SlotWrite write, StoredContent content, CancellationToken ct)
+    private async Task<SlotWritten> UpdateAsync(SlotWrite write, StoredContent content, IReadOnlyList<Guid> drawn, CancellationToken ct)
     {
         if (write.Slot?.GeofileId is not { } id
             || await db.Geofiles.FirstOrDefaultAsync(g => g.Id == id, ct) is not { } layer)
@@ -193,6 +214,11 @@ public sealed class VectorLayerSlotWriter(
         try
         {
             await sources.ReplaceAsync(layer, content, write.Publisher.UserId, ct);
+
+            // After the replace, which reads the row again under its lock, and in the publication's own
+            // transaction: the import that puts the file's rows in is not seen by its queue before this is.
+            layer.CaveFeatureId = write.Cave.Id;
+            Mark(layer, drawn);
 
             // The layer goes on being drawn from the file it holds until the new one has been read, so
             // there is no stored file of this publication to name yet.
@@ -219,13 +245,18 @@ public sealed class VectorLayerSlotWriter(
         _ => PublishCodes.ShapefileNotAccepted,
     };
 
-    private async Task<bool> AnyProtectedAsync(IReadOnlyCollection<Guid> caves, CancellationToken ct) =>
-        (await ProtectedAsync(db, protection, caves, ct)).Count > 0;
+    /// <summary>Whether a cave is protected by its own flag or by what contains it and its derived column does not say so yet.</summary>
+    private async Task<bool> ProtectionLagsAsync(IReadOnlyCollection<Guid> caves, CancellationToken ct)
+    {
+        var marked = await ProtectedAsync(db, protection, caves, ct);
+        return marked.Count > 0
+            && await db.Features.AsNoTracking().IgnoreQueryFilters().AnyAsync(f => marked.Contains(f.Id) && !f.IsProtectedEffective, ct);
+    }
 
     /// <summary>
     /// Of these caves, those that are protected — by its own flag, by an ancestor's, or by the derived
-    /// column, whichever says so: the one reading of protection a layer is decided by, here and in the
-    /// facts its plan is made from. A cave that no longer exists, purged for good, counts as protected:
+    /// column, whichever says so: the one reading of protection by which a publisher is told who will see a
+    /// layer, and by which a saved document is made private. A cave that no longer exists, purged for good, counts as protected:
     /// nobody places it, and the position of a cave somebody removed is still its position.
     /// </summary>
     public static async Task<IReadOnlySet<Guid>> ProtectedAsync(

@@ -832,12 +832,11 @@ public sealed class PipelineSeveralCavesTests(PostgresFixture postgres) : IAsync
 
     /// <summary>
     /// A target's configuration may draw every cave the repository covers into its own file, so the
-    /// layer writer refuses a layer from a release or a publication that also covers a protected cave.
-    /// The preview says so before anybody presses Publish: the layer is withheld there with the
-    /// writer's own code, while the target's other outputs are offered as usual.
+    /// layer is shown only to who may place every one of them. The preview says so before anybody presses
+    /// Publish, whichever cave the target is bound to.
     /// </summary>
     [Fact]
-    public async Task The_preview_withholds_a_vector_layer_of_a_repository_that_also_covers_a_protected_cave()
+    public async Task The_preview_says_who_will_see_a_vector_layer_of_a_repository_that_also_covers_a_protected_cave()
     {
         var repository = world.Repository();
         var caveA = await world.CreateCaveAsync();
@@ -865,15 +864,18 @@ public sealed class PipelineSeveralCavesTests(PostgresFixture postgres) : IAsync
         // The target feeds the open cave A, and the repository covers the protected cave B as well.
         var actions = await PreviewAsync(1);
         var layer = actions.Single(a => a.GetProperty("outputId").GetString() == "outline");
-        layer.GetProperty("outcome").GetString().ShouldBe("withheld");
-        layer.GetProperty("code").GetString().ShouldBe(PublishCodes.CoveredCaveProtected);
-        actions.Single(a => a.GetProperty("outputId").GetString() == "notes").GetProperty("outcome").GetString().ShouldBe("create");
+        layer.GetProperty("outcome").GetString().ShouldBe("create");
+        layer.GetProperty("onlyForPlacers").GetBoolean().ShouldBeTrue();
+        var notes = actions.Single(a => a.GetProperty("outputId").GetString() == "notes");
+        notes.GetProperty("outcome").GetString().ShouldBe("create");
+        notes.GetProperty("onlyForPlacers").GetBoolean().ShouldBeFalse("only a layer is said to be");
 
-        // The fixture: a release over cave A alone, the target bound away from B, offers the same layer.
+        // The fixture: a release over cave A alone, the target bound away from B, offers the same layer without the note.
         (await UnbindAsync(world["owner"].Client, linkId, Second)).StatusCode.ShouldBe(HttpStatusCode.OK);
         await world.DbAsync(async db => await PublishingTestData.ReleaseAsync(db, store, linkId, outputs, [caveA]));
-        (await PreviewAsync(2)).Single(a => a.GetProperty("outputId").GetString() == "outline")
-            .GetProperty("outcome").GetString().ShouldBe("create");
+        var open = (await PreviewAsync(2)).Single(a => a.GetProperty("outputId").GetString() == "outline");
+        open.GetProperty("outcome").GetString().ShouldBe("create");
+        open.GetProperty("onlyForPlacers").GetBoolean().ShouldBeFalse();
     }
 
     // ---- the route table ----

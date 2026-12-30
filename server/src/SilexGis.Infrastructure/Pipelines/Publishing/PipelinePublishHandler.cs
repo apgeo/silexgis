@@ -140,7 +140,7 @@ public sealed class PipelinePublishHandler(
         var read = await ReleaseManifests.LoadAsync(db, release, ct);
         var publisher = await AccessContextResolver.ResolveAsync(db, publisherId, ct);
         var facts = await factsReader.ReadAsync(
-            project, read.Manifest, publication.Targets, [.. release.CoveredCaves.Union(publication.CoveredCaves)], publisher, automatic, forUpdate: false, ct);
+            project, read.Manifest, publication.Targets, publisher, automatic, forUpdate: false, ct);
         var acknowledged = publication.Acknowledged.ToHashSet(StringComparer.Ordinal);
         var plan = PublishPlanner.Plan(
             read.Manifest, facts,

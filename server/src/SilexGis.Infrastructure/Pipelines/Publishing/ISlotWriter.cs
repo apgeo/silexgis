@@ -38,8 +38,10 @@ public interface ISlotWriter
     /// Inside the publication's transaction, for every live slot of a published target whatever was
     /// done to it: what must hold of the thing however it was left — a protected cave's document
     /// narrowed and detached, a sheet's or a layer's tie to its cave set again, a model's version.
+    /// <paramref name="coveredCaves"/> are the caves the release and the publication cover.
     /// </summary>
-    Task<SlotNotes> TendAsync(PipelineSlot slot, Feature cave, SurveyUpload? version, AccessContext publisher, CancellationToken ct);
+    Task<SlotNotes> TendAsync(
+        PipelineSlot slot, Feature cave, IReadOnlyCollection<Guid> coveredCaves, SurveyUpload? version, AccessContext publisher, CancellationToken ct);
 }
 
 /// <summary>One output to write into its thing.</summary>

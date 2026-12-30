@@ -282,22 +282,6 @@ public static class PublishPlanner
             return Withheld(PublishCodes.SlotOfAnotherCave);
         }
 
-        // A layer's features are coordinates, and a target's configuration may draw every cave the
-        // repository covers into its file. Asked in the order the layer writer asks it, with its codes.
-        if (role == PipelineSlotRole.VectorLayer && !PublishSettings.VectorLayersOfProtectedCaves)
-        {
-            var protectedCovered = facts.ProtectedCoveredCaves ?? [];
-            if (target.Protected || protectedCovered.Contains(target.CaveId.Value))
-            {
-                return Withheld(PublishCodes.CaveProtected);
-            }
-
-            if (protectedCovered.Any(c => c != target.CaveId))
-            {
-                return Withheld(PublishCodes.CoveredCaveProtected);
-            }
-        }
-
         var placedByBox = role == PipelineSlotRole.MapSheet && output.Publish.Placement == "bbox";
         if ((role == PipelineSlotRole.VectorLayer || placedByBox) && !target.Georeferenced)
         {

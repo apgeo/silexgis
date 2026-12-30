@@ -165,6 +165,11 @@ internal static class PipelineSlotEndpoints
             placed[caveId] = (await PipelineAccess.SeeCaveAsync(db, access, protection, ctx, caveId, ct)).Problem is null;
         }
 
+        // Nor is a layer the caller is not shown: it may draw caves of earlier publications, which the
+        // link covers no more.
+        var hidden = await Infrastructure.Geodata.GeofileReads.WithheldIdsAsync(
+            db, protection, ctx, [.. slots.Select(s => s.GeofileId).OfType<Guid>().Distinct()], ct);
+
         var needing = (await PipelineSlots.NeedingProtectionAsync(db, projectId, ct)).ToHashSet();
         var releaseIds = slots.Select(s => s.LastReleaseId).OfType<Guid>().Distinct().ToList();
         var releases = await db.PipelineReleases.AsNoTracking()
@@ -177,7 +182,7 @@ internal static class PipelineSlotEndpoints
         var byRole = writers.GroupBy(w => w.Role).ToDictionary(g => g.Key, g => g.Last());
 
         var listed = new List<PipelineSlotDto>(slots.Count);
-        foreach (var slot in slots.Where(s => placed[s.CaveFeatureId]))
+        foreach (var slot in slots.Where(s => placed[s.CaveFeatureId] && !(s.GeofileId is { } layer && hidden.Contains(layer))))
         {
             // What the thing holds now is read by the writer of its kind, which knows where its file
             // is; a kind with no writer here is reported as the slot names it.

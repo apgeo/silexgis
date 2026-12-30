@@ -241,7 +241,8 @@ internal sealed class FakeSlotWriter(PipelineSlotRole role, FakePublishing state
         return new SlotWritten(thing.Id, null, new SlotNotes());
     }
 
-    public Task<SlotNotes> TendAsync(PipelineSlot slot, Feature cave, SurveyUpload? version, AccessContext publisher, CancellationToken ct)
+    public Task<SlotNotes> TendAsync(
+        PipelineSlot slot, Feature cave, IReadOnlyCollection<Guid> coveredCaves, SurveyUpload? version, AccessContext publisher, CancellationToken ct)
     {
         Interlocked.Increment(ref state.Tended);
         state.OnTend?.Invoke();

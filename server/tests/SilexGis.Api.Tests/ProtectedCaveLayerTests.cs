@@ -1,0 +1,874 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Shouldly;
+using SilexGis.Api.Features.Filters;
+using SilexGis.Api.Tests.Support;
+using SilexGis.Domain;
+using SilexGis.Domain.Access;
+using SilexGis.Domain.Entities;
+using SilexGis.Domain.Filters;
+using SilexGis.Domain.Messaging;
+using SilexGis.Domain.Pipelines.Publishing;
+using SilexGis.Infrastructure.Features;
+using SilexGis.Infrastructure.Filters;
+using SilexGis.Infrastructure.Jobs;
+using SilexGis.Infrastructure.Notifications;
+using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Pipelines;
+using SilexGis.Infrastructure.Pipelines.Publishing;
+using SilexGis.Infrastructure.Pipelines.Store;
+
+namespace SilexGis.Api.Tests;
+
+/// <summary>
+/// A vector layer a linked repository publishes while it covers a cave whose location is protected: made
+/// like any other, and shown only to people who may see exactly where every cave it may draw is. For
+/// everybody else it does not exist, on any path that could tell of it, whatever its audience — a member
+/// of the club, an editor who reads every document, an account the layer is open to, a visitor.
+/// </summary>
+/// <remarks>
+/// The layer here is tied to an open cave and drawn from a repository that covers a protected one as well,
+/// which is the harder case: nothing about the cave it is tied to withholds it. Beside it stands a layer
+/// of a repository of the open cave alone, so that each path is seen to answer. Releases are written into
+/// the tables; publications go through the route and their job, with the real writers. Every account, cave
+/// and file is invented.
+/// </remarks>
+public sealed class ProtectedCaveLayerTests(PostgresFixture postgres) : IAsyncLifetime, IClassFixture<PostgresFixture>
+{
+    private const string Commit = "0123456789abcdef0123456789abcdef01234567";
+    private const string Places = "read, write, share, viewExactLocation";
+    private const string WorldBbox = "-180,-90,180,90";
+
+    /// <summary>A longitude only the withheld layer's file holds.</summary>
+    private const string DrawnAt = "25.641237";
+
+    private static readonly string[] ShutOut = ["member", "editor", "outsider"];
+    private static readonly string[] LetIn = ["publisher", "owner", "placer"];
+
+    private readonly string tag = Guid.NewGuid().ToString("N")[..8];
+    private PipelineRightsWorld world = null!;
+    private Guid openCave;
+    private Guid hiddenCave;
+    private Guid linkId;
+    private Guid otherLink;
+
+    /// <summary>The withheld layer's name, which is its output's too, and the contrast's.</summary>
+    private string Hidden => $"hidden{tag}";
+
+    private string Open => $"plain{tag}";
+
+    public async ValueTask InitializeAsync()
+    {
+        world = await PipelineRightsWorld.CreateAsync(
+            postgres.ConnectionString,
+            configure: services => services.PostConfigure<PipelineOptions>(o => o.PublishEveryBuildOffered = true),
+            settings: new Dictionary<string, string?> { ["Pipeline:PublicSharing"] = "true" });
+        await world.AddAsync("publisher", GlobalRoles.Editor);
+        await world.AddAsync("placer", GlobalRoles.Viewer);
+        await world.AddAsync("member", GlobalRoles.Viewer);
+        await world.EnrolAsync("member");
+        await world.AddAsync("editor", GlobalRoles.Editor);
+        await world.AddAsync("outsider", GlobalRoles.Viewer);
+        openCave = await world.CreateCaveAsync();
+        hiddenCave = await world.CreateCaveAsync(locationProtected: true);
+        await LetInAsync(hiddenCave);
+        linkId = await LinkAsync(openCave);
+        otherLink = await LinkAsync(openCave);
+    }
+
+    public async ValueTask DisposeAsync() => await world.DisposeAsync();
+
+    // ---- every way a layer is made or given a file ------------------------------------------------
+
+    [Fact]
+    public async Task Published_by_hand_it_is_tied_and_marked_as_it_is_made_and_the_person_is_told_who_will_see_it()
+    {
+        await BindAsync();
+        await ReleaseAsync(linkId, Hidden, [openCave, hiddenCave]);
+        var preview = await world["publisher"].Client.GetFromJsonAsync<JsonElement>($"/api/v1/pipeline-projects/{linkId}/releases/1/publish-preview");
+        var offered = preview.GetProperty("actions").EnumerateArray().Single();
+        offered.GetProperty("outcome").GetString().ShouldBe("create");
+        offered.GetProperty("onlyForPlacers").GetBoolean().ShouldBeTrue();
+
+        var number = await AskAsync(linkId, 1);
+        await RunPublicationAsync(linkId, number);
+
+        // Before the import has read a row of the file, the layer is already nobody's but theirs.
+        var layer = await LayerAsync(linkId);
+        layer.ImportStatus.ShouldNotBe(GeofileImportStatus.Imported);
+        layer.CaveFeatureId.ShouldBe(openCave);
+        layer.BuildCaves.ShouldNotBeNull().ShouldBe([openCave, hiddenCave], ignoreOrder: true);
+        layer.Visibility.ShouldBe(Visibility.Authenticated);
+        await ShownToThemAloneAsync(layer.Id);
+
+        await ImportAsync();
+        await ShownToThemAloneAsync(layer.Id);
+        var result = await world["publisher"].Client.GetFromJsonAsync<JsonElement>($"/api/v1/pipeline-projects/{linkId}/publications/{number}");
+        var done = result.GetProperty("actions").EnumerateArray().Single();
+        done.GetProperty("entityId").GetGuid().ShouldBe(layer.Id);
+        done.GetProperty("onlyForPlacers").GetBoolean().ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Published_automatically_it_is_shown_to_nobody_else_either()
+    {
+        await BindAsync();
+        await world.DbAsync(db => db.PipelineProjects.Where(p => p.Id == linkId).ExecuteUpdateAsync(s => s.SetProperty(p => p.LastSeenCommit, Commit)));
+        var mode = await world["publisher"].Client.PutAsJsonAsync(
+            $"/api/v1/pipeline-projects/{linkId}/publish-mode", new { mode = "everyBuild", acknowledge = new[] { PublishPowers.NewVectorLayer } });
+        mode.StatusCode.ShouldBe(HttpStatusCode.OK, await mode.Content.ReadAsStringAsync());
+
+        foreach (var number in new[] { 1, 2 })
+        {
+            var release = await ReleaseAsync(linkId, Hidden, [openCave, hiddenCave], longitude: number == 1 ? DrawnAt : "25.651237");
+            await using (var scope = world.Factory.Services.CreateAsyncScope())
+            {
+                (await scope.ServiceProvider.GetServices<IProcessingJobHandler>().OfType<ReleaseFollowUpHandler>().Single()
+                    .FollowUpAsync(release.Id, CancellationToken.None)).ShouldBe(ReleaseFollowUpOutcome.Published);
+            }
+
+            await RunPublicationAsync(linkId, number);
+            await ShownToThemAloneAsync((await LayerAsync(linkId)).Id);
+            await ImportAsync();
+            await ShownToThemAloneAsync((await LayerAsync(linkId)).Id);
+        }
+    }
+
+    /// <summary>
+    /// The first file of the layer drew the open cave alone, and everybody read it. From the publication
+    /// that covers the protected one it is withheld, and going back to the first does not open it: the
+    /// earlier files of a layer stay with it.
+    /// </summary>
+    [Fact]
+    public async Task Going_back_to_an_earlier_version_does_not_open_it()
+    {
+        await ReleaseAsync(linkId, Hidden, [openCave], longitude: "25.661237");
+        await PublishAsync(linkId, 1);
+        var layer = (await LayerAsync(linkId)).Id;
+        (await StatusAsync("outsider", layer)).ShouldBe(HttpStatusCode.OK);
+
+        await BindAsync();
+        await ShownToThemAloneAsync(layer);
+        await ReleaseAsync(linkId, Hidden, [openCave, hiddenCave]);
+        await PublishAsync(linkId, 2);
+        await ShownToThemAloneAsync(layer);
+        await UnbindAsync();
+        await ShownToThemAloneAsync(layer);
+
+        await PublishAsync(linkId, 1, rollback: true);
+        (await LayerAsync(linkId)).BuildCaves.ShouldNotBeNull().ShouldContain(hiddenCave);
+        await ShownToThemAloneAsync(layer);
+    }
+
+    /// <summary>A publication that has nothing to write still puts back what the layer is judged by.</summary>
+    [Fact]
+    public async Task A_layer_that_lost_its_tie_and_its_caves_is_given_them_by_the_next_publication()
+    {
+        await BindAsync();
+        await ReleaseAsync(linkId, Hidden, [openCave, hiddenCave]);
+        await PublishAsync(linkId, 1);
+        var layer = (await LayerAsync(linkId)).Id;
+        await world.DbAsync(db => db.Geofiles.Where(g => g.Id == layer).ExecuteUpdateAsync(s => s
+            .SetProperty(g => g.CaveFeatureId, (Guid?)null).SetProperty(g => g.BuildCaves, (Guid[]?)null)));
+
+        await PublishAsync(linkId, 1);
+
+        var row = await LayerAsync(linkId);
+        row.CaveFeatureId.ShouldBe(openCave);
+        row.BuildCaves.ShouldNotBeNull().ShouldBe([openCave, hiddenCave], ignoreOrder: true);
+        await ShownToThemAloneAsync(layer);
+    }
+
+    // ---- which caves decide -------------------------------------------------------------------------
+
+    /// <summary>Placing one of two protected caves is not placing both, whichever the layer is tied to.</summary>
+    [Fact]
+    public async Task Every_cave_it_may_draw_is_asked_and_none_opens_it_for_another()
+    {
+        await BindAsync();
+        var second = await world.CreateCaveAsync(locationProtected: true);
+        await LetInAsync(second, "publisher");
+        await world.DbAsync(db => PublishingTestData.BindAsync(db, linkId, "north", second, world["owner"].Id));
+        await ReleaseAsync(linkId, Hidden, [openCave, hiddenCave, second]);
+        await PublishAsync(linkId, 1);
+        var layer = (await LayerAsync(linkId)).Id;
+
+        (await StatusAsync("publisher", layer)).ShouldBe(HttpStatusCode.OK);
+        (await StatusAsync("placer", layer)).ShouldBe(HttpStatusCode.NotFound);
+
+        // Tied to a protected cave they place, they are still asked about the other one.
+        await world.DbAsync(db => db.Geofiles.Where(g => g.Id == layer).ExecuteUpdateAsync(s => s.SetProperty(g => g.CaveFeatureId, hiddenCave)));
+        (await StatusAsync("placer", layer)).ShouldBe(HttpStatusCode.NotFound);
+
+        await LetInAsync(second);
+        (await StatusAsync("placer", layer)).ShouldBe(HttpStatusCode.OK);
+        await ShownToThemAloneAsync(layer);
+    }
+
+    /// <summary>The layer's own audience, opened as wide as it goes by the one who published it, admits nobody past the caves.</summary>
+    [Fact]
+    public async Task No_audience_opens_it_to_somebody_who_may_not_place_every_cave()
+    {
+        var layer = await HiddenLayerAsync();
+        foreach (var audience in new[] { "cavingGroup", "authenticated", "public" })
+        {
+            var saved = await world["publisher"].Client.PutAsJsonAsync($"/api/v1/geofiles/{layer}", new
+            {
+                name = Hidden,
+                description = (string?)null,
+                style = (object?)null,
+                cavingGroupId = audience == "cavingGroup" ? world.ClubId : (Guid?)null,
+                visibility = audience,
+            });
+            saved.StatusCode.ShouldBeOneOf(HttpStatusCode.OK, HttpStatusCode.BadRequest, HttpStatusCode.Forbidden);
+            await ShutOutAsync(layer);
+        }
+
+        // Nor does a rule written on the layer for one person.
+        (await world.GrantAsync("publisher", "geofile", layer, [.. ShutOut.Select(a => (world[a].Id, "read", "allow"))]))
+            .StatusCode.ShouldBe(HttpStatusCode.OK);
+        await ShutOutAsync(layer);
+    }
+
+    // ---- what changes afterwards --------------------------------------------------------------------
+
+    [Fact]
+    public async Task Protecting_the_cave_later_withholds_it_at_once_and_lifting_the_protection_shows_it_again()
+    {
+        await ProtectAsync(hiddenCave, false);
+        var layer = await HiddenLayerAsync();
+        var before = await LayerAsync(linkId);
+        (await StatusAsync("outsider", layer)).ShouldBe(HttpStatusCode.OK);
+
+        await ProtectAsync(hiddenCave, true);
+        await ShownToThemAloneAsync(layer);
+
+        await ProtectAsync(hiddenCave, false);
+        foreach (var account in ShutOut)
+        {
+            (await StatusAsync(account, layer)).ShouldBe(HttpStatusCode.OK, account);
+        }
+
+        // Asked at each read: nothing on the layer was narrowed, so nothing has to be put back.
+        (await LayerAsync(linkId)).Visibility.ShouldBe(before.Visibility);
+    }
+
+    [Fact]
+    public async Task A_protected_cave_added_to_the_link_counts_from_that_moment_and_while_it_is_linked()
+    {
+        await ReleaseAsync(linkId, Hidden, [openCave]);
+        await PublishAsync(linkId, 1);
+        var layer = (await LayerAsync(linkId)).Id;
+        (await StatusAsync("outsider", layer)).ShouldBe(HttpStatusCode.OK);
+
+        await BindAsync();
+        await ShownToThemAloneAsync(layer);
+
+        // Nothing was published while it was linked, so no file of the layer draws it.
+        await UnbindAsync();
+        (await StatusAsync("outsider", layer)).ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task A_cave_in_the_bin_or_gone_for_good_still_withholds_it()
+    {
+        var layer = await HiddenLayerAsync();
+        await world.DbAsync(db => db.Features.Where(f => f.Id == hiddenCave).ExecuteUpdateAsync(s => s.SetProperty(f => f.DeletedAt, DateTimeOffset.UtcNow)));
+        await ShutOutAsync(layer);
+        await world.DbAsync(db => db.Features.IgnoreQueryFilters().Where(f => f.Id == hiddenCave).ExecuteUpdateAsync(s => s.SetProperty(f => f.DeletedAt, (DateTimeOffset?)null)));
+
+        await using (var scope = world.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            await scope.ServiceProvider.GetRequiredService<FeatureWriteService>().PurgeAsync(hiddenCave);
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+        }
+
+        // Nobody can say any more who may know where it was; a full administrator still can.
+        await ShutOutAsync(layer);
+        (await StatusAsync("placer", layer)).ShouldBe(HttpStatusCode.NotFound);
+        (await StatusAsync("admin", layer)).ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task The_publisher_shut_out_since_is_told_only_that_a_layer_of_theirs_is_there()
+    {
+        var layer = await HiddenLayerAsync();
+        await world.GrantOnCaveAsync(hiddenCave, (world["placer"].Id, Places, "allow"));
+
+        (await StatusAsync("publisher", layer)).ShouldBe(HttpStatusCode.NotFound);
+        var lines = await world["publisher"].Client.GetFromJsonAsync<JsonElement>("/api/v1/me/withheld-layers");
+        lines.EnumerateArray().ShouldHaveSingleItem().GetProperty("id").GetGuid().ShouldBe(layer);
+        lines.ToString().ShouldNotContain(Hidden);
+        (await world["member"].Client.GetFromJsonAsync<JsonElement>("/api/v1/me/withheld-layers")).GetArrayLength().ShouldBe(0);
+    }
+
+    // ---- every path that could tell of it -----------------------------------------------------------
+
+    [Fact]
+    public async Task No_path_that_names_a_layer_tells_anybody_else_of_it()
+    {
+        var (layer, plain) = await BothLayersAsync();
+        var notices = new Dictionary<(string, Guid), long>();
+        foreach (var account in ShutOut.Concat(LetIn))
+        {
+            foreach (var id in new[] { layer, plain })
+            {
+                notices[(account, id)] = await NoticeAsync(account, id);
+            }
+        }
+
+        var reslink = await ReslinkAsync(layer, plain);
+        var view = await ViewAsync(layer, plain);
+        var preview = await StagedPreviewAsync(plain);
+
+        // Each path asked of the layer itself. What answers "not found" to those shut out has to answer
+        // them otherwise about the other layer, or it says nothing.
+        var paths = new Dictionary<string, Func<HttpClient, Guid, Task<HttpResponseMessage>>>
+        {
+            ["the layer"] = (c, id) => c.GetAsync($"/api/v1/geofiles/{id}"),
+            ["its status"] = (c, id) => c.GetAsync($"/api/v1/geofiles/{id}/status"),
+            ["its columns"] = (c, id) => c.GetAsync($"/api/v1/geofiles/{id}/columns"),
+            ["its features on the map"] = (c, id) => c.GetAsync($"/api/v1/map/geofiles/{id}/features?bbox={WorldBbox}"),
+            ["its rules"] = (c, id) => c.GetAsync($"/api/v1/objects/geofile/{id}/access"),
+            ["what is attached to it"] = (c, id) => c.GetAsync($"/api/v1/attachments?entityType=geofile&entityId={id}"),
+            ["its staged import"] = (c, id) => c.GetAsync($"/api/v1/geofiles/{id}/import/session"),
+            ["its import preview"] = (c, id) => c.PostAsJsonAsync($"/api/v1/geofiles/{id}/import/preview", preview),
+            ["a change of it"] = (c, id) => c.PutAsJsonAsync($"/api/v1/geofiles/{id}", new { name = "Renamed", visibility = "authenticated" }),
+            ["reading it again"] = (c, id) => c.PostAsJsonAsync($"/api/v1/geofiles/{id}/reimport", new { sourceOptions = (object?)null }),
+            ["deleting it"] = (c, id) => c.DeleteAsync($"/api/v1/geofiles/{id}"),
+        };
+        foreach (var format in new[] { "geojson", "gpx", "kml", "csv", "shapefile" })
+        {
+            paths[$"its export as {format}"] = (c, id) => c.GetAsync($"/api/v1/geofiles/{id}/export?format={format}");
+        }
+
+        string[] changing = ["a change of it", "reading it again", "deleting it"];
+        List<string> wrong = [];
+        foreach (var account in ShutOut)
+        {
+            foreach (var (path, ask) in paths)
+            {
+                using var withheld = await ask(world[account].Client, layer);
+                var body = await withheld.Content.ReadAsStringAsync();
+                if (withheld.StatusCode != HttpStatusCode.NotFound || Tells(body))
+                {
+                    wrong.Add($"{account}, {path}: {(int)withheld.StatusCode}");
+                }
+
+                // The same words as for a layer nobody made.
+                using var invented = await ask(world[account].Client, Guid.NewGuid());
+                if (CodeOf(await invented.Content.ReadAsStringAsync()) != CodeOf(body))
+                {
+                    wrong.Add($"{account}, {path}: said otherwise than of a layer that never was");
+                }
+
+                // An editor may change the other layer, which the lists below still have to find.
+                if (account == "editor" && changing.Contains(path))
+                {
+                    continue;
+                }
+
+                using var other = await ask(world[account].Client, plain);
+                if (other.StatusCode == HttpStatusCode.NotFound)
+                {
+                    wrong.Add($"{account}, {path}: the layer they are shown is not found either");
+                }
+            }
+        }
+
+        wrong.ShouldBeEmpty(string.Join('\n', wrong));
+
+        // Each path that names layers among other things.
+        var lists = new Dictionary<string, Func<HttpClient, Task<HttpResponseMessage>>>
+        {
+            ["the list"] = c => c.GetAsync($"/api/v1/geofiles?search={tag}&pageSize=100"),
+            ["the filter's hits"] = c => c.PostAsJsonAsync("/api/v1/filters/query", Filter()),
+            ["the search for a link's target"] = c => c.GetAsync($"/api/v1/graph/search?q={tag}"),
+            ["the export of the list"] = c => c.GetAsync($"/api/v1/geofiles/export?format=geojson&search={tag}"),
+            ["the export of the list as KML"] = c => c.GetAsync($"/api/v1/geofiles/export?format=kml&search={tag}"),
+            ["a link between things"] = c => c.GetAsync($"/api/v1/reslinks/{reslink}"),
+        };
+        foreach (var (path, ask) in lists)
+        {
+            foreach (var account in ShutOut)
+            {
+                using var answer = await ask(world[account].Client);
+                var body = await answer.Content.ReadAsStringAsync();
+                answer.StatusCode.ShouldBe(HttpStatusCode.OK, $"{account}, {path}: {body}");
+                body.ShouldContain(Open, customMessage: $"{account}, {path}");
+                Tells(body).ShouldBeFalse($"{account}, {path}");
+            }
+
+            foreach (var account in LetIn)
+            {
+                using var answer = await ask(world[account].Client);
+                (await answer.Content.ReadAsStringAsync()).ShouldContain(Hidden, customMessage: $"{account}, {path}");
+            }
+        }
+
+        foreach (var account in ShutOut)
+        {
+            var client = world[account].Client;
+            (await TotalAsync(client)).ShouldBe(1, $"{account}: the count beside the list");
+            var shut = await client.GetFromJsonAsync<JsonElement>($"/api/v1/notifications/{notices[(account, layer)]}");
+            shut.GetProperty("targetWithheld").GetBoolean().ShouldBeTrue(account);
+            shut.GetProperty("url").ValueKind.ShouldBe(JsonValueKind.Null, account);
+            (await client.GetFromJsonAsync<JsonElement>($"/api/v1/notifications/{notices[(account, plain)]}"))
+                .GetProperty("targetWithheld").GetBoolean().ShouldBeFalse(account);
+        }
+
+        foreach (var account in LetIn)
+        {
+            (await TotalAsync(world[account].Client)).ShouldBe(2, account);
+            (await world[account].Client.GetFromJsonAsync<JsonElement>($"/api/v1/notifications/{notices[(account, layer)]}"))
+                .GetProperty("targetWithheld").GetBoolean().ShouldBeFalse(account);
+        }
+
+        // The dashboard's number goes up by one for those shut out when the protection ends, and by none for the rest.
+        var before = new Dictionary<string, int>();
+        foreach (var account in ShutOut.Concat(LetIn))
+        {
+            before[account] = await CountedAsync(world[account].Client);
+        }
+
+        await ProtectAsync(hiddenCave, false);
+        foreach (var account in ShutOut.Concat(LetIn))
+        {
+            (await CountedAsync(world[account].Client)).ShouldBe(before[account] + (ShutOut.Contains(account) ? 1 : 0), account);
+        }
+
+        await ProtectAsync(hiddenCave, true);
+
+        // A view of the map somebody shared holds what its author switched on; the layer behind it is not drawn for its visitor.
+        using var anonymous = world.Anonymous;
+        var shared = await anonymous.GetStringAsync($"/api/v1/shared/views/{view}");
+        Tells(shared).ShouldBeFalse("a shared view");
+        shared.ShouldNotContain(layer.ToString());
+    }
+
+    /// <summary>
+    /// The layer's file is kept as a document private to who published it, and an editor reads every
+    /// document: the outline must not be had from there. Its owner keeps it, as every document of theirs.
+    /// </summary>
+    [Fact]
+    public async Task The_document_its_file_is_kept_in_is_withheld_with_it()
+    {
+        var (layer, plain) = await BothLayersAsync();
+        var (document, file) = await KeptInAsync(layer);
+        var (openDocument, openFile) = await KeptInAsync(plain);
+
+        async Task<HttpStatusCode> AskAsync(string account, string url) => (await world[account].Client.GetAsync(url)).StatusCode;
+        (await AskAsync("editor", $"/api/v1/documents/{openDocument}")).ShouldBe(HttpStatusCode.OK, "an editor reads every other document");
+        (await AskAsync("editor", $"/api/v1/files/{openFile}")).ShouldBe(HttpStatusCode.OK);
+        foreach (var account in ShutOut)
+        {
+            (await AskAsync(account, $"/api/v1/documents/{document}")).ShouldBe(HttpStatusCode.NotFound, account);
+            (await AskAsync(account, $"/api/v1/files/{file}")).ShouldBe(HttpStatusCode.NotFound, account);
+        }
+
+        var listed = await world["editor"].Client.GetStringAsync($"/api/v1/documents?search={tag}&pageSize=100");
+        listed.ShouldContain(openDocument.ToString());
+        listed.ShouldNotContain(document.ToString());
+        (await AskAsync("publisher", $"/api/v1/documents/{document}")).ShouldBe(HttpStatusCode.OK, "their own file");
+
+        // Hung on the open cave, it is still not handed to everybody who reads that cave.
+        var hung = await world["publisher"].Client.PostAsJsonAsync("/api/v1/attachments", new
+        {
+            fileId = file, entityType = "feature", entityId = openCave, role = "document", caption = (string?)null, sortOrder = 0,
+        });
+        if (hung.IsSuccessStatusCode)
+        {
+            foreach (var account in ShutOut)
+            {
+                (await AskAsync(account, $"/api/v1/documents/{document}")).ShouldBe(HttpStatusCode.NotFound, account);
+                Tells(await world[account].Client.GetStringAsync($"/api/v1/attachments?entityType=feature&entityId={openCave}")).ShouldBeFalse(account);
+            }
+        }
+
+        await ProtectAsync(hiddenCave, false);
+        (await AskAsync("editor", $"/api/v1/documents/{document}")).ShouldBe(HttpStatusCode.OK, "nothing withholds it any more");
+    }
+
+    /// <summary>
+    /// The protected cave is linked no more, so the repository, its slots and its later publications are
+    /// open to people who may not place that cave — and the layer, whose earlier files draw it, is not.
+    /// </summary>
+    [Fact]
+    public async Task A_repository_whose_later_publications_are_open_does_not_name_the_layer()
+    {
+        var layer = await HiddenLayerAsync();
+        await UnbindAsync();
+        await ReleaseAsync(linkId, Hidden, [openCave], longitude: "25.661237");
+        await PublishAsync(linkId, 2);
+        await world.GrantOnLinkAsync(linkId, (world["publisher"].Id, "read, share"), (world["editor"].Id, "read"), (world["placer"].Id, "read"));
+
+        async Task<JsonElement> GetAsync(string account, string rest)
+        {
+            var response = await world[account].Client.GetAsync($"/api/v1/pipeline-projects/{linkId}/{rest}");
+            response.StatusCode.ShouldBe(HttpStatusCode.OK, $"{account}, {rest}: {await response.Content.ReadAsStringAsync()}");
+            return await response.Content.ReadFromJsonAsync<JsonElement>();
+        }
+
+        (await world["editor"].Client.GetAsync($"/api/v1/pipeline-projects/{linkId}/publications/1")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        string[] naming =
+        [
+            .. (await GetAsync("editor", "publications/2")).GetProperty("actions").EnumerateArray().Select(_ => "the publication"),
+            .. (await GetAsync("editor", "slots")).EnumerateArray().Select(_ => "the slots"),
+        ];
+        naming.ShouldBeEmpty();
+        (await GetAsync("editor", "publications")).ToString().ShouldNotContain(layer.ToString());
+        var second = (await GetAsync("placer", "publications/2")).GetProperty("actions").EnumerateArray().Single();
+        second.GetProperty("entityId").GetGuid().ShouldBe(layer);
+        second.GetProperty("onlyForPlacers").GetBoolean().ShouldBeTrue("its earlier file draws the protected cave");
+        (await GetAsync("placer", "slots")).EnumerateArray().Single().GetProperty("entityId").GetGuid().ShouldBe(layer);
+
+        // Nor which repository writes it, asked by the layer's id.
+        async Task<JsonValueKind> WrittenByAsync(string account) =>
+            (await world[account].Client.GetFromJsonAsync<JsonElement>($"/api/v1/pipeline-slots/by-entity?kind=vector-layer&id={layer}"))
+                .GetProperty("slot").ValueKind;
+        (await WrittenByAsync("editor")).ShouldBe(JsonValueKind.Null);
+        (await WrittenByAsync("placer")).ShouldBe(JsonValueKind.Object);
+    }
+
+    /// <summary>
+    /// Every address of the application that is only read, asked with the layer's id wherever an id goes
+    /// and with its name wherever something is looked for: none answers a person shut out with the layer's
+    /// name, its document, its file or a place it draws. An address added later is asked too.
+    /// </summary>
+    [Fact]
+    public async Task No_address_that_is_read_tells_a_person_shut_out_of_the_layer()
+    {
+        var (layer, _) = await BothLayersAsync();
+        var (document, file) = await KeptInAsync(layer);
+        string[] traces = [Hidden, document.ToString(), file.ToString(), DrawnAt];
+        var addresses = Addresses(layer, document, file);
+        addresses.Count.ShouldBeGreaterThan(200, "the routes were not read from the application");
+
+        async Task<List<string>> TellingAsync(string account)
+        {
+            List<string> telling = [];
+            foreach (var address in addresses)
+            {
+                // The layer's own id says nothing where the question named it.
+                string[] looked = address.Contains(layer.ToString(), StringComparison.Ordinal) ? traces : [.. traces, layer.ToString()];
+                looked = [.. looked.Where(t => !address.Contains(t, StringComparison.Ordinal))];
+                using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+                try
+                {
+                    using var response = await world[account].Client.GetAsync(address, HttpCompletionOption.ResponseHeadersRead, stop.Token);
+                    var body = await response.Content.ReadAsStringAsync(stop.Token);
+                    if (looked.Any(t => body.Contains(t, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        telling.Add(address);
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    // An answer that never ends — a stream of changes — is no list of layers.
+                }
+            }
+
+            return telling;
+        }
+
+        // Read by somebody who is shown the layer, the same addresses do tell of it.
+        var told = await TellingAsync("placer");
+        told.Count.ShouldBeGreaterThan(5, string.Join('\n', told));
+        foreach (var account in ShutOut)
+        {
+            (await TellingAsync(account)).ShouldBeEmpty(account);
+        }
+    }
+
+    // ---- a visitor with a share ---------------------------------------------------------------------
+
+    /// <summary>
+    /// The one way out to the public is the share of a protected cave that its confirmation names, opened
+    /// by a full administrator; and it carries the layer's file only while every protected cave the layer
+    /// may draw is one that confirmation names.
+    /// </summary>
+    [Fact]
+    public async Task A_visitor_is_given_its_file_only_by_a_share_that_names_every_protected_cave_it_may_draw()
+    {
+        await BindAsync();
+        var release = await ReleaseAsync(linkId, Hidden, [openCave, hiddenCave],
+            also: new MadeUpOutput("main", "notes", "none", "invented notes"u8.ToArray(), "notes.txt"));
+        await world.DbAsync(db => ReleaseBuildTestData.BuildOfAsync(db, release));
+        await PublishAsync(linkId, 1);
+        var layer = (await LayerAsync(linkId)).Id;
+        using var visitor = world.Anonymous;
+        (await visitor.GetAsync($"/api/v1/geofiles/{layer}")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await visitor.GetAsync($"/api/v1/map/geofiles/{layer}/features?bbox={WorldBbox}")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+
+        Dictionary<string, object?> Request(Guid[]? named) => new()
+        {
+            ["title"] = "Invented share",
+            ["items"] = new object[] { new { target = "main", output = Hidden }, new { target = "main", output = "notes" } },
+            ["understood"] = true,
+            ["checked"] = true,
+            ["coveredCaves"] = new[] { openCave, hiddenCave },
+            ["protectedCaves"] = named,
+        };
+        var shares = $"/api/v1/pipeline-projects/{linkId}/shares";
+        (await world["publisher"].Client.PostAsJsonAsync(shares, Request(null))).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        var made = await world["publisher"].Client.PostAsJsonAsync(shares, Request([hiddenCave]));
+        made.StatusCode.ShouldBe(HttpStatusCode.Created, await made.Content.ReadAsStringAsync());
+        var share = await made.Content.ReadFromJsonAsync<JsonElement>();
+        var address = share.GetProperty("address").GetString().ShouldNotBeNull();
+        var page = $"/api/v1/public/builds/{address[(address.LastIndexOf('/') + 1)..]}";
+        (await visitor.GetAsync(page)).StatusCode.ShouldBe(HttpStatusCode.NotFound, "no administrator opened it");
+        (await ShareOpening.OpenAsync(world["admin"].Client, share.GetProperty("id").GetGuid())).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var served = await visitor.GetAsync($"{page}/files/main-{Hidden}");
+        served.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await served.Content.ReadAsStringAsync()).ShouldContain(DrawnAt);
+        (await visitor.GetStringAsync(page)).ShouldNotContain(layer.ToString());
+
+        // The layer came to draw a protected cave nobody confirmed: its file goes, the rest of the share stays.
+        var other = await world.CreateCaveAsync(locationProtected: true);
+        await LetInAsync(other);
+        await world.DbAsync(db => db.Geofiles.Where(g => g.Id == layer)
+            .ExecuteUpdateAsync(s => s.SetProperty(g => g.BuildCaves, new[] { openCave, hiddenCave, other })));
+        (await visitor.GetAsync($"{page}/files/main-{Hidden}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await visitor.GetAsync($"{page}/files/main-notes")).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    // ---- set-up and reading -------------------------------------------------------------------------
+
+    /// <summary>The rules of a protected cave: who may place it, beside its owner.</summary>
+    private Task LetInAsync(Guid cave, params string[] accounts) => world.GrantOnCaveAsync(
+        cave, [.. (accounts.Length == 0 ? ["publisher", "placer"] : accounts).Select(a => (world[a].Id, Places, "allow"))]);
+
+    private async Task<Guid> LinkAsync(Guid cave)
+    {
+        var link = (await world.LinkAsync(cave, world.Repository().Url)).GetProperty("id").GetGuid();
+        await world.GrantOnLinkAsync(link, (world["publisher"].Id, "read, share"));
+        return link;
+    }
+
+    private Task BindAsync() => world.DbAsync(db => PublishingTestData.BindAsync(db, linkId, "south", hiddenCave, world["owner"].Id));
+
+    private Task UnbindAsync() => world.DbAsync(db => db.PipelineProjectTargets.Where(t => t.PipelineProjectId == linkId).ExecuteDeleteAsync());
+
+    private Task ProtectAsync(Guid cave, bool on) => world.DbAsync(db => db.Features.Where(f => f.Id == cave)
+        .ExecuteUpdateAsync(s => s.SetProperty(f => f.LocationProtected, on).SetProperty(f => f.IsProtectedEffective, on)));
+
+    private static byte[] Kml(string longitude) => Encoding.UTF8.GetBytes($"""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <kml xmlns="http://www.opengis.net/kml/2.2"><Document>
+          <Placemark><name>Invented entrance</name><Point><coordinates>{longitude},45.818765,0</coordinates></Point></Placemark>
+        </Document></kml>
+        """);
+
+    private Task<PipelineRelease> ReleaseAsync(
+        Guid link, string output, Guid[] covered, string longitude = DrawnAt, MadeUpOutput? also = null) =>
+        world.DbAsync(db => PublishingTestData.ReleaseAsync(
+            db,
+            world.Factory.Services.GetRequiredService<PipelineArtefactStore>(),
+            link,
+            [new MadeUpOutput("main", output, "vector-layer", Kml(longitude), $"{output}.kml"), .. also is null ? Array.Empty<MadeUpOutput>() : [also]],
+            covered));
+
+    private async Task<int> AskAsync(Guid link, int release, bool rollback = false)
+    {
+        var asked = await world["publisher"].Client.PostAsJsonAsync(
+            $"/api/v1/pipeline-projects/{link}/publications", new { release, rollback, acknowledge = new[] { PublishPowers.NewVectorLayer } });
+        asked.StatusCode.ShouldBe(HttpStatusCode.Accepted, await asked.Content.ReadAsStringAsync());
+        return (await asked.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("number").GetInt32();
+    }
+
+    private async Task RunPublicationAsync(Guid link, int number)
+    {
+        var jobId = await world.DbAsync(db => db.PipelinePublications.AsNoTracking()
+            .Where(p => p.PipelineProjectId == link && p.Number == number).Select(p => p.JobId).SingleAsync());
+        var (end, failure) = await PublishJob.RunAsync(world.Factory.Services, jobId!.Value);
+        end.ShouldBe(PublishRunEnd.Succeeded, failure?.ToString());
+    }
+
+    private async Task PublishAsync(Guid link, int release, bool rollback = false)
+    {
+        await RunPublicationAsync(link, await AskAsync(link, release, rollback));
+        await ImportAsync();
+    }
+
+    /// <summary>Puts the published files' rows into their layers, as the queue would.</summary>
+    private async Task ImportAsync()
+    {
+        foreach (var jobId in await world.DbAsync(db => db.ProcessingJobs.AsNoTracking()
+                     .Where(j => j.Kind == ProcessingJobKinds.GeofileImport && j.Status == ProcessingJobStatus.Queued)
+                     .OrderBy(j => j.Id).Select(j => j.Id).ToListAsync()))
+        {
+            (await QueuedJob.RunAsync(world.Factory.Services, jobId)).Status.ShouldBe(ProcessingJobStatus.Succeeded);
+        }
+    }
+
+    private Task<Geofile> LayerAsync(Guid link) => world.DbAsync(async db =>
+    {
+        var id = await db.PipelineSlots.Where(s => s.PipelineProjectId == link && s.GeofileId != null).Select(s => s.GeofileId!.Value).SingleAsync();
+        return await db.Geofiles.AsNoTracking().SingleAsync(g => g.Id == id);
+    });
+
+    private async Task<Guid> HiddenLayerAsync()
+    {
+        await BindAsync();
+        await ReleaseAsync(linkId, Hidden, [openCave, hiddenCave]);
+        await PublishAsync(linkId, 1);
+        return (await LayerAsync(linkId)).Id;
+    }
+
+    private async Task<(Guid Hidden, Guid Plain)> BothLayersAsync()
+    {
+        var layer = await HiddenLayerAsync();
+        await ReleaseAsync(otherLink, Open, [openCave], longitude: "25.671237");
+        await PublishAsync(otherLink, 1);
+        return (layer, (await LayerAsync(otherLink)).Id);
+    }
+
+    private Task<(Guid Document, Guid File)> KeptInAsync(Guid layer) => world.DbAsync(async db =>
+    {
+        var file = await db.Geofiles.Where(g => g.Id == layer).Select(g => g.FileId).SingleAsync();
+        var version = await db.StoredFiles.Where(f => f.Id == file).Select(f => f.DocumentVersionId).SingleAsync();
+        return (await db.DocumentVersions.Where(v => v.Id == version).Select(v => v.DocumentId).SingleAsync(), file);
+    });
+
+    private async Task<HttpStatusCode> StatusAsync(string account, Guid layer) =>
+        (await world[account].Client.GetAsync($"/api/v1/geofiles/{layer}")).StatusCode;
+
+    private async Task ShutOutAsync(Guid layer)
+    {
+        foreach (var account in ShutOut)
+        {
+            (await StatusAsync(account, layer)).ShouldBe(HttpStatusCode.NotFound, account);
+            var list = await world[account].Client.GetStringAsync("/api/v1/geofiles?pageSize=100");
+            list.ShouldNotContain(layer.ToString(), customMessage: account);
+        }
+    }
+
+    private async Task ShownToThemAloneAsync(Guid layer)
+    {
+        await ShutOutAsync(layer);
+        foreach (var account in LetIn)
+        {
+            (await StatusAsync(account, layer)).ShouldBe(HttpStatusCode.OK, account);
+        }
+    }
+
+    private bool Tells(string body) =>
+        body.Contains(Hidden, StringComparison.OrdinalIgnoreCase) || body.Contains(DrawnAt, StringComparison.Ordinal);
+
+    private static string? CodeOf(string body)
+    {
+        try
+        {
+            return JsonDocument.Parse(body).RootElement.TryGetProperty("code", out var code) ? code.GetString() : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private FilterQueryRequest Filter() => new(
+        new FilterDocument
+        {
+            Scope = [new WorldScope(GeofileFilterWorld.Key, new ConditionNode(CommonFilterFields.Name, FilterOp.Contains, [new TextValue(tag)]))],
+        },
+        PageSize: 100);
+
+    private async Task<int> TotalAsync(HttpClient client) =>
+        (await client.GetFromJsonAsync<JsonElement>($"/api/v1/geofiles?search={tag}&pageSize=1")).GetProperty("total").GetInt32();
+
+    private static async Task<int> CountedAsync(HttpClient client) =>
+        (await client.GetFromJsonAsync<JsonElement>("/api/v1/dashboard/summary")).GetProperty("counts").GetProperty("geofiles").GetInt32();
+
+    private Task<long> NoticeAsync(string account, Guid layer) => world.DbAsync(async db =>
+    {
+        var recipient = world[account].Id;
+        NotificationQueue.Enqueue(
+            db, recipient, NotificationCategory.JobCompleted, MessageTemplateCatalog.NotifyJobCompleted,
+            new Dictionary<string, string>(), NotificationTargetKind.Geofile, layer);
+        await db.SaveChangesAsync();
+        return await db.Notifications.Where(n => n.RecipientUserId == recipient && n.TargetId == layer).Select(n => n.Id).SingleAsync();
+    });
+
+    private async Task<Guid> ReslinkAsync(params Guid[] layers)
+    {
+        var made = await world["publisher"].Client.PostAsJsonAsync("/api/v1/reslinks", new
+        {
+            relationTypeId = (long?)null,
+            description = (string?)null,
+            members = layers.Select((id, i) => new
+            {
+                targetType = "geofile", targetId = id, isMain = false, sortOrder = i, note = (string?)null,
+                anchorKind = "whole", anchor = (object?)null, anchorFileId = (Guid?)null,
+            }),
+        });
+        made.StatusCode.ShouldBe(HttpStatusCode.Created, await made.Content.ReadAsStringAsync());
+        return (await made.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+    }
+
+    /// <summary>A view of the map with both layers switched on, shared by a link; answers its token.</summary>
+    private async Task<string> ViewAsync(params Guid[] layers)
+    {
+        var made = await world["publisher"].Client.PostAsJsonAsync("/api/v1/map-views", new
+        {
+            name = $"Invented view {tag}",
+            config = new { geofileIds = layers },
+            visibility = "private",
+        });
+        made.StatusCode.ShouldBe(HttpStatusCode.Created, await made.Content.ReadAsStringAsync());
+        var id = (await made.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var shared = await world["publisher"].Client.PostAsJsonAsync($"/api/v1/map-views/{id}/share", new { });
+        shared.StatusCode.ShouldBe(HttpStatusCode.OK, await shared.Content.ReadAsStringAsync());
+        return (await shared.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("shareToken").GetString().ShouldNotBeNull();
+    }
+
+    /// <summary>A well-formed request of the staged import, with the options the review itself starts from.</summary>
+    private async Task<object> StagedPreviewAsync(Guid layer)
+    {
+        var session = await world["publisher"].Client.GetFromJsonAsync<JsonElement>($"/api/v1/geofiles/{layer}/import/session");
+        return new { options = session.GetProperty("options"), page = 1, pageSize = 10 };
+    }
+
+    /// <summary>Every address of the application read with GET, its parameters filled with the layer and what belongs to it.</summary>
+    private List<string> Addresses(Guid layer, Guid document, Guid file)
+    {
+        var query = $"?bbox={WorldBbox}&search={tag}&q={tag}&query={tag}&name={tag}&format=geojson&pageSize=100&limit=100"
+            + $"&kind=vector-layer&id={layer}&entityType=geofile&entityId={layer}&targetType=geofile&targetId={layer}&type=geofile&caveId={openCave}&zoom=12";
+        return
+        [
+            .. world.Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
+                .Where(e => e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods.Contains("GET") ?? false)
+                .Select(e => "/" + (e.RoutePattern.RawText ?? string.Empty).Trim('/'))
+                .Where(p => p.StartsWith("/api/v1/", StringComparison.Ordinal))
+                .Distinct()
+                .Order(StringComparer.Ordinal)
+                .Select(p =>
+                {
+                    var segments = p.Split('/');
+                    return string.Join('/', segments.Select((s, i) => s.Contains('{') ? Value(segments[i - 1], s) : s)) + query;
+                }),
+        ];
+
+        string Value(string before, string parameter) => (before, parameter) switch
+        {
+            ("documents" or "photos" or "annotated-texts", _) => document.ToString(),
+            ("files", _) => file.ToString(),
+            ("caves" or "features", _) => openCave.ToString(),
+            ("pipeline-projects", _) => linkId.ToString(),
+            ("objects", _) => "geofile",
+            ("latest" or "outputs", _) => Hidden,
+            (_, _) when parameter.Contains(":int", StringComparison.Ordinal) || parameter.Contains(":long", StringComparison.Ordinal) => "1",
+            _ => layer.ToString(),
+        };
+    }
+}

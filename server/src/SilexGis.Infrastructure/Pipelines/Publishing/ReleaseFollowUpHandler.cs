@@ -196,8 +196,7 @@ public sealed class ReleaseFollowUpHandler(
         }
 
         var publisher = await AccessContextResolver.ResolveAsync(db, publisherId, ct);
-        var covered = await PipelineCaves.OfPublicationAsync(db, project, release, newer, ct);
-        var facts = await factsReader.ReadAsync(project, read.Manifest, newer, covered, publisher, automatic: true, forUpdate: false, ct);
+        var facts = await factsReader.ReadAsync(project, read.Manifest, newer, publisher, automatic: true, forUpdate: false, ct);
         var agreed = project.AutoPublishPowers.ToHashSet(StringComparer.Ordinal);
         var plan = PublishPlanner.Plan(read.Manifest, facts, new PublishAsk(newer, Rollback: false, agreed, read.CaveRecord));
         if (plan.Refusal is { } refusal)

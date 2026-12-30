@@ -224,7 +224,7 @@ public sealed class PipelineSlotModelTests(PostgresFixture postgres) : IAsyncLif
         var cave = await db.Features.SingleAsync(f => f.Id == caveId);
         var version = await db.SurveyUploads.SingleAsync(u => u.Id == versionId);
         var publisher = await AccessContextResolver.ResolveAsync(db, kit.OwnerId);
-        await writer.TendAsync(slot, cave, version, publisher, CancellationToken.None);
+        await writer.TendAsync(slot, cave, [cave.Id], version, publisher, CancellationToken.None);
         await db.SaveChangesAsync();
     }
 }

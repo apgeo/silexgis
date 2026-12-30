@@ -173,7 +173,7 @@ public sealed class SlotWriterHarness(IServiceProvider services)
             SlotNotes? notes = null;
             if (slot is not null)
             {
-                notes = await writer.TendAsync(slot, cave, version, publisher, ct);
+                notes = await writer.TendAsync(slot, cave, [.. release.CoveredCaves.Union(publication.CoveredCaves)], version, publisher, ct);
                 if (written is not null)
                 {
                     slot.LastReleaseId = release.Id;

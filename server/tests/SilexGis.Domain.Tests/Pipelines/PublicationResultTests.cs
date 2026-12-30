@@ -50,7 +50,7 @@ public class PublicationResultTests
                 Done("lox", PipelineSlotRole.Model, PublishActionKind.Create, written: true),
                 Done("sheet", PipelineSlotRole.Document, PublishActionKind.Unchanged),
                 Done("sheet", PipelineSlotRole.MapSheet, PublishActionKind.Withheld, PublishCodes.EntityBusy),
-                Done("outline", PipelineSlotRole.VectorLayer, PublishActionKind.Withheld, PublishCodes.CaveProtected),
+                Done("outline", PipelineSlotRole.VectorLayer, PublishActionKind.Withheld, PublishCodes.NotGeoreferenced),
                 Done("extended", PipelineSlotRole.Document, PublishActionKind.Withheld, PublishCodes.OutputMissing),
             ],
             [
@@ -108,7 +108,7 @@ public class PublicationResultTests
 
         result.Actions.Count(a => a.Outcome == "withheld").ShouldBe(3);
         rows.Count(r => r.Outcome == PipelinePublishOutcome.Withheld).ShouldBe(3);
-        result.Actions.Single(a => a.Output == "outline").Code.ShouldBe(PublishCodes.CaveProtected);
+        result.Actions.Single(a => a.Output == "outline").Code.ShouldBe(PublishCodes.NotGeoreferenced);
     }
 
     [Fact]

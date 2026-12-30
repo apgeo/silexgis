@@ -45,16 +45,13 @@ public sealed class PublishFactsReader(
 
     /// <summary>
     /// The facts for a publication of <paramref name="release"/> covering <paramref name="targets"/>
-    /// by <paramref name="publisher"/>, held to the caves <paramref name="covered"/> — the release's
-    /// and the publication's lists, or, before there is a publication, what its list would be. With
-    /// <paramref name="forUpdate"/> each slot's thing is locked for the rest of the caller's
-    /// transaction as it is read.
+    /// by <paramref name="publisher"/>. With <paramref name="forUpdate"/> each slot's thing is locked
+    /// for the rest of the caller's transaction as it is read.
     /// </summary>
     public async Task<PublishFacts> ReadAsync(
         PipelineProject project,
         ReleaseManifest release,
         IReadOnlyList<string> targets,
-        IReadOnlyCollection<Guid> covered,
         AccessContext publisher,
         bool automatic,
         bool forUpdate,
@@ -62,7 +59,6 @@ public sealed class PublishFactsReader(
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(release);
-        ArgumentNullException.ThrowIfNull(covered);
 
         var live = await PipelinePublications.LiveAsync(db, project.Id, ct);
         var liveSlots = await db.PipelineSlots.AsNoTracking()
@@ -136,15 +132,12 @@ public sealed class PublishFactsReader(
             && await db.Features.AsNoTracking().FirstOrDefaultAsync(f => f.Id == project.CaveFeatureId && f.Kind == FeatureKind.Cave, ct) is { } linkCave
             && (await access.DecideAsync(publisher, AccessAction.Write, linkCave, ct)).Allowed;
 
-        // Read as the layer writer reads it, so the plan withholds what the writer would refuse.
-        var protectedCovered = await VectorLayerSlotWriter.ProtectedAsync(db, protection, covered, ct);
         return new PublishFacts(
             targetFacts,
             powers,
             slots,
             new PublishSettings(PlacementByBboxBuilt, automatic, publishedAutomatically),
             archiveCaveWritable,
-            protectedCovered,
             LayerFileProblems(release, targets));
     }
 

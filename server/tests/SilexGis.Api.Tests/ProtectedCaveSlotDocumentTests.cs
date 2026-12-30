@@ -198,7 +198,7 @@ public sealed class ProtectedCaveSlotDocumentTests(PostgresFixture postgres) : I
         var cave = await db.Features.SingleAsync(f => f.Id == caveId);
         var publisher = await AccessContextResolver.ResolveAsync(db, kit.OwnerId);
         await using var transaction = await db.Database.BeginTransactionAsync();
-        var notes = await writer.TendAsync(slot, cave, null, publisher, CancellationToken.None);
+        var notes = await writer.TendAsync(slot, cave, [cave.Id], null, publisher, CancellationToken.None);
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         return notes;

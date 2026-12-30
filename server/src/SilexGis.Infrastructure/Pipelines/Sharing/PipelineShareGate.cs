@@ -724,6 +724,11 @@ public sealed class PipelineShareGate(
             return false;
         }
 
+        if (slot.Role == PipelineSlotRole.VectorLayer)
+        {
+            return facts.EntityId is { } layerId && await ShowsLayerAsync(layerId, confirmation, ct);
+        }
+
         if (slot.Role != PipelineSlotRole.MapSheet)
         {
             return true;
@@ -744,5 +749,26 @@ public sealed class PipelineShareGate(
         return confirmation.Holder is { } holder
             && await GeoreferencedMapReads.FindAsync(db, protection, holder, mapId, tracked: false, ct) is { CaveFeatureId: { } cave }
             && confirmation.Caves.Contains(cave);
+    }
+
+    /// <summary>
+    /// A layer is answered as a sheet is, through its own reader, for every cave it may draw: as nobody may
+    /// be shown it, or, when the confirmation named each of them that is protected, as the person who gave it may.
+    /// </summary>
+    private async Task<bool> ShowsLayerAsync(Guid layerId, ShareConfirmation confirmation, CancellationToken ct)
+    {
+        if (await GeofileReads.FindAsync(db, protection, null, layerId, tracked: false, ct) is not null)
+        {
+            return true;
+        }
+
+        if (confirmation.Holder is not { } holder
+            || await GeofileReads.FindAsync(db, protection, holder, layerId, tracked: false, ct) is null)
+        {
+            return false;
+        }
+
+        var caves = (await GeofileReads.CavesOfAsync(db, [layerId], ct)).Values.SelectMany(c => c).Distinct().ToList();
+        return (await VectorLayerSlotWriter.ProtectedAsync(db, protection, caves, ct)).All(confirmation.Caves.Contains);
     }
 }

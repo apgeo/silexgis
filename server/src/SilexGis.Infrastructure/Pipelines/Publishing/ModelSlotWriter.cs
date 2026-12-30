@@ -104,7 +104,7 @@ public sealed class ModelSlotWriter(SilexGisDbContext db, DocumentWriteService d
     /// version, and a publication that changed only one of them must not part them.
     /// </summary>
     public async Task<SlotNotes> TendAsync(
-        PipelineSlot slot, Feature cave, SurveyUpload? version, AccessContext publisher, CancellationToken ct)
+        PipelineSlot slot, Feature cave, IReadOnlyCollection<Guid> coveredCaves, SurveyUpload? version, AccessContext publisher, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(slot);
         if (version is null || slot.SurveyModelId is not { } id

@@ -152,6 +152,11 @@ public sealed record PowerAskedDto(string Name, string? TakenFrom, string? Repos
 /// documents, where every reader of the cave would see it; the people allowed to see where the cave
 /// is reach it through the repository.
 /// </param>
+/// <param name="OnlyForPlacers">
+/// A vector layer that may draw a cave whose location is protected: whatever audience it is given, only
+/// people allowed to see exactly where every cave of the repository is are shown it. For everybody else
+/// it does not exist.
+/// </param>
 public sealed record PublishActionDto(
     string TargetId,
     Guid? CaveId,
@@ -166,7 +171,8 @@ public sealed record PublishActionDto(
     SlotNotesDto? Notes,
     int? StationLinksLost,
     bool? ReadingFailed,
-    bool NotOnCaveDocuments = false);
+    bool NotOnCaveDocuments = false,
+    bool OnlyForPlacers = false);
 
 /// <summary>What tending a thing of the cave did: narrowed to the cave's audience, detached, attached elsewhere, its tie restored, its version adopted.</summary>
 public sealed record SlotNotesDto(bool Narrowed, bool Detached, int AttachedElsewhere, bool TieRestored, Guid? AdoptedFromVersion);

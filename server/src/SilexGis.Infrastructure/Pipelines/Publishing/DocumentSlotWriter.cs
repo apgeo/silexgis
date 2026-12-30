@@ -87,7 +87,7 @@ public sealed class DocumentSlotWriter(SilexGisDbContext db, CaveDocumentMaker m
     }
 
     public async Task<SlotNotes> TendAsync(
-        PipelineSlot slot, Feature cave, SurveyUpload? version, AccessContext publisher, CancellationToken ct)
+        PipelineSlot slot, Feature cave, IReadOnlyCollection<Guid> coveredCaves, SurveyUpload? version, AccessContext publisher, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(slot);
         ArgumentNullException.ThrowIfNull(cave);

@@ -75,7 +75,7 @@ public sealed class MapSheetSlotWriter(SilexGisDbContext db, GeoreferencedMapSou
     }
 
     public async Task<SlotNotes> TendAsync(
-        PipelineSlot slot, Feature cave, SurveyUpload? version, AccessContext publisher, CancellationToken ct)
+        PipelineSlot slot, Feature cave, IReadOnlyCollection<Guid> coveredCaves, SurveyUpload? version, AccessContext publisher, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(slot);
         ArgumentNullException.ThrowIfNull(cave);

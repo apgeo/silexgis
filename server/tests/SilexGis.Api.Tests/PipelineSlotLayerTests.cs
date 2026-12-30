@@ -25,9 +25,9 @@ namespace SilexGis.Api.Tests;
 /// A repository's KML written into a vector layer of the cave, through the layer's writer called as a
 /// publication calls it: the layer made at the first publication — tied to the cave, the publisher's,
 /// never shown to visitors — and read again in place from the next file; the tie set again when it was
-/// cleared; a file put there by hand seen as a change; and no layer written of a cave whose location is
-/// protected, of a survey with no coordinate system, by a publisher who may not make one, or while the
-/// layer is still being read.
+/// cleared; a file put there by hand seen as a change; a layer that may draw a cave whose location is
+/// protected shown only to people who may place it; and no layer written of a survey with no coordinate
+/// system, by a publisher who may not make one, or while the layer is still being read.
 /// </summary>
 public sealed class PipelineSlotLayerTests : IAsyncLifetime, IDisposable, IClassFixture<PostgresFixture>
 {
@@ -157,16 +157,19 @@ public sealed class PipelineSlotLayerTests : IAsyncLifetime, IDisposable, IClass
     }
 
     [Fact]
-    public async Task No_shapefile_layer_is_made_of_a_cave_whose_location_is_protected()
+    public async Task A_shapefile_layer_of_a_cave_whose_location_is_protected_is_shown_only_to_who_may_place_it()
     {
         var (caveId, projectId) = await LinkAsync("authenticated", locationProtected: true);
         var archive = MadeUpShapefile.Zip([("Invented hall", 400_000, 5_000_000)], epsg: 32635);
 
-        var refused = await PublishAsync(
+        var made = await PublishAsync(
             await ReleaseAsync(projectId, caveId, archive, "files/outline/plan.shp.zip"), caveId, publisherId, slot: null, PublishActionKind.Create);
 
-        refused.Refused.ShouldBe(PublishCodes.CaveProtected);
-        (await CountAsync<Geofile>(g => g.CaveFeatureId == caveId)).ShouldBe(0);
+        made.Refused.ShouldBeNull();
+        var layer = await WaitAsync(made.Written!.EntityId);
+        layer.CaveFeatureId.ShouldBe(caveId);
+        layer.Visibility.ShouldBe(Visibility.Authenticated);
+        await ShownToPlacersOnlyAsync(layer.Id);
     }
 
     [Fact]
@@ -330,55 +333,78 @@ public sealed class PipelineSlotLayerTests : IAsyncLifetime, IDisposable, IClass
 
     /// <summary>The position of a cave somebody removed for good is still its position, and nobody can say who may know it.</summary>
     [Fact]
-    public async Task No_layer_is_made_from_a_repository_that_also_covers_a_cave_that_is_gone()
+    public async Task A_layer_of_a_repository_that_also_covers_a_cave_that_is_gone_is_shown_to_nobody_but_an_administrator()
     {
         var (caveId, projectId) = await LinkAsync("authenticated");
+        var gone = Guid.NewGuid();
 
-        var refused = await PublishAsync(
-            await ReleaseAsync(projectId, caveId, FirstKml, covered: [caveId, Guid.NewGuid()]), caveId, publisherId, slot: null, PublishActionKind.Create);
+        var made = await PublishAsync(
+            await ReleaseAsync(projectId, caveId, FirstKml, covered: [caveId, gone]), caveId, publisherId, slot: null, PublishActionKind.Create);
 
-        refused.Refused.ShouldBe(PublishCodes.CoveredCaveProtected);
-        (await CountAsync<Geofile>(g => g.CaveFeatureId == caveId)).ShouldBe(0);
+        made.Refused.ShouldBeNull();
+        var layer = await WaitAsync(made.Written!.EntityId);
+        layer.BuildCaves.ShouldNotBeNull().ShouldBe([caveId, gone], ignoreOrder: true);
+        (await reader.GetAsync($"/api/v1/geofiles/{layer.Id}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await publisher.GetAsync($"/api/v1/geofiles/{layer.Id}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
     [Fact]
-    public async Task No_layer_is_made_of_a_cave_whose_location_is_protected()
+    public async Task A_layer_of_a_cave_whose_location_is_protected_is_tied_as_it_is_made_and_shown_only_to_who_may_place_it()
     {
         var (caveId, projectId) = await LinkAsync("authenticated", locationProtected: true);
 
-        var refused = await PublishAsync(await ReleaseAsync(projectId, caveId, FirstKml), caveId, publisherId, slot: null, PublishActionKind.Create);
-        refused.Refused.ShouldBe(PublishCodes.CaveProtected);
-        refused.Written.ShouldBeNull();
-        refused.Slot.ShouldBeNull();
-        (await CountAsync<Geofile>(g => g.CaveFeatureId == caveId)).ShouldBe(0);
+        var made = await PublishAsync(await ReleaseAsync(projectId, caveId, FirstKml), caveId, publisherId, slot: null, PublishActionKind.Create);
+        made.Refused.ShouldBeNull();
+        made.Notes!.TieRestored.ShouldBeFalse("the layer is tied when it is made, not afterwards");
+        var layer = await WaitAsync(made.Written!.EntityId);
+        layer.CaveFeatureId.ShouldBe(caveId);
+        layer.BuildCaves.ShouldBe([caveId]);
+        await ShownToPlacersOnlyAsync(layer.Id);
+
+        // Replaced by the next publication, it is still shown to them alone.
+        var replaced = await PublishAsync(await ReleaseAsync(projectId, caveId, SecondKml), caveId, publisherId, made.Slot, PublishActionKind.Update);
+        replaced.Refused.ShouldBeNull();
+        await WaitAsync(layer.Id);
+        await ShownToPlacersOnlyAsync(layer.Id);
     }
 
     /// <summary>
     /// A repository that covers a protected cave besides the target's own may draw that cave into the
-    /// target's file — a configuration's own export of the whole system does — and the writer cannot
-    /// tell from the file. So no layer is written from it, whichever cave the target is bound to.
+    /// target's file — a configuration's own export of the whole system does — and nobody can tell from
+    /// the file. So the layer is judged by every cave covered, whichever one the target is bound to; and
+    /// it keeps them, since the earlier files of the layer draw what they drew.
     /// </summary>
     [Fact]
-    public async Task No_layer_is_made_from_a_repository_that_also_covers_a_protected_cave()
+    public async Task A_layer_of_a_repository_that_also_covers_a_protected_cave_is_judged_by_that_cave_too()
     {
         var (caveId, projectId) = await LinkAsync("authenticated");
         var neighbour = await CaveAsync("authenticated", locationProtected: true);
 
-        var refused = await PublishAsync(
+        var made = await PublishAsync(
             await ReleaseAsync(projectId, caveId, FirstKml, covered: [caveId, neighbour]), caveId, publisherId, slot: null, PublishActionKind.Create);
-        refused.Refused.ShouldBe(PublishCodes.CoveredCaveProtected);
-        refused.Written.ShouldBeNull();
-        (await CountAsync<Geofile>(g => g.CaveFeatureId == caveId)).ShouldBe(0);
-
-        // The same repository without the protected cave makes the layer.
-        var made = await PublishAsync(await ReleaseAsync(projectId, caveId, FirstKml), caveId, publisherId, slot: null, PublishActionKind.Create);
         made.Refused.ShouldBeNull();
-        await WaitAsync(made.Written!.EntityId);
+        var layer = await WaitAsync(made.Written!.EntityId);
+        layer.CaveFeatureId.ShouldBe(caveId);
+        layer.BuildCaves.ShouldNotBeNull().ShouldBe([caveId, neighbour], ignoreOrder: true);
+        await ShownToPlacersOnlyAsync(layer.Id);
+
+        // The next file covers the open cave alone; the layer still answers for both.
+        var next = await PublishAsync(await ReleaseAsync(projectId, caveId, SecondKml), caveId, publisherId, made.Slot, PublishActionKind.Update);
+        next.Refused.ShouldBeNull();
+        (await WaitAsync(layer.Id)).BuildCaves.ShouldNotBeNull().ShouldContain(neighbour);
+        await ShownToPlacersOnlyAsync(layer.Id);
+
+        // The same repository without the protected cave makes a layer everybody it is open to is shown.
+        var (openCave, openProject) = await LinkAsync("authenticated");
+        var open = await PublishAsync(await ReleaseAsync(openProject, openCave, FirstKml), openCave, publisherId, slot: null, PublishActionKind.Create);
+        open.Refused.ShouldBeNull();
+        await WaitAsync(open.Written!.EntityId);
+        (await reader.GetAsync($"/api/v1/geofiles/{open.Written.EntityId}")).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     /// <summary>
-    /// The writer's own check reads the cave's protection and its ancestry, not the derived column alone:
-    /// a cave marked protected whose derived flag has not caught up is still a protected cave.
+    /// Whoever reads the layer is asked for the exact position by the derived column of its caves, so no
+    /// layer is written while a cave is marked protected and that column has not caught up.
     /// </summary>
     [Fact]
     public async Task No_layer_is_made_of_a_protected_cave_whose_derived_flag_is_stale()
@@ -388,16 +414,16 @@ public sealed class PipelineSlotLayerTests : IAsyncLifetime, IDisposable, IClass
             .ExecuteUpdateAsync(s => s.SetProperty(f => f.LocationProtected, true).SetProperty(f => f.IsProtectedEffective, false)));
 
         var refused = await PublishAsync(await ReleaseAsync(projectId, caveId, FirstKml), caveId, publisherId, slot: null, PublishActionKind.Create);
-        refused.Refused.ShouldBe(PublishCodes.CaveProtected);
+        refused.Refused.ShouldBe(PublishCodes.ChangedMeanwhile);
         (await CountAsync<Geofile>(g => g.CaveFeatureId == caveId)).ShouldBe(0);
     }
 
     /// <summary>
-    /// A layer made while the cave was open is neither replaced nor removed once the cave is protected:
-    /// it stays as it was, tied to the cave, and from then on is withheld from whoever may not place it.
+    /// A layer made while the cave was open is withheld from the moment the cave is protected, is given
+    /// new files as before, and is shown again once the protection is lifted; nothing on the layer changes.
     /// </summary>
     [Fact]
-    public async Task A_layer_of_a_cave_protected_since_is_left_as_it_was_and_withheld()
+    public async Task A_layer_of_a_cave_protected_since_is_withheld_and_still_replaced_and_shown_again_when_the_protection_ends()
     {
         var (caveId, projectId) = await LinkAsync("authenticated");
         var made = await PublishAsync(await ReleaseAsync(projectId, caveId, FirstKml), caveId, publisherId, slot: null, PublishActionKind.Create);
@@ -405,16 +431,29 @@ public sealed class PipelineSlotLayerTests : IAsyncLifetime, IDisposable, IClass
         var before = await WaitAsync(id);
         (await reader.GetAsync($"/api/v1/geofiles/{id}")).StatusCode.ShouldBe(HttpStatusCode.OK);
 
-        await DbAsync(db => db.Features.Where(f => f.Id == caveId)
-            .ExecuteUpdateAsync(s => s.SetProperty(f => f.LocationProtected, true).SetProperty(f => f.IsProtectedEffective, true)));
+        await ProtectAsync(caveId, true);
+        await ShownToPlacersOnlyAsync(id);
 
-        var refused = await PublishAsync(await ReleaseAsync(projectId, caveId, SecondKml), caveId, publisherId, made.Slot, PublishActionKind.Update);
-        refused.Refused.ShouldBe(PublishCodes.CaveProtected);
-        var after = await LayerAsync(id);
-        after.FileId.ShouldBe(before.FileId);
+        var replaced = await PublishAsync(await ReleaseAsync(projectId, caveId, SecondKml), caveId, publisherId, made.Slot, PublishActionKind.Update);
+        replaced.Refused.ShouldBeNull();
+        var after = await WaitAsync(id);
+        after.FileId.ShouldNotBe(before.FileId);
         after.CaveFeatureId.ShouldBe(caveId);
-        (await reader.GetAsync($"/api/v1/geofiles/{id}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
-        (await publisher.GetAsync($"/api/v1/geofiles/{id}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        after.Visibility.ShouldBe(before.Visibility);
+        await ShownToPlacersOnlyAsync(id);
+
+        await ProtectAsync(caveId, false);
+        (await reader.GetAsync($"/api/v1/geofiles/{id}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    private Task ProtectAsync(Guid caveId, bool on) => DbAsync(db => db.Features.Where(f => f.Id == caveId)
+        .ExecuteUpdateAsync(s => s.SetProperty(f => f.LocationProtected, on).SetProperty(f => f.IsProtectedEffective, on)));
+
+    /// <summary>The publisher places every cave of these tests; the reader is one of the layer's audience and places no protected one.</summary>
+    private async Task ShownToPlacersOnlyAsync(Guid layerId)
+    {
+        (await publisher.GetAsync($"/api/v1/geofiles/{layerId}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await reader.GetAsync($"/api/v1/geofiles/{layerId}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
     /// <summary>Without a coordinate system Therion writes metres where a KML holds degrees: no layer is made of that.</summary>

@@ -105,7 +105,7 @@ public sealed class PublishApply(
 
         var publisher = await AccessContextResolver.ResolveAsync(db, publisherId, ct);
         var facts = await factsReader.ReadAsync(
-            project, read.Manifest, publication.Targets, [.. release.CoveredCaves.Union(publication.CoveredCaves)], publisher, automatic, forUpdate: true, ct);
+            project, read.Manifest, publication.Targets, publisher, automatic, forUpdate: true, ct);
         var ask = new PublishAsk(
             publication.Targets,
             publication.Kind == PipelinePublicationKind.Rollback,
@@ -235,6 +235,8 @@ public sealed class PublishApply(
             made.Remove(caveId);
         }
 
+        Guid[] covered = [.. release.CoveredCaves.Union(publication.CoveredCaves)];
+
         // Whatever each action's outcome, what must hold of every thing the targets' slots name.
         foreach (var slot in slots.Where(s => publication.Targets.Contains(s.TargetId, StringComparer.Ordinal) && caves.ContainsKey(s.CaveFeatureId)))
         {
@@ -243,7 +245,8 @@ public sealed class PublishApply(
                 continue;
             }
 
-            var notes = await writer.TendAsync(slot, caves[slot.CaveFeatureId], made.GetValueOrDefault(slot.CaveFeatureId)?.Version, publisher, ct);
+            var notes = await writer.TendAsync(
+                slot, caves[slot.CaveFeatureId], covered, made.GetValueOrDefault(slot.CaveFeatureId)?.Version, publisher, ct);
             var at = applied.FindIndex(a => a.Action.SlotId == slot.Id);
             if (at >= 0)
             {

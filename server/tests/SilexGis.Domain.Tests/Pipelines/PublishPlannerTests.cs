@@ -49,9 +49,8 @@ public class PublishPlannerTests
         new(SlotId, target, output, role, current is null ? null : Entity, current, last, busy, georeferenced);
 
     private static PublishFacts Facts(IEnumerable<TargetFacts> targets, IEnumerable<SlotFacts>? slots = null,
-        PublisherPowers? powers = null, PublishSettings? settings = null, IReadOnlyCollection<Guid>? protectedCovered = null) =>
-        new([.. targets], powers ?? new PublisherPowers(true, true, true), [.. slots ?? []], settings ?? new PublishSettings(false, false, false),
-            ProtectedCoveredCaves: protectedCovered);
+        PublisherPowers? powers = null, PublishSettings? settings = null) =>
+        new([.. targets], powers ?? new PublisherPowers(true, true, true), [.. slots ?? []], settings ?? new PublishSettings(false, false, false));
 
     private static PublishAsk Ask(IReadOnlyList<string>? targets = null, bool rollback = false, IReadOnlySet<string>? agreed = null,
         Dictionary<string, CaveRecordAsk>? record = null, IReadOnlySet<StagedFor>? staged = null) =>
@@ -269,50 +268,21 @@ public class PublishPlannerTests
             .Kind.ShouldBe(PublishActionKind.Update);
     }
 
-    [Fact]
-    public void No_vector_layer_is_made_of_a_protected_cave()
-    {
-        var withheld = Single(PublishPlanner.Plan(
-            Release(1, Output("main", "outline", "vector-layer", path: "outline.kml")), Facts([Target(isProtected: true)]), Ask()));
-
-        withheld.Kind.ShouldBe(PublishActionKind.Withheld);
-        withheld.Code.ShouldBe(PublishCodes.CaveProtected);
-    }
-
     /// <summary>
-    /// A target's configuration may draw every cave the repository covers into its own file, so a
-    /// layer is not made of an open cave while the release or the publication also covers a protected
-    /// one — said by the plan, so the preview names it, and not only by the layer writer at the end.
+    /// Who is shown a layer is asked of its caves at each read of it, so a protected cave is no reason
+    /// not to make one: neither by hand nor by automatic publishing.
     /// </summary>
-    [Fact]
-    public void No_vector_layer_is_made_while_the_repository_also_covers_a_protected_cave()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_vector_layer_is_made_of_a_protected_cave_as_of_any_other(bool automatic)
     {
-        var release = Release(1, Output("main", "outline", "vector-layer", path: "outline.kml"), Output("main", "notes", "document"));
+        var made = Single(PublishPlanner.Plan(
+            Release(1, Output("main", "outline", "vector-layer", path: "outline.kml")),
+            Facts([Target(isProtected: true)], settings: new PublishSettings(false, automatic, automatic)), Ask()));
 
-        var plan = PublishPlanner.Plan(release, Facts([Target()], protectedCovered: [OtherCave]), Ask());
-
-        var layer = plan.Actions.Single(a => a.Role == PipelineSlotRole.VectorLayer);
-        layer.Kind.ShouldBe(PublishActionKind.Withheld);
-        layer.Code.ShouldBe(PublishCodes.CoveredCaveProtected);
-        // Only the layer: the target's document is made as ever.
-        plan.Actions.Single(a => a.Role == PipelineSlotRole.Document).Kind.ShouldBe(PublishActionKind.Create);
-        // The fixture: with no protected cave covered, the same layer is made.
-        Single(PublishPlanner.Plan(Release(1, Output("main", "outline", "vector-layer", path: "outline.kml")), Facts([Target()]), Ask()))
-            .Kind.ShouldBe(PublishActionKind.Create);
-    }
-
-    /// <summary>
-    /// The target's own cave among the protected caves covered is the target's cave protected, as the
-    /// layer writer reads it: by the cave's own mark and its ancestry, whatever the derived flag says.
-    /// </summary>
-    [Fact]
-    public void A_target_whose_own_cave_is_among_the_protected_caves_covered_makes_no_vector_layer_of_it()
-    {
-        var withheld = Single(PublishPlanner.Plan(
-            Release(1, Output("main", "outline", "vector-layer", path: "outline.kml")), Facts([Target()], protectedCovered: [Cave]), Ask()));
-
-        withheld.Kind.ShouldBe(PublishActionKind.Withheld);
-        withheld.Code.ShouldBe(PublishCodes.CaveProtected);
+        made.Kind.ShouldBe(PublishActionKind.Create);
+        made.Code.ShouldBeNull();
     }
 
     [Fact]
@@ -565,7 +535,7 @@ public class PublishPlannerTests
             [
                 ("plan", PipelineSlotRole.Document, PublishCodes.CreateForbidden),
                 ("plan", PipelineSlotRole.MapSheet, PublishCodes.NotGeoreferenced),
-                ("outline", PipelineSlotRole.VectorLayer, PublishCodes.CaveProtected),
+                ("outline", PipelineSlotRole.VectorLayer, PublishCodes.NotGeoreferenced),
                 ("lox", PipelineSlotRole.Model, PublishCodes.NotGeoreferenced),
                 ("extended", PipelineSlotRole.Document, PublishCodes.OutputMissing),
             ]);
