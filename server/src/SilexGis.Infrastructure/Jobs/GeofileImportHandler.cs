@@ -17,9 +17,16 @@ namespace SilexGis.Infrastructure.Jobs;
 /// Another file to read it from, already in the file store and named by nothing else until it has been
 /// read; null for an import of the file the geofile holds.
 /// </param>
+/// <param name="RefusedBefore">The hash of the replacement refused last, when this one was asked for after it.</param>
+/// <param name="SourceOptionsBefore">
+/// The source options the geofile's rows were read by, when this import was asked for with others: empty
+/// when there were none, null when they are the same.
+/// </param>
 public sealed record GeofileImportPayload(
     Guid GeofileId,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StoredContent? Replacement = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StoredContent? Replacement = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RefusedBefore = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SourceOptionsBefore = null);
 
 /// <summary>
 /// Materializes an uploaded geofile into geofile_features rows (geometries normalized
@@ -27,9 +34,15 @@ public sealed record GeofileImportPayload(
 /// Re-import is safe: previous rows are replaced.
 /// </summary>
 /// <remarks>
+/// <para>
 /// A replacement is read before anything of the geofile changes. Read whole, it becomes the geofile's
 /// file in the transaction that replaces the rows; not read, the geofile keeps its file, its rows and
 /// its status, says why beside them, and the replacement leaves the file store.
+/// </para>
+/// <para>
+/// Reading the geofile's own file again is as harmless when it fails: a geofile that has rows goes back
+/// to being drawn from them, with the reason beside it. Only one that was never read is left "failed".
+/// </para>
 /// </remarks>
 public sealed class GeofileImportHandler(
     SilexGisDbContext db,
@@ -60,16 +73,19 @@ public sealed class GeofileImportHandler(
 
         if (payload.Replacement is { } replacement)
         {
-            await NotTakenAsync(payload.GeofileId, replacement, AbandonedJob.Reason, ct);
+            await NotTakenAsync(payload, replacement, AbandonedJob.Reason, ct);
             return;
         }
 
-        await db.Geofiles
-            .Where(g => g.Id == payload.GeofileId
-                && (g.ImportStatus == GeofileImportStatus.Importing || g.ImportStatus == GeofileImportStatus.Uploaded))
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(g => g.ImportStatus, GeofileImportStatus.Failed)
-                .SetProperty(g => g.ImportError, AbandonedJob.Reason), ct);
+        var geofile = await db.Geofiles.FirstOrDefaultAsync(
+            g => g.Id == payload.GeofileId
+                && (g.ImportStatus == GeofileImportStatus.Importing || g.ImportStatus == GeofileImportStatus.Uploaded),
+            ct);
+        if (geofile is not null)
+        {
+            NotRead(geofile, payload, AbandonedJob.Reason);
+            await db.SaveChangesAsync(ct);
+        }
     }
 
     public async Task ExecuteAsync(ProcessingJob job, CancellationToken ct)
@@ -78,7 +94,7 @@ public sealed class GeofileImportHandler(
             ?? throw new InvalidOperationException("Empty geofile-import payload.");
         if (payload.Replacement is { } replacement)
         {
-            await ReplaceAsync(job, payload.GeofileId, replacement, ct);
+            await ReplaceAsync(job, payload, replacement, ct);
             return;
         }
 
@@ -112,8 +128,7 @@ public sealed class GeofileImportHandler(
             (geofile.FeatureCount, geofile.Srid, geofile.Bbox) = (count, srid, bbox);
             if (!JobRetry.WillBeRetried(job, e, ct))
             {
-                geofile.ImportStatus = GeofileImportStatus.Failed;
-                geofile.ImportError = ReasonOf(e);
+                NotRead(geofile, payload, ReasonOf(e));
                 await db.SaveChangesAsync(CancellationToken.None);
             }
 
@@ -121,9 +136,31 @@ public sealed class GeofileImportHandler(
         }
     }
 
-    /// <summary>Reads the replacement and, when it could be read, puts it in the geofile's place.</summary>
-    private async Task ReplaceAsync(ProcessingJob job, Guid geofileId, StoredContent replacement, CancellationToken ct)
+    /// <summary>
+    /// The geofile's own file could not be read. One that has rows stays what it was, drawn from them and
+    /// read by the options they were read by; one that has none has failed.
+    /// </summary>
+    private static void NotRead(Geofile geofile, GeofileImportPayload payload, string reason)
     {
+        geofile.ImportError = reason;
+        if (geofile.FeatureCount == 0)
+        {
+            geofile.ImportStatus = GeofileImportStatus.Failed;
+            return;
+        }
+
+        geofile.ImportStatus = GeofileImportStatus.Imported;
+        if (payload.SourceOptionsBefore is { } options)
+        {
+            geofile.SourceOptions = options.Length == 0 ? null : options;
+        }
+    }
+
+    /// <summary>Reads the replacement and, when it could be read, puts it in the geofile's place.</summary>
+    private async Task ReplaceAsync(ProcessingJob job, GeofileImportPayload payload, StoredContent replacement, CancellationToken ct)
+    {
+        var geofileId = payload.GeofileId;
+
         // An attempt whose commit went through without its worker hearing so has done the work already.
         if (await NamedAsync(replacement, ct))
         {
@@ -146,6 +183,19 @@ public sealed class GeofileImportHandler(
                 throw Gone(geofileId);
             }
 
+            // Meanwhile the queue may have given this reading up and refused the file, and another file may
+            // have been asked for, or taken: only the one still awaited takes the place.
+            if (await NamedAsync(replacement, ct))
+            {
+                return;
+            }
+
+            if (!geofile.ReplacementPending || geofile.ReplacementSha256 != replacement.Sha256)
+            {
+                await fileStore.DeleteAsync(replacement.StoragePath, CancellationToken.None);
+                return;
+            }
+
             await sources.TakeAsync(geofile, replacement, job.RequestedBy, ct);
             await PutRowsAsync(geofile, dataset, ct);
             await db.SaveChangesAsync(ct);
@@ -157,7 +207,7 @@ public sealed class GeofileImportHandler(
             db.ChangeTracker.Clear();
             if (!ct.IsCancellationRequested && !JobRetry.WillBeRetried(job, e, ct))
             {
-                await NotTakenAsync(geofileId, replacement, ReasonOf(e), CancellationToken.None);
+                await NotTakenAsync(payload, replacement, ReasonOf(e), CancellationToken.None);
             }
 
             throw;
@@ -166,19 +216,36 @@ public sealed class GeofileImportHandler(
 
     /// <summary>
     /// Says beside the geofile why its replacement was not taken, and removes the file nothing names. The
-    /// geofile itself stays as it is; one that was deleted meanwhile has nothing to say it on.
+    /// geofile itself stays as it is; one that was deleted meanwhile, or awaits another file by now, has
+    /// nothing to say it on.
     /// </summary>
-    private async Task NotTakenAsync(Guid geofileId, StoredContent replacement, string reason, CancellationToken ct)
+    /// <remarks>
+    /// A linked repository knows its own file by the hash of the one refused last (see
+    /// <see cref="PipelineSlot.LastSha256"/>). A file somebody put there by hand and that is refused as
+    /// well changed nothing, so the repository's stays the one named, and the layer is not taken for one
+    /// changed by hand.
+    /// </remarks>
+    private async Task NotTakenAsync(GeofileImportPayload payload, StoredContent replacement, string reason, CancellationToken ct)
     {
         if (await NamedAsync(replacement, ct))
         {
             return;
         }
 
+        var refused = payload.RefusedBefore is { } before
+            && await db.PipelineSlots.AsNoTracking().AnyAsync(s => s.GeofileId == payload.GeofileId && s.LastSha256 == before, ct)
+                ? before
+                : replacement.Sha256;
         await db.Geofiles
-            .Where(g => g.Id == geofileId && g.ReplacementSha256 != null)
-            .ExecuteUpdateAsync(s => s.SetProperty(g => g.ReplacementError, reason), ct);
-        await fileStore.DeleteAsync(replacement.StoragePath, CancellationToken.None);
+            .Where(g => g.Id == payload.GeofileId && g.ReplacementSha256 == replacement.Sha256 && g.ReplacementError == null)
+            .ExecuteUpdateAsync(
+                s => s.SetProperty(g => g.ReplacementError, reason).SetProperty(g => g.ReplacementSha256, refused), ct);
+
+        // Asked again: the update waited for the row, and whoever held it may have taken the file.
+        if (!await NamedAsync(replacement, ct))
+        {
+            await fileStore.DeleteAsync(replacement.StoragePath, CancellationToken.None);
+        }
     }
 
     /// <summary>Whether the replacement has become a file of a document, the only thing that keeps it.</summary>

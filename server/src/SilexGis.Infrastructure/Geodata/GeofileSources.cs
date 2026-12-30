@@ -165,9 +165,10 @@ public sealed class GeofileSources(SilexGisDbContext db, DocumentWriteService do
 
             RequireNamedColumns(geofile, content);
 
+            var refusedBefore = geofile.ReplacementError is null ? null : geofile.ReplacementSha256;
             geofile.ReplacementSha256 = content.Sha256;
             geofile.ReplacementError = null;
-            QueueImport(geofile, by, content);
+            QueueImport(geofile, by, content, refusedBefore);
             await db.SaveChangesAsync(ct);
             if (owned is not null)
             {
@@ -258,11 +259,11 @@ public sealed class GeofileSources(SilexGisDbContext db, DocumentWriteService do
         geofile.ReplacementError = null;
     }
 
-    private void QueueImport(Geofile geofile, Guid? by, StoredContent? replacement = null) =>
+    private void QueueImport(Geofile geofile, Guid? by, StoredContent? replacement = null, string? refusedBefore = null) =>
         db.ProcessingJobs.Add(new ProcessingJob
         {
             Kind = ProcessingJobKinds.GeofileImport,
-            Payload = JsonSerializer.Serialize(new GeofileImportPayload(geofile.Id, replacement), JsonSerializerOptions.Web),
+            Payload = JsonSerializer.Serialize(new GeofileImportPayload(geofile.Id, replacement, refusedBefore), JsonSerializerOptions.Web),
             RequestedBy = by,
         });
 }

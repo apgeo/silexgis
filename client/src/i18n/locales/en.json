@@ -2132,7 +2132,8 @@
     "replacedByRepository": "A repository writes this. The next publication will replace it again.",
     "replacement": {
       "pending": "A new file is being read",
-      "failed": "The new file was not taken"
+      "failed": "The new file was not taken",
+      "reread": "The file could not be read again"
     },
     "replaceLayer": {
       "title": "Replace the layer's file?",

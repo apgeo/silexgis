@@ -2132,7 +2132,8 @@
     "replacedByRepository": "Acesta este scris de un depozit. Următoarea publicare îl va înlocui din nou.",
     "replacement": {
       "pending": "Se citește un fișier nou",
-      "failed": "Fișierul nou nu a fost preluat"
+      "failed": "Fișierul nou nu a fost preluat",
+      "reread": "Fișierul nu a putut fi recitit"
     },
     "replaceLayer": {
       "title": "Înlocuiești fișierul stratului?",

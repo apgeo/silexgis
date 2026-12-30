@@ -33,13 +33,14 @@ public class Geofile : IProtectedEntity, ITimestamped, IAuditable
 
     public GeofileImportStatus ImportStatus { get; set; } = GeofileImportStatus.Uploaded;
 
-    /// <summary>Human-readable reason when <see cref="ImportStatus"/> is Failed.</summary>
+    /// <summary>Human-readable reason the file was not read, the last time it was tried. A geofile that has rows from an earlier reading keeps them and stays Imported.</summary>
     public string? ImportError { get; set; }
 
     /// <summary>
     /// The hash of another file this geofile is to be read from, from the moment it is asked for until
     /// that file has taken the old one's place; it stays when the file was not taken, with
-    /// <see cref="ReplacementError"/> saying why. Everything else on the row is of the file the geofile
+    /// <see cref="ReplacementError"/> saying why. Where a linked repository's file was refused and then
+    /// one put there by hand, it is the repository's again: neither changed anything. Everything else on the row is of the file the geofile
     /// holds, so a layer in use goes on being drawn from it in the meantime.
     /// </summary>
     public string? ReplacementSha256 { get; set; }

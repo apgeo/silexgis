@@ -219,7 +219,7 @@ public class ChangeHistoryCoverageTests
             ["server/src/SilexGis.Infrastructure/Jobs/CavePotentialRunHandler.cs"] = (0, 1, Processing),
             ["server/src/SilexGis.Infrastructure/Jobs/DocumentConversionHandler.cs"] = (0, 1, Processing),
             ["server/src/SilexGis.Infrastructure/Jobs/DocumentPurgeHandler.cs"] = (3, 0, null),
-            ["server/src/SilexGis.Infrastructure/Jobs/GeofileImportHandler.cs"] = (0, 2, Processing),
+            ["server/src/SilexGis.Infrastructure/Jobs/GeofileImportHandler.cs"] = (0, 1, Processing),
             ["server/src/SilexGis.Infrastructure/Jobs/MapSheetHandlers.cs"] = (0, 2, Processing),
             ["server/src/SilexGis.Infrastructure/Jobs/RasterCogHandler.cs"] = (0, 1, Processing),
             ["server/src/SilexGis.Infrastructure/Jobs/SurveyCompilationHandler.cs"] = (0, 1, Processing),
