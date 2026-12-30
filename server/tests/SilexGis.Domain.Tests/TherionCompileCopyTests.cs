@@ -74,9 +74,23 @@ public class TherionCompileCopyTests
         ["a line that goes on for ever"] = () => Many("a\\\n"),
         ["a line that goes on over empty lines"] = () => Many("\\\n"),
         ["maps without an end"] = () => Many("# map a -projection plan\n# a\n"),
+        ["a scrap with one option over and over"] = () => "scrap s " + Many("xsketch "),
+        ["pictures over and over"] = () => Many("bitmap b\n"),
     };
 
     private const int Length = 4 * 1024 * 1024;
+
+    /// <summary>
+    /// How long all five readings of one such text may take together. Their cost grows with the length:
+    /// from two to four million letters it doubles, and the slowest of these texts then take 8 to 10
+    /// seconds of processor time and 3 to 6 seconds by the clock. Were it to grow with the square, the
+    /// quickest of the ways it could (every map looking for its end to the end of the file) would take
+    /// about 570 seconds, joining lines by copying them over 2,000. Two minutes are twenty times
+    /// the one and a fifth of the other, so a machine busy with other work does not fail the test (20
+    /// seconds were passed on one with three times as much to run as it had processors), and a cost that
+    /// is not in proportion still does.
+    /// </summary>
+    private static readonly TimeSpan InProportion = TimeSpan.FromMinutes(2);
 
     public static TheoryData<string> EndlessNames() => [.. Endless.Keys];
 
@@ -96,7 +110,7 @@ public class TherionCompileCopyTests
             TherionCompileCopy.CommentedFixes(text);
             TherionCompileCopy.SwallowedLines(text);
             TherionCompileCopy.UnsafeReferences("a.th", text, ["a.th", "a-1p.th2"]);
-        }).WaitAsync(TimeSpan.FromSeconds(20)).ShouldNotThrowAsync(what);
+        }).WaitAsync(InProportion).ShouldNotThrowAsync(what);
     }
 
     [Fact]
