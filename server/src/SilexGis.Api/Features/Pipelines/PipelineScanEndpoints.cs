@@ -29,7 +29,7 @@ namespace SilexGis.Api.Features.Pipelines;
 /// survey models now — Read on the cave with its exact location open —, asked for each scan apart from
 /// the floor of the link and the release. A name that is anything else has one answer: there is no
 /// such scan. It does not say whether the scan was deleted, is another cave's, never was, or is not
-/// the caller's to see.
+/// the caller's to see. What a person called it is then told only to who may change the settings.
 /// </para>
 /// <para>
 /// The figures name a station and say how far it is from rock, which is the survey's shape. They
@@ -244,7 +244,7 @@ internal static class PipelineScanEndpoints
         }
 
         return TypedResults.Ok<IReadOnlyList<PipelineReleaseScanDto>>(
-            [.. (await LinesAsync(db, access, protection, ctx, found.Value!, ct)).Select(l => l.Answer)]);
+            [.. (await LinesAsync(db, access, protection, ctx, found.Value!, found.Cave!, ct)).Select(l => l.Answer)]);
     }
 
     private static async Task<Results<Accepted<PipelineReleaseScanDto>, UnauthorizedHttpResult, ProblemHttpResult>> CompareAsync(
@@ -277,7 +277,7 @@ internal static class PipelineScanEndpoints
         // a release could otherwise put its survey beside any scan whose id they have.
         var release = found.Value!;
         var target = query.Target!;
-        var line = (await LinesAsync(db, access, protection, ctx, release, ct))
+        var line = (await LinesAsync(db, access, protection, ctx, release, found.Cave!, ct))
             .FirstOrDefault(l => l.Scan?.Id == scanModelId && l.Answer.TargetId == target);
         if (line?.Scan is not { } scan)
         {
@@ -322,7 +322,7 @@ internal static class PipelineScanEndpoints
             ? ApiProblems.NotFound(NotFoundCode)
             : TypedResults.Accepted(
                 $"/api/v1/pipeline-projects/{projectId}/releases/{number}/scans",
-                (await LinesAsync(db, access, protection, ctx, release, ct))
+                (await LinesAsync(db, access, protection, ctx, release, found.Cave!, ct))
                     .Where(l => l.Scan?.Id == scanModelId && l.Answer.TargetId == target)
                     .Select(l => l.Answer)
                     .FirstOrDefault() ?? line.Answer);
@@ -338,14 +338,22 @@ internal static class PipelineScanEndpoints
         return new PipelineScansDto(
             [
                 .. named.Select(n => new PipelineScanDto(
-                    n.Id, n.Name, n.TargetId, n.WarnOver, n.FromFile, seen.GetValueOrDefault(n.CaveSurveyId)?.Source)),
+                    n.Id, NameFor(n, seen.ContainsKey(n.CaveSurveyId), mayEdit), n.TargetId, n.WarnOver, n.FromFile, seen.GetValueOrDefault(n.CaveSurveyId)?.Source)),
             ],
             mayEdit,
             mayEdit
                 ? [.. seen.Values.Select(s => s.Source).OrderBy(s => s.CaveName, StringComparer.CurrentCulture).ThenBy(s => s.Title, StringComparer.CurrentCulture)]
                 : [],
-            mayEdit ? await PipelineCaves.DefinitionTargetsAsync(db, project.Id, ct) : []);
+            mayEdit ? await PipelineCaves.DefinitionTargetsAsync(db, project.Id, ct) : [],
+            PipelineScan.MostWarnOverM);
     }
+
+    /// <summary>
+    /// What a caller is told a scan is called. The file's names are read in the file; one a person typed
+    /// may say what the scan is of, so it goes with the scan, or with the right to change it here.
+    /// </summary>
+    private static string? NameFor(PipelineProjectScan scan, bool seen, bool mayEdit) =>
+        scan.FromFile || seen || mayEdit ? scan.Name : null;
 
     /// <summary>A scan the caller sees, and what they are told of it.</summary>
     private sealed record SeenScan(SurveyModel Newest, Feature Cave, PipelineScanSourceDto Source);
@@ -399,7 +407,8 @@ internal static class PipelineScanEndpoints
     /// the link names now for a target the release has.
     /// </summary>
     private static async Task<IReadOnlyList<ReleaseLine>> LinesAsync(
-        SilexGisDbContext db, IAccessService access, FeatureProtection protection, AccessContext ctx, PipelineRelease release, CancellationToken ct)
+        SilexGisDbContext db, IAccessService access, FeatureProtection protection, AccessContext ctx,
+        PipelineRelease release, Feature cave, CancellationToken ct)
     {
         var targets = await db.PipelineReleaseOutputs.AsNoTracking()
             .Where(o => o.PipelineReleaseId == release.Id).Select(o => o.TargetId).Distinct().ToListAsync(ct);
@@ -411,6 +420,9 @@ internal static class PipelineScanEndpoints
 
         var project = await db.PipelineProjects.AsNoTracking().SingleAsync(p => p.Id == release.PipelineProjectId, ct);
         var seen = await SeenAsync(db, access, protection, ctx, project, [.. named.Select(n => n.CaveSurveyId).Distinct()], ct);
+
+        var mayEdit = named.Any(n => !seen.ContainsKey(n.CaveSurveyId))
+            && (await PipelineAccess.RightsAsync(db, access, ctx, project, cave, ct)).Edit;
 
         // Of the scan's newest version, or failing that of an earlier one of the same scan, which is
         // then said to be out of date.
@@ -424,43 +436,42 @@ internal static class PipelineScanEndpoints
             {
                 SurveyId = model.CaveSurveyId!.Value,
                 model.CaveFeatureId,
-                comparison.ScanModelId,
-                comparison.TargetId,
-                comparison.Status,
-                comparison.ErrorCode,
-                comparison.Figures,
-                comparison.OutlineArtifactId,
-                comparison.PlacementHash,
-                comparison.FinishedAt,
+                Comparison = new ScanComparisonRow
+                {
+                    ScanModelId = comparison.ScanModelId,
+                    TargetId = comparison.TargetId,
+                    Status = comparison.Status,
+                    ErrorCode = comparison.ErrorCode,
+                    Figures = comparison.Figures,
+                    OutlineArtifactId = comparison.OutlineArtifactId,
+                    PlacementHash = comparison.PlacementHash,
+                    FinishedAt = comparison.FinishedAt,
+                },
             }).ToListAsync(ct);
         var lines = new List<ReleaseLine>();
-        var written = new Dictionary<Guid, (Guid? Outline, string? Placement, bool Writable)>();
+        var written = new Dictionary<Guid, ScanNow>();
         foreach (var name in named)
         {
             if (seen.GetValueOrDefault(name.CaveSurveyId) is not { } scan)
             {
                 lines.Add(new ReleaseLine(null, new PipelineReleaseScanDto(
-                    name.Name, name.TargetId, name.WarnOver, name.FromFile, null, null, null, null, PipelineScanAge.Current, false, false, null)));
+                    NameFor(name, seen: false, mayEdit), name.TargetId, name.WarnOver, name.FromFile, null, null, null, null, PipelineScanAge.Current, false, false, null)));
                 continue;
             }
 
             if (!written.TryGetValue(scan.Newest.Id, out var now))
             {
-                var frame = ScanSurveyLines.FrameOfRelease(scan.Newest, null).Frame;
-                now = (
+                now = new ScanNow(
                     (await ScanComparisons.OutlineAsync(db, scan.Newest, ct))?.Id,
-                    frame is null ? null : ScanComparisons.PlacementHash(frame),
+                    PlacementOf(ScanSurveyLines.FrameOfRelease(scan.Newest, null).Frame),
+                    PlacementOf(ScanSurveyLines.FrameOfRelease(scan.Newest, await ScanSurveyLines.FitOfAsync(db, scan.Newest, ct)).Frame),
                     await SurveyModelAccess.WritableAsync(access, ctx, scan.Cave, ct));
                 written[scan.Newest.Id] = now;
             }
 
             // The cave is asked of the row as well: a survey moved to another cave took its versions with it.
-            var row = rows.FirstOrDefault(r => r.SurveyId == name.CaveSurveyId && r.TargetId == name.TargetId && r.CaveFeatureId == scan.Cave.Id);
+            var row = rows.FirstOrDefault(r => r.SurveyId == name.CaveSurveyId && r.Comparison.TargetId == name.TargetId && r.CaveFeatureId == scan.Cave.Id)?.Comparison;
             var figures = row?.Figures is { } json ? JsonSerializer.Deserialize<ScanComparisonFigures>(json, JsonSerializerOptions.Web) : null;
-            var age = figures is null ? PipelineScanAge.Current
-                : row!.ScanModelId != scan.Newest.Id || row.OutlineArtifactId != now.Outline ? PipelineScanAge.ScanReplaced
-                : now.Placement is null || row.PlacementHash != now.Placement ? PipelineScanAge.ScanMoved
-                : PipelineScanAge.Current;
             lines.Add(new ReleaseLine(scan.Newest, new PipelineReleaseScanDto(
                 name.Name,
                 name.TargetId,
@@ -470,7 +481,7 @@ internal static class PipelineScanEndpoints
                 row?.Status,
                 row?.ErrorCode,
                 figures is null ? null : Of(figures),
-                age,
+                row is null ? PipelineScanAge.Current : AgeOf(row, scan.Newest.Id, now),
                 figures?.NineOfTenM is { } far && name.WarnOver is { } most && far > most,
                 now.Writable,
                 row?.FinishedAt)));
@@ -478,6 +489,48 @@ internal static class PipelineScanEndpoints
 
         return lines;
     }
+
+    /// <summary>What a comparison made now would be of.</summary>
+    /// <param name="Outline">What the scan is reduced to; null while it is not prepared.</param>
+    /// <param name="Placement">Where it stands; null when nowhere.</param>
+    /// <param name="PlacementToMeasureFrom">The same, and null as well when its heights are of no use for a built survey.</param>
+    /// <param name="Writable">The caller may have it compared.</param>
+    private sealed record ScanNow(Guid? Outline, string? Placement, string? PlacementToMeasureFrom, bool Writable);
+
+    /// <summary>
+    /// What was done with the scan since a comparison's answer. A refusal has an age as a figure has:
+    /// one because the scan had no place is of no use once it has one. One of the survey itself has
+    /// none, since nothing done with the scan mends it.
+    /// </summary>
+    private static PipelineScanAge AgeOf(ScanComparisonRow row, Guid newest, ScanNow now)
+    {
+        if (row.Figures is null
+            && (row.Status != ScanComparisonStatus.Refused || ScanComparisonRefusals.IsOfTheSurvey(row.ErrorCode)))
+        {
+            return PipelineScanAge.Current;
+        }
+
+        if (row.ScanModelId != newest)
+        {
+            return PipelineScanAge.ScanReplaced;
+        }
+
+        if (row.Figures is not null)
+        {
+            return row.OutlineArtifactId != now.Outline ? PipelineScanAge.ScanReplaced
+                : now.Placement is null || row.PlacementHash != now.Placement ? PipelineScanAge.ScanMoved
+                : PipelineScanAge.Current;
+        }
+
+        if (row.ErrorCode is ScanComparisonRefusals.OutlineMissing or ScanComparisonRefusals.OutlineInvalid)
+        {
+            return now.Outline is null ? PipelineScanAge.Current : PipelineScanAge.ScanReplaced;
+        }
+
+        return row.PlacementHash != now.PlacementToMeasureFrom ? PipelineScanAge.ScanMoved : PipelineScanAge.Current;
+    }
+
+    private static string? PlacementOf(ScanSurveyFrame? frame) => frame is null ? null : ScanComparisons.PlacementHash(frame);
 
     private static PipelineScanFiguresDto Of(ScanComparisonFigures figures) => new(
         figures.CellM,
@@ -488,6 +541,7 @@ internal static class PipelineScanEndpoints
         figures.WorstStation,
         figures.Legs,
         figures.LegsThrough,
+        figures.PlacedOn ?? figures.Fitted.Count,
         figures.Fitted.Count,
         figures.HeightShiftM);
 
