@@ -219,6 +219,11 @@ internal static class PipelineTargetEndpoints
                 binding.BoundBy = ctx.UserId;
             }
 
+            if (wanted != own.Id)
+            {
+                await VectorLayerSlotWriter.AddCaveAsync(db, id, wanted, ct);
+            }
+
             // What the target published into the cave it leaves stays there, no longer the link's to tend.
             var now = clock.GetUtcNow();
             foreach (var slot in await db.PipelineSlots

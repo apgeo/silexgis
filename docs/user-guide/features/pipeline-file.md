@@ -187,8 +187,10 @@ the layer is not made.
 repository is [protected](../admin/location-protection.md), the layer is seen only by people allowed to see exactly where
 every cave of the repository is, because one export can draw all of them; for everybody else it does not exist, whatever
 audience you give it. The page says so before you publish. The rule is asked each time the layer is read, so it follows a
-cave you protect, or add to the repository, later. A layer keeps the caves of every version published into it: to let more
-people see it after a protected cave has left the repository, delete the layer and publish again.
+cave you protect, or add to the repository, later. A layer keeps the caves of every version published into it, and of
+every cave that was added to the repository while the layer was there: to let more people see it after a protected cave has
+left the repository, delete the layer and publish again. The file behind the layer follows the same rule, also for the
+person who published it first.
 
 ### The template `silexgis/default@1`
 

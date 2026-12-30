@@ -189,8 +189,9 @@ depozitului este [protejată](../admin/location-protection.md), stratul îl văd
 află fiecare peșteră a depozitului, pentru că un singur export le poate desena pe toate; pentru toți ceilalți nu există,
 oricui i l-ai deschide. Pagina îți spune asta înainte să publici. Regula se verifică la fiecare citire a stratului, deci
 ține cont și de o peșteră pe care o protejezi sau o adaugi la depozit mai târziu. Un strat păstrează peșterile tuturor
-versiunilor publicate în el: ca să îl vadă mai mulți oameni după ce o peșteră protejată nu mai ține de depozit, șterge
-stratul și publică din nou.
+versiunilor publicate în el și pe cele adăugate la depozit cât timp stratul a existat: ca să îl vadă mai mulți oameni după
+ce o peșteră protejată nu mai ține de depozit, șterge stratul și publică din nou. Fișierul din spatele stratului urmează
+aceeași regulă, și pentru cel care l-a publicat primul.
 
 ### Șablonul `silexgis/default@1`
 

@@ -162,6 +162,23 @@ public sealed class VectorLayerSlotWriter(
         return [.. covered.Concat(await PipelineCaves.UnfilteredAsync(db, project, ct)).Distinct()];
     }
 
+    /// <summary>
+    /// Adds a cave just linked to the repository to those each of its layers is judged by, tracked, not
+    /// saved: linking it says that the repository holds that cave, and the files published before may draw it
+    /// already, so the layers go on being judged by it if the link is taken back.
+    /// </summary>
+    public static async Task AddCaveAsync(SilexGisDbContext db, Guid projectId, Guid caveId, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        var layers = await db.Geofiles
+            .Where(g => db.PipelineSlots.Any(s => s.PipelineProjectId == projectId && s.GeofileId == g.Id))
+            .ToListAsync(ct);
+        foreach (var layer in layers)
+        {
+            Mark(layer, [caveId]);
+        }
+    }
+
     /// <summary>Adds the caves to those the layer is judged by; none is taken away, the earlier revisions of its file draw them.</summary>
     private static void Mark(Geofile layer, IReadOnlyList<Guid> drawn)
     {
