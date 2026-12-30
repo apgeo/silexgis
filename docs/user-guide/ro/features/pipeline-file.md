@@ -183,6 +183,14 @@ depozitului, iar `-o` începe de la dosarul configurației; scrie exportul sub a
 cu `../` nu mai este găsită. Configurația are nevoie de un sistem de coordonate (`cs`): fără el Therion nu scrie niciun
 fișier `.prj`, iar stratul nu se face.
 
+**Cine vede stratul.** La început îl văd cei care văd peștera pentru care este făcut. Dacă localizarea vreunei peșteri a
+depozitului este [protejată](../admin/location-protection.md), stratul îl văd doar cei care au voie să vadă exact unde se
+află fiecare peșteră a depozitului, pentru că un singur export le poate desena pe toate; pentru toți ceilalți nu există,
+oricui i l-ai deschide. Pagina îți spune asta înainte să publici. Regula se verifică la fiecare citire a stratului, deci
+ține cont și de o peșteră pe care o protejezi sau o adaugi la depozit mai târziu. Un strat păstrează peșterile tuturor
+versiunilor publicate în el: ca să îl vadă mai mulți oameni după ce o peșteră protejată nu mai ține de depozit, șterge
+stratul și publică din nou.
+
 ### Șablonul `silexgis/default@1`
 
 Șablonul livrat cu SilexGIS. Construiește o configurație Therion, ca setările cardului, cu exporturile

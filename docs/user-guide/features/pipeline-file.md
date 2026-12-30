@@ -182,6 +182,13 @@ Therion makes a folder of shapefiles, which SilexGIS takes as one zip. The path 
 `../` is not found again. The configuration needs a coordinate system (`cs`): without one Therion writes no `.prj` file, and
 the layer is not made.
 
+**Who sees the layer.** It starts with the audience of the cave it is made for. If the location of any cave of the
+repository is [protected](../admin/location-protection.md), the layer is seen only by people allowed to see exactly where
+every cave of the repository is, because one export can draw all of them; for everybody else it does not exist, whatever
+audience you give it. The page says so before you publish. The rule is asked each time the layer is read, so it follows a
+cave you protect, or add to the repository, later. A layer keeps the caves of every version published into it: to let more
+people see it after a protected cave has left the repository, delete the layer and publish again.
+
 ### The template `silexgis/default@1`
 
 The template SilexGIS ships. It builds one Therion configuration, as the card's settings do, with
