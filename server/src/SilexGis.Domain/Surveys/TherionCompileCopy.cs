@@ -205,6 +205,13 @@ public static class TherionCompileCopy
         yield return (start, text.Length - start);
     }
 
+    /// <summary>The names the file's lines give to <c>input</c> and <c>source</c>, as the compiler reads them, in their order.</summary>
+    public static IEnumerable<string> FilesNamed(string text) =>
+        TherionStatements.Read(TherionStatements.LinesOf(text))
+            .Select(s => TherionStatements.Words(s.Text))
+            .Where(w => w.Count > 1 && w[0].ToLowerInvariant() is "input" or "source")
+            .Select(w => w[1]);
+
     /// <summary>
     /// The live lines of <paramref name="text"/> that the compiler does not read as lines of their own.
     /// A comment that ends in a backslash goes on with the next line as a command does, so the compiler

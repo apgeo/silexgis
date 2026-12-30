@@ -10912,6 +10912,7 @@
       "no_stations": "Una dintre cele două topografii nu are nicio stație care să poată fi numită.",
       "entry_missing": "Commitul nu are fișierul principal al proiectului.",
       "encoding_unknown": "Un fișier al proiectului sau al topografiei are o codare pe care Therion nu o citește. Salvează-l ca UTF-8.",
+      "not_enough_memory": "Instalarea nu are destulă memorie liberă ca să citească atât. Încearcă mai târziu sau spune-i celui care se ocupă de instalare.",
       "definition_unreadable": "Fișierul care descrie construirea, în care scrie unde începe proiectul, nu a putut fi citit din depozit.",
       "circle": "Un fișier al proiectului sau al topografiei se citește pe sine prin alte fișiere.",
       "outside_reference": "Topografia sau unul dintre desenele ei citește un fișier din afara ei, dă un nume de fișier în mai multe perechi de ghilimele sau se termină cu „\\”. Trimite-o din nou cu acel rând corectat.",

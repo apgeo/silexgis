@@ -603,6 +603,38 @@ public sealed class PipelineJoinCheckerTests : IDisposable
     }
 
     [Fact]
+    public void What_there_is_no_memory_for_is_refused_before_it_is_read()
+    {
+        var input = new JoinCheckInput(3, JoinSurveys.Request(), JoinSurveys.Survey(), JoinSurveys.Tree(JoinSurveys.Project()), "thconfig", root, false);
+        string? With(JoinLimits limits)
+        {
+            try
+            {
+                return JoinChecker.Check(input, limits, CancellationToken.None).Check.Stopped ? "stopped" : null;
+            }
+            catch (JoinRefusal refusal)
+            {
+                return refusal.Code;
+            }
+        }
+
+        // The words of both sides are counted together, and no reading of either is begun.
+        var words = JoinWords.Count(input.Project, "thconfig", root, JoinLimits.Default, CancellationToken.None).AsRead;
+        var ours = JoinWords.Count(input.Survey.Tree, "branch.th", root, JoinLimits.Default, CancellationToken.None).AsRead;
+        words.ShouldBeGreaterThan(50);
+        ours.ShouldBeGreaterThan(20);
+        var needed = (long)(words + ours) * JoinWords.BytesPerWord;
+        With(JoinLimits.Default with { MemoryBytes = () => needed }).ShouldBeNull();
+        With(JoinLimits.Default with { MemoryBytes = () => needed - 1 }).ShouldBe(JoinCodes.NotEnoughMemory);
+
+        // Only what is still missing after tidying up is missing.
+        var asked = 0;
+        With(JoinLimits.Default with { MemoryBytes = () => asked++ == 0 ? 0 : needed }).ShouldBeNull();
+        With(JoinLimits.Default with { ReadWords = (long)(words + ours) }).ShouldBeNull();
+        With(JoinLimits.Default with { ReadWords = (long)(words + ours) - 1 }).ShouldBe(JoinCodes.TooLarge);
+    }
+
+    [Fact]
     public void A_letter_the_files_encoding_cannot_hold_is_named_and_never_replaced()
     {
         var files = JoinSurveys.Project().ToDictionary(f => f.Key, f => Encoding.UTF8.GetBytes(f.Value));

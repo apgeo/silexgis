@@ -288,6 +288,25 @@ public sealed class PipelineJoinScanTests : IDisposable
         RefusedWith(One("survey a\n"), entry: "other.th").ShouldBe(JoinCodes.EntryMissing);
     }
 
+    [Fact]
+    public void Words_are_counted_as_often_as_their_file_is_read_and_without_reading_it()
+    {
+        double Count(Dictionary<string, string> files) => JoinWords.Count(JoinSurveys.Tree(files), "main.th", root, JoinLimits.Default, CancellationToken.None).AsRead;
+
+        // Two words and an end of line; "a.th" holds four with its end, twice.
+        Count(new Dictionary<string, string> { ["main.th"] = "input a.th\ninput a\ninput a.th2\ninput b.th\n", ["a.th"] = "1 2 3\n", ["a.th2"] = "1 2 3 4\n" }).ShouldBe(12 + 8);
+        Count(new Dictionary<string, string> { ["main.th"] = "input a.th\n", ["a.th"] = "input main.th\n" }).ShouldBe(6);
+
+        var doubled = Enumerable.Range(0, 40).ToDictionary(i => i == 0 ? "main.th" : $"f{i}.th", i => $"input f{i + 1}.th\ninput f{i + 1}.th\n");
+        doubled["f40.th"] = "survey last\nendsurvey\n";
+        Count(doubled).ShouldBeGreaterThan(1e12);
+        Should.Throw<JoinRefusal>(() => JoinWords.Check([(JoinSurveys.Tree(doubled), "main.th")], root, JoinLimits.Default, CancellationToken.None))
+            .Code.ShouldBe(JoinCodes.TooManyReads);
+
+        // What this process may take is known and something is left of it.
+        JoinWords.MemoryForAReading().ShouldBeGreaterThan(0);
+    }
+
     [Theory]
     [InlineData("utf-8", true)]
     [InlineData("iso8859-2", true)]

@@ -10912,6 +10912,7 @@
       "no_stations": "One of the two surveys has no station that can be named.",
       "entry_missing": "The commit does not have the project's main file.",
       "encoding_unknown": "A file of the project or of the survey is in an encoding that Therion does not read. Save it as UTF-8.",
+      "not_enough_memory": "This installation does not have enough free memory to read so much. Try later, or tell whoever looks after the installation.",
       "definition_unreadable": "The repository's pipeline file, which says where the project begins, could not be read.",
       "circle": "A file of the project or of the survey reads itself through other files.",
       "outside_reference": "The survey or one of its drawings reads a file outside itself, gives a file name in several pairs of quotes, or ends in a backslash. Send it again with that line put right.",

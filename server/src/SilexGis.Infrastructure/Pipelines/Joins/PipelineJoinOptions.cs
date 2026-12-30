@@ -27,6 +27,12 @@ public sealed class PipelineJoinOptions
     /// <summary>How long one check may take, in seconds; held to 5 to 3600.</summary>
     public int CheckTimeoutSeconds { get; set; } = 60;
 
+    /// <summary>
+    /// How many words the project and the survey may have together, a file read twice counted twice, to
+    /// be read for a join; held to 10,000 to 20,000,000. A shot is about six.
+    /// </summary>
+    public int MaxWords { get; set; } = 2_000_000;
+
     /// <summary>Whether a survey may be joined to a linked repository here: repositories are built, and joining is on.</summary>
     public static bool Offered(PipelineOptions pipelines, PipelineJoinOptions joins)
     {
@@ -49,4 +55,7 @@ public sealed class PipelineJoinOptions
 
     /// <summary><see cref="CheckTimeoutSeconds"/>, held to 5 to 3600.</summary>
     public TimeSpan CheckTimeout => TimeSpan.FromSeconds(Math.Clamp(CheckTimeoutSeconds, 5, 3600));
+
+    /// <summary>What a reading is held to, with <see cref="MaxWords"/> in it.</summary>
+    public JoinLimits Limits => JoinLimits.Default with { ReadWords = Math.Clamp(MaxWords, 10_000, 20_000_000) };
 }

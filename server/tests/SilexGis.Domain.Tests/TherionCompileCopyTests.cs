@@ -377,6 +377,11 @@ public class TherionCompileCopyTests
         SurveyCompileOutcome.Judge(exitCode, logSaysFailed, produced).ShouldBe(verdict);
 
     [Fact]
+    public void The_files_a_survey_names_are_those_the_compiler_opens() =>
+        TherionCompileCopy.FilesNamed("input a.th\nINPUT \"b c.th\" # d\n# input e.th\nsource [f.th]\nin\\\nput g.th\nsource\nload h.th\n")
+            .ShouldBe(["a.th", "b c.th", "f.th", "g.th"]);
+
+    [Fact]
     public void A_compiled_run_says_how_much_came_out_and_whether_it_was_drawn()
     {
         SurveyPipelineNotes.Compiled(3, 4, sketchesDrawn: true).ShouldBe("Compiled: 3 of 4 outputs produced and stored.");
