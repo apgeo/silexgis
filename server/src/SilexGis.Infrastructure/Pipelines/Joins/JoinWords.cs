@@ -22,6 +22,11 @@ internal static class JoinWords
     /// The memory counted for each word, in bytes. With the <see cref="Share"/> below, two million words
     /// ask for 1.4 GB that the application may still take. Measured on the worst of the files tried, all
     /// shots, their check goes through with that and runs out of memory with 1 GB.
+    /// <para>
+    /// A check reads three times: the project, the survey, and the project with the survey in it. The
+    /// last has the words of the first two together and is read once what they made is let go, so the
+    /// two sides counted together are the most that is held at once, and the whole check was measured.
+    /// </para>
     /// </summary>
     public const int BytesPerWord = 512;
 

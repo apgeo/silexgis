@@ -222,12 +222,19 @@ public static class TherionCompileCopy
         yield return (start, text.Length - start);
     }
 
-    /// <summary>The names the file's lines give to <c>input</c> and <c>source</c>, as the compiler reads them, in their order.</summary>
+    /// <summary>
+    /// The names of the survey files the file's lines bring in, in their order: with <c>input</c>, and with
+    /// <c>source</c> and <c>load</c>, which can name several.
+    /// </summary>
     public static IEnumerable<string> FilesNamed(string text) =>
         TherionStatements.Read(TherionStatements.LinesOf(text))
             .Select(s => TherionStatements.Words(s.Text))
-            .Where(w => w.Count > 1 && w[0].ToLowerInvariant() is "input" or "source")
-            .Select(w => w[1]);
+            .SelectMany(w => w.Count < 2 ? [] : w[0].ToLowerInvariant() switch
+            {
+                "input" => w.Skip(1).Take(1),
+                "source" or "load" => w.Skip(1),
+                _ => [],
+            });
 
     /// <summary>
     /// The live lines of <paramref name="text"/> that the compiler does not read as lines of their own.

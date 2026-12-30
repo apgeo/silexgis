@@ -429,8 +429,8 @@ public class TherionCompileCopyTests
 
     [Fact]
     public void The_files_a_survey_names_are_those_the_compiler_opens() =>
-        TherionCompileCopy.FilesNamed("input a.th\nINPUT \"b c.th\" # d\n# input e.th\nsource [f.th]\nin\\\nput g.th\nsource\nload h.th\n")
-            .ShouldBe(["a.th", "b c.th", "f.th", "g.th"]);
+        TherionCompileCopy.FilesNamed("input a.th\nINPUT \"b c.th\" # d\n# input e.th\nsource [f.th]\nin\\\nput g.th\nsource\nload h.th i.th\nsource j.th k.th\nimport l.3d\n")
+            .ShouldBe(["a.th", "b c.th", "f.th", "g.th", "h.th", "i.th", "j.th", "k.th"]);
 
     [Fact]
     public void A_compiled_run_says_how_much_came_out_and_whether_it_was_drawn()
