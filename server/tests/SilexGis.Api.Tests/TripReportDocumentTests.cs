@@ -195,9 +195,10 @@ public sealed class TripReportDocumentTests : IAsyncLifetime, IDisposable, IClas
     /// <remarks>
     /// Two positions are in play and they answer differently. A cave's position is guarded, and
     /// no document states it — not even for the person who may see it on the cave's own page,
-    /// because a write-up names caves and never places them. The trip's own sketch is exact for
-    /// everybody who may read the trip, by decision, so it is written out for both callers: that
-    /// is what makes the silence about the cave a rule rather than an empty document.
+    /// because a write-up names caves and never places them. The point somebody drew on the trip
+    /// follows the cave the trip names: the person who may place that cave is given it as drawn —
+    /// which is what makes the silence about the cave a rule rather than an empty document — and
+    /// the reader who may not is given a coarse point, and told that it is one.
     /// </remarks>
     [Fact]
     public async Task No_coordinate_the_caller_could_not_read_on_screen_is_in_the_document()
@@ -216,19 +217,21 @@ public sealed class TripReportDocumentTests : IAsyncLifetime, IDisposable, IClas
         entrances.ShouldContain(Digits(CaveLat));
         entrances.ShouldContain(Digits(CaveLon));
 
-        foreach (var (who, copy) in new[]
-        {
-            ("owner", await DocumentTextAsync(owner, tripId)),
-            ("reader", await DocumentTextAsync(reader, tripId)),
-        })
+        var ownersCopy = await DocumentTextAsync(owner, tripId);
+        var readersCopy = await DocumentTextAsync(reader, tripId);
+        foreach (var (who, copy) in new[] { ("owner", ownersCopy), ("reader", readersCopy) })
         {
             copy.ShouldNotContain(Digits(CaveLat), Case.Sensitive, $"{who}'s copy places the cave");
             copy.ShouldNotContain(Digits(CaveLon), Case.Sensitive, $"{who}'s copy places the cave");
-
-            // The trip's own shape, which both of them see exactly as drawn on the trip's page.
-            copy.ShouldContain(Digits(SketchLat), Case.Sensitive, $"{who}'s copy lost the sketch");
-            copy.ShouldContain(Digits(SketchLon), Case.Sensitive, $"{who}'s copy lost the sketch");
         }
+
+        // The trip's own point, as each of them sees it on the trip's page.
+        ownersCopy.ShouldContain(Digits(SketchLat));
+        ownersCopy.ShouldContain(Digits(SketchLon));
+        ownersCopy.ShouldNotContain(WriteUpWording.English.ApproximateWarning);
+        readersCopy.ShouldNotContain(Digits(SketchLat));
+        readersCopy.ShouldNotContain(Digits(SketchLon));
+        readersCopy.ShouldContain(WriteUpWording.English.ApproximateWarning);
     }
 
     /// <summary>
@@ -453,7 +456,7 @@ public sealed class TripReportDocumentTests : IAsyncLifetime, IDisposable, IClas
             ("Caves", "Peșteri"),
             ("Where", "Unde"),
             ("1 cave not shown to you", "1 peșteră nearătată ție"),
-            (WriteUpWording.English.SketchWarning, WriteUpWording.Romanian.SketchWarning),
+            (WriteUpWording.English.ApproximateWarning, WriteUpWording.Romanian.ApproximateWarning),
             ("Yes", "Da"),
         })
         {

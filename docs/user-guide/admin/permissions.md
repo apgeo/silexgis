@@ -31,7 +31,7 @@ A property of the record, set by whoever made it:
 | **Private** | Only the owner and anybody explicitly granted |
 | **Caving group** | Members of the group it is bound to |
 | **Authenticated users** | Anybody with an account here |
-| **Public** | Anybody, including visitors with no account |
+| **Public** | Anybody with an account here, exactly as above. The one difference: a cave or surface feature may then also be drawn on a [map view shared by link](../features/saved-views-and-windows.md). Public does not open anything to visitors by itself |
 
 ### 3. Rules
 
@@ -68,7 +68,7 @@ A **user** or a **caving group**. (Inside a permission group, the members are th
 ### Domains
 
 Features · Trip logs · Geodata files · Georeferenced maps · Saved map views · File store ·
-Documents · Expeditions · Map layers · Tags · Hierarchies · Taxonomies · Cavers ·
+Documents · Expeditions · Map layers · Tags · Taxonomies · Cavers ·
 Caving groups · User accounts · Permission groups · Feature sets · Installation settings ·
 Message texts · Audit log · Jobs · Terrain · Checklists · Calendar events
 
@@ -144,6 +144,15 @@ public link to an area leaves out whatever its maker may not see, now and later 
 does not reach a cave's documents; only a deny on the cave itself does, and only with the scope *This
 object only*: with *This object and everything inside* it covers the entrances and places but not the
 documents.
+
+**A deny that reaches a cave without naming it** — written on a feature set, on a caving group's
+content or on a kind of feature — does not decide what is inside the cave, but the cave no longer
+opens anything to that person: an entrance they could see only because the cave was open to them is
+closed together with it. The same holds for a deny on an area alone, for the caves they could see only
+because the area was open. What they may see for a reason of
+its own stays open: an entrance with its own audience, one a rule names, or everything, for somebody
+whose role lets them read every feature. To close a cave and all its parts for such a person, write the
+deny on the cave itself.
 
 **Check what it costs before saving.** A permission group containing a deny will not let you
 save it without opening the preview first — see below.

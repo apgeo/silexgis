@@ -16,7 +16,7 @@ import { api } from '../../api/client.ts';
 import { type MailSettingsWrite } from '../../api/hooks.ts';
 import { useSectionFields } from './useSectionFields.ts';
 import { isSettingsConflict, sectionIfMatch, settingsSaveProblem, testSendProblem } from './settingsProblems.ts';
-import { type SectionProps, SECRET_KEPT, SaveNotices, StatusBanner } from './settingsSection.tsx';
+import { type SectionProps, SECRET_KEPT, SaveNotices, StatusBanner, UnreadableSecrets } from './settingsSection.tsx';
 
 export default function MailForm({
   settings,
@@ -34,6 +34,8 @@ export default function MailForm({
   // moved). Kept on screen until the next save rather than flashed, because each asks the
   // administrator to do something.
   const [notices, setNotices] = useState<string[]>([]);
+
+  const passwordUnreadable = settings.unreadableSecrets?.includes('mail.password') ?? false;
 
   // The password is deliberately left blank: an empty field means "leave the stored one alone".
   useSectionFields(form, settings.mail, 'password');
@@ -95,11 +97,15 @@ export default function MailForm({
   return (
     <Flex vertical gap={16}>
       <SaveNotices codes={notices} />
-      <StatusBanner
-        configured={settings.mailConfigured}
-        okText={t('admin.messaging.mailWorking')}
-        offText={t('admin.messaging.mailInactive')}
-      />
+      {passwordUnreadable ? (
+        <UnreadableSecrets names={[t('admin.messaging.password')]} />
+      ) : (
+        <StatusBanner
+          configured={settings.mailConfigured}
+          okText={t('admin.messaging.mailWorking')}
+          offText={t('admin.messaging.mailInactive')}
+        />
+      )}
 
       <Form form={form} layout="vertical" onFinish={save} requiredMark={false} style={{ maxWidth: 640 }}>
         <Form.Item name="enabled" label={t('admin.messaging.enabled')} valuePropName="checked">
@@ -127,7 +133,13 @@ export default function MailForm({
         <Form.Item
           name="password"
           label={t('admin.messaging.password')}
-          extra={settings.mail.hasPassword ? t('admin.messaging.secretStored') : t('admin.messaging.secretNone')}
+          extra={
+            passwordUnreadable
+              ? t('admin.messaging.secretEnterAgain')
+              : settings.mail.hasPassword
+                ? t('admin.messaging.secretStored')
+                : t('admin.messaging.secretNone')
+          }
         >
           <Input.Password autoComplete="new-password" placeholder={settings.mail.hasPassword ? SECRET_KEPT : ''} />
         </Form.Item>

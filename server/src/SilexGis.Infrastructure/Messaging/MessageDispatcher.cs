@@ -177,11 +177,27 @@ public sealed class MessageDispatcher(
             withBranding["siteUrl"] = NotificationLinks.SiteUrl(configuration);
         }
 
+        // Here, where the wording meets its values, because how much of a value fits depends on
+        // both and on the reader's language; and in the one place both a send and a weighing pass
+        // through, so what is weighed is what leaves.
+        if (definition is { Channel: MessageChannel.Sms, ShortenedPlaceholder: { } shortened }
+            && withBranding.TryGetValue(shortened, out var whole))
+        {
+            withBranding[shortened] = TextMessageFit.Shorten(whole, part =>
+            {
+                withBranding[shortened] = part;
+                return Body(text.Body, withBranding);
+            });
+        }
+
         return (
             definition,
-            MessageTemplateRenderer.Tidy(MessageTemplateRenderer.Render(text.Body, withBranding)),
+            Body(text.Body, withBranding),
             MessageTemplateRenderer.Render(text.Subject ?? string.Empty, withBranding).Trim());
     }
+
+    private static string Body(string template, IReadOnlyDictionary<string, string> values) =>
+        MessageTemplateRenderer.Tidy(MessageTemplateRenderer.Render(template, values));
 
     /// <summary>
     /// What the installation calls itself in the messages it sends. Read straight from

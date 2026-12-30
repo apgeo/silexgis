@@ -110,6 +110,87 @@ public sealed class LoggedMessageSecretsTests : IClassFixture<PostgresFixture>
         }
     }
 
+    /// <summary>
+    /// A text sent through a gateway that takes its key, the number and the text in its address
+    /// leaves none of the three in the log: many gateways offer nothing but such an address.
+    /// </summary>
+    [Fact]
+    public async Task A_text_sent_through_a_gateway_leaves_nothing_of_its_address_in_the_log()
+    {
+        var logs = new LogCapture();
+        var gateway = new AnsweringServer();
+        using var factory = new SilexGisApiFactory(
+            postgres.ConnectionString,
+            new Dictionary<string, string?>
+            {
+                ["Sms:Enabled"] = "true",
+                ["Sms:Method"] = "GET",
+                ["Sms:Url"] = $"http://sms-gateway.invalid/{Secret}/send?key={Secret}&to={{to}}&text={{text}}",
+            },
+            services =>
+            {
+                services.AddScoped<HttpSmsSender>();
+                services.AddHttpClient(HttpSmsSender.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => gateway);
+                services.AddSingleton<Serilog.Core.ILogEventSink>(logs);
+            });
+        await using var scope = factory.Services.CreateAsyncScope();
+
+        await scope.ServiceProvider.GetRequiredService<HttpSmsSender>().SendAsync("+40700000000", "Code 314159");
+
+        gateway.Asked.ShouldHaveSingleItem().ShouldContain($"/{Secret}/send?key={Secret}");
+        Written(logs).ShouldAllBe(line => !line.Contains(Secret, StringComparison.Ordinal));
+        Written(logs).ShouldAllBe(line => !line.Contains("314159", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Every client that sends to an address which may itself be a credential — typed by the
+    /// operator, or built by the other side around a token — writes no address of its own to the log.
+    /// </summary>
+    [Theory]
+    [InlineData(HttpSmsSender.HttpClientName)]
+    [InlineData(SilexGis.Infrastructure.Pipelines.Events.WebhookSender.HttpClientName)]
+    [InlineData(SilexGis.Infrastructure.PhotoLibraries.ImmichClient.HttpClientName)]
+    [InlineData(SilexGis.Infrastructure.PhotoLibraries.PhotoPrismClient.HttpClientName)]
+    [InlineData(SilexGis.Infrastructure.GitServer.ForgejoGitServer.HttpClientName)]
+    [InlineData(SilexGis.Infrastructure.Basemap.ProtomapsBuildList.HttpClientName)]
+    public async Task A_client_whose_address_may_be_a_credential_does_not_log_it(string client)
+    {
+        var logs = new LogCapture();
+        var server = new AnsweringServer();
+        using var factory = new SilexGisApiFactory(
+            postgres.ConnectionString,
+            new Dictionary<string, string?>(),
+            services =>
+            {
+                services.AddHttpClient(client).ConfigurePrimaryHttpMessageHandler(() => server);
+                services.AddSingleton<Serilog.Core.ILogEventSink>(logs);
+            });
+
+        using var http = factory.Services.GetRequiredService<IHttpClientFactory>().CreateClient(client);
+        using var response = await http.GetAsync(new Uri($"http://elsewhere.invalid/{Secret}/resource"));
+
+        server.Asked.ShouldHaveSingleItem().ShouldContain(Secret);
+        Written(logs).ShouldAllBe(line => !line.Contains(Secret, StringComparison.Ordinal));
+    }
+
+    /// <summary>Every event with its properties, because a structured sink writes those whether the message shows them or not.</summary>
+    private static IReadOnlyList<string> Written(LogCapture logs) =>
+        [.. logs.Events.Select(e => e.RenderMessage() + " " + string.Join(' ', e.Properties.Values) + " " + e.Exception)];
+
+    /// <summary>Answers every request with success, keeping the addresses it was asked at.</summary>
+    private sealed class AnsweringServer : HttpMessageHandler
+    {
+        private readonly System.Collections.Concurrent.ConcurrentQueue<string> asked = [];
+
+        public IReadOnlyCollection<string> Asked => asked;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            asked.Enqueue(request.RequestUri!.ToString());
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK));
+        }
+    }
+
     /// <summary>The addresses that carry a credential in the query are redacted wherever they are written.</summary>
     [Theory]
     [InlineData("/reset-password?email=a%40b.test&token=" + Secret, "/reset-password?email=a%40b.test&token=[redacted]")]

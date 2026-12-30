@@ -9,6 +9,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain;
+using SilexGis.Domain.Access;
+using SilexGis.Domain.Entities;
 using SilexGis.Domain.Settings;
 using SilexGis.Infrastructure.Persistence;
 
@@ -671,6 +673,78 @@ public sealed class ResLinkProtectionFloorTests : IAsyncLifetime, IDisposable, I
         theirs.GetProperty("display").GetProperty("subtitle").ValueKind.ShouldBe(JsonValueKind.Null);
         body.ShouldNotContain(email);
         body.ShouldNotContain(phone);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_link_says_of_a_person_what_the_roster_says_of_them_to_the_same_caller(bool holdsAnAccount)
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var email = $"rf-named-{suffix}@example.org";
+        Guid caverId;
+        if (holdsAnAccount)
+        {
+            // Whoever keeps the roster gets no more of an account holder than the holder publishes.
+            var userId = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Viewer, email);
+            caverId = await RosterHelper.CaverIdForAsync(factory, userId);
+        }
+        else
+        {
+            caverId = await CreateCaverAsync($"Ana Invented {suffix}", email, "+40-721-000-222");
+        }
+
+        var linkId = await CreateLinkAsync(Member("caver", caverId));
+
+        foreach (var client in new[] { owner, viewer, keeper })
+        {
+            var person = await ReadJsonAsync(await client.GetAsync($"/api/v1/cavers/{caverId}"));
+            var display = MembersOf(await BodyAsync(client, $"/api/v1/reslinks/{linkId}")).Single().GetProperty("display");
+            display.GetProperty("title").GetString().ShouldBe(person.GetProperty("name").GetString());
+            display.GetProperty("subtitle").GetString().ShouldBe(person.GetProperty("email").GetString());
+        }
+
+        // Somebody the roster refuses to name anybody to: neither a name nor an address nor a
+        // portrait, on the link, on the list of links and in the graph around it, and no link to be
+        // made with a person they are not told of.
+        var strangerEmail = $"rf-str-{suffix}@t.local";
+        var strangerId = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Editor, strangerEmail);
+        var stranger = await AuthHelper.BearerClientAsync(factory, strangerEmail);
+        (await ReadJsonAsync(await stranger.GetAsync($"/api/v1/cavers/{caverId}")))
+            .GetProperty("name").GetString().ShouldNotBeNullOrEmpty();
+        var name = MembersOf(await BodyAsync(stranger, $"/api/v1/reslinks/{linkId}")).Single()
+            .GetProperty("display").GetProperty("title").GetString()!;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            db.AccessEntries.Add(new AccessEntry
+            {
+                SubjectKind = AccessSubjectKind.User,
+                SubjectId = strangerId,
+                Effect = AccessEffect.Deny,
+                Domain = AccessDomain.Cavers,
+                Actions = AccessAction.Read,
+                ScopeKind = AccessScopeKind.All,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        (await stranger.GetAsync($"/api/v1/cavers/{caverId}")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+
+        var body = await BodyAsync(stranger, $"/api/v1/reslinks/{linkId}");
+        MembersOf(body).Single().GetProperty("display").ValueKind.ShouldBe(JsonValueKind.Null);
+        body.ShouldNotContain(name);
+        body.ShouldNotContain(email);
+
+        var panel = await stranger.GetAsync($"/api/v1/reslinks/for-target?type=caver&id={caverId}");
+        (await panel.Content.ReadAsStringAsync()).ShouldNotContain(name);
+
+        (await stranger.PostAsJsonAsync("/api/v1/reslinks", new
+        {
+            relationTypeId = (long?)null,
+            description = (string?)null,
+            members = new[] { Member("caver", caverId) },
+        })).StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
     // ---- the panel never leaks through a withheld member -------------------------------

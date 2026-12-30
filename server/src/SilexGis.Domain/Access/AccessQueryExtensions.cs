@@ -16,6 +16,14 @@ namespace SilexGis.Domain.Access;
 /// its group is named. That guard asks the partial index over unnamed caving-group rows, which
 /// is empty or nearly so, so it costs almost nothing per admitting ancestor.
 /// <para>
+/// An admitting ancestor is passed over in the same way when a row on the way up to it, or the
+/// ancestor itself, is denied to the caller by an explicit rule: a row somebody may not read is
+/// not the reason they read what is inside it. That is asked only for a caller holding a deny
+/// that can refuse a row without refusing what lies beneath
+/// (<see cref="AccessFilterSet.CanDenyARowAndNotWhatIsUnderIt"/>); a caller without one, and the
+/// person one cave is denied to, pay nothing for it.
+/// </para>
+/// <para>
 /// The cascade is written as "some id of the row's ancestor array names a row that admits the
 /// caller" — the array walked, each id looked up by primary key — and not as "some feature whose id
 /// the array contains". The two mean the same; the second translates to <c>ancestor_ids @>
@@ -103,6 +111,26 @@ public static class AccessQueryExtensions
         var denyOwnTypes = set.DenyOwnTypeIds;
         var allowOwnTypes = set.AllowOwnTypeIds;
 
+        // The rows an explicit deny keeps from this caller, by the same bands as the walk below
+        // down to its denies: asked about a row's ancestors, never about the row itself, which has
+        // been through the walk by then.
+        var asksAncestors = set.CanDenyARowAndNotWhatIsUnderIt;
+        var deniedRows = allFeatures.Where(d =>
+            denyObj.Contains(d.Id) ? true
+            : allowObj.Contains(d.Id) ? false
+            : d.AncestorIds.Any(id => denySub.Contains(id))
+              || setMembers.Any(m => m.FeatureId == d.Id && denySet.Contains(m.FeatureSetId)) ? true
+            : d.AncestorIds.Any(id => allowSub.Contains(id))
+              || setMembers.Any(m => m.FeatureId == d.Id && allowSet.Contains(m.FeatureSetId)) ? false
+            : denyAll
+              || (denyOwn && d.OwnerUserId == userId)
+              || (d.CavingGroupId != null && denyCg.Contains(d.CavingGroupId.Value))
+              || denyAllKinds.Contains((short)d.Kind)
+              || (d.FeatureTypeId != null && denyAllTypes.Contains(d.FeatureTypeId.Value))
+              || (d.OwnerUserId == userId
+                  && (denyOwnKinds.Contains((short)d.Kind)
+                      || (d.FeatureTypeId != null && denyOwnTypes.Contains(d.FeatureTypeId.Value)))));
+
         // The walk as one conditional chain: level 1 deny → false, level 1 allow →
         // true, level 2 deny, level 2 allow, level 3 deny, else level 3 allows and the
         // built-ins. Mirrors AccessEvaluator.Decide band for band.
@@ -145,7 +173,10 @@ public static class AccessQueryExtensions
                           && !allFeatures.Any(u => u.Visibility == Visibility.CavingGroup
                               && u.CavingGroupId == null
                               && f.AncestorIds.Contains(u.Id)
-                              && u.AncestorIds.Contains(a.Id))))));
+                              && u.AncestorIds.Contains(a.Id))
+                          && !(asksAncestors
+                              && f.AncestorIds.Any(id => deniedRows.Any(d => d.Id == id
+                                  && d.AncestorIds.Contains(a.Id))))))));
     }
 
     /// <summary>

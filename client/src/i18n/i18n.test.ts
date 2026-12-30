@@ -183,7 +183,6 @@ const accessDomains: Record<AccessDomainName, true> = {
   events: true,
   mapLayers: true,
   tags: true,
-  hierarchies: true,
   taxonomies: true,
   cavers: true,
   cavingGroups: true,

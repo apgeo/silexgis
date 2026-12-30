@@ -135,6 +135,36 @@ describe('saying who, in one text box', () => {
     expect(written()).toEqual({ caverId: 'caver-older', newCaverName: null });
   });
 
+  it('says so when a typed name is several people, and stops once one of them is chosen', () => {
+    // The save settles on one of them by itself. What is sent stays the bare name: the box
+    // reports the coincidence and does not resolve it.
+    caversSpy.mockReturnValue({
+      data: [
+        person('caver-older', 'Ion Popescu', ['Silex Brașov']),
+        person('caver-newer', 'Ion Popescu', ['Speo Cluj']),
+        person('caver-other', 'Ion Popescu-Marin'),
+      ],
+    });
+    render(<Harness />);
+    type('Ion');
+    expect(screen.queryByTestId('caver-name-shared')).toBeNull();
+
+    type('Ion Popescu ');
+    expect(screen.getByTestId('caver-name-shared').textContent).toMatch(/longest/);
+    expect(screen.queryByTestId('caver-name-typed')).toBeNull();
+    expect(written()).toEqual({ caverId: null, newCaverName: 'Ion Popescu' });
+
+    // One person of that name is nothing to warn about.
+    type('Ion Popescu-Marin');
+    expect(screen.queryByTestId('caver-name-shared')).toBeNull();
+    expect(screen.getByTestId('caver-name-typed')).toBeTruthy();
+
+    type('Ion Popescu');
+    fireEvent.click(offered('Ion Popescu')[1]);
+    expect(written()).toEqual({ caverId: 'caver-newer', newCaverName: null });
+    expect(screen.queryByTestId('caver-name-shared')).toBeNull();
+  });
+
   it('reads a choice out as the person, never as the identifier it is keyed by', () => {
     // The list hands assistive technology a row of its own for the choices in reach, and fills
     // it with the choice's key unless told what to call it. Keyed by the person, that row would
@@ -243,5 +273,7 @@ describe('saying who, in one text box', () => {
     type('Somebody New');
 
     expect(written()).toEqual({ caverId: null, newCaverName: 'Somebody New' });
+    // And is told nothing about who else goes by it.
+    expect(screen.queryByTestId('caver-name-shared')).toBeNull();
   });
 });

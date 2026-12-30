@@ -6,6 +6,7 @@ import View from 'ol/View';
 import Feature from 'ol/Feature';
 import LineString from 'ol/geom/LineString';
 import Point from 'ol/geom/Point';
+import Polygon from 'ol/geom/Polygon';
 import { Draw, Modify, Snap, Translate } from 'ol/interaction';
 import { DrawEvent } from 'ol/interaction/Draw';
 import { ModifyEvent } from 'ol/interaction/Modify';
@@ -471,6 +472,35 @@ describe('reshaping gestures and their history', () => {
     expect((line.getGeometry() as LineString).getCoordinates()).toEqual([[0, 0], [500, 500]]);
     expect(coordinatesOf(controller.getPendingEdits().modified.get('saved-1')!)).toEqual(coordinatesOf(edited!));
     expect(state?.dirty).toBe(1);
+  });
+
+  it('gives a vertex added to a shape with heights the height between its neighbours', () => {
+    const map = realMap();
+    const controller = new MapEditController(map);
+    const line = new Feature(new LineString([[0, 0, 900], [100, 0, 800], [200, 0, 700]]));
+    line.set('id', 'saved-z');
+    const outline = new Feature(new Polygon([[[0, 0, 10], [100, 0, 30], [100, 100, 50], [0, 0, 10]]]));
+    outline.set('id', 'saved-ring');
+    getSurfaceFeatureSource().addFeatures([line, outline]);
+    controller.setMode('modify');
+
+    // What OpenLayers does with a click on a segment: the new vertex gets a height of 0.
+    modifyGesture(map, line, () =>
+      (line.getGeometry() as LineString).setCoordinates([[0, 0, 900], [25, 0, 0], [100, 0, 800], [200, 0, 700]]));
+    modifyGesture(map, outline, () =>
+      (outline.getGeometry() as Polygon).setCoordinates([
+        [[0, 0, 10], [100, 0, 30], [100, 50, 0], [100, 100, 50], [0, 0, 10]],
+      ]));
+
+    const heights = (positions: number[][]) => positions.map((p) => p[2]);
+    expect(heights((line.getGeometry() as LineString).getCoordinates())).toEqual([900, 875, 800, 700]);
+    expect(heights((outline.getGeometry() as Polygon).getCoordinates()[0])).toEqual([10, 30, 40, 50, 10]);
+    expect(heights(coordinatesOf(controller.getPendingEdits().modified.get('saved-z')!))).toEqual([900, 875, 800, 700]);
+
+    // Moving a vertex keeps every height, a recorded 0 among them.
+    modifyGesture(map, line, () =>
+      (line.getGeometry() as LineString).setCoordinates([[0, 0, 900], [25, 9, 0], [100, 0, 800], [200, 0, 700]]));
+    expect(heights((line.getGeometry() as LineString).getCoordinates())).toEqual([900, 0, 800, 700]);
   });
 
   it('reads the version a reshaping began from once per feature object, and afresh after a save or a reload', async () => {

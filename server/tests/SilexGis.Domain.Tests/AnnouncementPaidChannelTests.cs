@@ -139,6 +139,21 @@ public class AnnouncementPaidChannelTests
             .Usable(NotificationCategory.GroupAnnouncement, EverythingInstalled)
             .ShouldBe(NotificationChannelKind.InApp | NotificationChannelKind.Email);
 
+    [Fact]
+    public void Only_the_overdue_alarm_reaches_a_paid_channel_nobody_agreed_to_pay_for()
+    {
+        // Written over every category, with the argument left out — the way a caller that forgot
+        // it would ask. The exemption is one named category; if a second one ever answered here,
+        // it would be billing an operator who never agreed to it.
+        NotificationCategories.All
+            .Where(category => (NotificationMatrix.Usable(category, EverythingInstalled)
+                & NotificationChannelKinds.Paid) != NotificationChannelKind.None)
+            .ShouldBe([NotificationCategory.TripCallout]);
+
+        // Including a value nobody has given a meaning yet.
+        NotificationCategories.IsExemptFromPaidSwitch((NotificationCategory)short.MaxValue).ShouldBeFalse();
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]

@@ -66,6 +66,21 @@ export async function confirmOk(
 }
 
 /**
+ * Opens a folded section of a page by its heading and waits until it has finished unfolding.
+ *
+ * A section unfolds by growing from no height with its contents clipped. Bringing a control inside
+ * it into view scrolls the clipped part as well, and that scroll is taken back as the section grows,
+ * so the control moves under the pointer: a press made then goes down on the button and comes up on
+ * something else, and the browser delivers a click to neither. Nothing happens and nothing says why.
+ */
+export async function openSection(page: Page, heading: string) {
+  const header = page.locator('.ant-collapse-header', { hasText: heading });
+  await header.click();
+  await expect(header).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('.ant-motion-collapse')).toHaveCount(0);
+}
+
+/**
  * Presses one item of a page header's "More" menu: the actions a trip or camp page does not keep
  * in view, Delete always the last of them.
  */

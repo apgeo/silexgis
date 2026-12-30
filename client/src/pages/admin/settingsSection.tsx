@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Alert, Tag } from 'antd';
+import { Alert, Flex, Tag, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { type AdminSettings } from '../../api/hooks.ts';
 import { settingsNotice } from './settingsProblems.ts';
@@ -27,6 +27,50 @@ export function SaveNotices({ codes }: { codes: string[] }) {
         <Alert key={code} type="warning" showIcon title={settingsNotice(code, t)} />
       ))}
     </>
+  );
+}
+
+/**
+ * Which of the two places a section can be set in is in force, said above its form.
+ *
+ * A saved section replaces the deployment's configuration whole, so an operator who changes a
+ * value there after somebody saved the section here sees nothing happen, and somebody saving one
+ * value here takes over all the others with it. Neither is visible in the fields themselves.
+ */
+export function SectionSource({ saved }: { saved: boolean | undefined }) {
+  const { t } = useTranslation();
+  if (saved === undefined) {
+    return null;
+  }
+  return (
+    <Flex gap={8} align="baseline" data-testid="settings-section-source">
+      <Tag color={saved ? 'blue' : undefined} style={{ flexShrink: 0 }}>
+        {saved ? t('admin.messaging.sourceSaved') : t('admin.messaging.sourceDeployment')}
+      </Tag>
+      <Typography.Text type="secondary">
+        {saved ? t('admin.messaging.sourceSavedHint') : t('admin.messaging.sourceDeploymentHint')}
+      </Typography.Text>
+    </Flex>
+  );
+}
+
+/**
+ * Says that stored secrets cannot be read any more and have to be typed again. The server names
+ * them and never sends what it holds, encrypted or not.
+ */
+export function UnreadableSecrets({ names }: { names: string[] }) {
+  const { t } = useTranslation();
+  if (names.length === 0) {
+    return null;
+  }
+  return (
+    <Alert
+      type="error"
+      showIcon
+      data-testid="settings-secrets-unreadable"
+      title={t('admin.messaging.secretsUnreadable', { fields: names.join(', ') })}
+      description={t('admin.messaging.secretsUnreadableHint')}
+    />
   );
 }
 

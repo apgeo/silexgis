@@ -100,6 +100,11 @@ public sealed class TerrainSearchTests : IAsyncLifetime, IDisposable
             sinkholeTypeId = await db.FeatureTypes.Where(t => t.Code == FeatureTypeSeeds.Sinkhole).Select(t => t.Id).SingleAsync();
             karstAreaTypeId = await db.FeatureTypes.Where(t => t.Code == FeatureTypeSeeds.KarstArea).Select(t => t.Id).SingleAsync();
 
+            // Every test here looks at the same ground, and a sinkhole an earlier one recorded there
+            // for everybody would stand beside this one's candidates.
+            await db.Features.Where(f => f.FeatureTypeId == sinkholeTypeId)
+                .ExecuteUpdateAsync(s => s.SetProperty(f => f.Visibility, Visibility.Private));
+
             await db.TerrainBuilds.Where(b => b.IsActive)
                 .ExecuteUpdateAsync(s => s.SetProperty(b => b.IsActive, false));
             var build = new TerrainBuild

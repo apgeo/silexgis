@@ -41,6 +41,7 @@ import {
   speologieImportErrorMessage,
 } from '../../components/catalogue/errorMessage.ts';
 import SpeologieStatusNotice from '../../components/catalogue/SpeologieStatusNotice.tsx';
+import { clubOptions } from '../../components/cavingGroups/clubOptions.ts';
 
 /** What one row of the review has been decided to be. */
 interface RowDecision {
@@ -334,7 +335,7 @@ export default function SpeologieImportPage() {
               value={cavingGroupId}
               onChange={(id) => setCavingGroupId(id ?? null)}
               placeholder={t('speologie.wizard.parentPlaceholder')}
-              options={(groups.data ?? []).map((g) => ({ value: g.id, label: g.name }))}
+              options={clubOptions(groups.data, t)}
             />
           </Space>
           <Checkbox

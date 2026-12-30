@@ -11,7 +11,7 @@ using SilexGis.Infrastructure.Persistence;
 namespace SilexGis.Architecture.Tests;
 
 /// <summary>
-/// Everything a cave's timeline can name - the kind of row that changed and each field of it - has
+/// Everything a timeline the browser shows can name - the kind of row that changed and each field of it - has
 /// words in every language the browser speaks.
 /// </summary>
 /// <remarks>
@@ -29,18 +29,45 @@ public class HistoryFieldNameTests
         return context.Model;
     });
 
+    /// <summary>
+    /// The things whose timelines the pages show, by the name their rows are kept under, in each
+    /// language: a page of another thing that gains one belongs here.
+    /// </summary>
+    public static TheoryData<string, string> Timelines()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var locale in (string[])["en", "ro"])
+        {
+            foreach (var root in (string[])[FeatureAudit.RootName, nameof(TripLog), nameof(Expedition), nameof(Event)])
+            {
+                data.Add(locale, root);
+            }
+        }
+
+        return data;
+    }
+
     [Theory]
-    [InlineData("en")]
-    [InlineData("ro")]
-    public void Every_field_a_features_timeline_can_name_has_words_in_this_language(string locale)
+    [MemberData(nameof(Timelines))]
+    public void Every_field_a_timeline_can_name_has_words_in_this_language(string locale, string root)
     {
         var words = Words(locale, "field");
+        var fields = Rows(root).SelectMany(r => Fields(r.Type, r.Name).Select(f => (Field: f, Row: r.Name))).ToList();
 
-        // The list is really read off the model: a feature's own, a survey's, a published build's.
-        var fields = Rows().SelectMany(r => Fields(r.Type, r.Name).Select(f => (Field: f, Row: r.Name))).ToList();
-        fields.ShouldContain(f => f.Row == "Feature:Cave" && f.Field == nameof(Cave.LocationNotes));
-        fields.ShouldContain(f => f.Row == nameof(SurveyModel) && f.Field == nameof(SurveyModel.MergedStationCount));
-        fields.ShouldContain(f => f.Row == nameof(PipelineStage) && f.Field == nameof(PipelineStage.PipelineReleaseId));
+        // The list is really read off the model: a thing's own fields, and those of what hangs on it.
+        (string Row, string Field)[] known = root switch
+        {
+            nameof(TripLog) => [(root, nameof(TripLog.TripDate)), (nameof(TripInvitation), nameof(TripInvitation.CaverId))],
+            nameof(Expedition) => [(root, nameof(Expedition.Name)), (nameof(ExpeditionTrip), nameof(ExpeditionTrip.TripLogId))],
+            nameof(Event) => [(root, nameof(Event.Title)), (nameof(TripInvitation), nameof(TripInvitation.CaverId))],
+            _ =>
+            [
+                ("Feature:Cave", nameof(Cave.LocationNotes)),
+                (nameof(SurveyModel), nameof(SurveyModel.MergedStationCount)),
+                (nameof(PipelineStage), nameof(PipelineStage.PipelineReleaseId)),
+            ],
+        };
+        known.Except(fields.Select(f => (f.Row, f.Field))).ShouldBeEmpty("a timeline holds these, and the list has lost them");
 
         fields.Where(f => !words.Contains(JsonNamingPolicy.CamelCase.ConvertName(f.Field)))
             .GroupBy(f => f.Field, f => f.Row)
@@ -50,12 +77,11 @@ public class HistoryFieldNameTests
     }
 
     [Theory]
-    [InlineData("en")]
-    [InlineData("ro")]
-    public void Every_kind_of_row_in_a_features_timeline_has_words_in_this_language(string locale)
+    [MemberData(nameof(Timelines))]
+    public void Every_kind_of_row_in_a_timeline_has_words_in_this_language(string locale, string root)
     {
         var words = Words(locale, "entity");
-        Rows().Select(r => LookedUpAs(r.Name))
+        Rows(root).Select(r => LookedUpAs(r.Name))
             .Where(name => !words.Contains(name))
             .Distinct()
             .Order(StringComparer.Ordinal)
@@ -68,28 +94,54 @@ public class HistoryFieldNameTests
         : FeatureAudit.IsFeatureType(name) ? name[(FeatureAudit.RootName.Length + 1)..]
         : name;
 
-    /// <summary>The types whose rows a feature's timeline can hold, each under the name its rows carry.</summary>
-    private static IEnumerable<(IEntityType Type, string Name)> Rows() => Model.Value.GetEntityTypes()
+    /// <summary>The types whose rows a timeline can hold, each under the name its rows carry.</summary>
+    private static IEnumerable<(IEntityType Type, string Name)> Rows(string root) =>
+        root == FeatureAudit.RootName ? FeatureRows() : Model.Value.GetEntityTypes()
+            .Where(t => typeof(IAuditable).IsAssignableFrom(t.ClrType) && !t.ClrType.IsAbstract)
+            .Where(t => t.ClrType.Name == root || CanBelongTo(root, t.ClrType))
+            .Select(t => (t, t.ClrType.Name));
+
+    private static IEnumerable<(IEntityType Type, string Name)> FeatureRows() => Model.Value.GetEntityTypes()
         .Where(t => typeof(IAuditable).IsAssignableFrom(t.ClrType) && !t.ClrType.IsAbstract)
         .SelectMany(t =>
             t.ClrType == typeof(Feature) ? Enum.GetValues<FeatureKind>().Select(k => (t, FeatureAudit.TypeName(k)))
             : t.ClrType == typeof(Cave) ? [(t, FeatureAudit.TypeName(FeatureKind.Cave))]
             : t.ClrType == typeof(CaveEntrance) ? [(t, FeatureAudit.TypeName(FeatureKind.CaveEntrance))]
             : t.ClrType == typeof(Centerline) ? [(t, FeatureAudit.TypeName(FeatureKind.Centerline))]
-            : CanBelongToAFeature(t.ClrType) ? [(t, t.ClrType.Name)]
+            : CanBelongTo(FeatureAudit.RootName, t.ClrType) ? [(t, t.ClrType.Name)]
             : Array.Empty<(IEntityType, string)>());
 
-    /// <summary>Whether a row of this type can say that its timeline is a feature's: asked of one that points at a feature.</summary>
-    private static bool CanBelongToAFeature(Type type)
+    /// <summary>
+    /// Whether a row of this type can say that its timeline is one of these: asked of one that
+    /// points at such a thing, by a key of its own or by the pair that names any of several.
+    /// </summary>
+    private static bool CanBelongTo(string root, Type type)
     {
-        if (!typeof(IAuditChild).IsAssignableFrom(type))
+        // Kept from every timeline by the route: who was given which right is on the audit page.
+        if (!typeof(IAuditChild).IsAssignableFrom(type) || type == typeof(AccessEntry))
         {
             return false;
         }
 
         var row = Activator.CreateInstance(type)!;
-        type.GetProperty("FeatureId")?.SetValue(row, Guid.NewGuid());
-        return ((IAuditChild)row).RootEntityType == FeatureAudit.RootName;
+        if (type.GetProperty(root + "Id") is { } key)
+        {
+            key.SetValue(row, Guid.NewGuid());
+        }
+        else if (type.GetProperty("EntityType") is { } pair
+            && (Nullable.GetUnderlyingType(pair.PropertyType) ?? pair.PropertyType) == typeof(AttachedEntityType))
+        {
+            // A pair no such thing has a name in cannot point at one.
+            if (!Enum.TryParse<AttachedEntityType>(root, out var named))
+            {
+                return false;
+            }
+
+            pair.SetValue(row, named);
+            type.GetProperty("EntityId")!.SetValue(row, Guid.NewGuid());
+        }
+
+        return ((IAuditChild)row).RootEntityType == root;
     }
 
     /// <summary>The properties the save records of a type, but for those no timeline shows.</summary>

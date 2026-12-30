@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using NPOI.POIFS.FileSystem;
 using Shouldly;
+using SilexGis.Domain.Documents;
 using SilexGis.Infrastructure.Documents.Extraction;
 
 namespace SilexGis.Api.Tests;
@@ -93,25 +94,9 @@ public class LegacyOfficeFixtureTests
     /// </summary>
     private static byte[] WithPieceTableDeclaring(byte[] document, long characters)
     {
-        var compound = new POIFSFileSystem(new MemoryStream(document));
-        var streams = compound.Root.EntryNames
-            .Where(name => compound.Root.GetEntry(name) is DocumentEntry)
-            .ToDictionary(name => name, name =>
-            {
-                using var input = compound.Root.CreateDocumentInputStream(name);
-                using var copy = new MemoryStream();
-                input.CopyTo(copy);
-                return copy.ToArray();
-            });
-
-        // The header's three length-prefixed arrays, then the thirty-fourth offset/length pair.
-        var header = streams["WordDocument"];
-        var position = 32;
-        position += 2 + (BitConverter.ToUInt16(header, position) * 2);
-        position += 2 + (BitConverter.ToUInt16(header, position) * 4);
-        var clxAt = position + 2 + (33 * 8);
-        var clxOffset = (int)BitConverter.ToUInt32(header, clxAt);
-        var table = streams[(BitConverter.ToUInt16(header, 10) & 0x0200) != 0 ? "1Table" : "0Table"];
+        var streams = StreamsOf(document);
+        var table = TableOf(streams);
+        var clxOffset = (int)BitConverter.ToUInt32(streams["WordDocument"], PairAt(streams["WordDocument"], 33));
 
         var i = clxOffset;
         while (table[i] == 0x01)
@@ -125,6 +110,104 @@ public class LegacyOfficeFixtureTests
         var first = BitConverter.ToInt32(table, i + 5);
         BitConverter.TryWriteBytes(table.AsSpan(i + 5 + (pieces * 4)), (int)(first + characters));
 
+        return CompoundOf(streams);
+    }
+
+    /// <summary>
+    /// A sound document that the converter cannot get through is not a damaged one, and saying so
+    /// is what keeps its readers from throwing the file away. The converter gives both the same
+    /// way, so what is asked is whether the document's own tables still lead to all of its text.
+    /// </summary>
+    [Fact]
+    public async Task A_document_the_converter_trips_over_is_unsupported_while_its_text_is_whole_and_damaged_when_not()
+    {
+        // The table of styles written over: every sentence is still where the document says it is.
+        var streams = StreamsOf(BytesOf("legacy-report.doc"));
+        var header = streams["WordDocument"];
+        const int styles = 1;
+        var at = PairAt(header, styles);
+        TableOf(streams).AsSpan((int)BitConverter.ToUInt32(header, at), (int)BitConverter.ToUInt32(header, at + 4))
+            .Fill(0xFF);
+        await Should.ThrowAsync<NotSupportedException>(() => ReadAsync("application/msword", CompoundOf(streams)));
+
+        // Cut short as well, so that some of the text it lists is no longer in it.
+        streams["WordDocument"] = header[..1024];
+        (await Should.ThrowAsync<Exception>(() => ReadAsync("application/msword", CompoundOf(streams))))
+            .ShouldNotBeOfType<NotSupportedException>();
+    }
+
+    /// <summary>The same distinction for a presentation, whose body is records from end to end.</summary>
+    [Fact]
+    public async Task A_presentation_the_converter_trips_over_is_unsupported_while_its_records_are_whole()
+    {
+        // The note of where the latest edit is points somewhere else; no record is touched.
+        var streams = StreamsOf(BytesOf("legacy-slides.ppt"));
+        const int latestEdit = 16;
+        BitConverter.TryWriteBytes(streams["Current User"].AsSpan(latestEdit), 0u);
+        await Should.ThrowAsync<NotSupportedException>(
+            () => ReadAsync("application/vnd.ms-powerpoint", CompoundOf(streams)));
+
+        streams["PowerPoint Document"] = streams["PowerPoint Document"][..^10];
+        (await Should.ThrowAsync<Exception>(
+            () => ReadAsync("application/vnd.ms-powerpoint", CompoundOf(streams))))
+            .ShouldNotBeOfType<NotSupportedException>();
+    }
+
+    [Fact]
+    public async Task A_workbook_older_than_the_reader_knows_is_unsupported()
+    {
+        // The stream name is what tells an Excel 5 or 95 workbook apart; this one opens as
+        // those do, with the start-of-workbook record of that version.
+        byte[] excel95 = [0x09, 0x08, 0x08, 0x00, 0x00, 0x05, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0A, 0x00, 0x00, 0x00];
+        var workbook = CompoundOf(new() { ["Book"] = excel95 });
+
+        await Should.ThrowAsync<NotSupportedException>(() => ReadAsync("application/vnd.ms-excel", workbook));
+    }
+
+    private static Task<ExtractedText> ReadAsync(string mimeType, byte[] document) =>
+        Selector.For(mimeType)!.ExtractAsync(new MemoryStream(document), CancellationToken.None);
+
+    private static byte[] BytesOf(string fixture)
+    {
+        using var content = Fixture(fixture);
+        using var copy = new MemoryStream();
+        content.CopyTo(copy);
+        return copy.ToArray();
+    }
+
+    /// <summary>The table stream a word-processor document's header names.</summary>
+    private static byte[] TableOf(Dictionary<string, byte[]> streams) =>
+        streams[(BitConverter.ToUInt16(streams["WordDocument"], 10) & 0x0200) != 0 ? "1Table" : "0Table"];
+
+    /// <summary>
+    /// Where the header holds one of its offset/length pairs: past two arrays that each open with
+    /// their own length, and the count that opens this one.
+    /// </summary>
+    private static int PairAt(byte[] header, int pair)
+    {
+        var position = 32;
+        position += 2 + (BitConverter.ToUInt16(header, position) * 2);
+        position += 2 + (BitConverter.ToUInt16(header, position) * 4);
+        return position + 2 + (pair * 8);
+    }
+
+    /// <summary>Every stream at the root of a compound file, by name.</summary>
+    private static Dictionary<string, byte[]> StreamsOf(byte[] document)
+    {
+        var compound = new POIFSFileSystem(new MemoryStream(document));
+        return compound.Root.EntryNames
+            .Where(name => compound.Root.GetEntry(name) is DocumentEntry)
+            .ToDictionary(name => name, name =>
+            {
+                using var input = compound.Root.CreateDocumentInputStream(name);
+                using var copy = new MemoryStream();
+                input.CopyTo(copy);
+                return copy.ToArray();
+            });
+    }
+
+    private static byte[] CompoundOf(Dictionary<string, byte[]> streams)
+    {
         var rebuilt = new POIFSFileSystem();
         foreach (var (name, bytes) in streams)
         {

@@ -48,21 +48,22 @@ const sms = {
   contentType: 'application/json',
   bodyTemplate: '{"to":"{to}","text":"{message}"}',
   hasAuthHeader: true,
-  headers: { 'X-Invented': 'kept' },
+  headerNames: ['X-Invented'],
   from: '+40700000000',
   timeoutSeconds: 15,
 };
 
-function show() {
+function show(more: Record<string, unknown> = {}) {
   return render(
     <QueryClientProvider client={new QueryClient()}>
       <App>
-        <SmsForm settings={{ sms, smsConfigured: true } as unknown as AdminSettings} onSaved={onSaved} />
+        <SmsForm settings={{ sms, smsConfigured: true, ...more } as unknown as AdminSettings} onSaved={onSaved} />
       </App>
     </QueryClientProvider>,
   );
 }
 
+const headers = () => screen.getByLabelText(t('admin.messaging.smsHeaders'));
 const authHeader = () => screen.getByLabelText(t('admin.messaging.smsAuthHeader'));
 const save = () => fireEvent.click(screen.getByRole('button', { name: t('common.save') }));
 const sent = () => (put.mock.calls[put.mock.calls.length - 1][1] as { body: { authHeader: string | null; headers: unknown } }).body;
@@ -80,12 +81,48 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('SmsForm', () => {
-  it('keeps the stored header when the field is left empty, and the configured headers with it', async () => {
+  it('keeps the stored header when the field is left empty, and the extra headers with it', async () => {
     show();
+    expect(screen.getByText(/X-Invented/)).toBeInTheDocument();
     save();
     await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
     expect(sent().authHeader).toBeNull();
-    expect(sent().headers).toEqual({ 'X-Invented': 'kept' });
+    expect(sent().headers).toBeNull();
+    expect(sent()).not.toHaveProperty('headersText');
+    expect(sent()).not.toHaveProperty('headerNames');
+  });
+
+  it('sends typed extra headers in place of the stored ones, and empties the field once stored', async () => {
+    show();
+    fireEvent.change(headers(), { target: { value: 'X-Api-Key: abc:def \n\nX-Region:eu\nX-Invented:' } });
+    save();
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+    expect(sent().headers).toEqual({ 'X-Api-Key': 'abc:def', 'X-Region': 'eu' });
+    await waitFor(() => expect((headers() as HTMLTextAreaElement).value).toBe(''));
+  });
+
+  it('does not save a line that is no header', async () => {
+    show();
+    fireEvent.change(headers(), { target: { value: 'just a key' } });
+    save();
+    expect(await screen.findByText(t('admin.messaging.smsHeadersInvalid'))).toBeInTheDocument();
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it('asks again for the secrets that can no longer be read, and does not call the gateway working', () => {
+    show({ unreadableSecrets: ['mail.password', 'sms.url', 'sms.authHeader'] });
+    const said = screen.getByTestId('settings-secrets-unreadable');
+    expect(said).toHaveTextContent(`${t('admin.messaging.smsUrl')}, ${t('admin.messaging.smsAuthHeader')}`);
+    expect(said).not.toHaveTextContent(t('admin.messaging.password'));
+    expect(screen.getAllByText(t('admin.messaging.secretEnterAgain'))).toHaveLength(2);
+    expect(screen.queryByText(t('admin.messaging.smsWorking'))).toBeNull();
+  });
+
+  it('says when moving the gateway dropped the extra headers', async () => {
+    put.mockResolvedValue({ data: { sms, notices: ['settings.sms_headers_cleared'] }, error: undefined });
+    show();
+    save();
+    expect(await screen.findByText(t('admin.settingsProblems.smsHeadersCleared'))).toBeInTheDocument();
   });
 
   it('keeps the stored header when the placeholder itself is typed back', async () => {

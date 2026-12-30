@@ -151,7 +151,7 @@ The **Text** state is one of:
 | *This document has no text layer* | Pictures of pages — there are no words in it |
 | *This kind of file holds no text to read* | e.g. an image or a recording |
 | *The text could not be read* | Failed |
-| *Nothing here can read this format's text yet* | Unsupported |
+| *Nothing here can read this format's text yet* | Unsupported — also an undamaged Word, Excel or PowerPoint file of an old kind the reader does not know, such as an Excel 95 workbook. Save it in a current format and upload it as a new version |
 
 **Nothing recognises text in a photograph.** Scanned pages and image-only PDFs have no text
 to search, and the page says so rather than leaving you waiting.

@@ -67,7 +67,7 @@ public sealed class AccessModelTests : IAsyncLifetime, IDisposable, IClassFixtur
         allUsersEntries.Select(e => e.Domain).ShouldBe(
             [
                 AccessDomain.MapLayers, AccessDomain.Tags, AccessDomain.Taxonomies,
-                AccessDomain.Hierarchies, AccessDomain.Cavers, AccessDomain.CavingGroups,
+                AccessDomain.Cavers, AccessDomain.CavingGroups,
                 // A saved view is the caller's own workspace state, so every account keeps
                 // being able to make one.
                 AccessDomain.MapViews,

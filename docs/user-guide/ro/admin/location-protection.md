@@ -179,23 +179,38 @@ descărcare.
 
 ## Lucruri care în mod deliberat *nu* sunt aproximate
 
-Două, și amândouă poartă un avertisment pe propriul formular:
+**O linie sau o zonă desenată pe o tură sau pe o tabără.** Oricine poate citi tura sau tabăra o vede
+exact cum a fost desenată, indiferent ce protecție poartă peșterile pe care le numește. Formularul o
+spune lângă hartă.
 
-**Schița unei ture.** *„Locație exactă — schița unei ture nu este niciodată aproximată. Toți cei
-care pot citi această tură văd această formă exact cum a fost desenată, indiferent ce protecție
-poartă peșterile pe care tura le numește."*
+**Spune-le membrilor despre asta.** O linie care se termină la o intrare protejată sau o zonă mică
+desenată strâns în jurul ei este cel mai probabil mod în care acea intrare ajunge dezvăluită în
+practică.
 
-**Punctul de întâlnire al unei ture.** *„Poziție exactă — locul unde se adună echipa nu este
-niciodată aproximat. Un punct de întâlnire lângă o intrare păzită localizează acea intrare pentru
-toți cei invitați."*
+## Puncte desenate pe o tură sau pe o tabără
 
-Acestea nu sunt scăpări. O schiță și un punct de întâlnire sunt lucruri desenate de cineva pentru
-o audiență anume, iar aproximarea lor le-ar face inutile pentru scopul în care au fost desenate.
-Răspunsul aplicației este să **avertizeze zgomotos în momentul desenării**, nu să degradeze tacit
-datele.
+Un **punct** — schița unei ture, punctul ei de întâlnire, o tabără marcată printr-un punct —
+urmează peșterile. Este arătat exact:
 
-**Spune-le membrilor despre acestea două.** Sunt cel mai probabil mod în care se divulgă în
-practică o intrare protejată.
+- celui care a înregistrat tura sau tabăra și administratorilor deplini;
+- unui cititor care poate vedea poziția exactă a **fiecărui** loc pe care îl numește tura (pentru o
+  tabără: fiecare loc pe care îl numesc turele ei);
+- acolo unde tura nu numește niciun loc, unui cititor care poate vedea poziția exactă a fiecărei
+  peșteri protejate pe care o ai.
+
+Toți ceilalți îl văd **mutat pe grila grosieră**, marcat *aproximativ* — pe pagina turei, în raportul
+ei, pe fiecare hartă și pe harta calendarului. Asta îi include pe cei invitați la tură și pe cei care
+o pot edita: cineva care editează o tură pe care o vede aproximativ și o salvează lasă poziția exactă
+așa cum era, dacă nu desenează alta.
+
+Două consecințe de știut:
+
+- O tură care nu numește nicio peșteră își arată punctul de întâlnire aproximativ membrilor obișnuiți
+  de îndată ce instalarea ta are o peșteră protejată. Aplicația nu spune „acest punct este lângă o
+  peșteră protejată" tratându-l altfel decât pe celelalte. **Numirea peșterilor la care merge tura
+  este ceea ce face punctul exact** pentru cei care le pot localiza.
+- Regula se uită la peșterile pe care tura le **numește**. Un punct pus pe intrarea unei peșteri
+  protejate de o tură care numește doar alta, neprotejată, este arătat exact.
 
 ---
 

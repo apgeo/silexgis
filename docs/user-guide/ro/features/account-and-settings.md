@@ -359,7 +359,9 @@ deschiderea din nou a aplicației îți cere adresa de e-mail și parola. Nimic 
 tău nu îi este dat celui care se autentifică după aceea în acel browser.
 
 Pentru a te deconecta **peste tot** — un telefon pierdut, un calculator comun la care nu mai
-ajungi — schimbă parola; vezi [Pierderea unui dispozitiv](#pierderea-unui-dispozitiv).
+ajungi — schimbă parola; vezi [Pierderea unui dispozitiv](#pierderea-unui-dispozitiv). În ambele
+cazuri are efect pe loc: un dispozitiv sau o pagină care era autentificată este refuzată la
+următoarea ei cerere către server.
 
 ---
 

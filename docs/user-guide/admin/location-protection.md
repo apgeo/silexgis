@@ -178,22 +178,37 @@ download.
 
 ## Things that are deliberately *not* approximated
 
-Two, and both carry a warning on their own form:
+**A line or an area drawn on a trip or a camp.** Everyone who may read the trip or the camp sees
+it exactly as drawn, whatever protection the caves it names carry. The form says so beside the
+map.
 
-**A trip's sketch.** *"Exact location — a trip's sketch is never approximated. Everyone who
-may read this trip sees this shape exactly as drawn, whatever protection the caves the trip
-names carry."*
+**Tell your members about this one.** A line that ends at a protected entrance, or a small area
+drawn tightly around it, is the most likely way that entrance gets disclosed in practice.
 
-**A trip's meeting point.** *"Exact position — where the party gathers is never approximated.
-A meeting point near a guarded entrance places that entrance for everybody invited."*
+## Points drawn on a trip or a camp
 
-These are not oversights. A sketch and a meeting point are things a person drew for a
-specific audience, and approximating them would make them useless for the purpose they were
-drawn for. The application's answer is to **warn loudly at the moment of drawing** rather
-than silently degrade the data.
+A **point** — a trip's sketch, a trip's meeting point, a camp marked by a point — follows the
+caves. It is shown exactly to:
 
-**Tell your members about these two.** They are the most likely way a protected entrance gets
-disclosed in practice.
+- whoever recorded the trip or the camp, and full administrators;
+- a reader who may see the exact position of **every** place the trip names (for a camp: every
+  place its trips name);
+- where the trip names no place at all, a reader who may see the exact position of every
+  protected cave you have.
+
+Everyone else sees it **moved to the coarse grid**, marked *approximate* — on the trip's page, in
+its write-up, on every map and on the calendar map. That includes people invited to the trip and
+people who may edit it: somebody who edits a trip they see approximately and saves it leaves the
+exact position as it was, unless they draw another one.
+
+Two consequences worth knowing:
+
+- A trip that names no cave shows its meeting point approximately to ordinary members as soon as
+  your installation holds one protected cave. The application does not say "this point is near a
+  protected cave" by treating it differently from the others. **Naming the caves the trip goes to
+  is what makes the point exact** for the people who may place them.
+- The rule looks at the caves the trip **names**. A point put on the entrance of a protected cave
+  by a trip that names only another, unprotected one is shown exactly.
 
 ---
 

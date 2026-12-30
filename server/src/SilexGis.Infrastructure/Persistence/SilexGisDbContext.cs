@@ -55,10 +55,6 @@ public class SilexGisDbContext(DbContextOptions<SilexGisDbContext> options)
 
     public DbSet<FeatureAncestor> FeatureAncestors => Set<FeatureAncestor>();
 
-    public DbSet<Hierarchy> Hierarchies => Set<Hierarchy>();
-
-    public DbSet<HierarchyMembership> HierarchyMemberships => Set<HierarchyMembership>();
-
     public DbSet<LinkKind> LinkKinds => Set<LinkKind>();
 
     public DbSet<FeatureLink> FeatureLinks => Set<FeatureLink>();
@@ -380,5 +376,12 @@ public class SilexGisDbContext(DbContextOptions<SilexGisDbContext> options)
         // User columns and every other mapping live in Configurations/, applied after the
         // renames above so their ToTable calls agree.
         builder.ApplyConfigurationsFromAssembly(typeof(SilexGisDbContext).Assembly);
+
+        // Every stored shape, so an edit of heights alone is written wherever it is made.
+        foreach (var property in builder.Model.GetEntityTypes().SelectMany(entity => entity.GetProperties())
+            .Where(property => property.ClrType.IsAssignableTo(typeof(NetTopologySuite.Geometries.Geometry))))
+        {
+            property.SetValueComparer(StoredGeometryComparer.For(property.ClrType));
+        }
     }
 }

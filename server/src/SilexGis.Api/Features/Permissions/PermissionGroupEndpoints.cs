@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
-using SilexGis.Api.Auth;
 using SilexGis.Api.Common;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Permissions;
+using SilexGis.Domain.Settings;
 using SilexGis.Infrastructure.GitServer;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
@@ -290,7 +289,7 @@ public static class PermissionGroupEndpoints
         Guid id,
         SilexGisDbContext db,
         IAccessContextAccessor accessAccessor,
-        IOptions<AuthOptions> authOptions,
+        IAppSettingsService settings,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -317,12 +316,18 @@ public static class PermissionGroupEndpoints
 
         // New accounts are joined to groups by short name. Deleted while the setting still names
         // it, the short name would be free again, and the next group created under the same name
-        // would silently become the one every new account joins.
-        if (authOptions.Value.DefaultPermissionGroupSlugs.Contains(group.Slug))
+        // would silently become the one every new account joins. The setting is held from here to
+        // the commit and read past the cache, so a save putting this group on it at the same
+        // moment is either seen here or finds the group gone.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await ConcurrencySql.LockWholeSetAsync(db, $"settings:{AppSettingSections.NewAccounts}", ct);
+        settings.Forget(AppSettingSections.NewAccounts);
+        if ((await settings.GetNewAccountsAsync(ct)).GroupSlugs().Contains(group.Slug))
         {
             return ApiProblems.Conflict(DefaultMembershipCode,
-                "New accounts join this permission group. Remove it from the default-membership "
-                + "setting (SILEXGIS__Auth__DefaultPermissionGroups) before deleting it.");
+                "New accounts join this permission group. Take it off the list of groups new accounts "
+                + "join, on the installation settings page (or SILEXGIS__Auth__DefaultPermissionGroups "
+                + "where that page was never saved), before deleting it.");
         }
 
         // Entries and trustee rows cascade. An allow or a trustee row only ever narrows access
@@ -338,6 +343,7 @@ public static class PermissionGroupEndpoints
 
         db.PermissionGroups.Remove(group);
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         return TypedResults.NoContent();
     }
 
@@ -691,7 +697,7 @@ public static class PermissionGroupEndpoints
     /// The domain check for the permission model itself. A rule may be scoped to one
     /// permission group, so the object level is consulted whenever an id is in hand.
     /// </summary>
-    private static bool Holds(AccessContext ctx, AccessAction action, Guid? permissionGroupId = null) =>
+    internal static bool Holds(AccessContext ctx, AccessAction action, Guid? permissionGroupId = null) =>
         AccessEvaluator.Decide(
             ctx,
             AccessDomain.PermissionGroups,

@@ -25,6 +25,7 @@ describe('speologieErrorMessage', () => {
 describe('speologieImportErrorMessage', () => {
   it('words the import refusals and reads anything else as a failed import, never as an outage', () => {
     expect(speologieImportErrorMessage(new ApiError(403, 'access.create_forbidden'), t)).toBe('speologie.errors.createForbidden');
+    expect(speologieImportErrorMessage(new ApiError(403, 'access.caving_group_binding_forbidden'), t)).toBe('speologie.errors.groupNotAllowed');
     expect(speologieImportErrorMessage(new ApiError(400, 'speologie.selection_too_large'), t)).toBe('speologie.errors.selectionTooLarge');
     expect(speologieImportErrorMessage(new ApiError(503, 'speologie.unavailable'), t)).toBe('speologie.errors.unavailable');
     expect(speologieImportErrorMessage(new ApiError(500), t)).toBe('speologie.errors.importFailed');

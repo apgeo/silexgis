@@ -124,6 +124,18 @@ export function useAdminSettings(enabled: boolean) {
   });
 }
 
+/**
+ * Where a password from the sample settings file is still in use. Full administrators only; left
+ * disabled for anyone else so no refusal is provoked.
+ */
+export function useSamplePasswords(enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.samplePasswords,
+    queryFn: () => unwrap(api.GET('/api/v1/admin/settings/sample-passwords')),
+    enabled,
+  });
+}
+
 export function useMessageTemplates(enabled: boolean) {
   return useQuery({
     queryKey: queryKeys.messageTemplates,

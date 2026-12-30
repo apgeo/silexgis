@@ -2,12 +2,12 @@
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.Extensions.Options;
 using OpenIddict.Abstractions;
 using SilexGis.Api.Common;
 using SilexGis.Domain;
 using SilexGis.Domain.Auth;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Settings;
 using SilexGis.Infrastructure.Identity;
 using SilexGis.Infrastructure.Persistence;
 
@@ -42,7 +42,7 @@ public sealed record ExternalFederationResult(SilexGisUser? User, string? ErrorC
 /// </summary>
 public sealed class ExternalAuthService(
     UserManager<SilexGisUser> userManager,
-    IOptions<AuthOptions> authOptions,
+    IAppSettingsService settings,
     SilexGisDbContext db,
     IOpenIddictTokenManager issuedTokens,
     IOpenIddictAuthorizationManager grants,
@@ -111,10 +111,10 @@ public sealed class ExternalAuthService(
             return ExternalFederationResult.Error("auth.external_create_failed");
         }
 
-        // Auto-provisioned accounts join the same configured default permission groups
+        // Auto-provisioned accounts join the same default permission groups
         // as self-registrations — see the registration path.
         await PermissionGroupSeeder.EnsureMembershipsAsync(
-            db, user.Id, authOptions.Value.DefaultPermissionGroupSlugs);
+            db, user.Id, (await settings.GetNewAccountsAsync()).GroupSlugs());
         CaverDirectory.CreateForNewAccount(db, user.Id, user.DisplayName, user.UserName, user.Email);
         await db.SaveChangesAsync();
 

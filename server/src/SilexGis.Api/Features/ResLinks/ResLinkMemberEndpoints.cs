@@ -10,6 +10,7 @@ using SilexGis.Api.Common.Targets;
 using SilexGis.Domain;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Permissions;
 using SilexGis.Domain.ResLinks;
 using SilexGis.Infrastructure.Features;
 using SilexGis.Infrastructure.Permissions;
@@ -30,6 +31,7 @@ public static partial class ResLinkEndpoints
         FeatureWriteService featureWriter,
         IAccessService access,
         IAccessContextAccessor accessAccessor,
+        IUserContextAccessor userAccessor,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -255,8 +257,10 @@ public static partial class ResLinkEndpoints
             incumbent.IsMain = true;
         }
 
+        var trips = await TripCaveWatch.BeginAsync(db, relation, [.. members, member], ct);
         db.ResLinkMembers.Add(member);
         await db.SaveChangesAsync(ct);
+        await trips.TellAsync(db, access, userAccessor, ct);
         await tx.CommitAsync(ct);
 
         // Projected without the membership-disclosure cut the link reads apply: this

@@ -68,6 +68,12 @@ rather than being exposed.
 That matters more than it sounds: a change history is exactly the sort of side door through
 which a withheld coordinate escapes, and it is closed.
 
+### Things you may not open
+
+A change can name something other than the record it is on: the cave a map sheet used to belong to,
+the cave an entrance opens into, a report attached to a trip. If you may not open that cave or that
+document, the history says **"Not shown to you"** in its place; the rest of the change stays readable.
+
 ### Invitations in history
 
 The history of a trip or an event tells you about its invitations what its list tells you, and no

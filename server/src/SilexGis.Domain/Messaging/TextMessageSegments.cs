@@ -68,9 +68,9 @@ public static class TextMessageSegments
     /// <para>
     /// <b>It is a floor and not a worst case.</b> A wording carrying a name somebody chose — a
     /// club's, an installation's — is as long as that name makes it, and can cost three pieces or
-    /// four; nothing here bounds it. A message whose values are known before it is queued is
-    /// therefore weighed rather than assumed, and this stands only for one that was not, until
-    /// the hand-over replaces it with what actually left. Raising it would over-charge every short
+    /// four; only the value a message lets be shortened is bounded, see <see cref="TextMessageFit"/>.
+    /// A message whose values are known before it is queued is therefore weighed
+    /// rather than assumed, and this stands only for one that was not, until the hand-over replaces it with what actually left. Raising it would over-charge every short
     /// message to cover a long one, which is why the answer is to weigh the long one.
     /// </para>
     /// </remarks>
@@ -113,7 +113,7 @@ public static class TextMessageSegments
     public static int Count(string? text)
     {
         var body = text.AsSpan();
-        var wide = body.ContainsAnyExcept(SevenBit);
+        var wide = !IsNarrow(text);
 
         var alone = wide ? WideSegment : SevenBitSegment;
         if (Units(body, wide) <= alone)
@@ -123,6 +123,12 @@ public static class TextMessageSegments
 
         return Parts(body, wide, wide ? WideConcatenatedSegment : SevenBitConcatenatedSegment);
     }
+
+    /// <summary>
+    /// Whether every character of <paramref name="text"/> is in the seven-bit alphabet, so that
+    /// the message is carried at full capacity.
+    /// </summary>
+    public static bool IsNarrow(string? text) => !text.AsSpan().ContainsAnyExcept(SevenBit);
 
     /// <summary>What the whole message spends, before anything is decided about splitting it.</summary>
     private static int Units(ReadOnlySpan<char> body, bool wide)

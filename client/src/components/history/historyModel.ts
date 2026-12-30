@@ -13,7 +13,7 @@ export interface ChangePair {
 
 export type ChangeSet = Record<string, ChangePair>;
 
-/** A row in the per-event field table. Redacted rows carry no values (protected location). */
+/** A row in the per-event field table. Redacted rows carry no values. */
 export interface HistoryFieldRow {
   prop: string;
   old: unknown;
@@ -45,6 +45,17 @@ export function changeRows(changes: unknown, redactedProperties: string[]): Hist
   }
 
   return rows;
+}
+
+/**
+ * What a withheld field says of itself. A protected location is the reason for a position, an
+ * address, a drawing; it is not the reason for a name. Which cave, which person or which document a
+ * change was about, and anything about an invitation or something attached, is kept from a reader
+ * who may not have the thing itself, whether or not any location is protected.
+ */
+export function hiddenWording(prop: string, entityType?: string): 'history.hidden' | 'history.hiddenFromYou' {
+  const names = entityType === 'TripInvitation' || entityType === 'Attachment' || /Id$/.test(prop);
+  return names ? 'history.hiddenFromYou' : 'history.hidden';
 }
 
 /** The act of writing roster times from the tracking log, as its history entry states it. */

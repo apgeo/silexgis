@@ -67,11 +67,12 @@ public static class PublishingTestData
         };
         db.PipelineReleases.Add(release);
 
+        var manifest = new List<PipelineReleaseOutput>();
         foreach (var output in outputs)
         {
             using var content = new MemoryStream(output.Content);
             var blob = await store.PutAsync(content, long.MaxValue, CancellationToken.None);
-            db.PipelineReleaseOutputs.Add(new PipelineReleaseOutput
+            manifest.Add(new PipelineReleaseOutput
             {
                 PipelineReleaseId = release.Id,
                 TargetId = output.TargetId,
@@ -83,6 +84,8 @@ public static class PublishingTestData
                 Publish = JsonSerializer.Serialize(new { to = output.To, title = output.OutputId, current = output.Current }, Json),
             });
         }
+
+        db.PipelineReleaseOutputs.AddRange(PipelineReleaseOutput.InOrder(manifest, DateTimeOffset.UtcNow));
 
         await db.SaveChangesAsync();
         return release;

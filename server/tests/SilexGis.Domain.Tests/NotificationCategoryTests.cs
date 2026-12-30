@@ -141,14 +141,29 @@ public class NotificationCategoryTests
             everything,
             paidAllowed).ShouldBeTrue();
 
-        // An installation that has not agreed to pay for text messages sends none whatever any
-        // account has chosen, and the two free channels are untouched by any of this: the alarm
-        // still cannot be switched off where it costs nothing.
+        // An installation that has not agreed to pay for announcements still sends the alarm to
+        // whoever asked for it, and only to them: the account's answer is the one that counts.
         NotificationMatrix.Resolve(
             NotificationCategory.TripCallout,
             NotificationChannelKind.Sms,
             NotificationChannelChoice.Immediate,
+            everything).ShouldBe(NotificationChannelChoice.Immediate);
+        NotificationMatrix.Resolve(
+            NotificationCategory.TripCallout,
+            NotificationChannelKind.Sms,
+            stored: null,
             everything).ShouldBe(NotificationChannelChoice.Off);
+
+        // Without the transport there is still nothing to send on.
+        NotificationMatrix.Resolve(
+            NotificationCategory.TripCallout,
+            NotificationChannelKind.Sms,
+            NotificationChannelChoice.Immediate,
+            NotificationChannelKind.InApp | NotificationChannelKind.Email)
+            .ShouldBe(NotificationChannelChoice.Off);
+
+        // And the two free channels are untouched by any of this: the alarm still cannot be
+        // switched off where it costs nothing.
         foreach (var free in new[] { NotificationChannelKind.InApp, NotificationChannelKind.Email })
         {
             NotificationMatrix.Resolve(

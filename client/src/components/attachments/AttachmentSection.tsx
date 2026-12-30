@@ -17,7 +17,7 @@ import {
   useFileConfig,
   useSetPrimaryAttachment,
   useUploadFile,
-  type AttachedEntityType,
+  type AttachmentTargetType,
   type AttachmentInfo,
   type AttachmentRole,
 } from '../../api/hooks.ts';
@@ -36,7 +36,7 @@ import { downloadTitle } from './downloadTitle.ts';
 import PlaceMapAction from '../../rastermap/PlaceMapAction.tsx';
 
 interface AttachmentSectionProps {
-  entityType: AttachedEntityType;
+  entityType: AttachmentTargetType;
   entityId: string;
   canEdit: boolean;
   /**

@@ -9,6 +9,7 @@ import {
   type PhotoPreview,
 } from '../../api/hooks.ts';
 import RadiusSlider from './RadiusSlider.tsx';
+import { clubOptions } from '../cavingGroups/clubOptions.ts';
 
 interface Props {
   options: PhotoImportOptions;
@@ -137,10 +138,7 @@ export default function PhotoImportOptionsPanel({ options, onChange, preview }: 
                         value={options.cavingGroupId ?? undefined}
                         onChange={(value: string | undefined) => set('cavingGroupId', value ?? null)}
                         loading={cavingGroups.isLoading}
-                        options={(cavingGroups.data ?? []).map((group) => ({
-                          value: group.id,
-                          label: group.name,
-                        }))}
+                        options={clubOptions(cavingGroups.data, t)}
                       />
                     </Form.Item>
                   </Col>

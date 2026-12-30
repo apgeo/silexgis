@@ -247,10 +247,7 @@ public sealed class PhotoPositionDisclosure(
         var guardedFeatureIds = !links.Any(l => l.EntityType is { } type
                 && ChainSourceOf(type) == PhotoChainSource.EveryGuardedFeature)
             ? []
-            : await db.Features.AsNoTracking().IgnoreQueryFilters()
-                .Where(f => f.LocationProtected || f.IsProtectedEffective)
-                .Select(f => f.Id)
-                .ToListAsync(ct);
+            : await protection.GuardedFeatureIdsAsync(ct);
 
         // A link whose kind places its endpoints discloses the other end's position by
         // proximity, in either direction, so both ends join the chain — fail-closed.

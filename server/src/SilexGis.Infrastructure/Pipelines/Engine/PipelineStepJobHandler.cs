@@ -663,6 +663,15 @@ public sealed class PipelineStepJobHandler(
         {
             await watching.CancelAsync();
             await watcher;
+            if (route.Elsewhere && ct.IsCancellationRequested)
+            {
+                // The application is stopping, and the step was offered to other machines: its runner
+                // is taking the offer back, which the application waits for and does not end under.
+                // Left to itself the offer would stay until the next start, for a worker to take up
+                // in vain. Bounded by the time the runner says its stop takes.
+                await Task.WhenAny(execution.Completion, Task.Delay(StopAllowanceOf(runner), CancellationToken.None));
+            }
+
             if (execution.Completion.IsCompleted)
             {
                 underWay.MayStillRun = execution.Completion is { IsCompletedSuccessfully: true, Result.Unsettled: true };

@@ -486,14 +486,15 @@ internal static class ExpeditionReportDocument
     /// </summary>
     /// <remarks>
     /// A camp's own geometry is the area somebody drew on the plan — not a position derived from
-    /// the caves its trips reached — and it is exact for everybody who may read the camp, the same
-    /// way a trip's own sketch is. What the shape discloses travels with the shape rather than
-    /// beside it, so no layout can print the position and leave the sentence out.
+    /// the caves its trips reached. An area is exact for everybody who may read the camp; a camp
+    /// marked by a point is shown the way a trip's own point is, and arrives here already coarse for
+    /// a reader who may not have it exactly. What the shape discloses travels with the shape rather
+    /// than beside it, so no layout can print the position and leave the sentence out.
     /// </remarks>
     private static string? Area(ExpeditionReportContent content, WriteUpWording wording)
     {
         return content.Camp.Geom?.ToGeometryOrNull() is { IsEmpty: false } shape
-            ? wording.Position(shape, wording.AreaWarning)
+            ? wording.Position(shape, content.Camp.GeomApproximate ? wording.ApproximateWarning : wording.AreaWarning)
             : null;
     }
 

@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userManager } from './auth.tsx';
 import { endSession } from './endSession.ts';
+import { signInLapsed, useSignInLapsed } from './signInLapsed.ts';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -71,5 +72,21 @@ describe('endSession', () => {
     await endSession(userManager, '/');
 
     expect(steps).toEqual(['fetch /api/v1/auth/logout', 'replace /']);
+  });
+
+  it('does not say the sign-in has lapsed for a read refused while it is being ended', async () => {
+    // The access token stops being accepted the moment the sign-in is ended, so a poll that lands
+    // between that and the page leaving is refused. That is the sign-out working.
+    vi.spyOn(userManager, 'stopSilentRenew').mockImplementation(() => undefined);
+    vi.spyOn(userManager, 'revokeTokens').mockImplementation(() => {
+      signInLapsed();
+      return Promise.resolve();
+    });
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(null, { status: 204 }))));
+    vi.stubGlobal('location', { replace: vi.fn() });
+
+    await endSession(userManager, '/');
+
+    expect(useSignInLapsed.getState().lapsed).toBe(false);
   });
 });

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useState, type ReactNode } from 'react';
-import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MutationCache, QueryClientProvider } from '@tanstack/react-query';
 import { App as AntApp } from 'antd';
 import { useTranslation } from 'react-i18next';
+import { AppQueryClient } from './appQueryClient.ts';
 import { isConcurrencyConflict, retryDelay, retryQuery } from './client.ts';
 
 /**
@@ -15,7 +16,7 @@ export function QueryProvider({ children }: { children: ReactNode }) {
   const { i18n } = useTranslation();
   const [queryClient] = useState(
     () =>
-      new QueryClient({
+      new AppQueryClient({
         defaultOptions: { queries: { retry: retryQuery, retryDelay } },
         mutationCache: new MutationCache({
           onError: (error) => {

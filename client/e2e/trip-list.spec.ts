@@ -37,11 +37,15 @@ import { chooseOption, gotoRoute, login, narrowingFacetOption } from './helpers.
  */
 async function showing(page: Page): Promise<[number, number]> {
   const line = page.getByTestId('trip-list-count');
-  await expect(line).toHaveText(/^Showing \d+ of \d+/, { timeout: 30_000 });
-  const text = (await line.textContent()) ?? '';
-  const numbers = text.match(/\d+/g) ?? [];
-  expect(numbers.length).toBeGreaterThanOrEqual(2);
-  return [Number(numbers[0]), Number(numbers[1])];
+  // The numbers are taken from the very reading that was found to hold them: the line can go back to
+  // counting between a check of its text and a second look at it.
+  let numbers: RegExpMatchArray | null = null;
+  await expect
+    .poll(async () => (numbers = ((await line.textContent()) ?? '').match(/^Showing (\d+) of (\d+)/)), {
+      timeout: 30_000,
+    })
+    .not.toBeNull();
+  return [Number(numbers![1]), Number(numbers![2])];
 }
 
 /**

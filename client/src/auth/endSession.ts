@@ -28,9 +28,12 @@ export async function endSession(
   destination: string,
 ): Promise<void> {
   userManager.stopSilentRenew();
+  // The page is leaving whatever the two requests below answer, so no "stay on this page?" question
+  // may hold it, and a background read refused in the meantime is not a sign-in that lapsed.
+  leaveDeliberately();
   try {
-    // Only the refresh token: the access token is a signed document the API checks by its
-    // signature, so cancelling it would change nothing for the quarter of an hour it has left.
+    // Only the refresh token is named: cancelling it ends the whole sign-in on the server, the
+    // access token included, which is refused from the next request on.
     await userManager.revokeTokens(['refresh_token']);
   } catch {
     // Unreachable server, or a key already gone: the page forgets it either way.
@@ -41,7 +44,5 @@ export async function endSession(
     // A cookie that outlives this only means the next sign-in is answered without the form, which
     // the reader can still sign out of; the tokens go with the page either way.
   }
-  // The session is already over on the server: a "stay on this page?" question cannot undo that.
-  leaveDeliberately();
   window.location.replace(destination);
 }

@@ -94,14 +94,16 @@ public sealed class CalendarMapTests : IAsyncLifetime, IDisposable, IClassFixtur
     public async Task Nothing_withheld_is_counted_or_moves_the_point()
     {
         const string Day = "2035-02-10";
+        // There first: a trip that names no place shows its point exactly only where the
+        // installation protects nothing, which is not what is asked about here.
+        var guarded = await fixtures.FeatureAsync(
+            $"Guarded {marker}", FeatureKind.Cave, locationProtected: true, entranceAt: (West + 0.12, Lat + 0.12));
         await TripAsync(Day, at: (West, Lat));
         await TripAsync(Day, at: (West + 0.02, Lat));
         var before = await MapAsync(stranger, Day, FarOut);
         Clusters(before).ShouldHaveSingleItem().GetProperty("properties").GetProperty("count").GetInt32().ShouldBe(2);
 
         await TripAsync(Day, at: (West + 0.1, Lat + 0.1), visibility: "private");
-        var guarded = await fixtures.FeatureAsync(
-            $"Guarded {marker}", FeatureKind.Cave, locationProtected: true, entranceAt: (West + 0.12, Lat + 0.12));
         var unreadable = await fixtures.FeatureAsync(
             $"Shut {marker}", FeatureKind.Cave, visibility: Visibility.Private, entranceAt: (West + 0.13, Lat + 0.13));
         await fixtures.NameAsync(await TripAsync(Day), guarded, "trip-visited");

@@ -39,6 +39,7 @@ public static partial class TripLogEndpoints
         IAccessContextAccessor accessAccessor,
         IUserContextAccessor userAccessor,
         FeatureProtection protection,
+        DrawnPointDisclosure points,
         int? page,
         int? pageSize,
         DateOnly? from,
@@ -81,7 +82,7 @@ public static partial class TripLogEndpoints
         var total = await query.CountAsync(ct);
         var rows = await listing.Ordered(query).Skip(Paging.Offset(p, size)).Take(size).ToListAsync(ct);
 
-        var items = await MapWithChildrenAsync(db, access, protection, ctx, user, rows, ct);
+        var items = await MapWithChildrenAsync(db, access, protection, points, ctx, user, rows, ct);
         return TypedResults.Ok(new PagedResult<TripLogDto>(items, p, size, total));
     }
 

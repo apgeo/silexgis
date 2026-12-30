@@ -9,8 +9,8 @@ export const PASSWORD_CHANGED_LOGIN = '/login?passwordChanged=1';
  *
  * <b>Why not a silent renewal.</b> A password change ends every renewable session of the account
  * on the server, this browser's included: the refresh token a silent renewal would spend is
- * exactly what was just revoked. Leaving it to the renewal would keep the page working on the
- * access token for up to a quarter of an hour and then fail at some unrelated click.
+ * exactly what was just revoked, and so is the access token beside it. Leaving it to the renewal
+ * would leave the page open to fail at the next click.
  *
  * <b>Why the cookie is ended too.</b> The server reissues the caller's own sign-in cookie in the
  * same response, and the authorization endpoint accepts that cookie without asking anything. Left

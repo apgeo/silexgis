@@ -34,6 +34,7 @@ import { versionReadWith } from '../../api/readingVersion.ts';
 import { tripDateEndForWrite } from '../../components/trips/tripDates.ts';
 import { EVENT_KINDS } from '../../components/events/eventKinds.ts';
 import { eventRefusalKey } from './eventRefusals.ts';
+import { clubOptions } from '../../components/cavingGroups/clubOptions.ts';
 
 interface Props {
   open: boolean;
@@ -395,10 +396,7 @@ export default function EventFormModal({ open, event, onClose, onSaved }: Props)
           <Select
             allowClear
             data-testid="event-caving-group"
-            options={(groups ?? []).map((group) => ({
-              value: group.id,
-              label: group.name,
-            }))}
+            options={clubOptions(groups, t)}
           />
         </Form.Item>
         {/* A repetition is offered only while an event is being written for the first time. It is

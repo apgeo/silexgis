@@ -12,8 +12,8 @@ const createMutate = vi.fn();
 let mayCreate = true;
 
 const groups = [
-  { id: 'g-1', name: 'Clubul Speo Ursus', slug: 'clubul-speo-ursus', type: 'cavingClub', description: null, website: null, memberCount: 3, canAnnounce: false },
-  { id: 'g-2', name: 'Ştiinţa Cluj', slug: 'stiinta-cluj', type: 'cavingClub', description: null, website: null, memberCount: 5, canAnnounce: false },
+  { id: 'g-1', name: 'Clubul Speo Ursus', slug: 'clubul-speo-ursus', type: 'cavingClub', description: null, website: null, memberCount: 3, canAnnounce: false, isMember: false },
+  { id: 'g-2', name: 'Ştiinţa Cluj', slug: 'stiinta-cluj', type: 'cavingClub', description: null, website: null, memberCount: 5, canAnnounce: false, isMember: true },
 ];
 
 vi.mock('../../api/hooks.ts', () => ({
@@ -62,6 +62,22 @@ describe('cavingGroupKey', () => {
 });
 
 describe('CavingGroupPicker', () => {
+  it("puts the reader's own clubs before the others where something is filed under the club", async () => {
+    render(
+      <App>
+        <CavingGroupPicker files onChange={onChange} />
+      </App>,
+    );
+    fireEvent.mouseDown(screen.getByRole('combobox'));
+
+    // By name alone the other club would come first; it stays on the list, said for what it is.
+    await screen.findByText('Your clubs');
+    const said = Array.from(document.querySelectorAll('.ant-select-item')).map((item) => item.textContent);
+    expect(said).toEqual([
+      'Your clubs', 'Ştiinţa Cluj', expect.stringMatching(/^Other clubs — refused unless/), 'Clubul Speo Ursus',
+    ]);
+  });
+
   it('finds a group by a name typed without its diacritics, and offers no copy of it', async () => {
     const input = show();
     type(input, 'stiinta cluj');

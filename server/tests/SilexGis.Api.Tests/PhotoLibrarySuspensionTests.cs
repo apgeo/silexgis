@@ -474,6 +474,8 @@ public sealed class PhotoLibrarySuspensionTests
 
         public ValueTask<SecuritySettings> GetSecurityAsync(CancellationToken ct = default) => throw NotAsked();
 
+        public ValueTask<NewAccountSettings> GetNewAccountsAsync(CancellationToken ct = default) => throw NotAsked();
+
         public ValueTask<ProtectionSettings> GetProtectionAsync(CancellationToken ct = default) => throw NotAsked();
 
         public ValueTask<ImportSettings> GetImportAsync(CancellationToken ct = default) => throw NotAsked();
@@ -502,8 +504,12 @@ public sealed class PhotoLibrarySuspensionTests
 
         public void Forget(string section) => throw NotAsked();
 
-        public Task SaveAsync<T>(string section, T value, CancellationToken ct = default)
+        public Task SaveAsync<T>(
+            string section, T value, CancellationToken ct = default, IReadOnlyCollection<string>? keepUnreadable = null)
             where T : class => throw NotAsked();
+
+        public ValueTask<SettingsSectionState> GetStateAsync(string section, CancellationToken ct = default) =>
+            throw NotAsked();
 
         private static NotSupportedException NotAsked() =>
             new("Deciding whether to talk to a photo library reads one section and no other.");

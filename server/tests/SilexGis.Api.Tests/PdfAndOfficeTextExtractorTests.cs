@@ -383,12 +383,12 @@ public class PdfAndOfficeTextExtractorTests
     [Fact]
     public async Task A_document_whose_text_expands_a_thousandfold_is_refused_before_it_is_parsed()
     {
-        // Sixteen megabytes of one repeated paragraph store in a few tens of kilobytes. Scaled to
+        // Sixteen megabytes of one repeated letter store in a few tens of kilobytes. Scaled to
         // gigabytes the same file is a few megabytes of upload that the document library would
         // build into an object tree before anything could stop it; the ratio alone gives it away.
         using var content = WordDocumentWithMarkup(
-            16L * 1024 * 1024, _ => "<w:p><w:r><w:t>Galeria</w:t></w:r></w:p>");
-        content.Length.ShouldBeLessThan(1024 * 1024);
+            16L * 1024 * 1024, _ => $"<w:p><w:r><w:t>{MostCompressibleText}</w:t></w:r></w:p>");
+        content.Length.ShouldBeLessThan(CompressedBeyondOrdinaryText);
 
         await Should.ThrowAsync<ContentTooLargeException>(() => Selector
             .For("application/vnd.openxmlformats-officedocument.wordprocessingml.document")!
@@ -434,8 +434,8 @@ public class PdfAndOfficeTextExtractorTests
     {
         using var content = WorkbookWithSheetPart(
             "xl/worksheets/s1.dat", WorksheetContentType, 16L * 1024 * 1024, _ =>
-                "<row><c t=\"inlineStr\"><is><t>Galeria</t></is></c></row>");
-        content.Length.ShouldBeLessThan(1024 * 1024);
+                $"<row><c t=\"inlineStr\"><is><t>{MostCompressibleText}</t></is></c></row>");
+        content.Length.ShouldBeLessThan(CompressedBeyondOrdinaryText);
 
         await Should.ThrowAsync<ContentTooLargeException>(() => Selector
             .For(ExcelMimeType)!.ExtractAsync(content, CancellationToken.None));
@@ -532,6 +532,19 @@ public class PdfAndOfficeTextExtractorTests
         buffer.Position = 0;
         return buffer;
     }
+
+    /// <summary>
+    /// A run of one letter, which every compressor stores at far beyond the two hundred to one that
+    /// is refused. How far a repeated phrase goes differs with the compressor the runtime picks for
+    /// the processor it is on, and on some that is under the ratio these tests are about.
+    /// </summary>
+    private static readonly string MostCompressibleText = new('a', 64 * 1024);
+
+    /// <summary>
+    /// What sixteen megabytes must be stored in for the ratio to be what refuses them. Asserted so
+    /// that a compressor that does worse fails on the fixture and not on the reader.
+    /// </summary>
+    private const long CompressedBeyondOrdinaryText = 16L * 1024 * 1024 / 200;
 
     /// <summary>
     /// A word processing document whose main part is written as raw markup, paragraph after

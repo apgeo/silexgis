@@ -442,6 +442,88 @@ public sealed class PostBaselineMigrationRowsTests : IAsyncLifetime, IClassFixtu
         (await CountAsync(connectionString, $"SELECT count(*) FROM survey_stations WHERE survey_model_id = '{read}'")).ShouldBe(2);
     }
 
+    // ---- the parallel hierarchies go -------------------------------------------------------
+
+    private const string BeforeHierarchiesGo = "20261229050515_AddTerrainSearches";
+    private const string HierarchiesGo = "20261230000500_RemoveParallelHierarchies";
+    private const string HierarchyTables =
+        "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' "
+        + "AND table_name IN ('hierarchies', 'hierarchy_memberships')";
+
+    /// <summary>
+    /// What every installation looks like: both tables empty, and the shipped rules over them. The
+    /// tables and those rules go, every other rule and the containment tree stay, and going back
+    /// puts the tables there again.
+    /// </summary>
+    [Fact]
+    public async Task The_unused_hierarchy_tables_go_with_the_rules_over_them_and_nothing_else()
+    {
+        var connectionString = await DatabaseAtAsync(BeforeHierarchiesGo);
+        var (owner, administrators) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+        var (system, cave) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+        await ExecuteAsync(connectionString, User(owner, "hierarchy-owner") + Group(administrators, "administrators")
+            + TwoFeatures(owner, system, cave) + $"""
+            INSERT INTO feature_hierarchy_edges (parent_id, child_id, is_primary, created_at, updated_at)
+            VALUES ('{system}', '{cave}', true, now(), now());
+            INSERT INTO access_entries (permission_group_id, effect, domain, actions, scope_kind, created_at, updated_at)
+            VALUES ('{administrators}', 0, 8, 255, 0, now(), now()),
+                   ('{administrators}', 0, 7, 255, 0, now(), now()),
+                   ('{administrators}', 0, 9, 255, 0, now(), now());
+            INSERT INTO access_entries (subject_kind, subject_id, effect, domain, actions, scope_kind, created_at, updated_at)
+            VALUES (0, '{owner}', 1, 8, 1, 0, now(), now());
+            """);
+
+        await MigrateToAsync(connectionString, HierarchiesGo);
+
+        (await CountAsync(connectionString, HierarchyTables)).ShouldBe(0);
+        (await CountAsync(connectionString, "SELECT count(*) FROM access_entries WHERE domain = 8")).ShouldBe(0);
+        (await CountAsync(connectionString, "SELECT count(*) FROM access_entries WHERE domain IN (7, 9)")).ShouldBe(2);
+        (await CountAsync(connectionString, "SELECT count(*) FROM feature_hierarchy_edges")).ShouldBe(1);
+
+        await MigrateToAsync(connectionString, BeforeHierarchiesGo);
+        (await CountAsync(connectionString, HierarchyTables)).ShouldBe(2);
+        await MigrateToAsync(connectionString, HierarchiesGo);
+        (await CountAsync(connectionString, HierarchyTables)).ShouldBe(0);
+    }
+
+    /// <summary>
+    /// Rows nobody expected were put there by hand and are somebody's: the update goes through and
+    /// leaves both tables with everything in them.
+    /// </summary>
+    [Fact]
+    public async Task Hierarchy_tables_that_hold_rows_are_left_with_them_and_the_update_goes_through()
+    {
+        var connectionString = await DatabaseAtAsync(BeforeHierarchiesGo);
+        var (owner, system, cave, hierarchy) =
+            (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
+        await ExecuteAsync(connectionString, User(owner, "hierarchy-keeper") + TwoFeatures(owner, system, cave) + $"""
+            INSERT INTO hierarchies (id, name, slug, created_at, updated_at)
+            VALUES ('{hierarchy}', 'Invented basins', 'invented-basins', now(), now());
+            INSERT INTO hierarchy_memberships (hierarchy_id, feature_id, parent_feature_id, path, created_at, updated_at)
+            VALUES ('{hierarchy}', '{cave}', '{system}', 'a.b', now(), now());
+            INSERT INTO access_entries (subject_kind, subject_id, effect, domain, actions, scope_kind, created_at, updated_at)
+            VALUES (0, '{owner}', 0, 8, 1, 0, now(), now());
+            """);
+
+        await MigrateToAsync(connectionString, HierarchiesGo);
+
+        (await CountAsync(connectionString, $"SELECT count(*) FROM hierarchies WHERE id = '{hierarchy}'")).ShouldBe(1);
+        (await CountAsync(connectionString,
+            $"SELECT count(*) FROM hierarchy_memberships WHERE hierarchy_id = '{hierarchy}' AND feature_id = '{cave}'")).ShouldBe(1);
+        (await CountAsync(connectionString, "SELECT count(*) FROM access_entries WHERE domain = 8")).ShouldBe(0);
+
+        // And back again over the tables that never went.
+        await MigrateToAsync(connectionString, BeforeHierarchiesGo);
+        (await CountAsync(connectionString, "SELECT count(*) FROM hierarchy_memberships")).ShouldBe(1);
+    }
+
+    private static string TwoFeatures(Guid owner, Guid first, Guid second) => $"""
+        INSERT INTO features (id, kind, category, name, owner_user_id, visibility, location_protected,
+            is_protected_effective, created_at, updated_at)
+        VALUES ('{first}', {(short)FeatureKind.Cave}, 1, 'Pestera 2', '{owner}', 0, false, false, now(), now()),
+               ('{second}', {(short)FeatureKind.Cave}, 1, 'Pestera 1', '{owner}', 0, false, false, now(), now());
+        """;
+
     // ---- rows of the older steps --------------------------------------------------------------
 
     private static string FeatureType(string code, string name) => $$"""

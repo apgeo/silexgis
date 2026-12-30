@@ -20,7 +20,7 @@ A trip is logged **over the days it actually ran**, not on a single date.
 | | |
 |---|---|
 | **Title** · **Trip purpose** · **Dates** · **Location** | |
-| **Organizing caving group** | Picked from the caving groups. A club not listed yet can be added from here — typing its name offers **Create «name»** |
+| **Organizing caving group** | Picked from the caving groups: your own clubs come first, the others below them under a heading that says they are refused unless you were given rights there. A club not listed yet can be added from here — typing its name offers **Create «name»** |
 | **Entry / exit time** and **underground time** | Worked out over however many days it ran |
 | **Visibility** | Who may read the trip at all |
 | **Places** | How many people it has room for. Empty means no limit |
@@ -106,7 +106,8 @@ were asked. It is refused before the trip has happened.
 
 When somebody asked onto a trip cannot read a cave the trip is about, the **cave's owner and
 the full administrators** get a message, whether the cave was already on the trip or added
-afterwards.
+afterwards — on the trip's own form or by linking the two from the cave, a document or anywhere
+else a link can be made. Each cave is told about once, however it is linked.
 
 **That message is the quick way to let them in.** Opening it — the line in your
 [notifications](notifications.md#the-inbox), or the link in the mail — takes you to the cave's
@@ -139,6 +140,10 @@ extends. *Attending* and *proposing* are there from the start and cannot be remo
 Start typing a name and the club's directory is offered, with each person's clubs beside them, so two
 people of one name can be told apart. Choose one, or leave the name as you typed it: a name somebody is
 already recorded under means that person, and a new one is added to the directory.
+
+If **several people on the list have exactly the name you typed**, the form says so under the field.
+Left as typed, the name means the one who has been on the list longest; choose from the list to say
+which one you mean. The same hint appears on a camp's roster.
 
 Somebody who did two jobs is **recorded doing both** rather than made to choose.
 
@@ -261,17 +266,23 @@ in general.
 
 A point, or the walk in to it, drawn on the same kind of map as the trip's sketch.
 
-> ⚠ **Exact position — where the party gathers is never approximated.** Everyone who may read
-> the trip sees it exactly as placed. A meeting point near a guarded entrance places that
-> entrance for everybody invited.
+> ⚠ **A point is exact only for some readers.** Whoever recorded the trip, and readers who may see
+> exactly where every place the trip names is, see it as placed. Everybody else, people invited
+> included, sees it moved to a coarse grid and marked **approximate**. A trip that names no cave
+> is treated the same way wherever there are protected caves, so name the caves it goes to, and
+> say in words where to meet. A way in drawn as a **line** is shown exactly as drawn.
 
 ### The trip sketch
 
 A point, a line or an area for where the trip happened. Pick a shape, then draw; a new shape
 replaces the one before it.
 
-> ⚠ Same warning. **A trip's sketch is never approximated** — it is shown exactly as drawn to
-> everyone who may read the trip, *whatever protection the caves the trip names carry*.
+> ⚠ **A line or an area is never approximated** — it is shown exactly as drawn to everyone who
+> may read the trip, *whatever protection the caves the trip names carry*. A **point** follows the
+> same rule as the meeting point above.
+
+If you may edit a trip whose point you see approximately, saving the form leaves the exact
+position as it is. Drawing another shape replaces it.
 
 **Import track (GPX)**, on the trip's page, replaces the sketch with the track a GPS unit
 recorded — every track in the file joined into one line. Nothing else of the file is kept.

@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain;
+using SilexGis.Domain.Entities;
 using SilexGis.Domain.Messaging;
 using SilexGis.Domain.Settings;
 using SilexGis.Infrastructure.Persistence;
@@ -89,6 +90,232 @@ public sealed class AdminMessagingTests : IAsyncLifetime, IDisposable, IClassFix
         var cleared = await admin.PutAsJsonAsync("/api/v1/admin/settings/mail", Mail(password: string.Empty));
         (await cleared.Content.ReadFromJsonAsync<JsonElement>())
             .GetProperty("mail").GetProperty("hasPassword").GetBoolean().ShouldBeFalse();
+    }
+
+    private static readonly string[] GatewaySecrets =
+        ["Bearer gateway-token", "key-in-a-header", "key-in-the-address", "key-in-the-body"];
+
+    private static object KeyedSms(Dictionary<string, string>? headers, string? authHeader) => new
+    {
+        enabled = true,
+        url = "https://gateway.example.org/key-in-the-address/send",
+        method = "POST",
+        contentType = "application/json",
+        bodyTemplate = """{"key":"key-in-the-body","to":"{to}","text":"{text}"}""",
+        headers,
+        authHeader,
+        from = "+40700000000",
+        timeoutSeconds = 15,
+    };
+
+    private async Task<string> StoredAsync(string section)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        return await db.AppSettings.AsNoTracking().Where(s => s.Key == section).Select(s => s.Value).SingleAsync();
+    }
+
+    /// <summary>
+    /// A database dump travels: to a backup disk, to whoever helps with a fault. What it holds of
+    /// these two sections opens neither the mail account nor the gateway's.
+    /// </summary>
+    [Fact]
+    public async Task No_saved_secret_can_be_read_in_the_database_and_each_is_still_used()
+    {
+        var admin = await AuthHelper.BearerClientAsync(factory, adminEmail);
+        await SaveAsync(admin, "mail", Mail(password: "s3cret-relay-pass"));
+        await SaveAsync(admin, "sms", KeyedSms(new() { ["X-Api-Key"] = "key-in-a-header" }, "Bearer gateway-token"));
+
+        (await StoredAsync(AppSettingSections.Mail)).ShouldNotContain("s3cret-relay-pass");
+        var sms = await StoredAsync(AppSettingSections.Sms);
+        GatewaySecrets.ShouldAllBe(secret => !sms.Contains(secret, StringComparison.Ordinal));
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var settings = scope.ServiceProvider.GetRequiredService<IAppSettingsService>();
+        (await settings.GetMailAsync()).Password.ShouldBe("s3cret-relay-pass");
+        var used = await settings.GetSmsAsync();
+        used.AuthHeader.ShouldBe("Bearer gateway-token");
+        used.Headers["X-Api-Key"].ShouldBe("key-in-a-header");
+        used.Url.ShouldBe("https://gateway.example.org/key-in-the-address/send");
+        used.BodyTemplate.ShouldContain("key-in-the-body");
+
+        // The change history names the change and never the value, in either direction.
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        var recorded = await db.AuditEntries.AsNoTracking()
+            .Where(a => a.EntityId == AppSettingSections.Sms || a.EntityId == AppSettingSections.Mail)
+            .Select(a => a.Changes).ToListAsync();
+        recorded.ShouldNotBeEmpty();
+        recorded.ShouldAllBe(changes => !GatewaySecrets.Append("s3cret-relay-pass")
+            .Any(secret => changes!.Contains(secret, StringComparison.Ordinal)));
+
+        // A save that changes nothing is not a change, although nothing is encrypted twice alike.
+        var before = recorded.Count;
+        await SaveAsync(admin, "mail", Mail(password: null));
+        (await db.AuditEntries.AsNoTracking()
+            .CountAsync(a => a.EntityId == AppSettingSections.Sms || a.EntityId == AppSettingSections.Mail))
+            .ShouldBe(before);
+    }
+
+    /// <summary>
+    /// An installation that saved its secrets before they were encrypted goes on working, and has
+    /// them encrypted by starting, with nobody doing anything.
+    /// </summary>
+    [Fact]
+    public async Task Secrets_already_stored_in_the_clear_are_encrypted_when_the_application_starts()
+    {
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            db.AppSettings.Add(new AppSetting
+            {
+                Key = AppSettingSections.Mail,
+                Value = """{"enabled":true,"host":"smtp.example.org","port":587,"username":"relay-user","password":"typed-long-ago","fromAddress":"a@example.org","fromName":"Old"}""",
+            });
+            db.AppSettings.Add(new AppSetting
+            {
+                Key = AppSettingSections.Sms,
+                Value = """{"enabled":true,"url":"https://gateway.example.org/key-in-the-address/send","authHeader":"Bearer gateway-token","headers":{"protected":"key-in-a-header"},"bodyTemplate":"k=key-in-the-body"}""",
+            });
+            await db.SaveChangesAsync();
+
+            // Before the next start the values in the clear are read as they are.
+            var settings = scope.ServiceProvider.GetRequiredService<IAppSettingsService>();
+            (await settings.GetMailAsync()).Password.ShouldBe("typed-long-ago");
+        }
+
+        // A setting nobody else uses, so that this is a start and not a host already running.
+        await using var restarted = new SilexGisApiFactory(connectionString, new Dictionary<string, string?>
+        {
+            ["About:InstanceName"] = "Restarted",
+        });
+        await using var after = restarted.Services.CreateAsyncScope();
+
+        (await StoredAsync(AppSettingSections.Mail)).ShouldNotContain("typed-long-ago");
+        var sms = await StoredAsync(AppSettingSections.Sms);
+        GatewaySecrets.ShouldAllBe(secret => !sms.Contains(secret, StringComparison.Ordinal));
+
+        var used = after.ServiceProvider.GetRequiredService<IAppSettingsService>();
+        (await used.GetMailAsync()).Password.ShouldBe("typed-long-ago");
+        (await used.GetMailAsync()).FromName.ShouldBe("Old");
+        (await used.GetSmsAsync()).AuthHeader.ShouldBe("Bearer gateway-token");
+        (await used.GetSmsAsync()).Headers["protected"].ShouldBe("key-in-a-header");
+    }
+
+    /// <summary>
+    /// The keys are not in a backup, so a database restored on another machine holds secrets
+    /// nobody can read there. The application runs, says which must be typed again, sends nothing
+    /// half-signed, and keeps what it cannot read in case the keys come back.
+    /// </summary>
+    [Fact]
+    public async Task A_secret_whose_keys_are_gone_is_asked_for_again_and_nothing_else_is_lost()
+    {
+        var admin = await AuthHelper.BearerClientAsync(factory, adminEmail);
+        await SaveAsync(admin, "mail", Mail(password: "s3cret-relay-pass"));
+        await SaveAsync(admin, "sms", KeyedSms(new() { ["X-Api-Key"] = "key-in-a-header" }, "Bearer gateway-token"));
+
+        // The same database with a key ring of its own, which is what another machine has.
+        await using var elsewhere = new SilexGisApiFactory(connectionString, new Dictionary<string, string?>
+        {
+            ["Auth:RateLimitPerMinute"] = "200",
+            ["Keys:Path"] = Path.Combine(AppContext.BaseDirectory, "test-data", $"keys-{Guid.NewGuid():N}"),
+        }, services =>
+        {
+            services.AddScoped<SilexGis.Domain.IEmailSender>(sp =>
+                sp.GetRequiredService<SilexGis.Infrastructure.Email.SmtpEmailSender>());
+        });
+        var there = await AuthHelper.BearerClientAsync(elsewhere, adminEmail);
+        var response = await there.GetAsync("/api/v1/admin/settings/");
+        var payload = await response.Content.ReadAsStringAsync();
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, payload);
+        payload.ShouldNotContain("CfDJ8", Case.Sensitive, "nor is the encrypted form sent");
+        var page = JsonDocument.Parse(payload).RootElement;
+        page.GetProperty("unreadableSecrets").EnumerateArray().Select(x => x.GetString()).ShouldBe(
+            ["mail.password", "sms.authHeader", "sms.bodyTemplate", "sms.headers", "sms.url"], ignoreOrder: true);
+        page.GetProperty("mail").GetProperty("hasPassword").GetBoolean().ShouldBeFalse();
+        page.GetProperty("mail").GetProperty("host").GetString().ShouldBe("smtp.example.org");
+
+        // Said as what it is, before any server is spoken to.
+        var test = await there.PostAsJsonAsync("/api/v1/admin/settings/mail/test", new { recipient = "someone@example.org" });
+        var tested = await test.Content.ReadFromJsonAsync<JsonElement>();
+        tested.GetProperty("sent").GetBoolean().ShouldBeFalse();
+        tested.GetProperty("error").GetString()!.ShouldContain("entered again");
+
+        // A save there that types no password keeps the one that cannot be read, and still asks.
+        var renamed = await SaveAsync(there, "mail", Mail(password: null, fromName: "Moved house"));
+        renamed.GetProperty("unreadableSecrets").EnumerateArray().Select(x => x.GetString()).ShouldContain("mail.password");
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var settings = scope.ServiceProvider.GetRequiredService<IAppSettingsService>();
+            settings.Forget(AppSettingSections.Mail);
+            (await settings.GetMailAsync()).Password.ShouldBe("s3cret-relay-pass");
+            (await settings.GetMailAsync()).FromName.ShouldBe("Moved house");
+        }
+
+        // Typing it again is all it takes.
+        var retyped = await SaveAsync(there, "mail", Mail(password: "typed-again"));
+        retyped.GetProperty("mail").GetProperty("hasPassword").GetBoolean().ShouldBeTrue();
+        retyped.GetProperty("unreadableSecrets").EnumerateArray().Select(x => x.GetString()).ShouldNotContain("mail.password");
+    }
+
+    /// <summary>The extra headers are where a gateway's key goes when it is not an authorisation header.</summary>
+    [Fact]
+    public async Task The_gateway_s_extra_headers_are_named_and_their_values_kept_from_the_browser()
+    {
+        var admin = await AuthHelper.BearerClientAsync(factory, adminEmail);
+
+        var saved = await SaveAsync(admin, "sms", KeyedSms(new() { ["X-Api-Key"] = "key-in-a-header" }, null));
+        saved.ToString().ShouldNotContain("key-in-a-header");
+        saved.GetProperty("sms").GetProperty("headerNames").EnumerateArray().Select(x => x.GetString())
+            .ShouldBe(["X-Api-Key"]);
+
+        // A save that says nothing about them keeps them, since the page has no values to send back.
+        await SaveAsync(admin, "sms", KeyedSms(null, null));
+        (await StoredHeadersAsync()).ShouldBe(["X-Api-Key"]);
+
+        // Another gateway does not get them, for the reason it does not get the authorisation header.
+        var moved = await SaveAsync(admin, "sms", Sms(url: "https://other-gateway.example.org/send"));
+        moved.GetProperty("sms").GetProperty("headerNames").GetArrayLength().ShouldBe(0);
+        Notices(moved).ShouldBe(["settings.sms_headers_cleared"]);
+        (await StoredHeadersAsync()).ShouldBeEmpty();
+    }
+
+    private async Task<List<string>> StoredHeadersAsync()
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var settings = scope.ServiceProvider.GetRequiredService<IAppSettingsService>();
+        settings.Forget(AppSettingSections.Sms);
+        return [.. (await settings.GetSmsAsync()).Headers.Keys];
+    }
+
+    /// <summary>
+    /// Saving a section takes it over from the deployment's configuration, so the page says of
+    /// each whether that has happened.
+    /// </summary>
+    [Fact]
+    public async Task The_page_says_which_sections_are_saved_here_and_which_the_deployment_decides()
+    {
+        await using var deployed = new SilexGisApiFactory(connectionString, new Dictionary<string, string?>
+        {
+            ["Auth:RateLimitPerMinute"] = "200",
+            ["Mail:Enabled"] = "true",
+            ["Mail:Host"] = "smtp.example.org",
+            ["Mail:Username"] = "relay-user",
+            ["Mail:Password"] = "from-the-environment",
+            ["Mail:FromAddress"] = "a@example.org",
+        });
+        var admin = await AuthHelper.BearerClientAsync(deployed, adminEmail);
+
+        var before = await admin.GetFromJsonAsync<JsonElement>("/api/v1/admin/settings/");
+        before.GetProperty("savedHere").GetProperty("mail").GetBoolean().ShouldBeFalse();
+        before.GetProperty("mail").GetProperty("hasPassword").GetBoolean().ShouldBeTrue();
+
+        var after = await SaveAsync(admin, "mail", Mail(password: null));
+        after.GetProperty("savedHere").GetProperty("mail").GetBoolean().ShouldBeTrue();
+        after.GetProperty("savedHere").GetProperty("sms").GetBoolean().ShouldBeFalse();
+
+        // The save copied the environment's password, as the page says it will: encrypted.
+        after.GetProperty("mail").GetProperty("hasPassword").GetBoolean().ShouldBeTrue();
+        (await StoredAsync(AppSettingSections.Mail)).ShouldNotContain("from-the-environment");
     }
 
     /// <summary>

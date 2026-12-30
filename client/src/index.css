@@ -42,11 +42,11 @@ html[data-theme='dark'][data-contrast='high'] .ant-btn-color-primary:not(.ant-bt
   --ant-btn-color-active: var(--ant-color-primary-text-active);
 }
 
-/* Higher contrast, dark theme. A danger button that is not filled draws the error colour as its
-   text, which the dark algorithm derives at 3.8:1 on the page; re-pointed, for the non-solid
-   variants only, at the theme's error text shades — the same way, for the same reason, as the
-   primary button above. */
-html[data-theme='dark'][data-contrast='high'] .ant-btn-color-dangerous:not(.ant-btn-variant-solid) {
+/* A danger button that is not filled — a red word in a row of actions — draws the error colour as
+   its text, which antd takes from the fill of the solid button: 3.3:1 on the light page and as
+   little as 3.5:1 on a dark dialog. Re-pointed, for the non-solid variants only, at the theme's
+   error text shades, in both themes and whatever the contrast setting. */
+html[data-theme] .ant-btn-color-dangerous:not(.ant-btn-variant-solid) {
   --ant-btn-color-base: var(--ant-color-error-text);
   --ant-btn-color-hover: var(--ant-color-error-text-hover);
   --ant-btn-color-active: var(--ant-color-error-text-active);

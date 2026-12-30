@@ -124,4 +124,25 @@ public class PipelineReleaseOutput
     /// by the sheet's writer and answered by no route.
     /// </summary>
     public string Publish { get; set; } = "{}";
+
+    /// <summary>
+    /// Gives a manifest's rows ids that sort in the order the rows are in, which is the order the
+    /// manifest is read back in.
+    /// </summary>
+    /// <remarks>
+    /// Ids made one after another do not do that by themselves: a version 7 id is ordered by its
+    /// millisecond and random within it, and the rows of a manifest are made in the same one. So each
+    /// row is given a millisecond of its own, counted from <paramref name="recorded"/>.
+    /// </remarks>
+    public static IReadOnlyList<PipelineReleaseOutput> InOrder(IEnumerable<PipelineReleaseOutput> rows, DateTimeOffset recorded)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        var ordered = rows.ToList();
+        for (var i = 0; i < ordered.Count; i++)
+        {
+            ordered[i].Id = Guid.CreateVersion7(recorded.AddMilliseconds(i));
+        }
+
+        return ordered;
+    }
 }

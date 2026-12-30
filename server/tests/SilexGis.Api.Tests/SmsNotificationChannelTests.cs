@@ -211,6 +211,125 @@ public sealed class SmsNotificationChannelTests : IAsyncLifetime, IDisposable, I
 
 
     [Fact]
+    public async Task An_overdue_alarm_is_texted_where_nothing_else_may_cost_money()
+    {
+        // The switch about announcements is off, and the day has nevertheless spent its whole
+        // ceiling and more. Neither is a statement about a party that has not come back.
+        await StartAsync(payForMessages: false);
+        using var leader = await LeaderClientAsync();
+        await SpendTodayAsync(AnnouncementSettings.DefaultDailyPaidMessageCap * 2);
+
+        var asked = await NewAccountAsync("alarm");
+        var askedNumber = await ConfirmAsync(asked, Number(31));
+        (await TryChooseTextAsync(asked, NotificationCategory.TripCallout))
+            .StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await TryChooseTextAsync(asked)).StatusCode.ShouldNotBe(HttpStatusCode.OK, "announcements stay unpaid");
+
+        // Somebody who only ever confirmed a number to sign in with. The operator's answer is not
+        // asked for here; theirs still is.
+        var silent = await NewAccountAsync("silent");
+        await ConfirmAsync(silent, Number(32));
+
+        factory.Messages.Clear();
+        await QueueAlarmAsync(asked.Id);
+        await QueueAlarmAsync(silent.Id);
+        await DrainAsync();
+
+        var text = (await DeliveriesAsync(asked.Id)).Single(d => d.Channel == NotificationChannel.Sms);
+        text.Status.ShouldBe(NotificationDeliveryStatus.Sent);
+        factory.Messages.Messages
+            .Any(m => string.Equals(m.Recipient, askedNumber, StringComparison.Ordinal)).ShouldBeTrue();
+        (await DeliveriesAsync(silent.Id)).ShouldHaveSingleItem().Channel.ShouldBe(NotificationChannel.Email);
+
+        // What it cost is shown to whoever runs the installation, on its own line, and the
+        // announcements' figure has not moved for it.
+        using var admin = await OperatorClientAsync();
+        var health = await HealthAsync(admin);
+        health.GetProperty("paidAlarmMessagesToday").GetInt32().ShouldBe(text.Segments);
+        text.Segments.ShouldBeGreaterThan(0);
+        health.GetProperty("paidMessagesToday").GetInt32().ShouldBe(0);
+    }
+
+    [Theory]
+    [InlineData("en", false)]
+    [InlineData("en", true)]
+    [InlineData("ro", false)]
+    [InlineData("ro", true)]
+    public async Task An_alarm_about_a_trip_with_a_very_long_title_stays_within_three_parts(
+        string language, bool diacritics)
+    {
+        await StartAsync(payForMessages: false);
+        var account = await NewAccountAsync("long");
+        var number = await ConfirmAsync(account, Number(33));
+        (await TryChooseTextAsync(account, NotificationCategory.TripCallout)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        if (language == "ro")
+        {
+            await ReadsRomanianAsync(account);
+        }
+
+        // As long as a title may be.
+        var title = string.Concat(Enumerable.Repeat(diacritics ? "Peștera Înaltă din Țară " : "Avenul din Poiana ", 20))[..255];
+        factory.Messages.Clear();
+        await QueueAlarmAsync(account.Id, title);
+        await DrainAsync();
+
+        var text = factory.Messages.Messages
+            .Single(m => string.Equals(m.Recipient, number, StringComparison.Ordinal)).Body;
+        TextMessageSegments.Count(text).ShouldBeLessThanOrEqualTo(3, text);
+        text.ShouldStartWith(title[..30], Case.Sensitive, "which party it is about stays legible");
+        text.ShouldContain("17:00 UTC", Case.Sensitive, "the hour is never what gives way");
+        text.ShouldEndWith("/trips", Case.Sensitive, "nor is the link");
+        (await DeliveriesAsync(account.Id)).Single(d => d.Channel == NotificationChannel.Sms)
+            .Segments.ShouldBeLessThanOrEqualTo(3);
+    }
+
+    [Fact]
+    public async Task The_settings_page_offers_the_alarm_by_text_only_where_there_is_a_gateway()
+    {
+        await StartAsync(payForMessages: false);
+        var account = await NewAccountAsync("offer");
+
+        (await TextOfferedForAsync(account)).ShouldBe(["tripCallout"]);
+
+        factory.Messages.SmsConfigured = false;
+        try
+        {
+            (await TextOfferedForAsync(account)).ShouldBeEmpty();
+        }
+        finally
+        {
+            factory.Messages.SmsConfigured = true;
+        }
+    }
+
+    /// <summary>The kinds of notification whose row on the settings page has a text-message switch.</summary>
+    private static async Task<List<string?>> TextOfferedForAsync(Account account) =>
+        [.. (await account.Client.GetFromJsonAsync<JsonElement>("/api/v1/me/notifications"))
+            .GetProperty("categories").EnumerateArray()
+            .Where(c => c.GetProperty("channels").EnumerateArray()
+                .Any(channel => channel.GetProperty("channel").GetString() == "sms"))
+            .Select(c => c.GetProperty("category").GetString())];
+
+    private async Task QueueAlarmAsync(Guid recipientId, string? title = null)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        NotificationQueue.Enqueue(
+            db,
+            recipientId,
+            NotificationCategory.TripCallout,
+            MessageTemplateCatalog.NotifyTripCalloutOverdue,
+            new Dictionary<string, string>
+            {
+                ["tripTitle"] = title ?? $"Trip {suffix}",
+                ["tripDate"] = "2026-01-01",
+                ["expectedReturn"] = "17:00 UTC",
+                ["url"] = "/trips",
+            });
+        await db.SaveChangesAsync();
+    }
+
+    [Fact]
     public async Task An_installation_with_no_gateway_creates_no_text_and_spends_nothing()
     {
         await StartAsync();
@@ -618,7 +737,8 @@ public sealed class SmsNotificationChannelTests : IAsyncLifetime, IDisposable, I
         (await TryChooseTextAsync(account)).StatusCode.ShouldBe(HttpStatusCode.OK);
 
     /// <summary>Attempts the choice and hands back what the server said, refusal included.</summary>
-    private async Task<HttpResponseMessage> TryChooseTextAsync(Account account)
+    private async Task<HttpResponseMessage> TryChooseTextAsync(
+        Account account, NotificationCategory category = NotificationCategory.GroupAnnouncement)
     {
         var response = await account.Client.PutAsJsonAsync(
             "/api/v1/me/notifications",
@@ -628,7 +748,7 @@ public sealed class SmsNotificationChannelTests : IAsyncLifetime, IDisposable, I
                 {
                     new
                     {
-                        category = NotificationCategory.GroupAnnouncement,
+                        category,
                         channels = new[]
                         {
                             new

@@ -39,6 +39,7 @@ public static partial class TripLogEndpoints
         IAccessContextAccessor accessAccessor,
         IUserContextAccessor userAccessor,
         FeatureProtection protection,
+        DrawnPointDisclosure points,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -66,7 +67,7 @@ public static partial class TripLogEndpoints
         await db.SaveChangesAsync(ct);
         await hold.AnswerAsync(ct, TripPath(trip.Id));
 
-        var arranged = await MapWithChildrenAsync(db, access, protection, ctx, user, [trip], ct);
+        var arranged = await MapWithChildrenAsync(db, access, protection, points, ctx, user, [trip], ct);
         return TypedResults.Ok(arranged[0]);
     }
 
@@ -106,6 +107,7 @@ public static partial class TripLogEndpoints
         IAccessContextAccessor accessAccessor,
         IUserContextAccessor userAccessor,
         FeatureProtection protection,
+        DrawnPointDisclosure points,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -147,7 +149,7 @@ public static partial class TripLogEndpoints
             await db.SaveChangesAsync(ct);
         }
 
-        var items = await MapWithChildrenAsync(db, access, protection, ctx, user, [trip], ct);
+        var items = await MapWithChildrenAsync(db, access, protection, points, ctx, user, [trip], ct);
         // No precondition on the way in, but the version on the way out all the same: a page that
         // stood the check down and then saves the trip is saving over the version this produced.
         await Concurrency.EmitETagAsync(http, db, VersionedTable.TripLogs, trip.Id, ct, TripPath(trip.Id));
@@ -182,6 +184,7 @@ public static partial class TripLogEndpoints
         IAccessContextAccessor accessAccessor,
         IUserContextAccessor userAccessor,
         FeatureProtection protection,
+        DrawnPointDisclosure points,
         ITripRosterAnnouncer announcer,
         CancellationToken ct)
     {
@@ -265,7 +268,7 @@ public static partial class TripLogEndpoints
         // trip and then edits it is editing the version the move made.
         await hold.AnswerAsync(ct, TripPath(trip.Id));
 
-        var items = await MapWithChildrenAsync(db, access, protection, ctx, user, [trip], ct);
+        var items = await MapWithChildrenAsync(db, access, protection, points, ctx, user, [trip], ct);
         return TypedResults.Ok(items[0]);
     }
 

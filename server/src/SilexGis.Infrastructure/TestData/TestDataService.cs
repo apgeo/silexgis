@@ -7,10 +7,17 @@ using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Infrastructure.TestData;
 
-/// <summary>How much of what is in the database no test-data run created.</summary>
-public sealed record TestDataExistingData(int Caves, int Trips, int Documents)
+/// <summary>How much of what is in the database no test-data run created, by kind; a kind with nothing is left out.</summary>
+public sealed record TestDataExistingData(IReadOnlyDictionary<TestDataContentKind, int> Counts)
 {
-    public bool Any => Caves + Trips + Documents > 0;
+    public bool Any => Counts.Values.Any(n => n > 0);
+
+    public int this[TestDataContentKind kind] => Counts.GetValueOrDefault(kind);
+
+    /// <summary>Counts only, for a log line: "3 caves, 1 trips".</summary>
+    public string Describe() => string.Join(
+        ", ",
+        Counts.Where(c => c.Value > 0).OrderBy(c => c.Key).Select(c => $"{c.Value} {c.Key.ToString().ToLowerInvariant()}"));
 }
 
 public enum TestDataStartOutcome
@@ -31,18 +38,12 @@ public sealed class TestDataService(SilexGisDbContext db, TimeProvider clock)
     private static readonly TestDataRunStatus[] Active =
         [TestDataRunStatus.Queued, TestDataRunStatus.Running, TestDataRunStatus.Removing];
 
-    public async Task<TestDataExistingData> ExistingDataAsync(CancellationToken ct)
-    {
-        // "Not listed by any run" — the registry, never a name or a tag, decides what is generated.
-        var caves = await db.Features.IgnoreQueryFilters()
-            .CountAsync(f => f.Kind == FeatureKind.Cave
-                && !db.TestDataRows.Any(r => r.TableName == "features" && r.RowId == f.Id.ToString()), ct);
-        var trips = await db.TripLogs.IgnoreQueryFilters()
-            .CountAsync(t => !db.TestDataRows.Any(r => r.TableName == "trip_logs" && r.RowId == t.Id.ToString()), ct);
-        var documents = await db.Documents.IgnoreQueryFilters()
-            .CountAsync(d => !db.TestDataRows.Any(r => r.TableName == "documents" && r.RowId == d.Id.ToString()), ct);
-        return new TestDataExistingData(caves, trips, documents);
-    }
+    /// <summary>
+    /// The content no run created, of every kind a person can put in (<see cref="TestDataContent"/>).
+    /// "Not listed by any run" — the registry, never a name or a tag, decides what is generated.
+    /// </summary>
+    public async Task<TestDataExistingData> ExistingDataAsync(CancellationToken ct) =>
+        new(await TestDataContentSql.CountAsync(db, ct));
 
     /// <summary>
     /// Queues a run of <paramref name="profile"/> for <paramref name="requestedBy"/>, unless one is

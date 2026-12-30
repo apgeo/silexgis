@@ -81,7 +81,7 @@ node scripts/gate-lock.mjs run --full --label "whole suite" --result result.json
 ```
 
 `gate-sharded.mjs --classes A,B` and `--affected <base>` deal only some classes (exit code 10 means
-the change selects the whole suite). `node scripts/gate-affected.mjs --base master --filter`
+the change selects the whole suite, and nothing was run). `node scripts/gate-affected.mjs --base master --filter`
 prints the `--filter` expression for the classes a change answers for; it is an early-warning
 tier, never the landing verdict.
 

@@ -271,6 +271,13 @@ public sealed class NotificationDeliveryService(
 
         var values = BaseValues(user);
         values["itemCount"] = wanted.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        // The rest is counted and pointed at rather than dropped: a summary that stopped at its
+        // bound without a word would read as everything that happened.
+        if (wanted.Count > MaxDigestItems)
+        {
+            lines.Add(DigestRemainder.Line(user.Locale, wanted.Count - MaxDigestItems, Link("/notifications")));
+        }
+
         values["items"] = string.Join("\n", lines);
         // A summary has no category of its own, so its opt-out link cannot name one: it collects
         // whatever the recipient still hears about, and a token for one of those would switch off
@@ -694,7 +701,7 @@ public sealed class NotificationDeliveryService(
     /// The channels that charge per message and that this installation has agreed to pay for.
     /// Read on every pass rather than held: it is an administrator's answer, it is cached for
     /// half a minute where it is stored, and a switch turned off has to start refusing without a
-    /// restart.
+    /// restart. The matrix leaves the overdue-party alarm out of this answer.
     /// </summary>
     private async ValueTask<NotificationChannelKind> PaidChannelsAllowedAsync(CancellationToken ct) =>
         (await settings.GetAnnouncementsAsync(ct)).PaidChannelsAllowed;
@@ -792,7 +799,7 @@ public sealed class NotificationDeliveryService(
 
         try
         {
-            return await dispatcher.RenderSubjectAsync(row.TemplateKey, user.Locale, ValuesFor(row, user), ct);
+            return await dispatcher.RenderSubjectAsync(row.TemplateKey, user.Locale, ProducedValues(row, user), ct);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -802,10 +809,28 @@ public sealed class NotificationDeliveryService(
     }
 
     /// <summary>
-    /// What the producer recorded, plus the things only this layer knows: how to address the
-    /// recipient, where the installation lives, and how they opt out.
+    /// Everything a message sent on its own is rendered with: what the producer recorded, plus how
+    /// the recipient opts out of the category it belongs to.
     /// </summary>
     private Dictionary<string, string> ValuesFor(Notification row, SilexGisUser user)
+    {
+        var values = ProducedValues(row, user);
+
+        // A category nobody may switch off carries no opt-out: the settings page refuses it, so a
+        // link that could not work would be a lie. The placeholder renders as nothing instead.
+        values["unsubscribeUrl"] = NotificationCategories.IsUserConfigurable(row.Category)
+            ? UnsubscribeLine(user.Id, row.Category)
+            : string.Empty;
+
+        return values;
+    }
+
+    /// <summary>
+    /// What the producer recorded, plus how to address the recipient and where the installation
+    /// lives. Without an opt-out link, which is a signed credential made for one message: a line of
+    /// the daily summary shows none, because the summary carries a link of its own.
+    /// </summary>
+    private Dictionary<string, string> ProducedValues(Notification row, SilexGisUser user)
     {
         var values = BaseValues(user);
 
@@ -828,12 +853,8 @@ public sealed class NotificationDeliveryService(
             values["url"] = Absolute(url);
         }
 
-        // A category nobody may switch off carries no opt-out: the settings page refuses it, so a
-        // link that could not work would be a lie. The placeholder renders as nothing instead.
-        values["unsubscribeUrl"] = NotificationCategories.IsUserConfigurable(row.Category)
-            ? UnsubscribeLine(user.Id, row.Category)
-            : string.Empty;
-
+        // Only this layer answers for how to opt out, so a value a producer wrote never does.
+        values["unsubscribeUrl"] = string.Empty;
         return values;
     }
 

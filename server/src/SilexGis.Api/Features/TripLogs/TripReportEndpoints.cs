@@ -14,6 +14,7 @@ using SilexGis.Infrastructure.Files;
 using SilexGis.Infrastructure.Notifications;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Trips;
 
 namespace SilexGis.Api.Features.TripLogs;
 
@@ -132,6 +133,7 @@ internal static class TripReportEndpoints
         IAccessContextAccessor accessAccessor,
         IUserContextAccessor userAccessor,
         FeatureProtection protection,
+        DrawnPointDisclosure points,
         ThumbnailService thumbnails,
         IDocumentWriter writer,
         WriteUpPdfConverter pdf,
@@ -141,7 +143,7 @@ internal static class TripReportEndpoints
     {
         var ctx = await accessAccessor.GetAsync(ct);
         var built = await BuildAsync(
-            id, templateId, db, access, ctx, ctx, userAccessor, protection, thumbnails, writer, null,
+            id, templateId, db, access, ctx, ctx, userAccessor, protection, points, thumbnails, writer, null,
             () => ReportDownloads.RefusalBeforeBuilding(format, pdf),
             tracking, surveyStations, LanguageOf(request), ct);
         if (built.Problem is { } problem)
@@ -213,6 +215,7 @@ internal static class TripReportEndpoints
         IAccessContextAccessor accessAccessor,
         IUserContextAccessor userAccessor,
         FeatureProtection protection,
+        DrawnPointDisclosure points,
         ThumbnailService thumbnails,
         IDocumentWriter writer,
         WriteUpPdfConverter pdf,
@@ -223,7 +226,7 @@ internal static class TripReportEndpoints
     {
         var ctx = await accessAccessor.GetAsync(ct);
         var built = await BuildAsync(
-            id, templateId, db, access, ctx, ctx, userAccessor, protection, thumbnails, writer,
+            id, templateId, db, access, ctx, ctx, userAccessor, protection, points, thumbnails, writer,
             () => ReadMapAsync(request, options.Value, ct),
             () => ReportDownloads.RefusalBeforeBuilding(format, pdf),
             tracking, surveyStations, LanguageOf(request), ct);
@@ -275,6 +278,7 @@ internal static class TripReportEndpoints
         IAccessContextAccessor accessAccessor,
         IUserContextAccessor userAccessor,
         FeatureProtection protection,
+        DrawnPointDisclosure points,
         ThumbnailService thumbnails,
         IDocumentWriter writer,
         ContentIntake intake,
@@ -337,7 +341,7 @@ internal static class TripReportEndpoints
         // The language is the filer's, as the layout is: it changes how a line is worded and
         // nothing a line says.
         var built = await BuildAsync(
-            id, templateId, db, access, ctx, everyReader, userAccessor, protection, thumbnails, writer,
+            id, templateId, db, access, ctx, everyReader, userAccessor, protection, points, thumbnails, writer,
             null, null, tracking, surveyStations, LanguageOf(request), ct);
         if (built.Problem is { } problem)
         {
@@ -607,6 +611,7 @@ internal static class TripReportEndpoints
         AccessContext? reading,
         IUserContextAccessor userAccessor,
         FeatureProtection protection,
+        DrawnPointDisclosure points,
         ThumbnailService thumbnails,
         IDocumentWriter writer,
         Func<Task<MapReading>>? readMap,
@@ -688,7 +693,7 @@ internal static class TripReportEndpoints
 
         // The one read of the trip, exactly as the page makes it. Everything the document says
         // about who may see what was decided here.
-        var dto = (await TripLogEndpoints.MapWithChildrenAsync(db, access, protection, reading, user, [trip], ct))[0];
+        var dto = (await TripLogEndpoints.MapWithChildrenAsync(db, access, protection, points, reading, user, [trip], ct))[0];
 
         var tripType = dto.TripTypeId is { } typeId
             ? await db.TripTypes.AsNoTracking().FirstOrDefaultAsync(x => x.Id == typeId, ct)

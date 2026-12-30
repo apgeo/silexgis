@@ -305,41 +305,6 @@ public sealed class FeatureAncestorConfiguration : IEntityTypeConfiguration<Feat
     }
 }
 
-public sealed class HierarchyConfiguration : IEntityTypeConfiguration<Hierarchy>
-{
-    public void Configure(EntityTypeBuilder<Hierarchy> builder)
-    {
-        builder.ToTable("hierarchies");
-        builder.Property(x => x.Id).ValueGeneratedNever();
-        builder.Property(x => x.Name).HasMaxLength(100);
-        builder.Property(x => x.Slug).HasMaxLength(100);
-        builder.Property(x => x.Description).HasMaxLength(1000);
-        builder.HasIndex(x => x.Name).IsUnique();
-        builder.HasIndex(x => x.Slug).IsUnique();
-    }
-}
-
-public sealed class HierarchyMembershipConfiguration : IEntityTypeConfiguration<HierarchyMembership>
-{
-    public void Configure(EntityTypeBuilder<HierarchyMembership> builder)
-    {
-        builder.ToTable("hierarchy_memberships");
-
-        builder.HasOne<Hierarchy>().WithMany().HasForeignKey(x => x.HierarchyId).OnDelete(DeleteBehavior.Cascade);
-        builder.HasOne<Feature>().WithMany().HasForeignKey(x => x.FeatureId).OnDelete(DeleteBehavior.Cascade);
-        builder.HasOne<Feature>().WithMany().HasForeignKey(x => x.ParentFeatureId).OnDelete(DeleteBehavior.Cascade);
-
-        // Materialized path (labels = feature ids with '-' — legal ltree labels on PG 16+).
-        // Shadow property so Domain stays free of provider types; parallel hierarchies are
-        // strict trees, organizational only — no security semantics ride on them.
-        builder.Property<Microsoft.EntityFrameworkCore.LTree>("Path").HasColumnName("path");
-        builder.HasIndex("Path").HasMethod("gist");
-
-        builder.HasIndex(x => new { x.HierarchyId, x.FeatureId }).IsUnique();
-        builder.HasIndex(x => x.FeatureId);
-    }
-}
-
 public sealed class LinkKindConfiguration : IEntityTypeConfiguration<LinkKind>
 {
     public void Configure(EntityTypeBuilder<LinkKind> builder) => builder.ConfigureTaxonomy("link_kinds");

@@ -65,8 +65,9 @@ Numerele sunt secțiunea `hotspots` a profilului (`busyCaverTrips`, `busyTagItem
    (5.000) — și o limbă, apoi schimbă câmpurile arătate sau tot profilul, ca text, sub ele.
 2. Ca să te poți autentifica mai târziu în conturile generate, dă-le o parolă; se păstrează doar
    amprenta ei.
-3. Apasă **Generează**. Dacă instalarea are deja peșteri, ture sau documente pe care nicio rulare nu
-   le-a creat, ești întrebat întâi: datele generate vor sta lângă ele.
+3. Apasă **Generează**. Dacă instalarea are deja ceva ce nu a creat nicio rulare — o peșteră, o tură,
+   un club, un speolog din listă, un eveniment, un document, o hartă, o topografie, o vedere salvată —
+   ți se spune cât din fiecare și ești întrebat întâi: datele generate vor sta lângă ele.
 
 Rândul rulării arată cât a înaintat și ce face acum. Deschis, îi arată notele — ce a lăsat deoparte
 și de ce, de exemplu niciun teren acolo unde instalarea nu poate construi — și, tabel cu tabel, câte

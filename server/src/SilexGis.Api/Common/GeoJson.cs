@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using NetTopologySuite.Geometries;
+using SilexGis.Domain.Geo;
 
 namespace SilexGis.Api.Common;
 
@@ -82,4 +83,15 @@ public readonly record struct Bbox(double West, double South, double East, doubl
         new Coordinate(West, South),
     ]))
     { SRID = 4326 };
+
+    /// <summary>
+    /// The rectangle to search for what is drawn inside this box when some of it is drawn on the
+    /// protection grid; see <see cref="LocationProtection.SearchWindow"/>. What it finds still has
+    /// to be tested against the box as it is shown.
+    /// </summary>
+    public Polygon ToSearchPolygon(double gridMeters)
+    {
+        var wide = LocationProtection.SearchWindow(new Envelope(West, East, South, North), gridMeters);
+        return new Bbox(wide.MinX, wide.MinY, wide.MaxX, wide.MaxY).ToPolygon();
+    }
 }

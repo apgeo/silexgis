@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, type Response } from '@playwright/test';
 import { test } from './consoleGuard.ts';
 import { gotoRoute, login, openCaveFromRegistry, confirmOk } from './helpers.ts';
 
@@ -47,9 +47,15 @@ async function uploadFixture(page: Page, path: string, fileName: string): Promis
   await removeFixture(page, fileName);
 
   const gallery = page.locator('.ant-card', { hasText: 'Photos & documents' });
+  // The server's answer to the attaching is what is waited for, not the "Saved." message: that one
+  // is gone after three seconds, and a busy machine can look away for longer than that.
+  const attached = page.waitForResponse(
+    (response) => response.request().method() === 'POST' && isAttachments(response),
+    { timeout: 60_000 },
+  );
   await gallery.locator('input[type=file]').setInputFiles(path);
-  await acceptDuplicate(page);
-  await expect(page.getByText('Saved.')).toBeVisible({ timeout: 30_000 });
+  await Promise.race([attached, acceptDuplicate(page)]);
+  expect((await attached).ok()).toBe(true);
 
   // The upload became a document, and the row that carries it offers a way in that is not a
   // download — which was the whole point of the document page existing.
@@ -73,22 +79,28 @@ async function uploadFixture(page: Page, path: string, fileName: string): Promis
  */
 async function acceptDuplicate(page: Page) {
   const warning = page.getByRole('dialog').filter({ hasText: 'Already in the archive' });
-  const saved = page.getByText('Saved.');
+  await warning.getByRole('button', { name: 'Store anyway' }).click({ timeout: 45_000 });
+}
 
-  // Whichever arrives first. Probing for the warning on a fixed timer decides the answer by
-  // how busy the server is: too short and a slow run walks past a dialog that is about to
-  // appear, too long and every run without one waits out the whole probe.
-  await expect(warning.or(saved)).toBeVisible({ timeout: 45_000 });
-  if (await warning.isVisible()) {
-    await warning.getByRole('button', { name: 'Store anyway' }).click();
-  }
+/** Whether an answer is about what is attached to something: the list of it, or one more. */
+function isAttachments(response: Response) {
+  return new URL(response.url()).pathname.replace(/\/$/, '') === '/api/v1/attachments';
 }
 
 /** Removes an uploaded fixture from the cave, so a re-run starts where this one did. */
 async function removeFixture(page: Page, fileName: string) {
+  // Counted only once the list has been read: until then the card stands there without a row, which
+  // looks the same as a cave with nothing attached, and a copy left behind would be missed.
+  const listed = page.waitForResponse(
+    (response) => response.request().method() === 'GET' && isAttachments(response) && response.ok(),
+    { timeout: 60_000 },
+  );
   await openCaveFromRegistry(page, 'Peștera Demo Mare');
   await expect(page.getByText('Photos & documents')).toBeVisible({ timeout: 15_000 });
+  const held = ((await (await listed).json()) as { file: { originalName: string } }[])
+    .filter((attachment) => attachment.file.originalName === fileName).length;
   const rows = page.locator('.silex-list-item').filter({ hasText: fileName });
+  await expect(rows).toHaveCount(held, { timeout: 15_000 });
   for (let remaining = await rows.count(); remaining > 0; remaining--) {
     await rows.first().getByRole('button', { name: 'delete' }).click();
     await confirmOk(page, { exact: true });

@@ -724,8 +724,10 @@ public static class MapEndpoints
     /// <para>
     /// A camp's own map draws three things under three rules; this read answers with the first
     /// alone. The working area is the shape somebody drew on the camp's plan — the camp's own
-    /// property, governed by the camp's own visibility and by nothing else, and no more a
-    /// position than a permit boundary is. The sketches of the camp's trips are the trips' own
+    /// property, governed by the camp's own visibility, and no more a position than a permit
+    /// boundary is. A camp that put a single point there did state a position, and that point
+    /// follows the rule a cave's own point follows: on the protection grid, and marked so, for a
+    /// reader who may not be told where the places its trips name are. The sketches of the camp's trips are the trips' own
     /// and are read through the trip-log map beside this one; the entrances of the caves those
     /// trips name are the only coordinates anybody is protected from, and they are left out here
     /// entirely rather than decided again on a second route. So a camp whose row says it has a
@@ -743,6 +745,7 @@ public static class MapEndpoints
         DateOnly? to,
         SilexGisDbContext db,
         IAccessContextAccessor accessAccessor,
+        DrawnPointDisclosure points,
         IOptions<MapOptions> mapOptions,
         CancellationToken ct)
     {
@@ -762,23 +765,48 @@ public static class MapEndpoints
             return inverted;
         }
 
+        // Asked by whole grid cells and then kept by where each shape is shown, so that a camp whose
+        // point this reader sees on the grid cannot be placed by which windows find it.
         var polygon = box.ToPolygon();
+        var search = box.ToSearchPolygon(points.GridMeters);
         var camps = await db.Expeditions.AsNoTracking()
             .VisibleTo(ctx, AccessDomain.Expeditions)
             .OverlappingDays(x => x.StartDate, x => x.EndDate, from, to)
-            .Where(x => x.Geom != null && x.Geom.Intersects(polygon))
+            .Where(x => x.Geom != null && x.Geom.Intersects(search))
             .OrderBy(x => x.Id)
             .Take(mapOptions.Value.MaxPoints)
-            .Select(x => new { x.Id, x.Name, x.StartDate, x.Geom })
+            .Select(x => new { x.Id, x.Name, x.StartDate, x.OwnerUserId, x.Geom })
             .ToListAsync(ct);
 
-        var features = camps.Select(x => GeoFeature.Of(x.Geom!, new Dictionary<string, object?>
+        var drawn = await points.ForCampsAsync(
+            ctx,
+            [.. camps.Select(x => new DrawnRecord(x.Id, x.OwnerUserId, DrawnPointProtection.HoldsPoint(x.Geom)))],
+            ct);
+
+        var features = new List<GeoFeature>(camps.Count);
+        foreach (var camp in camps)
         {
-            ["id"] = x.Id,
-            ["name"] = x.Name,
-            ["startDate"] = x.StartDate.ToString("O"),
-            ["kind"] = "area",
-        })).ToList();
+            var (shown, approximate) = drawn.Shown(camp.Id, camp.Geom);
+            if (shown is null || !shown.Intersects(polygon))
+            {
+                continue;
+            }
+
+            var properties = new Dictionary<string, object?>
+            {
+                ["id"] = camp.Id,
+                ["name"] = camp.Name,
+                ["startDate"] = camp.StartDate.ToString("O"),
+                ["kind"] = "area",
+            };
+            if (approximate)
+            {
+                properties["approximate"] = true;
+            }
+
+            features.Add(GeoFeature.Of(shown, properties));
+        }
+
         return TypedResults.Ok(FeatureCollection.Of(features));
     }
 

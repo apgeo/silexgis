@@ -34,6 +34,7 @@ import {
   type SyncSet,
   type Visibility,
 } from '../../api/hooks.ts';
+import { clubOptions } from '../../components/cavingGroups/clubOptions.ts';
 
 /** A set's roots are caves, and only caves: the server refuses any other kind of feature. */
 const CAVE_SCOPES: readonly SelectorScope[] = [
@@ -321,7 +322,7 @@ export default function SyncSettingsPage() {
             <Select
               allowClear
               placeholder={t('settings.sync.noCavingGroup')}
-              options={(groups ?? []).map((group) => ({ value: group.id, label: group.name }))}
+              options={clubOptions(groups, t)}
               notFoundContent={t('settings.sync.noCavingGroupsHere')}
             />
           </Form.Item>

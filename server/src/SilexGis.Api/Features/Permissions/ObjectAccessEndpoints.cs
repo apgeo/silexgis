@@ -93,15 +93,36 @@ public static class ObjectAccessEndpoints
     /// </summary>
     private const string FeatureTargetName = "feature";
 
-    private const string TargetVocabulary =
-        "entityType is 'feature' (any feature, any kind) or one of 'tripLog', 'geofile', " +
-        "'georeferencedMap', 'mapView', 'expedition', 'event', 'checklist', 'pipelineProject' (case-insensitive).";
+    /// <summary>
+    /// The route's target vocabulary, read case-insensitively (the JSON contract writes these
+    /// names camelCase, and a client that read one out of a payload must be able to put it back
+    /// in a URL). Caving groups, permission groups and feature sets are deliberately absent —
+    /// rules on those are authored on their own pages, where the rest of their administration
+    /// lives.
+    /// </summary>
+    private static readonly Dictionary<string, Func<Guid, ObjectAccessTarget>> Targets = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [FeatureTargetName] = id => new ObjectAccessTarget.Feature(id),
+        ["tripLog"] = id => new ObjectAccessTarget.Attached(AttachedEntityType.TripLog, id),
+        ["geofile"] = id => new ObjectAccessTarget.Attached(AttachedEntityType.Geofile, id),
+        ["georeferencedMap"] = id => new ObjectAccessTarget.Attached(AttachedEntityType.GeoreferencedMap, id),
+        ["mapView"] = id => new ObjectAccessTarget.Attached(AttachedEntityType.MapView, id),
+        ["expedition"] = id => new ObjectAccessTarget.Attached(AttachedEntityType.Expedition, id),
+        ["event"] = id => new ObjectAccessTarget.Attached(AttachedEntityType.Event, id),
+        ["checklist"] = id => new ObjectAccessTarget.Attached(AttachedEntityType.Checklist, id),
+        ["pipelineProject"] = id => new ObjectAccessTarget.PipelineProject(id),
+    };
+
+    private static readonly string TargetVocabulary =
+        "entityType is 'feature' (any feature, any kind) or one of "
+        + string.Join(", ", Targets.Keys.Skip(1).Select(name => $"'{name}'")) + " (case-insensitive).";
 
     public const string NotFoundCode = "access.entity_not_found";
 
     public static RouteGroupBuilder MapObjectAccessEndpoints(this RouteGroupBuilder api)
     {
-        var objects = api.MapGroup("/objects/{entityType}/{id:guid}").WithTags("Permissions");
+        var objects = api.MapGroup("/objects/{entityType}/{id:guid}").WithTags("Permissions")
+            .WithMetadata(new ParameterWords("entityType", [.. Targets.Keys]));
 
         objects.MapGet("/access", GetAsync)
             .WithSummary(
@@ -615,26 +636,9 @@ public static class ObjectAccessEndpoints
             : null;
     }
 
-    /// <summary>
-    /// Parses the route's target vocabulary, case-insensitively (the JSON contract writes
-    /// these names camelCase, and a client that read one out of a payload must be able to
-    /// put it back in a URL). Caving groups, permission groups and feature sets are
-    /// deliberately absent — rules on those are authored on their own pages, where the rest
-    /// of their administration lives. Null for a name that is not a target.
-    /// </summary>
-    private static ObjectAccessTarget? TryParseTarget(string entityType, Guid id) => entityType.ToLowerInvariant() switch
-    {
-        FeatureTargetName => new ObjectAccessTarget.Feature(id),
-        "triplog" => new ObjectAccessTarget.Attached(AttachedEntityType.TripLog, id),
-        "geofile" => new ObjectAccessTarget.Attached(AttachedEntityType.Geofile, id),
-        "georeferencedmap" => new ObjectAccessTarget.Attached(AttachedEntityType.GeoreferencedMap, id),
-        "mapview" => new ObjectAccessTarget.Attached(AttachedEntityType.MapView, id),
-        "expedition" => new ObjectAccessTarget.Attached(AttachedEntityType.Expedition, id),
-        "event" => new ObjectAccessTarget.Attached(AttachedEntityType.Event, id),
-        "checklist" => new ObjectAccessTarget.Attached(AttachedEntityType.Checklist, id),
-        "pipelineproject" => new ObjectAccessTarget.PipelineProject(id),
-        _ => null,
-    };
+    /// <summary>The target a name and an id mean, or null for a name that is not a target.</summary>
+    private static ObjectAccessTarget? TryParseTarget(string entityType, Guid id) =>
+        Targets.TryGetValue(entityType, out var target) ? target(id) : null;
 
     /// <summary>
     /// Every rule anchored on this object, at object or subtree reach, whoever wrote it. What

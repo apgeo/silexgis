@@ -102,6 +102,19 @@ describe('what an answer amounts to is counted in trips, never in shapes', () =>
     expect(state.unlocatedCount).toBe(7);
     expect(state.status).toBe('ok');
   });
+
+  it('counts the trips drawn at an approximate point, once each', () => {
+    // Such a mark looks like any other on the map, so the figure is what the panel says it from.
+    const answer = collection([
+      { id: 'trip-a', kind: 'sketch' },
+      { id: 'trip-a', kind: 'meeting' },
+      { id: 'trip-b', kind: 'sketch' },
+    ]);
+    for (const feature of answer.features.slice(0, 2)) {
+      (feature.properties as Record<string, unknown>).approximate = true;
+    }
+    expect(summariseTripFeatures(answer).approximateCount).toBe(1);
+  });
 });
 
 describe('narrowings carried from the trip list', () => {

@@ -34,6 +34,7 @@ const IMPORT_KEYS: Readonly<Record<string, string>> = {
   'speologie.type_unknown': 'speologie.errors.typeUnknown',
   'speologie.parent_not_found': 'speologie.errors.parentNotFound',
   'speologie.already_imported': 'speologie.errors.alreadyImported',
+  'access.caving_group_binding_forbidden': 'speologie.errors.groupNotAllowed',
 };
 
 const codeOf = (error: unknown) => (error instanceof ApiError ? error.code : undefined);

@@ -52,7 +52,9 @@ public static class NotificationMatrix
 {
     /// <summary>
     /// The channels a category can really use here: its shipped ceiling, narrowed to what this
-    /// installation has, narrowed again to the channels this installation has agreed to pay for.
+    /// installation has, narrowed again to the channels this installation has agreed to pay for —
+    /// except for a category that does not wait for that agreement, see
+    /// <see cref="NotificationCategories.IsExemptFromPaidSwitch"/>.
     /// <b>The one place any narrowing is intersected in</b> — which is why the ceiling is a set
     /// rather than a flag per channel.
     /// </summary>
@@ -60,7 +62,8 @@ public static class NotificationMatrix
     /// The channels that cost money and that this installation has switched on. Defaulted to none
     /// on purpose: a caller that has not asked the administrator's answer gets the answer that
     /// spends nothing, so forgetting to pass it makes a paid channel unreachable rather than
-    /// silently billable.
+    /// silently billable. That holds for every category but the exempt one, whose answer does not
+    /// depend on this argument at all — so forgetting it cannot silence an alarm either.
     /// </param>
     public static NotificationChannelKind Usable(
         NotificationCategory category,
@@ -68,7 +71,9 @@ public static class NotificationMatrix
         NotificationChannelKind paidChannelsAllowed = NotificationChannelKind.None) =>
         NotificationCategories.Ceiling(category)
         & installed
-        & ~(NotificationChannelKinds.Paid & ~paidChannelsAllowed);
+        & ~(NotificationCategories.IsExemptFromPaidSwitch(category)
+            ? NotificationChannelKind.None
+            : NotificationChannelKinds.Paid & ~paidChannelsAllowed);
 
     /// <summary>
     /// What one cell of the matrix is worth. <paramref name="stored"/> is the row the user has
