@@ -26,13 +26,18 @@ namespace SilexGis.Domain.Pipelines.Publishing;
 /// file, so no vector layer is made while any cave but its own is here, and none of its own cave
 /// when that is here. Null for none.
 /// </param>
+/// <param name="LayerFileProblems">
+/// Of the release's files meant for a layer, by hash: the code of what keeps one off the map — a part
+/// of a shapefile missing, or its coordinate system. Null for none.
+/// </param>
 public sealed record PublishFacts(
     IReadOnlyList<TargetFacts> Targets,
     PublisherPowers Powers,
     IReadOnlyList<SlotFacts> Slots,
     PublishSettings Settings,
     bool ArchiveCaveWritable = false,
-    IReadOnlyCollection<Guid>? ProtectedCoveredCaves = null);
+    IReadOnlyCollection<Guid>? ProtectedCoveredCaves = null,
+    IReadOnlyDictionary<string, string>? LayerFileProblems = null);
 
 /// <summary>One target of a publication and the cave it feeds.</summary>
 /// <param name="TargetId">The target.</param>
@@ -99,6 +104,7 @@ public sealed record PublishSettings(bool PlacementByBboxBuilt, bool Automatic, 
 /// <param name="Busy">Whether the thing is being processed (a sheet drawn, a layer imported).</param>
 /// <param name="HasCoordinateSystem">For a model: whether the file it holds has a coordinate system.</param>
 /// <param name="CaveId">The cave the slot and its thing belong to; null where not read.</param>
+/// <param name="LayerFormat">For a vector layer: the format of the file it is read from.</param>
 public sealed record SlotFacts(
     Guid SlotId,
     string TargetId,
@@ -109,7 +115,8 @@ public sealed record SlotFacts(
     string? LastSha256,
     bool Busy,
     bool? HasCoordinateSystem = null,
-    Guid? CaveId = null)
+    Guid? CaveId = null,
+    GeofileFormat? LayerFormat = null)
 {
     /// <summary>Whether the slot's thing is still there to be written.</summary>
     public bool EntityThere => EntityId is not null;

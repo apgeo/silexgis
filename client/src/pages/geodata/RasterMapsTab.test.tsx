@@ -414,7 +414,7 @@ describe('RasterMapsTab — map sheets drawn from a document', () => {
       mount([sheet('ready')]);
       expect(screen.getByTestId('written-by-repository').textContent).toContain('Written by the repository Survey repository · release 3');
       fireEvent.mouseEnter(screen.getByRole('button', { name: 'Replace file…' }));
-      expect((await screen.findByTestId('raster-replaced-by-repository')).textContent).toContain(
+      expect((await screen.findByTestId('replaced-by-repository')).textContent).toContain(
         'A repository writes this. The next publication will replace it again.',
       );
     } finally {
@@ -427,6 +427,6 @@ describe('RasterMapsTab — map sheets drawn from a document', () => {
     expect(screen.queryByTestId('written-by-repository')).toBeNull();
     fireEvent.mouseEnter(screen.getByRole('button', { name: 'Replace file…' }));
     await waitFor(() => expect(screen.getAllByText('Replace file…').length).toBeGreaterThan(0));
-    expect(screen.queryByTestId('raster-replaced-by-repository')).toBeNull();
+    expect(screen.queryByTestId('replaced-by-repository')).toBeNull();
   });
 });

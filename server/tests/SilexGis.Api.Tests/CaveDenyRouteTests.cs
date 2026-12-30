@@ -327,6 +327,7 @@ public sealed class CaveDenyRouteTests(PostgresFixture postgres) : IAsyncLifetim
             ["POST features/{id}/shares"] = Json(new { mode = "public", includeSubtree = true }),
             ["POST features/{id}/position-from-photo"] = Json(new { fileId = targets["files"] }),
             ["PUT geofiles/{id}"] = Json(new { name = "Invented layer", description = (string?)null, style = (object?)null, cavingGroupId = (Guid?)null, visibility = "authenticated" }),
+            ["POST geofiles/{id}/file"] = Upload("outline-again.gpx"),
             ["PUT geofiles/{geofileId}/import/session"] = Json(new { options = new { }, decisions = new { } }),
             ["POST geofiles/{geofileId}/import/preview"] = Json(new { options = new { } }),
             ["POST geofiles/{geofileId}/import/commit"] = Json(new { options = new { }, selection = new[] { 0 }, decisions = new { }, withoutReview = false }),

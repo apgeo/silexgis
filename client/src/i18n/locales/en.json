@@ -1942,6 +1942,11 @@
         "nameTooLong": "The file name is too long. Rename the file and try again.",
         "unreadable": "The file could not be read in the format its name says.",
         "notDelimited": "The file is not a table with a separator the server recognises.",
+        "shapefileIncomplete": "The archive has no complete shapefile. Put the .shp, .shx, .dbf and .prj files of each layer together at the top of one .zip.",
+        "shapefileNoCrs": "The shapefile does not say which coordinate system it is in. Add its .prj file to the .zip, with exactly the same name as the .shp.",
+        "shapefileNotAccepted": "The archive cannot be read, or it holds more files or more data than a layer may.",
+        "formatChanged": "Replace the file with one of the same format.",
+        "columnsMissing": "This table does not have the columns the layer is read by. Name its columns as they were, or upload it as a new layer.",
         "stopped": "The upload was stopped.",
         "connection": "The connection to the server was lost before the file was sent. Try again.",
         "signedOut": "Your sign-in has expired. Sign in again and retry.",
@@ -2122,8 +2127,25 @@
     "tabImports": "Imports",
     "replaceFile": "Replace file…",
     "replaceQueued": "The sheet is being drawn from the new file.",
+    "layerReplaceQueued": "The new file of {{name}} is being read. Until then the layer is drawn as it was; its style, audience and cave stay as they are.",
     "sourceKindChanged": "Replace a PDF with a PDF, and a picture with a picture.",
-    "replacedByRepository": "A repository writes this. The next publication will replace it again."
+    "replacedByRepository": "A repository writes this. The next publication will replace it again.",
+    "replacement": {
+      "pending": "A new file is being read",
+      "failed": "The new file was not taken"
+    },
+    "replaceLayer": {
+      "title": "Replace the layer's file?",
+      "question": "The layer {{layer}} will be drawn from the file {{file}}. Until that file has been read, and if it cannot be read, the layer stays as it is.",
+      "seenBy": {
+        "private": "Only its owner sees this layer, and whoever a rule gives it to.",
+        "cavingGroup": "The members of its caving group see this layer.",
+        "authenticated": "Everybody who is signed in sees this layer.",
+        "public": "Everybody sees this layer, also without an account."
+      },
+      "protected": "The file is not checked for whose cave it draws. A drawing of a cave with a protected location would be shown to all of them.",
+      "confirm": "Replace the file"
+    }
   },
   "mapEdit": {
     "phoneStart": "Edit",
@@ -9439,7 +9461,7 @@
       "file_inputs_without_template": "The pipeline file gives inputs but extends no template to give them to.",
       "file_targets_too_many": "The pipeline file names more targets than this server builds from one repository.",
       "file_own_exports_required": "The pipeline file takes a file its configuration's own exports write, but does not keep those exports (ownExports: true).",
-      "file_take_extension": "The pipeline file takes a file of a kind that cannot be taken: only PDF, SVG, model, KML, CSV, SQL or HTML files can.",
+      "file_take_extension": "The pipeline file takes a file of a kind that cannot be taken: only PDF, SVG, model, KML, shapefile, CSV, SQL or HTML files can.",
       "file_publish_mismatch": "The pipeline file publishes an output as something it cannot be.",
       "file_overlay_not_plan": "The pipeline file lays something other than the plan in PDF on the map.",
       "file_placement_unsupported": "The pipeline file places a map sheet by the survey's extent, which is not done: a sheet is placed by its own georeferencing or by hand; use placement: manual.",
@@ -9830,6 +9852,33 @@
     "fileSize": "{{kind}}, {{size}}",
     "fileLarge": "A large file: it is loaded into the browser before it is saved.",
     "fileGone": "This file is no longer stored.",
+    "saveDocument": {
+      "action": "Save as a document of the cave",
+      "actionOf": "Save {{file}} as a document of the cave",
+      "title": "Save {{file}} as a document",
+      "ofCave": "It becomes a document of the cave {{cave}}.",
+      "documentTitle": "Title of the document",
+      "revisionOf": "Add a revision to “{{title}}”, saved on {{date}}",
+      "another": "Make another document",
+      "sameFile": "That document already holds this very file.",
+      "private": "The location of a cave this repository covers is protected, so the document is private to its owner and is not listed on the cave's page.",
+      "privateReadByFewer": "This repository also covers a cave that fewer people may read, and the file may draw it too. So the document is private to its owner and is not listed on the cave's page.",
+      "narrowed": "The document is now private to its owner and is no longer listed on the cave's page, because of a cave this repository covers.",
+      "attachedElsewhere_one": "It is still attached to {{count}} other thing, and whoever reads that reaches the document there.",
+      "attachedElsewhere": "It is still attached to {{count}} other things, and whoever reads those reaches the document there.",
+      "create": "Save",
+      "addRevision": "Add the revision",
+      "outcome": {
+        "created": "Saved as a new document.",
+        "revised": "Saved as a new revision of the document.",
+        "unchanged": "The document already held this very file."
+      },
+      "refusals": {
+        "notAnOutput": "Only a file the build compiled can be saved as a document.",
+        "documentNotFound": "The document this file was saved to is gone, or you may not change it. Look again and choose.",
+        "caveNotCovered": "This build was made before its target fed this cave. Build again to save the file here."
+      }
+    },
     "fileKind": {
       "therion": {
         "output": "output",
@@ -10087,6 +10136,8 @@
       "publishedBy": "By",
       "publishedAt": "When",
       "how": "How",
+      "tagWritten": "Tag in the repository: {{name}}",
+      "tagWriting": "Its tag is being written into the repository.",
       "howValues": {
         "manual": "By hand",
         "automatic": "Automatic"
@@ -10159,6 +10210,13 @@
         "cave_protected": "This server makes no vector layer of a cave whose location is protected.",
         "covered_cave_protected": "This server makes no vector layer from a repository that also holds a cave whose location is protected.",
         "not_georeferenced": "The survey has no coordinate system, so it cannot be placed on the map.",
+        "shapefile_incomplete": "The build made no complete shapefile, so there is no layer to publish.",
+        "shapefile_no_crs": "The shapefile does not say which coordinate system it is in, so it cannot be placed on the map. Set the export's coordinate system (cs) in the Therion configuration.",
+        "shapefile_not_accepted": "The shapefile holds more files or more data than a layer may, or cannot be read.",
+        "layer_format_changed": "This output was published in another format before. Give it another name to publish it as a new layer.",
+        "tag_retrying": "Its tag could not be written into the repository yet. It is tried again.",
+        "tag_failed": "Its tag could not be written into the repository. The publication stands.",
+        "tag_name_taken": "The repository already has a tag of that name on another commit. It was left as it is.",
         "figure_missing": "The build's log gives no such figure.",
         "figure_out_of_range": "The figure is outside what a cave record takes."
       },
@@ -10242,6 +10300,8 @@
       "protectBranch": "Only SilexGIS changes the branch",
       "protectBranchHelp": "People who manage this link will no longer be able to push {{branch}}. Changes reach it only after an approval.",
       "protectBranchLater": "Available once changes can be approved here.",
+      "tagPublications": "Tag each publication",
+      "tagPublicationsHelp": "Each publication leaves a git tag on its commit, so whoever clones the repository sees what was published and when. The tag holds numbers and a time, and no name. Saved at once.",
       "refusals": {
         "repositoryNameUnavailable": "That repository name cannot be used. Choose another.",
         "repositoryLimit": "You have made as many repositories on the git server as one person may. An administrator can delete one you no longer use.",

@@ -14,7 +14,8 @@ public sealed partial record PipelineProjectDto
 /// <param name="CloneUrl">Where people clone it from, with a token of their own.</param>
 /// <param name="ProtectBranch">Whether nobody but SilexGIS may push the link's branch.</param>
 /// <param name="Pushers">How many people are on the branch's push list besides SilexGIS.</param>
-public sealed record PipelineHostedDto(string Name, string CloneUrl, bool ProtectBranch, int Pushers);
+/// <param name="TagPublications">Whether each publication leaves a tag on its commit in the repository.</param>
+public sealed record PipelineHostedDto(string Name, string CloneUrl, bool ProtectBranch, int Pushers, bool TagPublications);
 
 /// <summary>A repository on the installation's own git server for a new link.</summary>
 /// <param name="Name">The repository's name in the installation's organisation.</param>
@@ -43,9 +44,10 @@ public sealed record PipelineGitServerOptionsDto(
 /// <summary>A hosted repository a new link may build.</summary>
 public sealed record PipelineAttachableRepositoryDto(string Name);
 
-/// <summary>Who may push a hosted link's branch.</summary>
-/// <param name="ProtectBranch">True: SilexGIS alone. False: SilexGIS and the people who may change where the link fetches from.</param>
-public sealed record PipelineDraftSettingsRequest(bool ProtectBranch);
+/// <summary>Who may push a hosted link's branch, and whether its publications are tagged.</summary>
+/// <param name="ProtectBranch">True: SilexGIS alone. False: SilexGIS and the people who may change where the link fetches from. Left out, as it is.</param>
+/// <param name="TagPublications">Whether each publication leaves a tag on its commit; left out, as it is.</param>
+public sealed record PipelineDraftSettingsRequest(bool? ProtectBranch = null, bool? TagPublications = null);
 
 public sealed class PipelineDraftSettingsRequestValidator : AbstractValidator<PipelineDraftSettingsRequest>
 {

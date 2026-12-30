@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using SilexGis.Domain;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Geo;
 using SilexGis.Domain.Pipelines.Publishing;
 using SilexGis.Infrastructure.Documents;
 using SilexGis.Infrastructure.Geodata;
@@ -13,7 +14,7 @@ using SilexGis.Infrastructure.Persistence;
 namespace SilexGis.Infrastructure.Pipelines.Publishing;
 
 /// <summary>
-/// Writes a release's KML into a vector layer of the cave: makes the layer at the first publication, and
+/// Writes a release's KML or shapefile into a vector layer of the cave: makes the layer at the first publication, and
 /// reads the same layer from the new file at every later one, through the service the layer's own
 /// upload uses.
 /// </summary>
@@ -21,7 +22,9 @@ namespace SilexGis.Infrastructure.Pipelines.Publishing;
 /// <para>
 /// A layer's features are coordinates — the cave's outline or its passages — so a layer is only ever
 /// made of a cave whose location is not protected, and only from a target that has a coordinate system
-/// (without one, Therion writes metres where a KML holds degrees). A cave that is protected now has its
+/// (without one, Therion writes metres where a KML holds degrees, and a shapefile that does not say
+/// where its metres are). A shapefile is checked as well: every part a map needs, and a coordinate
+/// system it names itself. A cave that is protected now has its
 /// output withheld, and a layer made before it was protected is neither replaced nor removed: it stays
 /// tied to the cave, and everything that reads a layer withholds it from whoever may not place the cave.
 /// </para>
@@ -30,7 +33,7 @@ namespace SilexGis.Infrastructure.Pipelines.Publishing;
 /// a layer is not made in the moment that column lags behind a change. And it is read of every cave the
 /// repository covers, not of the target's alone: a repository that holds the fixed points of several
 /// caves may draw all of them into one target's file — a configuration's own export of the whole system
-/// does — and nothing in a KML says which cave a placemark belongs to. So a repository that covers a
+/// does — and nothing in the file says which cave a shape belongs to. So a repository that covers a
 /// protected cave writes no layer at all, for any target.
 /// </para>
 /// <para>
@@ -40,7 +43,12 @@ namespace SilexGis.Infrastructure.Pipelines.Publishing;
 /// no route lets a person set or clear it, and this writer does not rely on that staying so.
 /// </para>
 /// </remarks>
-public sealed class VectorLayerSlotWriter(SilexGisDbContext db, GeofileSources sources, FeatureProtection protection) : ISlotWriter
+public sealed class VectorLayerSlotWriter(
+    SilexGisDbContext db,
+    GeofileSources sources,
+    FeatureProtection protection,
+    ShapefileArchive shapefiles,
+    IFileStore fileStore) : ISlotWriter
 {
     /// <summary>What a geofile's name holds; a longer title is cut, as an upload's name is.</summary>
     private const int MaxNameLength = 200;
@@ -64,6 +72,10 @@ public sealed class VectorLayerSlotWriter(SilexGisDbContext db, GeofileSources s
         // the next publication replaces, never "unchanged".
         var current = await db.StoredFiles.AsNoTracking()
             .Where(f => f.Id == layer.FileId).Select(f => f.Sha256).FirstOrDefaultAsync(ct);
+
+        // The file the pipeline last sent may have been one the layer could not take: what the layer
+        // holds then is the file before it, and nobody changed it by hand.
+        var last = layer.ReplacementSha256 is not null && layer.ReplacementSha256 == slot.LastSha256 ? current : slot.LastSha256;
         return new SlotFacts(
             slot.Id,
             slot.TargetId,
@@ -71,11 +83,12 @@ public sealed class VectorLayerSlotWriter(SilexGisDbContext db, GeofileSources s
             Role,
             layer.Id,
             current,
-            slot.LastSha256,
+            last,
             // Busy is what the replace refuses on — an import of the layer queued or running — so the
             // facts and the write cannot disagree about a layer whose status was left behind by a
             // reader that died.
-            Busy: await GeodataSql.HasLiveImportAsync(db, layer.Id, ProcessingJobKinds.GeofileImport, ct));
+            Busy: await GeodataSql.HasLiveImportAsync(db, layer.Id, ProcessingJobKinds.GeofileImport, ct),
+            LayerFormat: layer.Format);
     }
 
     public async Task<SlotWritten> WriteAsync(SlotWrite write, CancellationToken ct)
@@ -103,14 +116,21 @@ public sealed class VectorLayerSlotWriter(SilexGisDbContext db, GeofileSources s
         var content = write.Files.Count > 0
             ? write.Files[0] with { Kind = FileKind.Vector }
             : throw new InvalidOperationException("A vector layer is written from one file.");
-        if (sources.FormatOf(content) != GeofileFormat.Kml)
+        var expected = PublishPlanner.LayerFormatOf(write.Output.Path)
+            ?? throw new InvalidOperationException($"A vector layer is written from a KML or a shapefile, not '{content.OriginalName}'.");
+        if (expected == GeofileFormat.Shapefile && shapefiles.Check(fileStore.GetAbsolutePath(content.StoragePath)) is { } problem)
         {
-            throw new InvalidOperationException($"A vector layer is written from a KML, not '{content.OriginalName}'.");
+            throw new SlotRefused(CodeOf(problem), "The shapefile cannot be laid on the map as it is.");
+        }
+
+        if (sources.FormatOf(content) != expected)
+        {
+            throw new InvalidOperationException($"'{content.OriginalName}' is not the {expected} its name says.");
         }
 
         return write.Kind switch
         {
-            PublishActionKind.Create => await CreateAsync(write, content, ct),
+            PublishActionKind.Create => await CreateAsync(write, content, expected, ct),
             PublishActionKind.Update => await UpdateAsync(write, content, ct),
             _ => throw new InvalidOperationException($"A vector layer is not written for a {write.Kind} action."),
         };
@@ -132,7 +152,7 @@ public sealed class VectorLayerSlotWriter(SilexGisDbContext db, GeofileSources s
         return new SlotNotes(TieRestored: true);
     }
 
-    private async Task<SlotWritten> CreateAsync(SlotWrite write, StoredContent content, CancellationToken ct)
+    private async Task<SlotWritten> CreateAsync(SlotWrite write, StoredContent content, GeofileFormat format, CancellationToken ct)
     {
         var cave = write.Cave;
         var publisher = write.Publisher;
@@ -157,7 +177,7 @@ public sealed class VectorLayerSlotWriter(SilexGisDbContext db, GeofileSources s
         }
 
         var layer = await sources.CreateAsync(
-            new NewGeofile(content, NameOf(write.Output), GeofileFormat.Kml, publisher.UserId, cave.Id, club, visibility),
+            new NewGeofile(content, NameOf(write.Output), format, publisher.UserId, cave.Id, club, visibility),
             ct);
         return new SlotWritten(layer.Id, layer.FileId, new SlotNotes());
     }
@@ -172,16 +192,32 @@ public sealed class VectorLayerSlotWriter(SilexGisDbContext db, GeofileSources s
 
         try
         {
-            var file = await sources.ReplaceAsync(layer, content, write.Publisher.UserId, ct);
-            return new SlotWritten(layer.Id, file.Id, new SlotNotes());
+            await sources.ReplaceAsync(layer, content, write.Publisher.UserId, ct);
+
+            // The layer goes on being drawn from the file it holds until the new one has been read, so
+            // there is no stored file of this publication to name yet.
+            return new SlotWritten(layer.Id, null, new SlotNotes());
         }
         catch (GeofileSourceRefused refusal)
         {
             throw new SlotRefused(
-                refusal.Code == GeofileSources.ImportInProgressCode ? PublishCodes.EntityBusy : PublishCodes.ChangedMeanwhile,
+                refusal.Code switch
+                {
+                    GeofileSources.ImportInProgressCode => PublishCodes.EntityBusy,
+                    GeofileSources.FormatChangedCode => PublishCodes.LayerFormatChanged,
+                    _ => PublishCodes.ChangedMeanwhile,
+                },
                 refusal.Message);
         }
     }
+
+    /// <summary>The code an output is withheld with for what is wrong with its shapefile.</summary>
+    public static string CodeOf(ShapefileProblem problem) => problem switch
+    {
+        ShapefileProblem.Incomplete => PublishCodes.ShapefileIncomplete,
+        ShapefileProblem.NoCoordinateSystem => PublishCodes.ShapefileNoCoordinateSystem,
+        _ => PublishCodes.ShapefileNotAccepted,
+    };
 
     private async Task<bool> AnyProtectedAsync(IReadOnlyCollection<Guid> caves, CancellationToken ct) =>
         (await ProtectedAsync(db, protection, caves, ct)).Count > 0;
@@ -189,8 +225,8 @@ public sealed class VectorLayerSlotWriter(SilexGisDbContext db, GeofileSources s
     /// <summary>
     /// Of these caves, those that are protected — by its own flag, by an ancestor's, or by the derived
     /// column, whichever says so: the one reading of protection a layer is decided by, here and in the
-    /// facts its plan is made from. A cave that no longer exists, purged for good, is passed over: nobody
-    /// places it, and nothing of it is left to draw.
+    /// facts its plan is made from. A cave that no longer exists, purged for good, counts as protected:
+    /// nobody places it, and the position of a cave somebody removed is still its position.
     /// </summary>
     public static async Task<IReadOnlySet<Guid>> ProtectedAsync(
         SilexGisDbContext db, FeatureProtection protection, IReadOnlyCollection<Guid> caves, CancellationToken ct)
@@ -209,7 +245,8 @@ public sealed class VectorLayerSlotWriter(SilexGisDbContext db, GeofileSources s
             .Select(f => new { f.Id, f.IsProtectedEffective })
             .ToListAsync(ct);
         var open = await protection.UnprotectedByAncestryIdsAsync([.. rows.Select(r => r.Id)], ct);
-        return rows.Where(r => r.IsProtectedEffective || !open.Contains(r.Id)).Select(r => r.Id).ToHashSet();
+        var unprotected = rows.Where(r => !r.IsProtectedEffective && open.Contains(r.Id)).Select(r => r.Id).ToHashSet();
+        return ids.Where(id => !unprotected.Contains(id)).ToHashSet();
     }
 
     /// <summary>The layer, locked for the caller's transaction when asked; null when it is gone.</summary>

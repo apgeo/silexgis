@@ -207,6 +207,7 @@ public sealed record CaveRecordChangeDto(
 /// <param name="Actions">What each output became.</param>
 /// <param name="CaveRecord">What it did to the caves' records.</param>
 /// <param name="AutoPublish">On the answer that asked for it: <c>switchedOff</c> when a rollback switched automatic publishing off, else <c>unchanged</c>.</param>
+/// <param name="Tag">The tag it leaves in the repository; null where it leaves none.</param>
 public sealed record PipelinePublicationDto(
     int Number,
     int ReleaseNumber,
@@ -223,4 +224,11 @@ public sealed record PipelinePublicationDto(
     IReadOnlyList<string> Acknowledged,
     IReadOnlyList<PublishActionDto>? Actions,
     IReadOnlyList<CaveRecordChangeDto>? CaveRecord,
-    string? AutoPublish = null);
+    string? AutoPublish = null,
+    PublicationTagDto? Tag = null);
+
+/// <summary>The tag a publication leaves on its commit in the repository on the installation's own git server.</summary>
+/// <param name="Name">The tag's name.</param>
+/// <param name="WrittenAt">When it was written; null until it is.</param>
+/// <param name="ErrorCode">Why it is not written yet, or never will be; null while nothing has gone wrong.</param>
+public sealed record PublicationTagDto(string Name, DateTimeOffset? WrittenAt, string? ErrorCode);

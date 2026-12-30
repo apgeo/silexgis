@@ -130,8 +130,12 @@ public sealed class PipelinePublicationConfiguration : IEntityTypeConfiguration<
 {
     public const int CodeLength = 80;
 
+    public const int TagNameLength = 100;
+
     public void Configure(EntityTypeBuilder<PipelinePublication> builder)
     {
+        builder.Property(x => x.TagName).HasMaxLength(TagNameLength);
+        builder.Property(x => x.TagErrorCode).HasMaxLength(CodeLength);
         builder.ToTable("pipeline_publications");
         builder.Property(x => x.Id).ValueGeneratedNever();
         builder.Property(x => x.Stage).HasMaxLength(PipelineStageConfiguration.NameLength);
@@ -242,6 +246,32 @@ public sealed class PipelineSlotConfiguration : IEntityTypeConfiguration<Pipelin
             .HasDatabaseName("ix_pipeline_slots_last_release_id");
         builder.HasIndex(x => x.LastPublicationId, "ix_pipeline_slots_last_publication_id")
             .HasDatabaseName("ix_pipeline_slots_last_publication_id");
+    }
+}
+
+public sealed class PipelineSavedDocumentConfiguration : IEntityTypeConfiguration<PipelineSavedDocument>
+{
+    public void Configure(EntityTypeBuilder<PipelineSavedDocument> builder)
+    {
+        builder.ToTable("pipeline_saved_documents");
+
+        // One document an output is saved to at a time: the one the next saving offers.
+        builder.HasKey(x => new { x.PipelineProjectId, x.TargetId, x.OutputId });
+        builder.Property(x => x.TargetId).HasMaxLength(PipelineStepRunConfiguration.TargetLength);
+        builder.Property(x => x.OutputId).HasMaxLength(PipelineStepRunConfiguration.TargetLength);
+        builder.Property(x => x.LastSha256).HasMaxLength(PipelineStepRunConfiguration.HashLength);
+
+        builder.HasOne<PipelineProject>().WithMany().HasForeignKey(x => x.PipelineProjectId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<Cave>().WithMany().HasForeignKey(x => x.CaveFeatureId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<Document>().WithMany().HasForeignKey(x => x.DocumentId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<SilexGisUser>().WithMany().HasForeignKey(x => x.SavedBy).OnDelete(DeleteBehavior.SetNull);
+
+        builder.HasIndex(x => x.CaveFeatureId, "ix_pipeline_saved_documents_cave_feature_id")
+            .HasDatabaseName("ix_pipeline_saved_documents_cave_feature_id");
+        builder.HasIndex(x => x.DocumentId, "ix_pipeline_saved_documents_document_id")
+            .HasDatabaseName("ix_pipeline_saved_documents_document_id");
+        builder.HasIndex(x => x.SavedBy, "ix_pipeline_saved_documents_saved_by")
+            .HasDatabaseName("ix_pipeline_saved_documents_saved_by");
     }
 }
 

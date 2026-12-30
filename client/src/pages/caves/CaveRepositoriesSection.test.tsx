@@ -85,6 +85,7 @@ vi.mock('../../api/hooks.ts', async () => {
       artefactsAsked(runId, enabled);
       return { data: enabled ? artefacts : undefined, isError: false };
     },
+    usePipelineOutputDocument: () => ({ data: undefined, isError: false }),
     useCancelPipelineRun: () => ({ mutateAsync: cancel, isPending: false, variables: undefined }),
     useRetryPipelineRun: () => ({ mutateAsync: retry, isPending: false, variables: undefined }),
     useBuildPipelineProject: () => ({ mutateAsync: build, isPending: false, variables: undefined }),
@@ -675,6 +676,7 @@ function artefact(over: Partial<PipelineArtefact> = {}): PipelineArtefact {
     outputId: 'plan-pdf',
     targetId: 'main',
     available: true,
+    maySaveAsDocument: false,
     ...over,
   };
 }
@@ -785,6 +787,26 @@ describe('a build opened: its stage, its figures, its notes and its files', () =
     expect(await screen.findByText('The file could not be downloaded.')).toBeTruthy();
     expect(invalidate).not.toHaveBeenCalledWith({ queryKey: queryKeys.pipelineArtefacts('r1') });
     invalidate.mockRestore();
+  });
+
+  it('offers saving a file as a document only where the server says this account may, and while the file is stored', async () => {
+    runs = [run({ status: 'succeeded', errorCode: null })];
+    artefacts = [
+      artefact({ maySaveAsDocument: true }),
+      artefact({ id: 'a2', fileName: 'cave.svg' }),
+      artefact({ id: 'a3', fileName: 'gone.pdf', maySaveAsDocument: true, available: false }),
+    ];
+    show();
+    const detail = await openRun();
+    const files = within(detail).getByTestId('pipeline-run-files-r1');
+    expect(Array.from(files.querySelectorAll('[data-testid^="pipeline-save-file-"]')).map((b) => b.getAttribute('data-testid'))).toEqual([
+      'pipeline-save-file-a1',
+    ]);
+    // Found by its id: asked by role, the table inside a table costs jsdom minutes of computed styles.
+    const button = within(files).getByTestId('pipeline-save-file-a1');
+    expect(button).toHaveAttribute('aria-label', 'Save cave.pdf as a document of the cave');
+    fireEvent.click(button);
+    expect(await screen.findByTestId('save-output-dialog')).toBeTruthy();
   });
 
   it('shows a reader only the files the server listed', async () => {
@@ -1200,6 +1222,7 @@ describe('a repository on the installation’s own git server, on the card', () 
     name: 'invented-cave',
     cloneUrl: 'https://git.example.invalid/silexgis/invented-cave.git',
     protectBranch: false,
+    tagPublications: true,
     pushers: 2,
     ...over,
   });

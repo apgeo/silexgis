@@ -36,6 +36,20 @@ public class Geofile : IProtectedEntity, ITimestamped, IAuditable
     /// <summary>Human-readable reason when <see cref="ImportStatus"/> is Failed.</summary>
     public string? ImportError { get; set; }
 
+    /// <summary>
+    /// The hash of another file this geofile is to be read from, from the moment it is asked for until
+    /// that file has taken the old one's place; it stays when the file was not taken, with
+    /// <see cref="ReplacementError"/> saying why. Everything else on the row is of the file the geofile
+    /// holds, so a layer in use goes on being drawn from it in the meantime.
+    /// </summary>
+    public string? ReplacementSha256 { get; set; }
+
+    /// <summary>Human-readable reason the replacement was not taken; null while it is still to be read.</summary>
+    public string? ReplacementError { get; set; }
+
+    /// <summary>Whether another file is being read to take this one's place.</summary>
+    public bool ReplacementPending => ReplacementSha256 is not null && ReplacementError is null;
+
     public int FeatureCount { get; set; }
 
     /// <summary>Envelope of all imported features (4326); null until imported.</summary>

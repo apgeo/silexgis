@@ -378,10 +378,22 @@ public static class PipelineFile
 
     /// <summary>
     /// The endings of a file a build takes from the configuration's own exports: a drawing, a model,
-    /// a KML, a table, a page. Anything else is refused, so a build never takes a file nothing of
-    /// SilexGIS can show or publish.
+    /// a KML, a shapefile, a table, a page. Anything else is refused, so a build never takes a file
+    /// nothing of SilexGIS can show or publish. A shapefile is the folder Therion writes for an export
+    /// whose name ends in <c>.shp</c>, and is taken as one archive.
     /// </summary>
-    public static readonly IReadOnlyList<string> TakeExtensions = [".pdf", ".svg", ".lox", ".3d", ".kml", ".csv", ".sql", ".html"];
+    public static readonly IReadOnlyList<string> TakeExtensions = [".pdf", ".svg", ".lox", ".3d", ".kml", ".shp", ".csv", ".sql", ".html"];
+
+    /// <summary>
+    /// Whether an output can become a vector layer: the catalogue's KML or shapefile, or a KML or a
+    /// shapefile the configuration's own exports write.
+    /// </summary>
+    public static bool IsLayerSource(PipelineOutput output)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        return output.Export is "kml" or "shp"
+            || (output.Taken && Publishing.PublishDefaults.Extension(output.FromThconfig) is ".kml" or ".shp");
+    }
 
     /// <summary>The kind of model a catalogue export or a taken file is: <c>lox</c> or <c>3d</c>; null for anything that is not a model.</summary>
     public static string? ModelKind(PipelineOutput output)

@@ -113,7 +113,9 @@ describe('a link settings document', () => {
   it('offers for each output only the places the server accepts it in', () => {
     expect(publishChoicesFor({ id: 'lox', export: 'lox' })).toEqual(['none', 'survey-model', 'document']);
     expect(publishChoicesFor({ id: 'kml', export: 'kml' })).toEqual(['none', 'document', 'vector-layer']);
-    expect(publishChoicesFor({ id: 'shp', export: 'shp' })).toEqual(['none', 'document']);
+    expect(publishChoicesFor({ id: 'shp', export: 'shp' })).toEqual(['none', 'document', 'vector-layer']);
+    expect(publishChoicesFor({ id: 's', export: '', fromThconfig: 'gis/plan.shp' })).toEqual(['none', 'document', 'vector-layer']);
+    expect(publishChoicesFor({ id: 'csv', export: 'csv' })).toEqual(['none', 'document']);
     expect(publishChoicesFor({ id: 'o', export: '', fromThconfig: 'a/outline.KML' })).toEqual(['none', 'document', 'vector-layer']);
     expect(publishChoicesFor({ id: 'm', export: '', fromThconfig: 'a/model.3d' })).toEqual(['none', 'survey-model', 'document']);
     expect(publishChoicesFor({ id: 'sql', export: 'sql' })).toEqual(['none', 'document', 'data']);

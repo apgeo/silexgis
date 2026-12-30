@@ -247,6 +247,18 @@ public static class PublishPlanner
             : null;
     }
 
+    /// <summary>The kind of layer an output's file is read as, by its ending: a KML, or a shapefile in its archive; null for neither.</summary>
+    public static GeofileFormat? LayerFormatOf(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        return Path.GetExtension(path).ToLowerInvariant() switch
+        {
+            ".kml" => GeofileFormat.Kml,
+            ".zip" => GeofileFormat.Shapefile,
+            _ => null,
+        };
+    }
+
     private static TargetFacts Unbound(string targetId) => new(
         targetId, null, false, false, false, null, null, HeldBy.Nobody, null, HeldBy.Nobody,
         new Dictionary<SurveyModelKind, HeldBy>());
@@ -290,6 +302,20 @@ public static class PublishPlanner
         if ((role == PipelineSlotRole.VectorLayer || placedByBox) && !target.Georeferenced)
         {
             return Withheld(PublishCodes.NotGeoreferenced);
+        }
+
+        if (role == PipelineSlotRole.VectorLayer)
+        {
+            if (facts.LayerFileProblems?.GetValueOrDefault(output.Sha256) is { } problem)
+            {
+                return Withheld(problem);
+            }
+
+            // A layer keeps its style and its place in saved views, which were made for one kind of file.
+            if (slot is { EntityThere: true, LayerFormat: { } holds } && LayerFormatOf(output.Path) != holds)
+            {
+                return Withheld(PublishCodes.LayerFormatChanged);
+            }
         }
 
         if (slot is { EntityThere: true } there)

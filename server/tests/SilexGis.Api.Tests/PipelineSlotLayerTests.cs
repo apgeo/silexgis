@@ -101,6 +101,74 @@ public sealed class PipelineSlotLayerTests : IAsyncLifetime, IDisposable, IClass
         (await WaitAsync(id)).FeatureCount.ShouldBe(1);
     }
 
+    /// <summary>
+    /// A zipped shapefile is a layer of its own format, drawn where its coordinate system says, and the
+    /// next one is read into the same layer: its style and its tie to the cave stay.
+    /// </summary>
+    [Fact]
+    public async Task A_shapefile_makes_a_layer_and_the_next_one_replaces_its_file_in_place()
+    {
+        const string path = "files/outline/plan.shp.zip";
+        var (caveId, projectId) = await LinkAsync("private");
+        var made = await PublishAsync(
+            await ReleaseAsync(projectId, caveId, MadeUpShapefile.Zip([("Invented hall", 400_000, 5_000_000)], epsg: 32635), path),
+            caveId, publisherId, slot: null, PublishActionKind.Create);
+        made.Refused.ShouldBeNull();
+        var id = made.Written!.EntityId;
+        var layer = await WaitAsync(id);
+        layer.Format.ShouldBe(GeofileFormat.Shapefile);
+        layer.CaveFeatureId.ShouldBe(caveId);
+        layer.FeatureCount.ShouldBe(1);
+        // Metres of the projection, read as such and not as degrees.
+        layer.Bbox.ShouldNotBeNull().Centroid.Y.ShouldBe(45.146, 0.01);
+        await DbAsync(db => db.Geofiles.Where(g => g.Id == id).ExecuteUpdateAsync(s => s.SetProperty(g => g.Style, "{\"color\":\"#123456\"}")));
+
+        var replaced = await PublishAsync(
+            await ReleaseAsync(projectId, caveId, MadeUpShapefile.Zip([("Invented hall", 400_000, 5_000_000), ("Invented shaft", 400_010, 5_000_010)], epsg: 32635), path),
+            caveId, publisherId, made.Slot, PublishActionKind.Update);
+        replaced.Refused.ShouldBeNull();
+        replaced.Written!.EntityId.ShouldBe(id);
+        var after = await WaitAsync(id);
+        after.FeatureCount.ShouldBe(2);
+        after.CaveFeatureId.ShouldBe(caveId);
+        after.Style.ShouldNotBeNull().ShouldContain("#123456");
+    }
+
+    [Theory]
+    [InlineData(".prj", PublishCodes.ShapefileNoCoordinateSystem)]
+    [InlineData(".dbf", PublishCodes.ShapefileIncomplete)]
+    public async Task No_layer_is_made_or_replaced_from_a_shapefile_with_a_part_missing(string part, string code)
+    {
+        const string path = "files/outline/plan.shp.zip";
+        (string, double, double)[] points = [("Invented hall", 400_000, 5_000_000)];
+        var (caveId, projectId) = await LinkAsync("private");
+        var broken = MadeUpShapefile.Zip(points, epsg: 32635, leaveOut: [part]);
+
+        var refused = await PublishAsync(await ReleaseAsync(projectId, caveId, broken, path), caveId, publisherId, slot: null, PublishActionKind.Create);
+        refused.Refused.ShouldBe(code);
+        (await CountAsync<Geofile>(g => g.CaveFeatureId == caveId)).ShouldBe(0);
+
+        var made = await PublishAsync(
+            await ReleaseAsync(projectId, caveId, MadeUpShapefile.Zip(points, epsg: 32635), path), caveId, publisherId, slot: null, PublishActionKind.Create);
+        var before = await WaitAsync(made.Written!.EntityId);
+        var kept = await PublishAsync(await ReleaseAsync(projectId, caveId, broken, path), caveId, publisherId, made.Slot, PublishActionKind.Update);
+        kept.Refused.ShouldBe(code);
+        (await LayerAsync(before.Id)).FileId.ShouldBe(before.FileId);
+    }
+
+    [Fact]
+    public async Task No_shapefile_layer_is_made_of_a_cave_whose_location_is_protected()
+    {
+        var (caveId, projectId) = await LinkAsync("authenticated", locationProtected: true);
+        var archive = MadeUpShapefile.Zip([("Invented hall", 400_000, 5_000_000)], epsg: 32635);
+
+        var refused = await PublishAsync(
+            await ReleaseAsync(projectId, caveId, archive, "files/outline/plan.shp.zip"), caveId, publisherId, slot: null, PublishActionKind.Create);
+
+        refused.Refused.ShouldBe(PublishCodes.CaveProtected);
+        (await CountAsync<Geofile>(g => g.CaveFeatureId == caveId)).ShouldBe(0);
+    }
+
     [Fact]
     public async Task The_next_publication_reads_the_same_layer_from_the_new_file()
     {
@@ -163,8 +231,62 @@ public sealed class PipelineSlotLayerTests : IAsyncLifetime, IDisposable, IClass
         again.Before!.CurrentSha256.ShouldBe(Sha(HandKml), "the layer holds the file put there by hand");
         again.Before.CurrentSha256.ShouldNotBe(again.Before.LastSha256);
         again.Refused.ShouldBeNull();
-        (await ShaOfAsync((await LayerAsync(id)).FileId)).ShouldBe(Sha(FirstKml));
-        await WaitAsync(id);
+        (await ShaOfAsync((await WaitAsync(id)).FileId)).ShouldBe(Sha(FirstKml));
+    }
+
+    /// <summary>
+    /// A file the import cannot read costs the readers nothing: the layer is still offered to the map and
+    /// drawn from the file before it, and the next publication does not take that for a change by hand.
+    /// </summary>
+    [Fact]
+    public async Task A_published_file_that_cannot_be_read_leaves_the_layer_on_the_map_as_it_was()
+    {
+        var (caveId, projectId) = await LinkAsync("authenticated");
+        var made = await PublishAsync(await ReleaseAsync(projectId, caveId, FirstKml), caveId, publisherId, slot: null, PublishActionKind.Create);
+        var id = made.Written!.EntityId;
+        var before = await WaitAsync(id);
+
+        var unreadable = Kml();
+        var sent = await PublishAsync(await ReleaseAsync(projectId, caveId, unreadable), caveId, publisherId, made.Slot, PublishActionKind.Update);
+        sent.Refused.ShouldBeNull();
+        await ReadyAsReadBeforeAsync();
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
+        while ((await LayerAsync(id)).ReplacementPending)
+        {
+            DateTimeOffset.UtcNow.ShouldBeLessThan(deadline, "the file was neither taken nor refused");
+            await Task.Delay(100);
+        }
+
+        (await LayerAsync(id)).ReplacementError.ShouldNotBeNullOrEmpty();
+        await ReadyAsReadBeforeAsync();
+
+        var next = await PublishAsync(await ReleaseAsync(projectId, caveId, SecondKml), caveId, publisherId, sent.Slot, PublishActionKind.Update);
+        next.Before!.CurrentSha256.ShouldBe(Sha(FirstKml));
+        next.Before.LastSha256.ShouldBe(Sha(FirstKml), "the layer holds what the pipeline left there, not a change by hand");
+        (await WaitAsync(id)).FeatureCount.ShouldBe(2);
+
+        async Task ReadyAsReadBeforeAsync()
+        {
+            var page = await reader.GetFromJsonAsync<JsonElement>("/api/v1/geofiles?ready=true&pageSize=100");
+            var layer = page.GetProperty("items").EnumerateArray().Single(g => g.GetProperty("id").GetGuid() == id);
+            layer.GetProperty("fileId").GetGuid().ShouldBe(before.FileId);
+            layer.GetProperty("featureCount").GetInt32().ShouldBe(1);
+            var drawn = await reader.GetFromJsonAsync<JsonElement>($"/api/v1/map/geofiles/{id}/features?bbox=-180,-90,180,90");
+            drawn.GetProperty("features").GetArrayLength().ShouldBe(1);
+        }
+    }
+
+    /// <summary>The position of a cave somebody removed for good is still its position, and nobody can say who may know it.</summary>
+    [Fact]
+    public async Task No_layer_is_made_from_a_repository_that_also_covers_a_cave_that_is_gone()
+    {
+        var (caveId, projectId) = await LinkAsync("authenticated");
+
+        var refused = await PublishAsync(
+            await ReleaseAsync(projectId, caveId, FirstKml, covered: [caveId, Guid.NewGuid()]), caveId, publisherId, slot: null, PublishActionKind.Create);
+
+        refused.Refused.ShouldBe(PublishCodes.CoveredCaveProtected);
+        (await CountAsync<Geofile>(g => g.CaveFeatureId == caveId)).ShouldBe(0);
     }
 
     [Fact]
@@ -411,7 +533,8 @@ public sealed class PipelineSlotLayerTests : IAsyncLifetime, IDisposable, IClass
         {
             var layer = await LayerAsync(id);
             layer.ImportStatus.ShouldNotBe(GeofileImportStatus.Failed, layer.ImportError);
-            if (layer.ImportStatus == GeofileImportStatus.Imported)
+            layer.ReplacementError.ShouldBeNull();
+            if (layer.ImportStatus == GeofileImportStatus.Imported && !layer.ReplacementPending)
             {
                 return layer;
             }

@@ -16,6 +16,7 @@ public static partial class GitServerRegistration
         services.AddScoped<Pipelines.PipelineLinkRights>();
         services.AddScoped<Pipelines.PipelineSources>();
         services.AddScoped<IProcessingJobHandler, GitServerSyncHandler>();
+        services.AddScoped<IProcessingJobHandler, GitPublishTagHandler>();
         return services;
     }
 }

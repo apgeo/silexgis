@@ -79,6 +79,9 @@ public sealed class GeofileConfiguration : IEntityTypeConfiguration<Geofile>
 
         builder.Property(x => x.Name).HasMaxLength(200);
         builder.Property(x => x.ImportError).HasMaxLength(2000);
+        builder.Property(x => x.ReplacementSha256).HasMaxLength(64);
+        builder.Property(x => x.ReplacementError).HasMaxLength(2000);
+        builder.Ignore(x => x.ReplacementPending);
         builder.Property(x => x.Format).HasConversion<short>();
         builder.Property(x => x.ImportStatus).HasConversion<short>();
         builder.Property(x => x.Visibility).HasConversion<short>();

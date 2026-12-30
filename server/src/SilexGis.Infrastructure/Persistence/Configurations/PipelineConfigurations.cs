@@ -83,6 +83,7 @@ public sealed class PipelineProjectConfiguration : IEntityTypeConfiguration<Pipe
         // not removed from under a link that names it.
         builder.Property(x => x.HostedRepository).HasMaxLength(GitHostedRepositoryConfiguration.NameLength);
         builder.Property(x => x.ProtectBranch).HasDefaultValue(false);
+        builder.Property(x => x.TagPublications).HasDefaultValue(true).HasSentinel(true);
         builder.HasOne<GitHostedRepository>().WithMany().HasForeignKey(x => x.HostedRepository).OnDelete(DeleteBehavior.NoAction);
         builder.HasIndex(x => x.HostedRepository, "ix_pipeline_projects_hosted_repository")
             .HasDatabaseName("ix_pipeline_projects_hosted_repository");

@@ -189,7 +189,7 @@ public sealed class PipelineEndToEndPublishTests(PostgresFixture postgres) : IAs
 
         // The published drawing is a survey upload's document, so once the cave is protected it reaches
         // only those who may place the cave, however it is hung on it.
-        (await world.DbAsync(db => db.Documents.AsNoTracking().StoredBySurveyUpload(db).AnyAsync(d => d.Id == documentId))).ShouldBeTrue();
+        (await world.DbAsync(db => db.Documents.AsNoTracking().DrawingASurvey(db).AnyAsync(d => d.Id == documentId))).ShouldBeTrue();
         (await reader.Client.GetAsync($"/api/v1/documents/{documentId}")).StatusCode.ShouldBe(HttpStatusCode.OK);
         var protect = await world["owner"].Client.PutWithIfMatchAsync($"/api/v1/caves/{caveId}", CaveBody(locationProtected: true));
         protect.StatusCode.ShouldBe(HttpStatusCode.OK, await protect.Content.ReadAsStringAsync());

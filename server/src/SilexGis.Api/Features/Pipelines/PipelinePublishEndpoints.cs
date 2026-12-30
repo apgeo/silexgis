@@ -622,7 +622,8 @@ internal static class PipelinePublishEndpoints
         publication.Targets,
         publication.Acknowledged,
         result?.Actions,
-        result?.Record);
+        result?.Record,
+        Tag: publication.TagName is { } tag ? new PublicationTagDto(tag, publication.TaggedAt, publication.TagErrorCode) : null);
 
     private static async Task<Dictionary<Guid, int>> ReleaseNumbersAsync(
         SilexGisDbContext db, IReadOnlyCollection<PipelinePublication> publications, CancellationToken ct)

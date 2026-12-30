@@ -136,6 +136,7 @@ public static class TestDataTables
         ["pipeline_publication_outputs"] = D("publishing a linked repository's release"),
         ["pipeline_stages"] = D("publishing a linked repository's release"),
         ["pipeline_stage_moves"] = D("moving a linked repository's release to a stage"), ["pipeline_slots"] = D("publishing a linked repository's release"),
+        ["pipeline_saved_documents"] = D("saving a build's file as a document"),
         ["pipeline_project_targets"] = D("binding a linked repository's target to a cave"),
         ["pipeline_events"] = D("a build or a publication of a linked repository"),
         ["pipeline_shares"] = D("sharing a linked repository's published files"), ["pipeline_share_items"] = D("sharing a linked repository's published files"),

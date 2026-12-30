@@ -44,6 +44,7 @@ vi.mock('../../api/hooks.ts', () => {
     useGeofiles: listed(listCalls.files),
     useUploadGeofile: mutation,
     useUpdateGeofile: mutation,
+    useReplaceGeofileFile: mutation,
     useDeleteGeofile: mutation,
     useGeofileForEdit: () => ({ isLoading: false, isError: false }),
     useRasterMaps: listed(listCalls.maps),

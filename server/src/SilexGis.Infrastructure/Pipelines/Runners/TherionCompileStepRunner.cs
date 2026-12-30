@@ -2,10 +2,12 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using SilexGis.Domain.Geo;
 using SilexGis.Domain.Pipelines;
 using SilexGis.Domain.Surveys;
 using SilexGis.Infrastructure.Files;
@@ -323,6 +325,13 @@ public sealed class TherionCompileStepRunner(
         var scaffold = RepositoryScaffold.Write(
             project, parameters.Thconfig, parameters.Exports, parameters.Scale, parameters.ScaleGiven, parameters.OwnExports, out var drawnAt);
 
+        // Therion writes a shapefile export into a folder and leaves what lies there: shapefiles the
+        // repository committed in that folder would be taken for this compile's.
+        foreach (var take in parameters.Take.Where(t => IsShapefile(t.Path)))
+        {
+            RemoveShapefiles(project, take.Path);
+        }
+
         // The configuration is taken as written, before the compile: a file the repository inputs
         // can export over it, so what is in the folder afterwards is not what was compiled.
         var copier = new OutputCopier(project, step.Folders.Output, request.Limits);
@@ -515,13 +524,26 @@ public sealed class TherionCompileStepRunner(
         {
             var name = names[produced].First();
             var outputId = parameters.OutputIds.TryGetValue(name, out var id) ? id : name;
+            if (name == ShapefileExport)
+            {
+                if (await collector.BundleAsync(produced, "outputs", $"{FilesFolder}/{NormalOutputName(produced).Split('/')[^1]}.zip", outputId, ct) is { } bundle)
+                {
+                    collected.Add(bundle);
+                }
+
+                continue;
+            }
+
             collected.AddRange(await collector.CopyTreeAsync(produced, "outputs", FilesFolder, outputId, ct));
         }
 
         foreach (var take in taken)
         {
             var fileName = take.Path[(take.Path.LastIndexOf('/') + 1)..];
-            if (await collector.CopyTakenAsync(take.Path, "outputs", $"{FilesFolder}/{take.Id}/{fileName}", take.Id, ct) is { } copied)
+            var copiedOutput = IsShapefile(take.Path)
+                ? await collector.BundleAsync(take.Path, "outputs", $"{FilesFolder}/{take.Id}/{fileName}.zip", take.Id, ct)
+                : await collector.CopyTakenAsync(take.Path, "outputs", $"{FilesFolder}/{take.Id}/{fileName}", take.Id, ct);
+            if (copiedOutput is { } copied)
             {
                 collected.Add(copied);
             }
@@ -545,6 +567,33 @@ public sealed class TherionCompileStepRunner(
         }
 
         return Outcome(StepExitCodes.Ok, false, Result(request, StepContract.StatusOk, null, collected, tool, data), watch, compiled.Resources);
+    }
+
+    /// <summary>The catalogue's export that Therion writes as a folder of shapefiles.</summary>
+    private const string ShapefileExport = "shp";
+
+    /// <summary>
+    /// Whether a file to take is a shapefile export: Therion makes a folder of the name the export
+    /// gives — <c>-o gis/plan.shp</c> is the folder <c>gis/plan.shp</c> — and writes the shapefiles in it.
+    /// </summary>
+    private static bool IsShapefile(string path) =>
+        path.EndsWith(ShapefileSet.ShapeExtension, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Removes the shapefiles' files lying in the project's folder <paramref name="relative"/>, reaching through no link.</summary>
+    private static void RemoveShapefiles(string project, string relative)
+    {
+        var root = Path.GetFullPath(project);
+        if (StepFolders.ResolveUnder(root, relative) is not { } folder
+            || UntrustedFiles.LinkOnTheWay(root, folder)
+            || !Directory.Exists(folder))
+        {
+            return;
+        }
+
+        foreach (var file in Directory.EnumerateFiles(folder).Where(f => ShapefileSet.IsPart(Path.GetFileName(f))).ToList())
+        {
+            File.Delete(file);
+        }
     }
 
     private static bool IsDrawing(string path) =>
@@ -796,6 +845,94 @@ public sealed class TherionCompileStepRunner(
 
             return UntrustedFiles.EntryExists(full) ? await CopyFileAsync(full, projectRoot, port, target, outputId, ct) : null;
         }
+
+        /// <summary>
+        /// A folder of shapefiles Therion wrote, as one archive at <paramref name="target"/> in
+        /// <c>out/</c>: only the shapefiles' own files, under their names, and null when there are
+        /// none. The same files always make the same archive — sorted, and stamped with one fixed
+        /// time — so an unchanged survey is told as unchanged. What a folder is refused for elsewhere
+        /// refuses it here: a link, a file that is not ordinary, too many entries, too many bytes.
+        /// </summary>
+        public async Task<StepResultOutput?> BundleAsync(string relative, string port, string target, string outputId, CancellationToken ct)
+        {
+            var folder = StepFolders.ResolveUnder(projectRoot, relative) ?? throw Refused("An output is outside the compiler's folder.");
+            if (UntrustedFiles.LinkOnTheWay(projectRoot, folder))
+            {
+                throw Refused("An output is a link, or lies behind one.");
+            }
+
+            if (!Directory.Exists(folder))
+            {
+                return null;
+            }
+
+            var parts = new List<string>();
+            foreach (var entry in Directory.EnumerateFileSystemEntries(folder))
+            {
+                ct.ThrowIfCancellationRequested();
+                if (++walked > limits.MaxOutputFiles)
+                {
+                    throw TooLarge();
+                }
+
+                // What else lies in a folder of the repository's own is not the export's.
+                if (ShapefileSet.IsPart(Path.GetFileName(entry)) && (UntrustedFiles.IsLink(entry) || !Directory.Exists(entry)))
+                {
+                    parts.Add(entry);
+                }
+            }
+
+            if (parts.Count == 0)
+            {
+                return null;
+            }
+
+            if (parts.Count > ShapefileSet.MaxFiles)
+            {
+                throw TooLarge();
+            }
+
+            if (PipelineDefinition.RelativePath(target) != target || parts.Any(p => !ShapefileSet.IsPlainName(Path.GetFileName(p))))
+            {
+                throw Refused("An output's name cannot be written as a path of the build.");
+            }
+
+            var bound = Math.Min(limits.MaxOutputFileBytes, limits.MaxOutputBytes - total);
+            var destination = Destination(target);
+            long read = 0;
+            await using (var written = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None, BufferSize, useAsync: true))
+            using (var archive = new ZipArchive(written, ZipArchiveMode.Create))
+            {
+                foreach (var part in parts.OrderBy(p => Path.GetFileName(p), StringComparer.Ordinal))
+                {
+                    await using var source = UntrustedFiles.OpenRegularFile(part) ?? throw Refused("An output is not an ordinary file.");
+                    var entry = archive.CreateEntry(Path.GetFileName(part), CompressionLevel.Optimal);
+                    entry.LastWriteTime = BundleTime;
+                    entry.ExternalAttributes = 0;
+                    await using var content = entry.Open();
+                    var buffer = new byte[BufferSize];
+                    int count;
+                    while ((count = await source.ReadAsync(buffer, ct)) > 0)
+                    {
+                        read += count;
+                        if (read > bound)
+                        {
+                            throw TooLarge();
+                        }
+
+                        await content.WriteAsync(buffer.AsMemory(0, count), ct);
+                    }
+                }
+            }
+
+            await using var made = File.OpenRead(destination);
+            Admit(made.Length);
+            total += made.Length;
+            return new StepResultOutput(port, target, Convert.ToHexStringLower(await SHA256.HashDataAsync(made, ct)), made.Length, outputId);
+        }
+
+        /// <summary>The time every file of an archive is stamped with: the earliest the format holds.</summary>
+        private static readonly DateTimeOffset BundleTime = new(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
         /// <summary>Text the runner holds, written to <c>out/</c> as an output.</summary>
         public async Task<StepResultOutput> WriteAsync(string target, string port, string text, CancellationToken ct)

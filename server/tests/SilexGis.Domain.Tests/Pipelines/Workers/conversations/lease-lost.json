@@ -22,7 +22,7 @@
           ],
           "steps": [
             {
-              "type": "therion.compile@4",
+              "type": "therion.compile@5",
               "toolVersion": "6.3.4",
               "toolEnvironment": "9f2c61d0a7b34e58",
               "timeoutSeconds": 1080
@@ -86,7 +86,7 @@
           ],
           "steps": [
             {
-              "type": "therion.compile@4",
+              "type": "therion.compile@5",
               "toolVersion": "6.3.4",
               "toolEnvironment": "9f2c61d0a7b34e58",
               "timeoutSeconds": 1080
@@ -120,13 +120,13 @@
             "leaseSeconds": 60,
             "heartbeatSeconds": 10,
             "capability": "therion",
-            "stepType": "therion.compile@4",
+            "stepType": "therion.compile@5",
             "request": {
               "schema": "silexgis/step-request@1",
               "attemptId": "0193f0a2-5c1e-7a10-9b3a-6d1f0c2e4a02",
               "runId": "0193f0a2-5c1e-7a10-9b3a-6d1f0c2e4a03",
               "stepId": "compile.main",
-              "type": "therion.compile@4",
+              "type": "therion.compile@5",
               "attempt": 1,
               "parameters": {
                 "target": "main",

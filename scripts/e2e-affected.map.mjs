@@ -123,7 +123,7 @@ export const specs = {
     // An area page's terrain card.
     'area-terrain-statistics.spec.ts',
   ],
-  geofiles: ['vector-import.spec.ts', 'geodata-filters.spec.ts'],
+  geofiles: ['vector-import.spec.ts', 'geodata-filters.spec.ts', 'geodata-replace-file.spec.ts'],
   georeferencedMaps: [
     'rastermap.spec.ts', 'rastermap-authoring.spec.ts', 'rastermap-public.spec.ts',
     'rastermap-tracking.spec.ts', 'rastermap-mobile.spec.ts',
@@ -252,7 +252,7 @@ export const specs = {
     // The code editor, allowing a repository's commands, and a release moved to a stage.
     'pipeline-file.spec.ts',
     'cave-repository-trial.spec.ts', 'cave-repository-publish.spec.ts', 'cave-repository-releases.spec.ts',
-    'cave-repository-slots.spec.ts', 'cave-watch.spec.ts', 'pipeline-data.spec.ts', 'pipeline-share.spec.ts',
+    'cave-repository-save-output.spec.ts', 'cave-repository-slots.spec.ts', 'cave-watch.spec.ts', 'pipeline-data.spec.ts', 'pipeline-share.spec.ts',
     'pipeline-survey-acts.spec.ts',
     // A survey joined to a repository's project: the lists, the models, the trial, the files.
     'pipeline-join.spec.ts', 'pipeline-join-mobile.spec.ts',

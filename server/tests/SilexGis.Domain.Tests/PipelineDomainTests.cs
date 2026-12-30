@@ -146,7 +146,7 @@ public class PipelineDomainTests
         [
             ("fetch", "git.fetch@2", "", "api"),
             ("inputs.main", "therion.inputs@1", "fetch", "api"),
-            ("compile.main", "therion.compile@4", "fetch,inputs.main", "worker:therion"),
+            ("compile.main", "therion.compile@5", "fetch,inputs.main", "worker:therion"),
             ("release", "release.record@1", "fetch,inputs.main,compile.main", "api"),
         ]);
 

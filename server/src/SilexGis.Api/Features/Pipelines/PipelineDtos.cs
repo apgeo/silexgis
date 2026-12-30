@@ -187,6 +187,7 @@ public sealed record PipelineStepResourcesDto(
 /// <param name="OutputId">The pipeline file's output it is, for a compiled output.</param>
 /// <param name="TargetId">The pipeline file's target it belongs to.</param>
 /// <param name="Available">Whether its content is still stored.</param>
+/// <param name="MaySaveAsDocument">Whether it is a compiled output of a cave the caller may add things to.</param>
 public sealed record PipelineArtefactDto(
     Guid Id,
     string StepId,
@@ -198,7 +199,8 @@ public sealed record PipelineArtefactDto(
     string Sha256,
     string? OutputId,
     string? TargetId,
-    bool Available);
+    bool Available,
+    bool MaySaveAsDocument);
 
 /// <summary>Something wrong with the definition a build was to be planned from, at its place in the pipeline file.</summary>
 /// <param name="Code">A stable code; the client translates by it.</param>

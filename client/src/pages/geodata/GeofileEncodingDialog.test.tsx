@@ -22,6 +22,8 @@ const table = (delimited: NonNullable<GeofileInfo['sourceOptions']>['delimited']
   srid: 4326,
   importStatus: 'imported',
   importError: null,
+  replacementPending: false,
+  replacementError: null,
   featureCount: 3,
   bbox: null,
   style: null,

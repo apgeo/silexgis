@@ -1942,6 +1942,11 @@
         "nameTooLong": "Numele fișierului este prea lung. Redenumește fișierul și încearcă din nou.",
         "unreadable": "Fișierul nu a putut fi citit în formatul indicat de numele lui.",
         "notDelimited": "Fișierul nu este un tabel cu un separator recunoscut de server.",
+        "shapefileIncomplete": "Arhiva nu conține un shapefile complet. Pune fișierele .shp, .shx, .dbf și .prj ale fiecărui strat împreună, direct în rădăcina unui .zip.",
+        "shapefileNoCrs": "Shapefile-ul nu spune în ce sistem de coordonate este. Adaugă fișierul lui .prj în .zip, cu exact același nume ca fișierul .shp.",
+        "shapefileNotAccepted": "Arhiva nu poate fi citită sau conține mai multe fișiere ori mai multe date decât poate avea un strat.",
+        "formatChanged": "Înlocuiește fișierul cu unul în același format.",
+        "columnsMissing": "Acest tabel nu are coloanele după care se citește stratul. Numește-i coloanele cum erau înainte sau încarcă-l ca strat nou.",
         "stopped": "Încărcarea a fost oprită.",
         "connection": "Legătura cu serverul s-a pierdut înainte ca fișierul să fie trimis. Încearcă din nou.",
         "signedOut": "Autentificarea a expirat. Autentifică-te din nou și reîncearcă.",
@@ -2122,8 +2127,25 @@
     "tabImports": "Importuri",
     "replaceFile": "Înlocuiește fișierul…",
     "replaceQueued": "Planșa se desenează din noul fișier.",
+    "layerReplaceQueued": "Se citește noul fișier pentru {{name}}. Până atunci stratul este desenat ca înainte; stilul, cine îl vede și peștera rămân neschimbate.",
     "sourceKindChanged": "Înlocuiți un PDF cu un PDF și o imagine cu o imagine.",
-    "replacedByRepository": "Acesta este scris de un depozit. Următoarea publicare îl va înlocui din nou."
+    "replacedByRepository": "Acesta este scris de un depozit. Următoarea publicare îl va înlocui din nou.",
+    "replacement": {
+      "pending": "Se citește un fișier nou",
+      "failed": "Fișierul nou nu a fost preluat"
+    },
+    "replaceLayer": {
+      "title": "Înlocuiești fișierul stratului?",
+      "question": "Stratul {{layer}} va fi desenat din fișierul {{file}}. Până când fișierul este citit, și dacă nu poate fi citit, stratul rămâne cum este.",
+      "seenBy": {
+        "private": "Stratul îl vede doar proprietarul lui și cine îl primește printr-o regulă.",
+        "cavingGroup": "Stratul îl văd membrii grupului lui de speologie.",
+        "authenticated": "Stratul îl vede oricine este autentificat.",
+        "public": "Stratul îl vede oricine, și fără cont."
+      },
+      "protected": "Nu se verifică a cui peșteră este desenată în fișier. Un desen al unei peșteri cu localizarea protejată ar fi arătat tuturor acestora.",
+      "confirm": "Înlocuiește fișierul"
+    }
   },
   "mapEdit": {
     "phoneStart": "Editează",
@@ -9439,7 +9461,7 @@
       "file_inputs_without_template": "Fișierul de pipeline dă valori de intrare, dar nu extinde niciun șablon căruia să i le dea.",
       "file_targets_too_many": "Fișierul de pipeline numește mai multe ținte decât construiește acest server dintr-un depozit.",
       "file_own_exports_required": "Fișierul de pipeline preia un fișier scris de exporturile proprii ale configurației, dar nu păstrează acele exporturi (ownExports: true).",
-      "file_take_extension": "Fișierul de pipeline preia un fișier de un tip care nu poate fi preluat: doar fișierele PDF, SVG, model, KML, CSV, SQL sau HTML pot fi preluate.",
+      "file_take_extension": "Fișierul de pipeline preia un fișier de un tip care nu poate fi preluat: doar fișierele PDF, SVG, model, KML, shapefile, CSV, SQL sau HTML pot fi preluate.",
       "file_publish_mismatch": "Fișierul de pipeline publică un rezultat ca ceva ce acesta nu poate fi.",
       "file_overlay_not_plan": "Fișierul de pipeline așază pe hartă altceva decât planul în PDF.",
       "file_placement_unsupported": "Fișierul de pipeline așază o foaie de hartă după întinderea topografiei, ceea ce nu se face: o foaie se așază după propria georeferențiere sau de mână; folosiți placement: manual.",
@@ -9830,6 +9852,33 @@
     "fileSize": "{{kind}}, {{size}}",
     "fileLarge": "Fișier mare: se încarcă întâi în browser și abia apoi se salvează.",
     "fileGone": "Fișierul nu mai este păstrat.",
+    "saveDocument": {
+      "action": "Salvează ca document al peșterii",
+      "actionOf": "Salvează {{file}} ca document al peșterii",
+      "title": "Salvează {{file}} ca document",
+      "ofCave": "Devine un document al peșterii {{cave}}.",
+      "documentTitle": "Titlul documentului",
+      "revisionOf": "Adaugă o revizie la „{{title}}”, salvat la {{date}}",
+      "another": "Fă alt document",
+      "sameFile": "Documentul conține deja exact acest fișier.",
+      "private": "Localizarea unei peșteri cuprinse în acest depozit este protejată, așa că documentul îl vede doar proprietarul lui și nu apare pe pagina peșterii.",
+      "privateReadByFewer": "Depozitul cuprinde și o peșteră pe care o pot citi mai puține persoane, iar fișierul o poate desena și pe ea. De aceea documentul îl vede doar proprietarul lui și nu apare pe pagina peșterii.",
+      "narrowed": "Documentul îl vede acum doar proprietarul lui și nu mai apare pe pagina peșterii, din cauza unei peșteri cuprinse în acest depozit.",
+      "attachedElsewhere_one": "Este atașat în continuare la încă un element, iar cine îl citește pe acela ajunge și la document.",
+      "attachedElsewhere": "Este atașat în continuare la alte elemente ({{count}}), iar cine le citește pe acelea ajunge și la document.",
+      "create": "Salvează",
+      "addRevision": "Adaugă revizia",
+      "outcome": {
+        "created": "Salvat ca document nou.",
+        "revised": "Salvat ca revizie nouă a documentului.",
+        "unchanged": "Documentul conținea deja exact acest fișier."
+      },
+      "refusals": {
+        "notAnOutput": "Doar un fișier compilat de construire poate fi salvat ca document.",
+        "documentNotFound": "Documentul în care a fost salvat acest fișier nu mai există sau nu ai voie să îl modifici. Uită-te din nou și alege.",
+        "caveNotCovered": "Construirea a fost făcută înainte ca ținta ei să fie legată de această peșteră. Construiește din nou ca să salvezi fișierul aici."
+      }
+    },
     "fileKind": {
       "therion": {
         "output": "rezultat",
@@ -10087,6 +10136,8 @@
       "publishedBy": "De",
       "publishedAt": "Când",
       "how": "Cum",
+      "tagWritten": "Etichetă în depozit: {{name}}",
+      "tagWriting": "Eticheta ei se scrie în depozit.",
       "howValues": {
         "manual": "Manual",
         "automatic": "Automat"
@@ -10159,6 +10210,13 @@
         "cave_protected": "Acest server nu face strat vectorial pentru o peșteră cu localizarea protejată.",
         "covered_cave_protected": "Acest server nu face strat vectorial dintr-un depozit care cuprinde și o peșteră cu localizarea protejată.",
         "not_georeferenced": "Topografia nu are sistem de coordonate, deci nu poate fi așezată pe hartă.",
+        "shapefile_incomplete": "Construirea nu a făcut un shapefile complet, deci nu există strat de publicat.",
+        "shapefile_no_crs": "Shapefile-ul nu spune în ce sistem de coordonate este, deci nu poate fi așezat pe hartă. Setează sistemul de coordonate (cs) al exportului în configurația Therion.",
+        "shapefile_not_accepted": "Shapefile-ul conține mai multe fișiere sau mai multe date decât poate avea un strat ori nu poate fi citit.",
+        "layer_format_changed": "Acest rezultat a fost publicat înainte în alt format. Dă-i alt nume ca să îl publici ca strat nou.",
+        "tag_retrying": "Eticheta ei nu a putut fi scrisă încă în depozit. Se încearcă din nou.",
+        "tag_failed": "Eticheta ei nu a putut fi scrisă în depozit. Publicarea rămâne valabilă.",
+        "tag_name_taken": "Depozitul are deja o etichetă cu acest nume pe alt commit. A fost lăsată așa cum este.",
         "figure_missing": "Jurnalul construirii nu dă această valoare.",
         "figure_out_of_range": "Valoarea este în afara celor acceptate de fișa peșterii."
       },
@@ -10242,6 +10300,8 @@
       "protectBranch": "Numai SilexGIS modifică ramura",
       "protectBranchHelp": "Persoanele care administrează această legătură nu vor mai putea trimite în {{branch}}. Modificările ajung în ea numai după o aprobare.",
       "protectBranchLater": "Disponibil după ce modificările vor putea fi aprobate aici.",
+      "tagPublications": "Etichetează fiecare publicare",
+      "tagPublicationsHelp": "Fiecare publicare lasă o etichetă git pe commitul ei, ca oricine clonează depozitul să vadă ce s-a publicat și când. Eticheta conține numere și o oră, fără niciun nume. Se salvează imediat.",
       "refusals": {
         "repositoryNameUnavailable": "Acest nume de depozit nu poate fi folosit. Alege altul.",
         "repositoryLimit": "Ai creat deja numărul maxim de depozite pe care le poate crea o persoană pe serverul git. Un administrator poate șterge unul pe care nu îl mai folosești.",

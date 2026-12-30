@@ -182,7 +182,7 @@ export function isTakenRow(row: OutputRow): boolean {
 export function publishChoicesFor(row: OutputRow): PublishTo[] {
   const extension = (row.fromThconfig ?? '').toLowerCase().split('.').pop() ?? '';
   const model = isTakenRow(row) ? extension === 'lox' || extension === '3d' : row.export === 'lox' || row.export === '3d';
-  const layer = isTakenRow(row) ? extension === 'kml' : row.export === 'kml';
+  const layer = isTakenRow(row) ? extension === 'kml' || extension === 'shp' : row.export === 'kml' || row.export === 'shp';
   const data = isTakenRow(row) ? extension === 'sql' : row.export === 'sql';
   return [
     'none',

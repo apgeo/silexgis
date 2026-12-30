@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Formats.Tar;
+using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -7,6 +8,7 @@ using Microsoft.Extensions.Options;
 using Shouldly;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain.Pipelines;
+using SilexGis.Infrastructure.Geodata;
 using SilexGis.Infrastructure.Pipelines;
 using SilexGis.Infrastructure.Pipelines.Engine;
 using SilexGis.Infrastructure.Pipelines.Runners;
@@ -152,6 +154,100 @@ public sealed class PipelineOwnExportsTests : IDisposable
         Missing(result, PipelinePlanner.OutputsMissingWarning).ShouldBe(["later"]);
     }
 
+    /// <summary>
+    /// An export into a shapefile is a folder of files; one archive of them is the output, the same
+    /// bytes each time, so a survey that did not change is not taken for one that did.
+    /// </summary>
+    [Fact]
+    public async Task A_shapefile_the_projects_own_exports_write_is_taken_as_one_archive_that_is_the_same_each_time()
+    {
+        var project = Project("export map -proj plan -o gis/plan.shp\n");
+        var (first, folders) = await RunAsync(new FakeSurveyCompiler(), ownExports: true, take: [("plan", "cave/gis/plan.shp")], project: project);
+        var (second, _) = await RunAsync(new FakeSurveyCompiler(), ownExports: true, take: [("plan", "cave/gis/plan.shp")], project: project);
+
+        var output = first.Result.ShouldNotBeNull().Outputs.Where(o => o.OutputId == "plan").ShouldHaveSingleItem();
+        output.Path.ShouldBe("files/plan/plan.shp.zip");
+        Entries(folders, output.Path).ShouldBe(["outline2d.dbf", "outline2d.prj", "outline2d.shp", "outline2d.shx"]);
+        second.Result!.Outputs.Single(o => o.OutputId == "plan").Sha256.ShouldBe(output.Sha256);
+
+        var stored = await StepFolders.CheckAndStoreAsync(
+            folders.Output, first.Result, PipelineSteps.Find(PipelineSteps.TherionCompile)!.Outputs, Limits(), new(Path.Combine(root, "store")), CancellationToken.None);
+        stored.Check.Problem.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task The_catalogues_shapefile_is_one_archive_too()
+    {
+        var (outcome, folders) = await RunAsync(new FakeSurveyCompiler(), ownExports: false, take: [], exports: ["lox", "shp"]);
+
+        var output = outcome.Result.ShouldNotBeNull().Outputs.Where(o => o.OutputId == "shp").ShouldHaveSingleItem();
+        output.Path.ShouldEndWith("-shp.zip");
+        Entries(folders, output.Path).Count.ShouldBe(4);
+    }
+
+    /// <summary>Therion leaves what lies in the folder it writes into: a committed shapefile would pass for this build's.</summary>
+    [Fact]
+    public async Task Shapefiles_committed_in_the_exports_folder_are_not_taken_for_this_builds_and_other_files_are_left_out()
+    {
+        var project = Project("export map -proj plan -o gis/plan.shp\n");
+        (string, string)[] committed = [("cave/gis/plan.shp/old.shp", "old"), ("cave/gis/plan.shp/old.dbf", "old"), ("cave/gis/plan.shp/readme.md", "a note")];
+
+        var (outcome, folders) = await RunAsync(new FakeSurveyCompiler(), ownExports: true, take: [("plan", "cave/gis/plan.shp")], extra: committed, project: project);
+        Entries(folders, outcome.Result!.Outputs.Single(o => o.OutputId == "plan").Path)
+            .ShouldBe(["outline2d.dbf", "outline2d.prj", "outline2d.shp", "outline2d.shx"]);
+
+        // Nothing written: what was committed is no output either.
+        var (missing, _) = await RunAsync(
+            new FakeSurveyCompiler { Shapefiles = new Dictionary<string, byte[]>() }, ownExports: true, take: [("plan", "cave/gis/plan.shp")], extra: committed, project: project);
+        missing.Result!.Outputs.ShouldNotContain(o => o.OutputId == "plan");
+    }
+
+    [Theory]
+    [InlineData("a:b.shp", PipelineFailureSentences.OutputRefused)]
+    [InlineData("many", PipelineFailureSentences.OutputTooLarge)]
+    public async Task A_shapefile_with_a_name_no_build_writes_or_too_many_files_is_refused(string name, string code)
+    {
+        var files = name == "many"
+            ? Enumerable.Range(0, SilexGis.Domain.Geo.ShapefileSet.MaxFiles + 1).ToDictionary(i => $"n{i}.dbf", _ => new byte[] { 1 })
+            : new Dictionary<string, byte[]> { [name] = [1] };
+
+        var (outcome, _) = await RunAsync(
+            new FakeSurveyCompiler { Shapefiles = files }, ownExports: true, take: [("plan", "cave/gis/plan.shp")], project: Project("export map -proj plan -o gis/plan.shp\n"));
+
+        outcome.Result!.ErrorCode.ShouldBe(code);
+    }
+
+    /// <summary>With the real compiler: the drawn plan's shapefiles, in the export's coordinate system, are a layer as they come.</summary>
+    [TherionFact]
+    public async Task The_real_plan_as_shapefiles_can_be_put_on_the_map_and_one_without_a_coordinate_system_cannot()
+    {
+        var archives = new ShapefileArchive(Options.Create(new UploadedGeodataOptions()));
+        var (outcome, folders) = await RunAsync(
+            CompileTwice.Compiler(), ownExports: true, take: [("plan", "cave/gis/plan.shp")],
+            project: InventedCave("encoding utf-8\nsource spike.th\ncs UTM35N\nselect m-plan@spike\nexport map -proj plan -o gis/plan.shp\n"));
+
+        var result = outcome.Result.ShouldNotBeNull();
+        result.Status.ShouldBe(StepContract.StatusOk, result.ErrorCode);
+        var output = result.Outputs.Where(o => o.OutputId == "plan").ShouldHaveSingleItem();
+        Entries(folders, output.Path).ShouldContain(e => e.EndsWith(".prj", StringComparison.Ordinal));
+        archives.Check(Path.Combine(folders.Output, output.Path)).ShouldBeNull();
+
+        var unplaced = InventedCave("encoding utf-8\nsource spike.th\nselect m-plan@spike\nexport map -proj plan -o gis/plan.shp\n")
+            .Select(f => (f.Name, f.Text.Replace("    cs UTM35N\n", "", StringComparison.Ordinal).Replace("    fix 0 400000.0 5000000.0 1000.0\n", "", StringComparison.Ordinal))).ToList();
+        var (local, localFolders) = await RunAsync(CompileTwice.Compiler(), ownExports: true, take: [("plan", "cave/gis/plan.shp")], project: unplaced);
+        var localOutput = local.Result.ShouldNotBeNull().Outputs.Where(o => o.OutputId == "plan").ShouldHaveSingleItem();
+        archives.Check(Path.Combine(localFolders.Output, localOutput.Path)).ShouldBe(SilexGis.Domain.Geo.ShapefileProblem.NoCoordinateSystem);
+    }
+
+    private static List<(string Name, string Text)> Project(string exports) =>
+        [(Thconfig, "source cave.th\n" + exports), ("cave/cave.th", "survey invented\nendsurvey\n")];
+
+    private static List<string> Entries(StepFolderPaths folders, string path)
+    {
+        using var archive = ZipFile.OpenRead(Path.Combine(folders.Output, path));
+        return [.. archive.Entries.Select(e => e.FullName)];
+    }
+
     private static List<(string Name, string Text)> InventedCave(string thconfig)
     {
         var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "therion-inputs", "basic");
@@ -224,7 +320,8 @@ public sealed class PipelineOwnExportsTests : IDisposable
         bool ownExports,
         IReadOnlyList<(string Id, string Path)> take,
         IReadOnlyList<(string Name, string Text)>? extra = null,
-        IReadOnlyList<(string Name, string Text)>? project = null)
+        IReadOnlyList<(string Name, string Text)>? project = null,
+        string[]? exports = null)
     {
         var attempt = Guid.NewGuid();
         var folders = StepFolders.Create(Path.Combine(root, "work"), attempt);
@@ -245,7 +342,7 @@ public sealed class PipelineOwnExportsTests : IDisposable
             ["thconfig"] = Thconfig,
             ["scale"] = 500,
             ["scaleGiven"] = true,
-            ["exports"] = new[] { "lox" },
+            ["exports"] = exports ?? ["lox"],
             ["outputIds"] = new Dictionary<string, string>(),
             ["ownExports"] = ownExports,
             ["take"] = take.Select(t => new Dictionary<string, string> { ["id"] = t.Id, ["path"] = t.Path }).ToList(),

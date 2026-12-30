@@ -13,6 +13,7 @@ public static class PipelinePublishingGeodataRegistration
         // repository builds are switched on.
         services.AddScoped<GeoreferencedMapSources>();
         services.AddScoped<GeofileSources>();
+        services.AddSingleton<ShapefileArchive>();
         services.AddScoped<ISlotWriter, MapSheetSlotWriter>();
         services.AddScoped<ISlotWriter, VectorLayerSlotWriter>();
         return services;

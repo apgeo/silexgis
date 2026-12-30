@@ -87,6 +87,8 @@ public class ChangeHistoryCoverageTests
         ["PipelinePublicationOutput"] = Machinery + ": what a publication did with one file of a release",
         ["PipelineSlot"] = Machinery + ": which thing of a cave a linked repository's publications write; "
             + "the thing itself is in the history",
+        ["PipelineSavedDocument"] = Machinery + ": which document an output of a linked repository was last saved to; "
+            + "the document itself is in the history",
         ["PipelineProjectTarget"] = "a binding of a linked repository's target to a cave, kept beside the link, "
             + "whose own row is kept out of the history for its stored token",
         ["PipelineJoin"] = Machinery + ": one person's work of some days on joining a survey to a linked repository; "
@@ -217,7 +219,7 @@ public class ChangeHistoryCoverageTests
             ["server/src/SilexGis.Infrastructure/Jobs/CavePotentialRunHandler.cs"] = (0, 1, Processing),
             ["server/src/SilexGis.Infrastructure/Jobs/DocumentConversionHandler.cs"] = (0, 1, Processing),
             ["server/src/SilexGis.Infrastructure/Jobs/DocumentPurgeHandler.cs"] = (3, 0, null),
-            ["server/src/SilexGis.Infrastructure/Jobs/GeofileImportHandler.cs"] = (0, 1, Processing),
+            ["server/src/SilexGis.Infrastructure/Jobs/GeofileImportHandler.cs"] = (0, 2, Processing),
             ["server/src/SilexGis.Infrastructure/Jobs/MapSheetHandlers.cs"] = (0, 2, Processing),
             ["server/src/SilexGis.Infrastructure/Jobs/RasterCogHandler.cs"] = (0, 1, Processing),
             ["server/src/SilexGis.Infrastructure/Jobs/SurveyCompilationHandler.cs"] = (0, 1, Processing),

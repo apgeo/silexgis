@@ -77,6 +77,16 @@ describe('uploadWithProgress', () => {
     expect(seen).toEqual([10, 20]);
   });
 
+  it('says which version of the record the file is for, and nothing of a version when it was given none', async () => {
+    const versioned = await started({ ifMatch: '"7"' });
+    expect(versioned.request.headers['If-Match']).toBe('"7"');
+    versioned.request.answer(200, '{}');
+    await versioned.result;
+    FakeRequest.last = undefined as unknown as FakeRequest;
+    const plain = await started();
+    expect(plain.request.headers).not.toHaveProperty('If-Match');
+  });
+
   it("throws a refusal with the problem's code and detail", async () => {
     const { result, request } = await started();
     request.answer(400, '{"code":"geofile.file_empty","detail":"The uploaded file is empty."}');

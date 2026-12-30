@@ -192,6 +192,12 @@ public class PipelineProject : ITimestamped, IProtectedEntity
 
     public DateTimeOffset? CommandsAllowedAt { get; set; }
 
+    /// <summary>
+    /// Whether a publication leaves a tag on its commit in the repository on the installation's own git
+    /// server. Of no effect for a repository at an address: nothing is written to somebody else's host.
+    /// </summary>
+    public bool TagPublications { get; set; } = true;
+
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }

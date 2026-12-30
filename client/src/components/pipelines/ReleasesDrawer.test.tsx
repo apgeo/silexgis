@@ -184,5 +184,23 @@ describe('the releases drawer', () => {
     expect(within(table).getByText(i18n.t('pipelines.releases.kinds.rollback'))).toBeTruthy();
     fireEvent.click(within(table).getByRole('button', { name: /expand row/i }));
     expect((await screen.findByTestId('publication-result-4')).textContent).toContain(i18n.t('pipelines.publishCodes.pipeline_publish.cave_protected'));
+    expect(screen.queryByTestId('publication-tag'), 'none for a repository that gets no tags').toBeNull();
+  });
+
+  it.each([
+    [{ name: 'silexgis/live/0123abcd/00004', writtenAt: '2026-12-03T10:01:00Z', errorCode: null }, 'Tag in the repository: silexgis/live/0123abcd/00004'],
+    [{ name: 'silexgis/live/0123abcd/00004', writtenAt: null, errorCode: null }, 'Its tag is being written into the repository.'],
+    [
+      { name: 'silexgis/live/0123abcd/00004', writtenAt: null, errorCode: 'pipeline_publish.tag_retrying' },
+      'Its tag could not be written into the repository yet. It is tried again.',
+    ],
+  ])('says what became of the tag a publication leaves in its repository', async (tag, said) => {
+    publications = [
+      { number: 4, releaseNumber: 3, kind: 'publish', mode: 'manual', status: 'applied', targets: ['main'], acknowledged: [], tag } as unknown as PipelinePublication,
+    ];
+    show();
+    fireEvent.click(screen.getByTestId('releases-publications-tab'));
+    expect((await screen.findByTestId('publication-tag')).textContent).toBe(said);
+    expect(screen.getByTestId('publications-table').textContent).toContain('Applied');
   });
 });

@@ -27,7 +27,7 @@ internal sealed class FakeGitServer : IGitServer
     private static readonly HashSet<string> Reads =
     [
         nameof(InfoAsync), nameof(ListUsersAsync), nameof(ListTokensAsync), nameof(ListAllRepositoriesAsync), nameof(RepositoryAsync),
-        nameof(ListCollaboratorsAsync), nameof(BranchRuleAsync), nameof(ListPushesAsync),
+        nameof(ListCollaboratorsAsync), nameof(BranchRuleAsync), nameof(ListPushesAsync), nameof(TagCommitAsync),
     ];
 
     private readonly object gate = new();
@@ -37,6 +37,7 @@ internal sealed class FakeGitServer : IGitServer
     private readonly Dictionary<string, Dictionary<long, GitCollaboration>> collaborators = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string Repository, string Branch), List<long>> rules = [];
     private readonly Dictionary<string, List<GitRemotePush>> pushes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<(string Repository, string Tag), GitTag> tags = [];
     private long nextId = 1;
 
     public FakeGitServer()
@@ -52,6 +53,9 @@ internal sealed class FakeGitServer : IGitServer
 
     /// <summary>Every call fails as a refused credential.</summary>
     public bool Unauthorized { get; set; }
+
+    /// <summary>Every call fails in a way that is no answer of a git server: a defect, not a failure to wait out.</summary>
+    public bool Broken { get; set; }
 
     /// <summary>The calls made, by name, in order.</summary>
     public ConcurrentQueue<string> Calls { get; } = new();
@@ -371,6 +375,51 @@ internal sealed class FakeGitServer : IGitServer
             return [.. (pushes.GetValueOrDefault(name) ?? []).Where(p => p.Id > afterId).OrderBy(p => p.Id)];
         });
 
+    public Task CreateTagAsync(string name, string tag, string commit, string message, CancellationToken ct) =>
+        Run(nameof(CreateTagAsync), () =>
+        {
+            Own(name);
+            if (MissingCommits.Contains(commit))
+            {
+                throw new GitServerException(GitServerFailure.NotFound, 404);
+            }
+
+            if (!tags.TryAdd((name, tag), new GitTag(tag, commit, message)))
+            {
+                throw new GitServerException(GitServerFailure.Conflict, 409);
+            }
+
+            return true;
+        });
+
+    public Task<string?> TagCommitAsync(string name, string tag, CancellationToken ct) =>
+        Run(nameof(TagCommitAsync), () =>
+        {
+            Own(name);
+            return tags.TryGetValue((name, tag), out var found) ? found.Commit : null;
+        });
+
+    /// <summary>The tags of a repository, whoever made them.</summary>
+    public IReadOnlyList<GitTag> TagsOf(string name)
+    {
+        lock (gate)
+        {
+            return [.. tags.Where(t => t.Key.Repository == name).Select(t => t.Value)];
+        }
+    }
+
+    /// <summary>A tag somebody pushed.</summary>
+    public void PushTag(string name, string tag, string commit)
+    {
+        lock (gate)
+        {
+            tags[(name, tag)] = new GitTag(tag, commit, string.Empty);
+        }
+    }
+
+    /// <summary>Commits the server does not have.</summary>
+    public HashSet<string> MissingCommits { get; } = [];
+
     private long Add(GitRemoteUser user)
     {
         lock (gate)
@@ -395,6 +444,11 @@ internal sealed class FakeGitServer : IGitServer
     private Task<T> Run<T>(string call, Func<T> body)
     {
         Calls.Enqueue(call);
+        if (Broken)
+        {
+            return Task.FromException<T>(new InvalidOperationException("The stand-in is broken on purpose."));
+        }
+
         if (Down)
         {
             return Task.FromException<T>(new GitServerException(GitServerFailure.Unreachable));
@@ -432,3 +486,6 @@ internal sealed class FakeGitServer : IGitServer
         return result;
     }
 }
+
+/// <summary>A tag on the stand-in server: its name, its commit and what it says.</summary>
+internal sealed record GitTag(string Name, string Commit, string Message);

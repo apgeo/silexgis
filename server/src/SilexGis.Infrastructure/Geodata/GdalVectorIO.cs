@@ -159,6 +159,11 @@ public sealed class GdalVectorIO(
                 continue;
             }
 
+            if (format == GeofileFormat.Shapefile)
+            {
+                RequireCoordinateSystem(layer);
+            }
+
             sourceSrid ??= DetectSrid(layer);
             ReadLayer(layer, wkbReader, features, limits.MaxFeatures);
         }
@@ -169,6 +174,22 @@ public sealed class GdalVectorIO(
         }
 
         return new VectorDataset(features, sourceSrid);
+    }
+
+    /// <summary>
+    /// Refuses a shapefile the library found no coordinate system for. Its coordinates are only numbers
+    /// then, and those that could be degrees would be drawn as degrees, wherever that is.
+    /// </summary>
+    private static void RequireCoordinateSystem(Layer layer)
+    {
+        if (layer.GetSpatialRef() is { } system && (system.IsGeographic() != 0 || system.IsProjected() != 0))
+        {
+            return;
+        }
+
+        throw new VectorIOException(
+            "The shapefile does not say which coordinate system it is in. Every .shp file needs a .prj file beside it, "
+            + "with exactly the same name, that names one.");
     }
 
     /// <summary>

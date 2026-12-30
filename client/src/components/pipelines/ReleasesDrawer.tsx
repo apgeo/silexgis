@@ -279,11 +279,30 @@ function PublicationList({ projectId }: { projectId: string }) {
                 {t(`pipelines.releases.statusValues.${publication.status}`, { defaultValue: publication.status })}
               </Tag>
               {publication.errorCode && <Typography.Text type="danger">{publishCodeText(publication.errorCode, t)}</Typography.Text>}
+              {publication.tag && <PublicationTag tag={publication.tag} />}
             </Flex>
           ),
         },
       ]}
     />
+  );
+}
+
+/**
+ * The tag a publication leaves in the repository on this installation's git server: its name once it
+ * is there, and until then that it is being written, or why it is not. The publication stands
+ * whatever becomes of it, so nothing here is worded as a failure of the publication.
+ */
+function PublicationTag({ tag }: { tag: NonNullable<PipelinePublication['tag']> }) {
+  const { t } = useTranslation();
+  return (
+    <Typography.Text type={tag.errorCode ? 'warning' : 'secondary'} data-testid="publication-tag">
+      {tag.writtenAt
+        ? t('pipelines.releases.tagWritten', { name: tag.name })
+        : tag.errorCode
+          ? publishCodeText(tag.errorCode, t)
+          : t('pipelines.releases.tagWriting')}
+    </Typography.Text>
   );
 }
 

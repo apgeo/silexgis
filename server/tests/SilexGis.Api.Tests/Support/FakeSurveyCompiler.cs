@@ -98,6 +98,13 @@ internal sealed partial class FakeSurveyCompiler(bool logSaysFailed = false, par
     /// <summary>Says which outputs, by their path as the configuration names them, it does not write; none unless given.</summary>
     public Func<string, bool>? LeavesOut { get; set; }
 
+    /// <summary>
+    /// The files it writes for an export into a shapefile, by name: Therion makes a folder of the
+    /// export's name (ending in ".shp", or in "-shp" for the catalogue's own) and one shapefile in it for each kind of thing drawn.
+    /// </summary>
+    public IReadOnlyDictionary<string, byte[]> Shapefiles { get; init; } =
+        new[] { "outline2d.shp", "outline2d.shx", "outline2d.dbf", "outline2d.prj" }.ToDictionary(n => n, n => Encoding.UTF8.GetBytes("invented " + n));
+
     /// <summary>Run while it compiles, with the request, before anything is written.</summary>
     public Action<SurveyCompileRequest>? WhileCompiling { get; init; }
 
@@ -145,7 +152,15 @@ internal sealed partial class FakeSurveyCompiler(bool logSaysFailed = false, par
 
             var path = Path.Combine([request.ProjectDirectory, .. relative.Split('/')]);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            if (Model is { } model && relative.EndsWith(".lox", StringComparison.Ordinal))
+            if (relative.EndsWith(".shp", StringComparison.OrdinalIgnoreCase) || relative.EndsWith("-shp", StringComparison.Ordinal))
+            {
+                Directory.CreateDirectory(path);
+                foreach (var (name, bytes) in Shapefiles)
+                {
+                    await File.WriteAllBytesAsync(Path.Combine(path, name), bytes, ct);
+                }
+            }
+            else if (Model is { } model && relative.EndsWith(".lox", StringComparison.Ordinal))
             {
                 await File.WriteAllBytesAsync(path, model, ct);
             }

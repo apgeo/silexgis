@@ -8,6 +8,7 @@ import {
   EditOutlined,
   FontColorsOutlined,
   ImportOutlined,
+  SwapOutlined,
 } from '@ant-design/icons';
 import {
   Alert,
@@ -25,6 +26,7 @@ import {
   Tag,
   Tooltip,
   Typography,
+  Upload,
 } from 'antd';
 import Button from '../../components/Button.tsx';
 import UploadDropzone from '../../components/geodata/UploadDropzone.tsx';
@@ -53,6 +55,8 @@ import { readWorldFilter, worldToken, writeWorldFilter, type WorldFilter } from 
 import GeofileEncodingDialog from './GeofileEncodingDialog.tsx';
 import ImportBatchesTab from './ImportBatchesTab.tsx';
 import RasterMapsTab from './RasterMapsTab.tsx';
+import ReplaceFileTooltip from './ReplaceFileTooltip.tsx';
+import ReplaceLayerFileModal from './ReplaceLayerFileModal.tsx';
 import WithheldLayers from './WithheldLayers.tsx';
 import HiddenTitle from '../../components/a11y/HiddenTitle.tsx';
 import { EntityWrittenBy } from '../../components/pipelines/WrittenByRepository.tsx';
@@ -68,6 +72,21 @@ const statusColor: Record<string, string> = {
   imported: 'success',
   failed: 'error',
 };
+
+/** What a layer's file may be replaced with: a file of the format it has, which the server holds to as well. */
+const REPLACEMENT_FILES: Record<GeofileInfo['format'], string> = {
+  gpx: '.gpx',
+  kml: '.kml',
+  kmz: '.kmz',
+  geoJson: '.geojson,.json',
+  shapefile: '.zip',
+  csv: '.csv,.tsv,.txt',
+  wkt: '.wkt',
+  wkb: '.wkb',
+};
+
+const isBeingRead = (geofile: GeofileInfo) =>
+  geofile.importStatus === 'uploaded' || geofile.importStatus === 'importing' || geofile.replacementPending;
 
 interface EditFormValues {
   name: string;
@@ -107,6 +126,7 @@ export default function GeodataPage() {
   const remove = useDeleteGeofile();
   const setGeofileVisible = useWorkspaceStore((s) => s.setGeofileVisible);
   const [editing, setEditing] = useState<GeofileInfo | null>(null);
+  const [replacing, setReplacing] = useState<{ layer: GeofileInfo; file: File } | null>(null);
   const [encodingOf, setEncodingOf] = useState<GeofileInfo | null>(null);
   const [form] = Form.useForm<EditFormValues>();
 
@@ -306,11 +326,27 @@ export default function GeodataPage() {
           {
             title: t('geodata.status'),
             dataIndex: 'importStatus',
-            width: 140,
+            width: 190,
             render: (status: string, record) => (
-              <Tooltip title={record.importError}>
-                <Tag color={statusColor[status]}>{t(`geodata.statusValues.${status}`)}</Tag>
-              </Tooltip>
+              // A new file is told of beside the status, never instead of it: the layer goes on being
+              // drawn from the file it has until the new one has been read.
+              <Flex vertical gap={4} align="start">
+                <Tooltip title={record.importError}>
+                  <Tag color={statusColor[status]}>{t(`geodata.statusValues.${status}`)}</Tag>
+                </Tooltip>
+                {record.replacementPending && (
+                  <Tag color="processing" data-testid={`geodata-replacement-${record.id}`}>
+                    {t('geodata.replacement.pending')}
+                  </Tag>
+                )}
+                {record.replacementError && (
+                  <Tooltip title={record.replacementError}>
+                    <Tag color="warning" tabIndex={0} data-testid={`geodata-replacement-${record.id}`}>
+                      {t('geodata.replacement.failed')}
+                    </Tag>
+                  </Tooltip>
+                )}
+              </Flex>
             ),
           },
           {
@@ -378,13 +414,32 @@ export default function GeodataPage() {
                     <Tooltip title={t('geodata.edit')}>
                       <Button size="small" icon={<EditOutlined />} aria-label={t('geodata.edit')} onClick={() => onEditOpen(record)} />
                     </Tooltip>
+                    <ReplaceFileTooltip kind="vector-layer" id={record.id}>
+                      <Upload
+                        accept={REPLACEMENT_FILES[record.format]}
+                        showUploadList={false}
+                        disabled={isBeingRead(record)}
+                        beforeUpload={(file) => {
+                          setReplacing({ layer: record, file });
+                          return false;
+                        }}
+                      >
+                        <Button
+                          size="small"
+                          icon={<SwapOutlined />}
+                          aria-label={t('geodata.replaceFile')}
+                          disabled={isBeingRead(record)}
+                          data-testid={`geodata-replace-file-${record.id}`}
+                        />
+                      </Upload>
+                    </ReplaceFileTooltip>
                     {/* Only a delimited table is decoded from bytes by this application; every
                         other format states its own encoding. A file still queued or being read
                         cannot be re-read yet, and the server would refuse it. */}
                     {record.format === 'csv' && (
                       <Tooltip
                         title={
-                          record.importStatus === 'uploaded' || record.importStatus === 'importing'
+                          isBeingRead(record)
                             ? t('geodata.encoding.busy')
                             : t('geodata.encoding.action')
                         }
@@ -393,7 +448,7 @@ export default function GeodataPage() {
                           size="small"
                           icon={<FontColorsOutlined />}
                           aria-label={t('geodata.encoding.action')}
-                          disabled={record.importStatus === 'uploaded' || record.importStatus === 'importing'}
+                          disabled={isBeingRead(record)}
                           data-testid={`geodata-encoding-open-${record.id}`}
                           onClick={() => setEncodingOf(record)}
                         />
@@ -464,6 +519,8 @@ export default function GeodataPage() {
         </Form>
         </Spin>
       </Modal>
+
+      {replacing && <ReplaceLayerFileModal layer={replacing.layer} file={replacing.file} onClose={() => setReplacing(null)} />}
 
       <GeofileEncodingDialog geofile={encodingOf} onClose={() => setEncodingOf(null)} />
     </>

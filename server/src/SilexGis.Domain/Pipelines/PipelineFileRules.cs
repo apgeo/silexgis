@@ -651,7 +651,7 @@ public static class PipelineFileRules
         if (!PipelineFile.TakeExtensions.Contains(Publishing.PublishDefaults.Extension(path), StringComparer.Ordinal))
         {
             problems.Add(new PipelineProblem(
-                PipelineFile.TakeExtension, "Only a PDF, SVG, model, KML, CSV, SQL or HTML file can be taken.", Pointer: pathAt));
+                PipelineFile.TakeExtension, "Only a PDF, SVG, model, KML, shapefile, CSV, SQL or HTML file can be taken.", Pointer: pathAt));
             return null;
         }
 
@@ -798,7 +798,7 @@ public static class PipelineFileRules
 
     /// <summary>
     /// Whether an output can become what its <c>publish</c> asks: a model only from a model; a vector
-    /// layer only from the catalogue's KML or a taken KML — never a shapefile; the survey's data only
+    /// layer only from a KML or a shapefile, the catalogue's or a taken one; the survey's data only
     /// from the catalogue's SQL export or a taken SQL file; <c>current</c> only for a model, an overlay
     /// only for a document, and <c>bind</c> only for data.
     /// </summary>
@@ -807,8 +807,7 @@ public static class PipelineFileRules
         var fits = publish.To switch
         {
             Publishing.PublishDefaults.SurveyModel => PipelineFile.ModelKind(output) is not null,
-            Publishing.PublishDefaults.VectorLayer => output.Export == "kml"
-                || (output.Taken && Publishing.PublishDefaults.Extension(output.FromThconfig) == ".kml"),
+            Publishing.PublishDefaults.VectorLayer => PipelineFile.IsLayerSource(output),
             Publishing.PublishDefaults.Data => output.Export == "sql"
                 || (output.Taken && Publishing.PublishDefaults.Extension(output.FromThconfig) == ".sql"),
             _ => true,

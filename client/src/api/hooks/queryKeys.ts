@@ -433,6 +433,7 @@ export const queryKeys = {
   pipelineTemplates: ['pipelines', 'templates'] as const,
   pipelineTemplate: (reference: string) => ['pipelines', 'templates', reference] as const,
   pipelineArtefacts: (runId: string) => ['pipelines', 'artefacts', runId] as const,
+  pipelineOutputDocument: (runId: string, artefactId: string) => ['pipelines', 'artefacts', runId, 'document', artefactId] as const,
   pipelineScaleChange: (runId: string) => ['pipelines', 'run', runId, 'scale-change'] as const,
   pipelineReleases: (projectId: string) => ['pipelines', 'releases', projectId] as const,
   pipelineRelease: (projectId: string, number: number) => ['pipelines', 'releases', projectId, number] as const,

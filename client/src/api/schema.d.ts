@@ -4778,7 +4778,7 @@ export interface paths {
         };
         /** Single geofile. */
         get: operations["geofileGet"];
-        /** Metadata update (Write permission); the uploaded file is immutable. */
+        /** Metadata update (Write permission); the file is replaced by a route of its own. */
         put: operations["geofileUpdate"];
         post?: never;
         /** Deletes a geofile with its imported features and stored file. */
@@ -4833,6 +4833,23 @@ export interface paths {
         put?: never;
         /** Re-reads the upload, optionally with corrected source options (Write permission). */
         post: operations["geofileReimport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/geofiles/{id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reads the layer from another file (multipart) of the same format, in place, and queues its import (Write permission): its id, name, style, club, audience and tie to a cave stay. A shapefile needs every part and a coordinate system it names. */
+        post: operations["geofileReplaceFile"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10727,6 +10744,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pipeline-runs/{runId}/artefacts/{artefactId}/document": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What saving a compiled output as a document of its cave would make, and the document it was saved to before. */
+        get: operations["getPipelineArtefactDocument"];
+        put?: never;
+        /** Saves a compiled output as a new document of its cave, or as a revision of the document it was saved to before. Needs the right to change the cave and to add documents. */
+        post: operations["savePipelineArtefactAsDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pipeline-runs/{runId}/artefacts": {
         parameters: {
             query?: never;
@@ -16078,6 +16113,8 @@ export interface components {
             srid: null | number;
             importStatus: components["schemas"]["GeofileImportStatus"];
             importError: null | string;
+            replacementPending: boolean;
+            replacementError: null | string;
             /** Format: int32 */
             featureCount: number;
             bbox: null | components["schemas"]["GeoJsonGeometry"];
@@ -16108,6 +16145,8 @@ export interface components {
             id: string;
             importStatus: components["schemas"]["GeofileImportStatus"];
             importError: null | string;
+            replacementPending: boolean;
+            replacementError: null | string;
             /** Format: int32 */
             featureCount: number;
         };
@@ -19036,6 +19075,7 @@ export interface components {
             outputId: null | string;
             targetId: null | string;
             available: boolean;
+            maySaveAsDocument: boolean;
         };
         PipelineAttachableRepositoryDto: {
             name: string;
@@ -19197,7 +19237,8 @@ export interface components {
         /** @enum {unknown} */
         PipelineDefinitionSource: "project" | "repository";
         PipelineDraftSettingsRequest: {
-            protectBranch: boolean;
+            protectBranch?: null | boolean;
+            tagPublications?: null | boolean;
         };
         PipelineGitServerOptionsDto: {
             available: boolean;
@@ -19212,6 +19253,7 @@ export interface components {
             protectBranch: boolean;
             /** Format: int32 */
             pushers: number;
+            tagPublications: boolean;
         };
         PipelineHostedSourceRequest: {
             name: string;
@@ -19396,6 +19438,26 @@ export interface components {
             createdAt: string;
             waiting: boolean;
         };
+        PipelineOutputDocumentOfferDto: {
+            /** Format: uuid */
+            caveId: string;
+            caveName: string;
+            title: string;
+            private: boolean;
+            privateReason: null | string;
+            existing: null | components["schemas"]["PipelineSavedDocumentDto"];
+        };
+        PipelineOutputSavedDto: {
+            outcome: string;
+            /** Format: uuid */
+            documentId: string;
+            /** Format: uuid */
+            fileId: string;
+            narrowed: boolean;
+            detached: boolean;
+            /** Format: int32 */
+            attachedElsewhere: number;
+        };
         PipelineOwnerDto: {
             /** Format: uuid */
             id: string;
@@ -19523,6 +19585,7 @@ export interface components {
             actions: null | components["schemas"]["PublishActionDto"][];
             caveRecord: null | components["schemas"]["CaveRecordChangeDto"][];
             autoPublish?: null | string;
+            tag?: null | components["schemas"]["PublicationTagDto"];
         };
         PipelinePublishingDto: {
             mode: components["schemas"]["PipelinePublishMode"];
@@ -19686,6 +19749,14 @@ export interface components {
             progressCode: null | string;
             /** Format: float */
             progressFraction: null | number;
+        };
+        PipelineSavedDocumentDto: {
+            /** Format: uuid */
+            documentId: string;
+            title: string;
+            sameFile: boolean;
+            /** Format: date-time */
+            savedAt: string;
         };
         PipelineScaleChangeDto: {
             /** Format: int32 */
@@ -39506,6 +39577,43 @@ export interface operations {
             };
         };
     };
+    geofileReplaceFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    file: components["schemas"]["IFormFile"];
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeofileDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     termRuleList: {
         parameters: {
             query?: never;
@@ -57323,6 +57431,137 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getPipelineArtefactDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+                artefactId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineOutputDocumentOfferDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    savePipelineArtefactAsDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+                artefactId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavePipelineOutputRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineOutputSavedDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

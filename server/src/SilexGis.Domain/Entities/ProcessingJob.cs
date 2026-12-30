@@ -410,6 +410,13 @@ public static class ProcessingJobKinds
     public const string GitTokenSweep = "git-token-sweep";
 
     /// <summary>
+    /// Leave a publication's tag on its commit in the repository on the installation's git server.
+    /// Payload: <c>{ "publicationId": "…", "retries": 0 }</c>. Queued with the publication, and again
+    /// with a growing delay while it cannot be written.
+    /// </summary>
+    public const string GitPublishTag = "git-publish-tag";
+
+    /// <summary>
     /// The kinds only a render node claims, through its own routes. Neither in-process worker
     /// takes them: the general lane excludes them beside the heavy lane's kinds, and the heavy lane
     /// names only its own.
@@ -443,11 +450,11 @@ public static class ProcessingJobKinds
     public static readonly IReadOnlyList<string> JoinLane = [PipelineJoinPrepare, PipelineJoinCheck];
 
     /// <summary>
-    /// The git server's reconciliation and its token sweep, which a worker of their own claims: the
+    /// The git server's reconciliation, its token sweep and the publications' tags, which a worker of their own claims: the
     /// reconciliation is what takes a person's access away there, and behind a long job on a shared
     /// lane "within minutes" would become "within the hour".
     /// </summary>
-    public static readonly IReadOnlyList<string> GitServerLane = [GitServerSync, GitTokenSweep];
+    public static readonly IReadOnlyList<string> GitServerLane = [GitServerSync, GitTokenSweep, GitPublishTag];
 
     /// <summary>
     /// What waits for the karstnet worker, on a lane of its own: that worker takes one job at a time

@@ -18,6 +18,7 @@ import type { PipelineProject, PipelineRun, PipelineTemplate, PipelineTemplateSu
 let runs: PipelineRun[] = [];
 const save = vi.fn();
 const validate = vi.fn();
+const setTags = vi.fn();
 
 const defaultTemplate: PipelineTemplate = {
   reference: 'silexgis/default@1',
@@ -88,6 +89,7 @@ vi.mock('../../api/hooks.ts', async () => {
     usePipelineTemplates: () => ({ data: summaries }),
     usePipelineTemplate: (reference: string | null) => ({ data: reference === 'silexgis/default@1' ? defaultTemplate : undefined }),
     useSavePipelineProject: () => ({ mutateAsync: save, isPending: false }),
+    useSetPipelineTagPublications: () => ({ mutateAsync: setTags, isPending: false }),
     useValidatePipeline: () => ({ mutateAsync: validate, isPending: false }),
   };
 });
@@ -611,7 +613,7 @@ describe('the repository dialog, where the installation runs a git server of its
         repositoryUrl: 'https://git.example.invalid/silexgis/invented-cave.git',
         username: null,
         hasToken: false,
-        hosted: { name: 'invented-cave', cloneUrl: 'https://git.example.invalid/silexgis/invented-cave.git', protectBranch: false, pushers: 2 },
+        hosted: { name: 'invented-cave', cloneUrl: 'https://git.example.invalid/silexgis/invented-cave.git', protectBranch: false, pushers: 2, tagPublications: true },
       }),
     );
     expect(screen.queryByTestId('pipeline-source')).toBeNull();
@@ -629,7 +631,7 @@ describe('the repository dialog, where the installation runs a git server of its
   it('shows who may push the branch as a switch that cannot be used yet, and says when it will be', () => {
     open(
       project({
-        hosted: { name: 'invented-cave', cloneUrl: 'https://git.example.invalid/silexgis/invented-cave.git', protectBranch: false, pushers: 2 },
+        hosted: { name: 'invented-cave', cloneUrl: 'https://git.example.invalid/silexgis/invented-cave.git', protectBranch: false, pushers: 2, tagPublications: true },
       }),
     );
     const row = screen.getByTestId('pipeline-protect-branch');
@@ -638,17 +640,39 @@ describe('the repository dialog, where the installation runs a git server of its
     expect(within(row).getByRole('switch')).toBeDisabled();
   });
 
+  it('turns the tag of each publication off and on at once, and leaves the switch as it was when refused', async () => {
+    setTags.mockReset().mockResolvedValue(undefined);
+    open(
+      project({
+        hosted: { name: 'invented-cave', cloneUrl: 'https://git.example.invalid/silexgis/invented-cave.git', protectBranch: false, pushers: 2, tagPublications: true },
+      }),
+    );
+    const tags = within(screen.getByTestId('pipeline-tag-publications')).getByRole('switch');
+    expect(tags).toBeChecked();
+    fireEvent.click(tags);
+    await waitFor(() => expect(setTags).toHaveBeenLastCalledWith(false));
+    await waitFor(() => expect(tags).not.toBeChecked());
+
+    setTags.mockRejectedValue(new ApiError(403, 'acl.forbidden'));
+    fireEvent.click(tags);
+    await waitFor(() => expect(setTags).toHaveBeenLastCalledWith(true));
+    expect(await screen.findByText(i18n.t('pipelines.refusals.forbidden'))).toBeInTheDocument();
+    expect(tags).not.toBeChecked();
+  });
+
   it('shows no such switch to somebody who may not change where the link fetches from, nor on a link to an address', () => {
     open(
       project({
         can: rights(false),
-        hosted: { name: 'invented-cave', cloneUrl: 'https://git.example.invalid/silexgis/invented-cave.git', protectBranch: false, pushers: 0 },
+        hosted: { name: 'invented-cave', cloneUrl: 'https://git.example.invalid/silexgis/invented-cave.git', protectBranch: false, pushers: 0, tagPublications: true },
       }),
     );
     expect(screen.queryByTestId('pipeline-protect-branch')).toBeNull();
+    expect(screen.queryByTestId('pipeline-tag-publications')).toBeNull();
     cleanup();
     open(project());
     expect(screen.queryByTestId('pipeline-protect-branch')).toBeNull();
+    expect(screen.queryByTestId('pipeline-tag-publications')).toBeNull();
   });
 });
 

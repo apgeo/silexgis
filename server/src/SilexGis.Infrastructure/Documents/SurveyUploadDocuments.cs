@@ -7,31 +7,33 @@ using SilexGis.Infrastructure.Persistence;
 namespace SilexGis.Infrastructure.Documents;
 
 /// <summary>
-/// The documents a survey upload stored — the plan and elevation the compiler draws and the
-/// exports a device sends along — and what happens to them when the cave they hang on becomes
-/// location-protected.
+/// The documents that draw a cave's survey — the plan and elevation the compiler draws, the exports
+/// a device sends along, and the drawings a person saved out of a linked repository's build — and
+/// what happens to them when a cave they draw becomes location-protected.
 /// </summary>
 /// <remarks>
-/// Such a document is recognised by the upload batch it was stored in, which outlives the upload's
-/// own list of its files: a batch that a survey upload opened. Every rule about these documents
-/// asks this one test, so the reach through an attachment and the narrowing on protection can
-/// never disagree about which documents they mean.
+/// A survey upload's document is recognised by the upload batch it was stored in, which outlives the
+/// upload's own list of its files: a batch that a survey upload opened. One saved out of a build is
+/// recognised by the caves the build covered, kept on the document itself. Every rule about these
+/// documents asks this one test, so the reach through an attachment and the narrowing on protection
+/// can never disagree about which documents they mean.
 /// </remarks>
 public static class SurveyUploadDocuments
 {
-    /// <summary>Of some documents, the ones a survey upload stored.</summary>
-    public static IQueryable<Document> StoredBySurveyUpload(this IQueryable<Document> documents, SilexGisDbContext db)
+    /// <summary>Of some documents, the ones that draw a survey: stored by a survey upload, or saved out of a build.</summary>
+    public static IQueryable<Document> DrawingASurvey(this IQueryable<Document> documents, SilexGisDbContext db)
     {
         ArgumentNullException.ThrowIfNull(documents);
         ArgumentNullException.ThrowIfNull(db);
-        return documents.Where(d => d.UploadBatchId != null
-            && db.SurveyUploads.Any(u => u.UploadBatchId == d.UploadBatchId));
+        return documents.Where(d => d.BuildCaves != null
+            || (d.UploadBatchId != null && db.SurveyUploads.Any(u => u.UploadBatchId == d.UploadBatchId)));
     }
 
     /// <summary>
-    /// Narrows the survey-upload documents hung on features that have just become
-    /// location-protected to their uploader alone: private and bound to no caving group, the
-    /// audience an upload onto a protected cave gives them in the first place. Returns how many
+    /// Narrows the survey documents hung on features that have just become location-protected, and
+    /// those saved out of a build that covered one of them wherever they hang, to their owner alone:
+    /// private and bound to no caving group, the audience one made of a protected cave is given in the
+    /// first place. Returns how many
     /// documents it changed. The rows are changed on the tracked context, so they are saved — and
     /// written to the change history — with the protection that caused it, in the same transaction.
     /// </summary>
@@ -69,8 +71,9 @@ public static class SurveyUploadDocuments
             .Join(db.StoredFiles, a => a.FileId, f => f.Id, (a, f) => f.DocumentVersionId)
             .Join(db.DocumentVersions, versionId => versionId, v => v.Id, (versionId, v) => v.DocumentId);
         var documents = await db.Documents.IgnoreQueryFilters()
-            .StoredBySurveyUpload(db)
-            .Where(d => hung.Contains(d.Id) && (d.Visibility != Visibility.Private || d.CavingGroupId != null))
+            .DrawingASurvey(db)
+            .Where(d => (hung.Contains(d.Id) || (d.BuildCaves != null && d.BuildCaves.Any(c => newlyProtectedFeatureIds.Contains(c))))
+                && (d.Visibility != Visibility.Private || d.CavingGroupId != null))
             .ToListAsync(ct);
         foreach (var document in documents)
         {

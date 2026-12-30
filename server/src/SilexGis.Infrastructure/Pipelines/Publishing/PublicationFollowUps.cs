@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Messaging;
 using SilexGis.Domain.Pipelines.Publishing;
+using SilexGis.Infrastructure.GitServer;
 using SilexGis.Infrastructure.Notifications;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines.Data;
@@ -34,7 +35,12 @@ namespace SilexGis.Infrastructure.Pipelines.Publishing;
 /// </para>
 /// </remarks>
 public sealed class PublicationFollowUps(
-    SilexGisDbContext db, PipelineAudience audience, PipelineShareFollowUps shares, IOptions<PipelineOptions> options, TimeProvider clock)
+    SilexGisDbContext db,
+    PipelineAudience audience,
+    PipelineShareFollowUps shares,
+    IOptions<PipelineOptions> options,
+    IOptions<GitServerOptions> gitServer,
+    TimeProvider clock)
 {
     /// <summary>
     /// Adds what follows an applied publication to the context, inside the publication's
@@ -53,6 +59,10 @@ public sealed class PublicationFollowUps(
     /// Outside addresses the link tells hear of every applied publication, one that changed
     /// nothing too, and the reading of the survey's data is queued for each target that asks for it
     /// and was allowed to. Both test that the publication applied, whoever calls them.
+    /// </para>
+    /// <para>
+    /// A link of a repository on the installation's own git server leaves a tag on the release's commit,
+    /// by a job of its own.
     /// </para>
     /// <para>
     /// An open share of the link that now serves a file of this publication its last look did not
@@ -101,6 +111,12 @@ public sealed class PublicationFollowUps(
         if (await db.PipelineProjects.FindAsync([publication.PipelineProjectId], ct) is { } project)
         {
             await PipelineEventWriter.ReleasePublishedAsync(db, project, publication, options.Value.WebhookDeliveryOn, ct);
+
+            // One that put the release already Live there again and wrote nothing changed nothing to tell of.
+            if (writtenCaves.Count > 0 || publication.PreviousReleaseId != publication.PipelineReleaseId)
+            {
+                GitPublishTagHandler.Queue(db, project, publication, gitServer.Value.Enabled);
+            }
         }
 
         await PipelineDataReads.QueueAsync(db, publication, ct);

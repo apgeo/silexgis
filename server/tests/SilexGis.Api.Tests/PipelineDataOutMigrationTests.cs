@@ -91,8 +91,8 @@ public sealed class PipelineDataOutMigrationTests(PostgresFixture postgres) : IA
             """);
 
         // The tables no update since has touched are written through the model; the link, its builds
-        // and its release, the survey model, and the document with its file, whose tables gain
-        // columns, above, by hand, as they were before it.
+        // and its release, the survey model, the document with its file, and the publication, whose
+        // tables gain columns, by hand, as they were before it.
         await using (var db = Context(connectionString))
         {
             var release = new PipelineRelease
@@ -105,7 +105,7 @@ public sealed class PipelineDataOutMigrationTests(PostgresFixture postgres) : IA
                 CommitSha = new string('a', 40),
                 DefinitionHash = new string('d', 64),
             };
-            var publication = await PublishingTestData.PublicationAsync(db, release, owner);
+            var publication = await PublicationAsItWasAsync(connectionString, db, release, owner);
             await PublishingTestData.StageAsync(db, publication, cave);
             await PublishingTestData.SlotAsync(db, project, cave, "main", "model", PipelineSlotRole.Model, model, release, publication);
             await PublishingTestData.BindAsync(db, project, "upper", other, owner);
@@ -144,6 +144,11 @@ public sealed class PipelineDataOutMigrationTests(PostgresFixture postgres) : IA
             var kept = await db.PipelineReleases.AsNoTracking().SingleAsync(r => r.Id == releaseId);
             (kept.Checks, kept.Stages).ShouldBe(("[]", "[]"), "a release made before it was held to nothing");
             (await db.PipelineRuns.AsNoTracking().CountAsync(r => r.PipelineProjectId == project)).ShouldBe(2);
+
+            // A publication from before its commit was tagged has no tag, and none is owed.
+            link.TagPublications.ShouldBeTrue();
+            var publication = await db.PipelinePublications.AsNoTracking().SingleAsync(p => p.PipelineProjectId == project);
+            (publication.TagName, publication.TaggedAt, publication.TagErrorCode).ShouldBe((null, null, null));
         }
 
         // The column the update adds is the only one, and it is nullable.
@@ -234,6 +239,32 @@ public sealed class PipelineDataOutMigrationTests(PostgresFixture postgres) : IA
         }
 
         (await MigrationFixtureSql.CountAsync(connectionString, $"SELECT count(*) FROM users WHERE id = '{owner}'")).ShouldBe(1L);
+    }
+
+    /// <summary>An applied publication of <paramref name="release"/>'s model, its row written by the columns the table had then.</summary>
+    private static async Task<PipelinePublication> PublicationAsItWasAsync(
+        string connectionString, SilexGisDbContext db, PipelineRelease release, Guid owner)
+    {
+        var publication = new PipelinePublication { PipelineProjectId = release.PipelineProjectId, Number = 1, PipelineReleaseId = release.Id };
+        await MigrationFixtureSql.ExecuteAsync(connectionString, $"""
+            INSERT INTO pipeline_publications (id, pipeline_project_id, stage, number, pipeline_release_id, targets, covered_caves,
+                kind, mode, published_by, status, acknowledged, staged, result, started_at, finished_at, created_at, updated_at)
+            SELECT '{publication.Id}', r.pipeline_project_id, 'live', 1, r.id, ARRAY['main'], r.covered_caves,
+                {(short)PipelinePublicationKind.Publish}, {(short)PipelinePublicationMode.Manual}, '{owner}',
+                {(short)PipelinePublicationStatus.Applied}, ARRAY[]::text[], '[]', '{"{}"}', now(), now(), now(), now()
+            FROM pipeline_releases r WHERE r.id = '{release.Id}';
+            """);
+        db.PipelinePublicationOutputs.Add(new PipelinePublicationOutput
+        {
+            PipelinePublicationId = publication.Id,
+            TargetId = "main",
+            OutputId = "model",
+            Role = PipelineSlotRole.Model,
+            Outcome = PipelinePublishOutcome.Created,
+            Sha256 = new string('a', 64),
+        });
+        await db.SaveChangesAsync();
+        return publication;
     }
 
     /// <summary>

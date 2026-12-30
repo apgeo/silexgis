@@ -692,9 +692,9 @@ public sealed class PipelineFileValidatorTests
         SingleProblem(OwnExports.Replace("    ownExports: true\n", "", StringComparison.Ordinal), PipelineFile.OwnExportsRequired, 13, 24);
 
     [Fact]
-    public void A_shapefile_is_not_a_vector_layer() =>
+    public void A_table_of_the_survey_is_not_a_vector_layer() =>
         SingleProblem(
-            OwnExports.Replace("from-thconfig: cave/outline.kml", "export: { type: model, format: esri }", StringComparison.Ordinal),
+            OwnExports.Replace("from-thconfig: cave/outline.kml", "export: { type: database, format: csv }", StringComparison.Ordinal),
             PipelineFile.PublishMismatch,
             15,
             24);
@@ -810,7 +810,7 @@ public sealed class PipelineFileValidatorTests
     public void The_second_default_puts_a_problem_with_a_taken_file_at_the_input_that_named_it()
     {
         var problem = SingleProblem(
-            "version: 1\nkind: therion-project\nextends: silexgis/default@2\ninputs:\n  thconfig: cave/main.thconfig\n  take:\n    - { id: outline, path: cave/outline.shp }\n",
+            "version: 1\nkind: therion-project\nextends: silexgis/default@2\ninputs:\n  thconfig: cave/main.thconfig\n  take:\n    - { id: outline, path: cave/outline.dxf }\n",
             PipelineFile.TakeExtension,
             7,
             7);
