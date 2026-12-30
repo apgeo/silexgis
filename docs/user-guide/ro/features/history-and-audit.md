@@ -29,7 +29,7 @@ Arată, per modificare: **când**, **cine** (sau *Sistem*), **acțiunea** (Creat
 
 Fiecare intrare poartă o etichetă care îi numește sursa: *Modificat în browser*, *Import din
 fișier*, *Încărcare de pe telefon*, *Import de arhivă de pe telefon*, *Restaurat din istoric*,
-*Anulare*, *Decizie de revizuire*, *Sarcină în fundal* sau *Tură convertită dintr-o înregistrare*.
+*Anulare*, *Decizie de revizuire*, *Sarcină în fundal*, *Tură convertită dintr-o înregistrare* sau *Poziție luată din topografie*.
 Istoricul scris înainte ca sursele să fie înregistrate nu are etichetă.
 
 Mai multe înregistrări scrise de o singură acțiune — o încărcare de pe telefon, o restaurare — se

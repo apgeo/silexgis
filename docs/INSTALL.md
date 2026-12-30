@@ -2234,6 +2234,12 @@ What it runs, per upload:
   kept by the application as the scan's placement, and the scan appears on the map only through
   that placement and the exact-location rules.
 
+**Outline** is not run for an upload. It is made the first time somebody presses *Compare with the
+survey* on a scan: the cloud reduced to one point per 10 cm cell (20 or 40 for a very large one), which
+the application compares with the cave's survey. Measured on generated clouds with 6 processors: 2
+seconds and half a gigabyte of memory for 5 million points, about a minute and 1 GB for 100 million; the
+outline itself was 3 to 31 MB, is kept with the scan and counts in its space.
+
 **Give it memory.** Tiling was measured at 3.4 GB peak for a cloud of 34 million points and 5.9 GB
 for 73 million (12 processors); the estimate and the downsample hold a few bytes per point. The
 16 GB default leaves room for a couple of hundred million points, which is where the application
@@ -2816,18 +2822,22 @@ What is sent:
   they do left out), one for every HTTP call it makes (photo libraries, Grottocenter, workers — named
   by the service's address only, scheme, host and port, never the path), and one for every database
   command, carrying the statement's text and never its parameter values. A slow page shows which of
-  those its time went to. A database command that fails carries the database's error message, which
+  those its time went to. Every repository build is one trace as well, with a span for each of its
+  steps; a build somebody asked for belongs to the trace of that request. A database command that fails carries the database's error message, which
   can quote a value it refused — as the console log does.
 - **Metrics** — request rates and durations by route, rate-limiter refusals, database connections and
   command durations, outgoing HTTP calls, the runtime's memory and thread pool, and the application's
-  own counters (for instance why a published trip's page was refused).
+  own counters (for instance why a published trip's page was refused). For repository builds
+  (`silexgis.pipeline.…`): how many builds and steps ended and how, how long they waited and ran, and
+  the processor time, memory and output they took.
 - **Logs** — the events the console gets, each linked to the trace it was written in, except the
   one-line summary of each request (method, path, status, time), which stays on the console; the
   request's span carries the same facts.
 
 What is kept out: a share or follow link's token is replaced by the same short handle the request log
 shows (`[token:Ab12Cd34]`), in every attribute of every span and in the address properties of log
-events; query strings are sent with their values replaced by `Redacted`. What remains is still the shape of the installation's traffic — which
+events; query strings are sent with their values replaced by `Redacted`. What is said of a repository
+build never names the cave, the repository, a file, a person or the machine it ran on. What remains is still the shape of the installation's traffic — which
 routes, which record identifiers, when and how often — so **send it to a collector you run**, on the
 same machine or network, rather than to a hosted service, unless you have decided that is acceptable.
 
@@ -2858,7 +2868,9 @@ Collector, Grafana's `otel-lgtm`, SigNoz, Jaeger, OpenObserve) and set
 Nothing else changes on the application side.
 
 Not covered yet: the survey compiler, terrain, Whitebox and point-cloud workers send nothing of their
-own, and a job's trace ends where the application hands it to a worker.
+own, and a job's trace ends where the application hands it to a worker. For a repository build the
+compile service and the build workers are given the trace and write its id in their own log, so a line
+there can be matched to the build.
 
 ## Browsing the database
 
@@ -3171,6 +3183,34 @@ Each survey stays in use while it waits, and reaches the phones again by itself 
 The update adds three empty tables (the render nodes, the renders and their films) and changes no
 stored row. Nothing renders until an administrator issues a render node and somebody starts its
 worker; see [Render nodes](#render-nodes).
+
+### Upgrading across the release that joins surveys to a repository's project
+
+The same release brings checks, stages, extra steps and commands to a repository's pipeline file,
+public shares that keep one version, and the comparison of a scan with a survey. The update adds
+tables and columns and keeps every stored row; there is nothing to run once by hand. Four things to know:
+
+- **Some public shares answer *not found* until they are confirmed again.** Two kinds, both because
+  their files may show a cave that whoever made the share was never asked about: shares of a repository
+  on the installation's own git server when another cave is linked to the same repository; and shares
+  serving a file that was published while the repository was linked to a cave it is no longer linked to.
+  Somebody who may share all those caves presses **Confirm again…** on the repository's *Public sharing*
+  panel, and a full administrator then opens the share under **Administration → Builds and queue →
+  Public shares**. The addresses stay the same. An installation that never set
+  `SILEXGIS__Pipeline__PublicSharing=true` has no shares.
+- **The scans worker has to be updated too**, or *Compare with the survey* answers that no processing
+  worker that can do it is running on this server. Everything else about scans goes on working. With the
+  overlay in `COMPOSE_FILE`, `silexgis-update` rebuilds it with the rest; by hand:
+  `docker compose -f docker-compose.yml -f docker-compose.scans.yml up -d --build scans-worker`.
+- **Commands of a pipeline file need Linux 6.12 or later**, and are off until you offer an image for them:
+  see [Commands of a repository's pipeline file](#commands-of-a-repositorys-pipeline-file-optional). If
+  you tried them on an earlier build, build both images again, the application's and the runner's; an
+  application and a runner of different releases do not work together.
+- **Joining a survey to a repository's project is on** wherever repository builds are. To leave it out,
+  set `SILEXGIS__Pipeline__Joins__Enabled=false`.
+
+A repository file that already has `checks`, `stages` or `steps` was refused before this release and is
+built after it.
 
 ### Upgrading across the release that replaces the migration history with one baseline
 
@@ -3866,7 +3906,7 @@ the reasoning beside each one.
 | `SILEXGIS__Pipeline__MaxTargets` | `8` | the most targets one linked repository's definition may name, held to 1 to 16. A definition with more is refused when it is saved and when it is read from the repository's file |
 | `SILEXGIS__Pipeline__ShellImages__0__Name`, `SILEXGIS__Pipeline__ShellImages__0__Image`, `SILEXGIS__Pipeline__ShellImages__0__WorkDir` | none | an image the commands of a repository's pipeline file may run in: what the file calls it, the image by its digest (`name@sha256:…`; a tag is not accepted), and the folder shared with its runner. More under `__1__` and so on. Set by `docker-compose.shell.yml`; see *Commands of a repository's pipeline file*. With none, no repository runs a command |
 | `SILEXGIS__Pipeline__PublishEveryBuildOffered` | `false` | whether a linked repository may be set to publish every successful build to its caves with nobody looking. Off, the choice is not offered and a link already set so waits at its next release, paused, until somebody publishes it by hand or chooses another mode. Off by default because it publishes commits nobody approved |
-| `SILEXGIS__Pipeline__PublicSharing` | `false` | whether published build files of linked repositories may be shared through public addresses at all — a page of a repository's chosen files, each following its newest publication, downloadable by anybody who has the address. Off, every such address answers not found, no share can be made, changed or opened, and the repository card shows nothing of sharing; shares already made are kept and open again when it is switched back on, unless they were withdrawn. **Off by default because a disclosure cannot be undone.** Only this setting switches it on: nobody inside the application can. Even on, a share opens only after a full administrator has looked at it, and for a repository bound to a cave whose location is protected only when a person who may see exactly where the cave is, and may share it, confirmed that cave for that one share |
+| `SILEXGIS__Pipeline__PublicSharing` | `false` | whether published build files of linked repositories may be shared through public addresses at all — a page of a repository's chosen files, following the newest publication or kept at one version, downloadable by anybody who has the address. Off, every such address answers not found, no share can be made, changed or opened, and the repository card shows nothing of sharing; shares already made are kept and open again when it is switched back on, unless they were withdrawn. **Off by default because a disclosure cannot be undone.** Only this setting switches it on: nobody inside the application can. Even on, a share opens only after a full administrator has looked at it, and for a repository bound to a cave whose location is protected only when a person who may see exactly where the cave is, and may share it, confirmed that cave for that one share |
 | `SILEXGIS__Pipeline__PublicSharingRateLimitPerMinute` | `120` | requests a minute from one client address to a share's page. Zero or less stops the application at start |
 | `SILEXGIS__Pipeline__PublicSharingFileRateLimitPerMinute` | `600` | requests a minute from one client address to a share's files, counted apart from the page: a download manager or a PDF reader fetching one file in ranges sends many requests for it. Zero or less stops the application at start |
 | `SILEXGIS__Pipeline__PublicSharingMaxConcurrentDownloads` | `8` | how many public files are being sent at once, for the whole installation, held to 1 to 64; one more is told to come back later |

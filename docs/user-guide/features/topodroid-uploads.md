@@ -151,6 +151,8 @@ notification you get when the run ends, or from the link the phone shows.
   who may see the upload sees the address.
 - **A size warning**, as on the cave's card, when the survey's older versions hold a lot.
 - **Run again**, for people who may edit the cave, once the run has ended.
+- **Join to a project…**, when the survey came with its Therion file and the cave has a linked repository you may
+  join it to — see [Joining a survey to a repository's project](joining-a-survey.md).
 
 The page asks again every few seconds while the run is going and stops when it ends.
 
@@ -282,7 +284,8 @@ of a survey of the cave, exactly as if somebody had uploaded it.
 - A build fetches one commit, archives it as the version's source (`repository.tar`), and compiles
   it around your own configuration: your `source` lines and layouts are used as written, while
   your own `export` lines are left out — the build makes the outputs the cave's surveys use, at
-  the drawing scale you chose. Nothing the repository holds is run, and a configuration that gives
+  the drawing scale you chose. Nothing the repository holds is run, except the
+  [commands](pipeline-file.md#commands) an administrator allowed for it, and a configuration that gives
   Therion's `system` command is refused, naming the file and line, as is one that inputs a file
   outside the repository. A repository is compiled only where the compiler runs in a sandbox;
   elsewhere it is archived and says it was not compiled.
@@ -301,6 +304,14 @@ of a survey of the cave, exactly as if somebody had uploaded it.
   photo, say — is not compiled again: the build says *Nothing this survey reads has changed*, and
   the version an earlier commit made stands. When a configuration names its files in a way the
   build cannot follow, it says so and compiles every commit instead.
+- Beside each file a build compiled, **Save as a document of the cave** keeps that one file without publishing the
+  release. The first time you choose a title; the next time the same output is saved, SilexGIS offers to add it as a new
+  revision of that document. When the repository also covers a cave whose location is protected, or one that fewer people
+  may read, the document is private to you, because the file may draw that cave too. The same happens later, by itself,
+  when such a cave becomes protected.
+- When a release is published from a repository kept on this installation's own git server, a git tag is left on its
+  commit (`silexgis/live/…`), so whoever clones the repository sees what was published and when. The tag holds numbers
+  and a time, and no name. **Tag each publication**, in the repository's settings, turns it off.
 - **Compile every commit**, on a repository's card, has every new commit compiled and made a new
   version, whatever it changed. An administrator can switch the same on for the whole installation
   under [Installation settings → Repository builds](../admin/messaging.md#repository-builds); off there, each repository still chooses for itself.
@@ -308,8 +319,15 @@ of a survey of the cave, exactly as if somebody had uploaded it.
   one when it can be. **Run again** builds an ended build again from the step that failed or was
   stopped, and **Run again from here** from the step you choose, reusing what came before it.
 - A repository can describe its own build in a `silexgis.pipeline.yaml` file at its root: which
-  configuration, which scale, which outputs. A commit with that file is built from the file and
-  not from the card — see [The pipeline file](pipeline-file.md).
+  configuration, which scale, which outputs. It can also hold its builds to **checks**, name **stages** a
+  release passes on its way to the cave, and add files of its own, a ZIP or a table of the loops. A commit
+  with that file is built from the file and not from the card — see [The pipeline file](pipeline-file.md).
+- **Join a survey…**, on a repository's row, brings a survey that somebody sent into the repository's Therion
+  project: you say which station the two have in common, the server tries it, and you download the changed
+  files — see [Joining a survey to a repository's project](joining-a-survey.md).
+- **Builds over time**, on a repository's row, draws how its builds went over 7, 30 or 90 days or a year: how they
+  ended, how long they waited and ran, and what they took. It counts only the builds you can see and that are
+  still kept.
 - What a published release can do beyond the cave's surveys — have its survey data read so the
   people, trips, entrances and leads it names can be linked, tell a club's website or another system
   that something was built or published, and hand its drawings to anybody with an address — is in
@@ -350,6 +368,8 @@ may not sees no card; the cave's page shows the same as if it had no repositorie
 | change its name, its build settings, *Watch the branch* | to change it | — |
 | change where it is fetched from — address, branch, user name, token | to change it | the right to change the cave |
 | **Build now**, **Run again** | to run it | the right to change the cave |
+| **Join a survey…** | to change it and to run it | to see the exact position of every cave it is linked to |
+| **Commands…** (let its pipeline file run commands) | to be a full administrator | — |
 | **Stop** a build, read a step's **Log** | to run it | — |
 | change **Who sees it**, or its club; **Access…** (who holds what on it) | to manage it | — |
 | **Hand over…** | to manage it, and to be its owner, a full administrator, or somebody who holds every right on it | — |

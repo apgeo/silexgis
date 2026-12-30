@@ -201,6 +201,17 @@ construiri țin. Tot acolo scrie câți pași de construire rulează deodată pe
 câți pot aștepta noduri de construire sau pot rula pe ele deodată: un pas care așteaptă un calculator nu ține
 ocupat nimic pe server.
 
+### Graficele construirilor
+
+Fila **Grafice** a aceleiași pagini desenează cum au mers construirile în 7, 30 sau 90 de zile ori într-un an: cum s-au
+încheiat, cât au așteptat și cât au rulat, și cât timp de procesor, câtă memorie și cât spațiu au luat. **Unde a rulat**
+restrânge la un singur loc în care rulează pași: acest server, compilatorul lui, serviciul de compilare sau un nod de
+construire. **Arată ca tabel** dă aceleași cifre ca text. O construire se numără în ziua în care s-a încheiat.
+
+Graficele numără doar construirile care se mai păstrează: când cele vechi sunt șterse, cifrele lor pleacă odată cu ele, iar
+pagina spune până când se vede în urmă. Aceleași grafice pentru un singur depozit sunt pe rândul lui din cardul **Depozite**
+al peșterii, la **Construirile în timp**, pentru cine îi poate vedea construirile.
+
 ## Ce spune o construire
 
 | Construirea spune | Ce înseamnă și ce ai de făcut |

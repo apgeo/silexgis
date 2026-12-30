@@ -150,11 +150,13 @@ them back.
 
 A repository linked to a cave can hand its published drawings and models — never its data exports —
 to anybody with an address: `…/p/builds/…`, a page with a title, a text and up to twenty files, each
-with **Download**, always the newest published. It exists only where the installation's operator has
+with **Download**, either always the newest published or one version that stays the same; a 3D model can be looked at
+on the page. It exists only where the installation's operator has
 switched public sharing on, and a share opens only after a full administrator has looked at its
 files. **Everything a repository draws becomes public**, including any other cave its Therion
 project happens to hold — SilexGIS checks the caves the repository is linked to, not what the drawings
-show. Everything about it is in [Public sharing](repository-data-and-sharing.md#public-sharing), and
+show. Files of a cave whose location is protected are shared only when a person who may do so confirms that cave by
+name. Everything about it is in [Public sharing](repository-data-and-sharing.md#public-sharing), and
 the full administrators' side in
 [Outside addresses and public shares](../admin/outside-addresses-and-public-shares.md#public-shares).
 

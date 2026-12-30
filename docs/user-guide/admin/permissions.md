@@ -123,7 +123,8 @@ sheets tied to it, and the documents that belong to it alone: files attached to 
 entrances, its photos, its survey sources and drawings, its 3D model and point-cloud files, and
 what a pipeline published into it. For them these are not found, and they appear in no list,
 search, count, map or export. A rule written on one of those things itself still decides it — allow
-one entrance or one document and that one stays open. A document also linked to something they may
+one entrance or one document and that one stays open; and a rule that keeps somebody off one entrance does so
+although they may edit the cave. A document also linked to something they may
 see, such as a trip, stays visible, without naming the cave. Trips and camps that went to the cave
 stay visible too, with the cave left out of them — but a report filed on such a trip or camp, the
 write-up the application made or one a club filed in its place, is withheld from them, because it

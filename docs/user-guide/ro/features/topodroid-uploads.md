@@ -153,6 +153,8 @@ notificarea primită la sfârșitul rulării sau din linkul arătat de telefon.
 - **Un avertisment de dimensiune**, ca pe cardul peșterii, când versiunile mai vechi ale topografiei
   țin multe rezultate.
 - **Rulează din nou**, pentru cei care pot edita peștera, după ce rularea s-a încheiat.
+- **Racordează la un proiect…**, când topografia a venit cu fișierul ei Therion și peștera are un depozit legat la
+  care o poți racorda — vezi [Racordarea unei topografii la proiectul unui depozit](joining-a-survey.md).
 
 Pagina întreabă din nou la câteva secunde cât timp rularea merge și se oprește când se termină.
 
@@ -286,7 +288,8 @@ versiune nouă a unei topografii a peșterii, întocmai ca și cum cineva ar fi 
 - O construire preia un singur commit, îl arhivează ca sursă a versiunii (`repository.tar`) și îl
   compilează în jurul configurației tale: liniile `source` și layout-urile sunt folosite așa cum
   sunt scrise, iar liniile `export` proprii sunt lăsate deoparte — construirea face rezultatele pe
-  care le folosesc topografiile peșterii, la scara aleasă. Nimic din depozit nu este rulat, iar o
+  care le folosesc topografiile peșterii, la scara aleasă. Nimic din depozit nu este rulat, în afara
+  [comenzilor](pipeline-file.md#comenzi) pe care i le-a permis un administrator, iar o
   configurație care dă comanda `system` a Therion este refuzată, cu fișierul și linia, la fel ca
   una care include un fișier din afara depozitului. Un depozit este compilat doar unde compilatorul
   rulează într-un sandbox; în rest este arhivat și spune că nu a fost compilat.
@@ -308,6 +311,14 @@ versiune nouă a unei topografii a peșterii, întocmai ca și cum cineva ar fi 
   această topografie*, iar versiunea făcută de un commit anterior rămâne. Când o configurație își numește
   fișierele într-un fel pe care construirea nu îl poate urmări, o spune și compilează în schimb
   fiecare commit.
+- Lângă fiecare fișier compilat de o construire, **Salvează ca document al peșterii** păstrează doar acel fișier, fără să
+  publici ediția. Prima dată alegi un titlu; data următoare când salvezi același rezultat, SilexGIS îți propune să îl adaugi
+  ca revizie nouă a acelui document. Când depozitul cuprinde și o peșteră cu poziția protejată, sau una pe care o pot citi
+  mai puține persoane, documentul îl vezi doar tu, pentru că fișierul o poate desena și pe ea. La fel se întâmplă mai târziu,
+  de la sine, când o astfel de peșteră devine protejată.
+- Când se publică o ediție dintr-un depozit ținut pe serverul git al acestei instalări, pe commitul ei rămâne o etichetă
+  git (`silexgis/live/…`), ca oricine clonează depozitul să vadă ce s-a publicat și când. Eticheta conține numere și o
+  oră, fără niciun nume. **Etichetează fiecare publicare**, în setările depozitului, o oprește.
 - **Compilează fiecare commit**, pe cardul unui depozit, face ca fiecare commit nou să fie
   compilat și să devină o versiune nouă, orice ar fi schimbat. Un administrator poate porni
   același lucru pentru toată instalarea, din [Setările instalației → Construiri din depozite](../admin/messaging.md#construiri-din-depozite); oprit acolo,
@@ -317,8 +328,16 @@ versiune nouă a unei topografii a peșterii, întocmai ca și cum cineva ar fi 
   eșuat sau a fost oprit, iar **Rulează din nou de aici** de la pasul ales de tine, refolosind ce
   a fost înaintea lui.
 - Un depozit își poate descrie singur construirea într-un fișier `silexgis.pipeline.yaml` aflat
-  la rădăcina lui: ce configurație, ce scară, ce rezultate. Un commit care are acest fișier este
-  construit după fișier, nu după card — vezi [Fișierul de pipeline](pipeline-file.md).
+  la rădăcina lui: ce configurație, ce scară, ce rezultate. Fișierul poate și să supună construirile unor
+  **verificări**, să numească **etape** prin care trece o ediție spre peșteră și să adauge fișiere proprii, o
+  arhivă ZIP sau un tabel al buclelor. Un commit care are acest fișier este construit după fișier, nu după
+  card — vezi [Fișierul de pipeline](pipeline-file.md).
+- **Racordează o topografie…**, pe rândul unui depozit, aduce în proiectul Therion al depozitului o topografie
+  trimisă de cineva: spui ce stație au în comun, serverul o încearcă, iar tu descarci fișierele modificate —
+  vezi [Racordarea unei topografii la proiectul unui depozit](joining-a-survey.md).
+- **Construirile în timp**, pe rândul unui depozit, desenează cum au mers construirile lui în 7, 30 sau 90 de zile
+  ori într-un an: cum s-au încheiat, cât au așteptat și cât au rulat și ce au consumat. Numără doar construirile
+  pe care le poți vedea și care se mai păstrează.
 - Ce mai poate face o ediție publicată, dincolo de topografiile peșterii — să i se citească datele
   topografiei, ca oamenii, turele, intrările și continuările pe care le numește să poată fi legate,
   să anunțe site-ul unui club sau alt sistem că s-a construit sau s-a publicat ceva, și să-și dea
@@ -363,6 +382,8 @@ nu poate nu vede niciun card; pagina peșterii arată la fel ca și cum nu ar av
 | îi schimbi numele, setările de construire, *Urmărește ramura* | să-l poți modifica | — |
 | schimbi de unde este adus — adresa, ramura, numele de utilizator, tokenul | să-l poți modifica | dreptul de a modifica peștera |
 | **Construiește acum**, **Rulează din nou** | să-l poți rula | dreptul de a modifica peștera |
+| **Racordează o topografie…** | să-l poți modifica și rula | să vezi poziția exactă a fiecărei peșteri de care este legat |
+| **Comenzi…** (lași fișierul lui de pipeline să ruleze comenzi) | să fii administrator deplin | — |
 | **Oprește** o construire, citești **Jurnalul** unui pas | să-l poți rula | — |
 | schimbi **Cine îl vede** sau clubul lui; **Acces…** (cine ce are asupra lui) | să-l poți administra | — |
 | **Predă…** | să-l poți administra și să fii proprietarul lui, administrator deplin sau cineva care are toate drepturile asupra lui | — |

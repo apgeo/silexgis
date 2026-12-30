@@ -81,8 +81,9 @@ paginile acestea sunt detaliul spre care trimit ele.
 | [Încărcarea topografiilor din TopoDroid](topodroid-uploads.md) | Chei de acces, topografiile unei peșteri și versiunile lor, pagina de stare a unei încărcări, linkul public al rezultatului, construirea unei topografii dintr-un depozit git legat |
 | [Fișierul de pipeline al unui depozit legat](pipeline-file.md) | `silexgis.pipeline.yaml`: fiecare cheie, două exemple, șabloane `local/…`, ce este refuzat și de ce |
 | [Șabloane de pipeline](pipeline-templates.md) | Șabloanele livrate și cele ale instalării: citire, copiere, publicare, retragere; cine are voie |
+| [Racordarea unei topografii la proiectul unui depozit](joining-a-survey.md) | Legarea unei topografii noi de proiectul Therion al unui depozit legat: alegerea stației, proba, cifrele dinainte și de după, fișierele de descărcat |
 | [Verificarea fișierului de pipeline în propriul CI](pipeline-file-ci.md) | Verificatorul `silexgis-pipeline-lint` și joburi gata făcute pentru GitHub Actions, GitLab CI și Forgejo Actions |
-| [Datele topografiei, alte sisteme și partajările publice ale unui depozit legat](repository-data-and-sharing.md) | Numele topografilor, sesiunile, intrările și continuările citite dintr-o topografie publicată și legate de o persoană; anunțarea site-ului unui club după o construire sau o publicare; o pagină publică a celor mai noi fișiere publicate |
+| [Datele topografiei, alte sisteme și partajările publice ale unui depozit legat](repository-data-and-sharing.md) | Numele topografilor, sesiunile, intrările și continuările citite dintr-o topografie publicată și legate de o persoană, o tură făcută dintr-o sesiune, o intrare mutată la locul din topografie; anunțarea site-ului unui club după o construire sau o publicare; o pagină publică a unor fișiere publicate |
 
 ## Păstrarea unei evidențe corecte
 

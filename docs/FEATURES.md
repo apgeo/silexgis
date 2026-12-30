@@ -204,7 +204,9 @@ feature and walkthroughs of whole jobs.
   points of the scan with stations of the cave's line plot, with each pair's residual shown and
   outliers flagged. A recording also gives a **centreline** drawn through the cloud and on the 3D
   map, and a **plan and an extended profile** as pictures on the scan card; a placed scan can be
-  made into a **surface** saved as the cave's walls for the 3D view. The heavy odometry step can be
+  made into a **surface** saved as the cave's walls for the 3D view. The cave's **survey is drawn
+  inside the scan**, and the two can be **compared**: how much of the survey the scan covers, how far
+  its stations are from scanned rock, and which legs pass through it. The heavy odometry step can be
   **run on another computer** — the run stops, offers its inputs and HDMapping's parameters for
   download, and carries on when the products are sent back — and a session refined by hand in
   HDMapping's desktop programme comes back as the scan's next version. The tiles carry no position,
@@ -229,8 +231,24 @@ feature and walkthroughs of whole jobs.
   people they name, and the stations its model marks as entrances and continuations. Each is
   matched against the club's roster, the cave's trips and its entrances and leads, with how sure
   the match is, and nothing is written into a record until a person accepts it; a link already
-  made to something that later disappears from the survey is marked, never undone. Nothing in the file is run, and the
-  coordinates it holds are not stored.
+  made to something that later disappears from the survey is marked, never undone. A session without a
+  trip can be made into one through the ordinary form, the ways on drawn on the survey's maps are
+  listed beside the marked stations, and an entrance can be moved to the place the survey gives it, when a
+  person asks. Nothing in the file is run, and the coordinates it holds are not stored.
+- **Builds held to checks, with stages and steps of their own** — a repository's pipeline file can
+  say what its builds must pass (errors and warnings of the compiler, badly closed loops, parts that
+  hang loose, legs without length or passage dimensions); a build that fails a check is kept, but not
+  published by itself. It can name **stages** a person moves a release through before the cave shows
+  it, and add files: a ZIP of the outputs, a table of the loops, or what **commands of its own** wrote,
+  run without a network in a sandbox, where the operator offers an image and an administrator allows
+  them for that repository. The file is written in an editor that offers the keys and marks mistakes.
+- **Joining a new survey to a repository's project** — somebody says which station of an uploaded survey is
+  which station of the project, by name or in 3D; SilexGIS works out the Therion lines, checks them by
+  reading the changed project again, builds it once as a trial, and shows length, depth and loops before
+  and after. The changed files are downloaded with a patch: nothing is written to the repository.
+- **How the builds go** — charts of repository builds over a week, a month, three months or a year, for the
+  server, for each machine that builds, and for each repository: results, waiting, duration, processor
+  time, memory and space. With telemetry on, each build is one trace.
 - **Telling other systems** — an administrator defines outside `https://` addresses, each with a
   secret shown once; a repository's pipeline file names them by id to be told after every build
   or every publication, and nothing is sent until somebody who may change the repository allows
@@ -240,9 +258,11 @@ feature and walkthroughs of whole jobs.
   Addresses inside the server's own network are refused.
 - **Public shares of build files** — where the operator switches it on, a repository's published
   drawings and models (never its data exports) can be handed to anybody with an address: a page
-  with a title, a text and up to twenty files, always the newest published, for a club's website.
+  with a title, a text and up to twenty files, always the newest published or one version that stays
+  the same, for a club's website. The page draws a 3D model when asked to and gives all the files as one zip.
   A share opens only after a full administrator has looked at its files, closes by itself when a
-  cave's location becomes protected or the repository's caves change, is marked whenever a later
+  cave's location becomes protected or the repository's caves change, serves a protected cave only when
+  a person who may share it confirms that cave by name, is marked whenever a later
   publication changes what it serves, and can be withdrawn at once, one by one or all together.
 - **A survey declared in the wrong coordinates is caught** — reading a file whose numbers cannot be
   metres from a point, or that lands kilometres from its cave, says so and tries the cave's UTM

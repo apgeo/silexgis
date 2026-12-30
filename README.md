@@ -45,10 +45,14 @@ Previous versions:
 - **Laser scans (LiDAR)** — point clouds uploaded as `.laz` / `.las`, or raw MANDEYE scanner
   recordings processed on the server with HDMapping (or on your own computer), under saved
   processing profiles; viewed on their own, placed by control points paired with survey stations,
-  drawn in the 3D view, with a centreline, plan and profile pictures and walls made from the scan.
+  drawn in the 3D view, with a centreline, plan and profile pictures, walls made from the scan, and the
+  cave's survey drawn inside it and compared with it.
 - **Surveys from TopoDroid** — the phone survey app sends a survey straight to the cave's page; the
   server compiles it, keeps every version, and shows the results, with a public link to hand them
   on.
+- **A cave's Therion project in git** (experimental, off by default) — each commit is built, checked and
+  published to the cave as you decide; a new survey is joined to the project by a common station and tried
+  before you commit it.
 - **One model for everything on the map** — caves, entrances, centerlines and surface features
   share a single feature model, so anything can contain or be linked to anything else.
 - **Files, media and documents** — photo galleries, audio, video, map sheets (GeoTIFF, PDF or a

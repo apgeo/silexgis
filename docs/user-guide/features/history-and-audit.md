@@ -30,7 +30,7 @@ after values.
 
 Each entry carries a label naming its source: *Edited in the browser*, *File import*, *Phone
 upload*, *Phone archive import*, *Restored from history*, *Undo*, *Review decision*, *Background
-job* or *Trip converted from a recording*. History written before sources were recorded carries
+job*, *Trip converted from a recording* or *Position taken from the survey*. History written before sources were recorded carries
 no label.
 
 Several records written by one action — one phone upload, one restore — are shown as **one

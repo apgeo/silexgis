@@ -41,7 +41,7 @@ Ways of reaching you: **In the app · Email · Text message.**
 | Someone replies to a comment I wrote | |
 | Someone comments on something of mine | |
 | Someone writes to a caving group I am in | An announcement |
-| My uploads finish processing | |
+| My uploads finish processing | Also when the trial of a survey you are [joining to a project](joining-a-survey.md) ends |
 | **Security alerts** | Cannot be switched off. Your password changed or reset, your email address changed, two-factor sign-in switched off — including when removing your phone number or an administrator's reset switches it off |
 | **A trip I am on is overdue** | Cannot be switched off, never held for a summary |
 

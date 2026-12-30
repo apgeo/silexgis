@@ -146,6 +146,10 @@ its lithology chosen from a fixed list. Not the same as a cave's declared *rock 
 **History** — A single record's change trail, with per-field restore. Protected values read
 *"Value hidden"*. → [History and audit](features/history-and-audit.md)
 
+**Join** — Bringing a survey that was uploaded into the Therion project of a linked repository, by a station both
+have. SilexGIS prepares the lines, tries them with a build and gives the changed files to download; it writes
+nothing to the repository. → [Joining a survey](features/joining-a-survey.md)
+
 **Karstifiable** — Said of a lithology that dissolves readily enough to host caves: the
 carbonates, the evaporites and calcareous conglomerate. Fixed by the application for each class
 of its list. → [Geology](features/geology.md#the-lithology-list)
@@ -188,7 +192,7 @@ administrator downloaded, served by the installation alone. → [Own basemap](ad
 → [Permissions](admin/permissions.md)
 
 **Pipeline file** — `silexgis.pipeline.yaml` at the root of a repository linked to a cave: says how the
-repository is built (configuration, scale, outputs), in place of the settings on the cave's
+repository is built (configuration, scale, outputs, checks, stages, extra steps), in place of the settings on the cave's
 **Repositories** card. → [The pipeline file](features/pipeline-file.md)
 
 **Point cloud** — A laser scan of a cave: millions of measured points of its walls, kept among the
@@ -214,7 +218,7 @@ odometry, thinning, tiling); personal, a caving group's or the installation's.
 
 **Public share** — A page of a linked repository that anybody with its address can open without an
 account, with up to twenty of its published drawings and models to download, always the newest
-published. Only where the operator has switched public sharing on, and open only after a full
+published or one version that stays the same. Only where the operator has switched public sharing on, and open only after a full
 administrator has looked at it. → [Public sharing](features/repository-data-and-sharing.md#public-sharing)
 
 **Quick filter** — A saved filter pinned as a one-click chip on the map, the cave registry and
@@ -269,6 +273,9 @@ written in. Shown on published trips in place of the full name, and matched whol
 of reports names somebody by it. Empty, the full name is used.
 → [People, cavers and clubs](features/people-and-clubs.md#the-caver-roster)
 
+**Stage** — A name a repository's pipeline file gives to a point between a build and the cave, such as *For review*.
+A person moves a release there; it changes nothing on the cave. → [Stages](features/pipeline-file.md#stages)
+
 **Stay** — One stretch of days somebody was at a [camp](features/camps.md), in one role. It is
 not the person: somebody in two roles, or somebody who left and came back, has two stays.
 → [Camps](features/camps.md#who-was-there)
@@ -283,8 +290,8 @@ plane — stored as dip direction and dip, and enterable as strike and dip by th
 
 **Survey data** — What a published release of a linked repository's Therion project says about the
 survey itself: its surveys, sessions, dates and the people each session names, read from the
-project's SQL export, and the stations it marks as entrances and continuations, read from its
-published 3D model. Nothing it reads is written into the cave's records
+project's SQL export, the stations it marks as entrances and continuations, read from its
+published 3D model, and the continuations drawn on its maps. Nothing it reads is written into the cave's records
 until a person accepts it. → [Survey data](features/repository-data-and-sharing.md#survey-data)
 
 **Survey source** — The `.th`, `.svx`, `.thconfig`, `.log` or survey-app `.zip` a compiled

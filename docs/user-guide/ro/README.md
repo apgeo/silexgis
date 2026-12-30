@@ -98,6 +98,7 @@ până la sfârșit, trimițând la paginile de referință pentru detalii.
 [Încărcarea topografiilor din TopoDroid](features/topodroid-uploads.md) ·
 [Fișierul de pipeline al unui depozit legat](features/pipeline-file.md) ·
 [Șabloane de pipeline](features/pipeline-templates.md) ·
+[Racordarea unei topografii la proiectul unui depozit](features/joining-a-survey.md) ·
 [Verificarea fișierului de pipeline în propriul CI](features/pipeline-file-ci.md) ·
 [Datele topografiei, alte sisteme și partajările publice ale unui depozit legat](features/repository-data-and-sharing.md)
 

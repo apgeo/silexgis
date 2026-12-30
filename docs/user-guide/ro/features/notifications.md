@@ -41,7 +41,7 @@ Feluri de a ajunge la tine: **În aplicație · E-mail · SMS.**
 | Cineva răspunde la un comentariu scris de mine | |
 | Cineva comentează la ceva ce îmi aparține | |
 | Cineva scrie unui grup din care fac parte | Un anunț |
-| Fișierele mele termină de procesat | |
+| Fișierele mele termină de procesat | Și când se termină proba unei topografii pe care o [racordezi la un proiect](joining-a-survey.md) |
 | **Alerte de securitate** | Nu pot fi oprite. Parola ta schimbată sau resetată, adresa ta de e-mail schimbată, autentificarea în doi pași oprită — inclusiv când o oprește ștergerea numărului tău de telefon sau resetarea făcută de un administrator |
 | **O tură la care particip a întârziat** | Nu poate fi oprită, nu este niciodată reținută pentru un rezumat |
 

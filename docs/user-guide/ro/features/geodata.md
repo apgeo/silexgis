@@ -52,6 +52,18 @@ de tip de rocă devine litologia lor — vezi [Importul unei hărți geologice](
 Caută după nume, editează detaliile unui fișier, șterge-l — ceea ce îi șterge și obiectele
 importate, iar confirmarea o spune.
 
+**Înlocuiește fișierul** dă unui strat un fișier mai nou. SilexGIS te întreabă întâi și îți spune cine vede stratul: nu se
+verifică a cui peșteră este desenată în fișier. Stratul își păstrează numele, stilul, cine îl vede și peștera și este desenat
+ca înainte până când este citit fișierul nou; dacă nu poate fi citit, stratul rămâne cum este, iar lista spune de ce
+(*Fișierul nou nu a fost preluat*). Fișierul nou trebuie să fie în același format. Un shapefile este un `.zip` cu `.shp`,
+`.shx`, `.dbf` și `.prj` direct în rădăcină, toate cu același nume; unul fără `.prj` este refuzat, pentru că nimic nu spune
+unde se află.
+
+**Când o peșteră îți este închisă.** Dacă ai legat un strat sau o hartă de o peșteră pe care nu o mai poți vedea, acestea
+dispar din listele tale și de pe hartă. Pagina arată atunci un anunț, *Un strat al tău este legat de o peșteră pe care nu o
+poți vedea*, cu câte un rând pentru fiecare: ce fel este și ziua în care l-ai încărcat, nimic mai mult. Îl poți șterge de
+acolo. Dacă vrei în schimb să fie dezlegat de peșteră, cere-i unui administrator.
+
 ### Filtrarea listei
 
 Lângă caseta de căutare, **Condiții…** deschide același editor de condiții ca galeria, pe lumea
@@ -95,6 +107,9 @@ care a creat **ture**, adaugă că și acestea pot fi restaurate și pentru cât
 [Ture șterse](trips.md#ștergerea-și-restaurarea-unei-ture). Detaliul unui import anulat marchează
 fiecare astfel de obiect ca *Șters* și trimite acolo de unde poate fi restaurat.
 
+Un import se anulează întreg sau deloc. Când una dintre intrările făcute de el are o regulă care te oprește să o ștergi,
+anularea este refuzată și spune de ce; o poate face un administrator.
+
 Dacă fișierul-sursă a fost șters între timp, rândul o spune; dacă importul nu a creat nimic, o
 spune și pe asta.
 
@@ -116,7 +131,8 @@ serverul, cu aceeași regulă după care anulează.
   Încărcarea se consideră anulată când toate liniile au fost anulate.
 - **Anulează oricum** pune înapoi și câmpurile schimbate între timp. Modificările de după sunt
   înlocuite, dar rămân în [istoricul](history-and-audit.md) peșterii, de unde pot fi readuse. O
-  poziție pe care nu ai voie s-o vezi exact nu este niciodată pusă înapoi, orice ai apăsa.
+  poziție pe care nu ai voie s-o vezi exact nu este niciodată pusă înapoi, orice ai apăsa, iar o intrare a cărei regulă
+  proprie te oprește să o editezi rămâne cum este.
 
 O încărcare o poate anula doar contul care a confirmat-o sau un administrator. După ce o linie a fost
 anulată — chiar și cu un câmp rămas — nu mai poate fi anulată de aici; câmpul rămas poate fi readus

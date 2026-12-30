@@ -173,6 +173,38 @@ How finely a scan is drawn is a setting of **this browser**: **Settings → Adva
 clouds → Point detail** (low, normal or high). Finer detail fetches more and holds more in graphics
 memory; a phone or tablet starts at low.
 
+### The survey inside the scan
+
+When the cave has a survey and its scan is [placed on the map](#placing-a-scan-on-the-map), the survey is drawn inside
+the scan. Untick **Survey** in the bar to hide it, choose another survey when there are several, and click a station to
+read its name. When the survey cannot be drawn, the bar says why.
+
+### How far apart the two are
+
+**Compare with the survey**, for somebody who may change the cave, tells how far the scan and the survey are from each
+other. The first time, the scan is prepared for it, which can take some minutes; you may close the viewer and come back.
+Then a panel beside the scan says:
+
+- **how much of the survey the scan covers**: the stations with scanned rock within 5 m. The others are in no other
+  figure, because nothing is known of them;
+- **how near those stations are to scanned rock**: half of them, nine of ten, and the worst. With fewer than five such
+  stations only the worst is given;
+- **how many legs pass through scanned rock**;
+- the stations furthest from scanned rock, and the legs through it. The legs of the survey are coloured by it, and a
+  press on a station in the list takes you there.
+
+The distances are **to the nearest scanned rock**, whichever rock that is: the true gap can be larger, and a shift along
+a straight passage hardly shows. Stations the scan was placed on are near by construction and are listed apart, so look
+at the others. When most stations lie much higher or lower than the scan, the panel says so: the two may use different
+kinds of height.
+
+If you move the scan or replace the survey, the panel says that the figures are out of date, and the colours go away;
+**Compare again** makes them anew. Somebody who may only see the scan and its place reads the figures, and cannot ask for
+new ones. A comparison changes nothing: neither the scan nor the survey.
+
+*…no processing worker that can do it is running on this server* means that the installation's scans worker is off, or
+older than this feature: tell whoever looks after the installation.
+
 ## Placing a scan on the map
 
 A scan is useful on its own, but in the [3D view](3d-view.md#point-clouds-of-the-caves-in-view) it
@@ -232,7 +264,7 @@ the scan's own metres and carry no position**. So:
 - **Where the scan is** — its placement, the scan in the 3D scene, the trajectory and the
   centreline — and its **plan and profile pictures**, which show the passage's shape to scale, need
   the right to see the cave's **exact location**, like every other path that would give a protected cave's
-  position away.
+  position away. So do **the survey drawn inside the scan** and the figures of a comparison.
 - An **original that itself carries real coordinates** — a cloud whose header names a coordinate
   system, or a recording with a satellite log — needs the exact-location right to download as well.
   The card says why there is no download link when that is the case.
