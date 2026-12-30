@@ -16,6 +16,7 @@ namespace SilexGis.Infrastructure.Geodata;
 /// <param name="Format">The file's format, as <see cref="GeofileSources.FormatOf"/> reads it.</param>
 /// <param name="OwnerUserId">Who owns the geofile and its document, and asked for it.</param>
 /// <param name="CaveFeatureId">The cave the layer is drawn of, if any. Set by a repository's publication and by nothing else.</param>
+/// <param name="BuildCaves">Every cave the file may draw, when a repository's build made it; see <see cref="Geofile.BuildCaves"/>.</param>
 /// <param name="CavingGroupId">The club it is bound to, if any; whether the owner may bind to it is settled before.</param>
 /// <param name="Visibility">Who may read it.</param>
 public sealed record NewGeofile(
@@ -24,6 +25,7 @@ public sealed record NewGeofile(
     GeofileFormat Format,
     Guid OwnerUserId,
     Guid? CaveFeatureId = null,
+    IReadOnlyCollection<Guid>? BuildCaves = null,
     Guid? CavingGroupId = null,
     Visibility Visibility = Visibility.Private);
 
@@ -115,6 +117,7 @@ public sealed class GeofileSources(SilexGisDbContext db, DocumentWriteService do
             Format = source.Format,
             OwnerUserId = source.OwnerUserId,
             CaveFeatureId = source.CaveFeatureId,
+            BuildCaves = source.BuildCaves is null ? null : [.. source.BuildCaves],
             CavingGroupId = source.CavingGroupId,
             Visibility = source.Visibility,
         };

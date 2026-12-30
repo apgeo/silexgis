@@ -96,7 +96,8 @@ public sealed class GeofileConfiguration : IEntityTypeConfiguration<Geofile>
         // The cave a layer is tied to, as a map sheet is — a plain column with no foreign key, on
         // purpose. A key would have to clear the tie, or refuse, when the cave is purged for good, and a
         // cleared tie shows the cave's outline whole to the layer's audience. Left in place, it names a
-        // cave nobody places, and the layer is withheld from all but full administrators.
+        // cave nobody places, and the layer is withheld from all but full administrators. The caves a
+        // repository's build may have drawn (BuildCaves) are kept the same way, for the same reason.
 
         builder.HasIndex(x => x.OwnerUserId);
         builder.HasIndex(x => x.CavingGroupId);

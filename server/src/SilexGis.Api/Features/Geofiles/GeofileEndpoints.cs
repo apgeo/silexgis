@@ -163,7 +163,7 @@ public static class GeofileEndpoints
 
         // The hold read the row again: who may change it, and whether it is shown to them at all, is
         // decided on what it holds now.
-        if (await GeofileReads.WithheldAsync(protection, ctx, geofile, ct))
+        if (await GeofileReads.WithheldAsync(db, protection, ctx, geofile, ct))
         {
             return ApiProblems.NotFound("geofile.not_found");
         }

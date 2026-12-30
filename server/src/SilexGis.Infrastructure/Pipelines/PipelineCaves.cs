@@ -177,6 +177,71 @@ public static class PipelineCaves
     }
 
     /// <summary>
+    /// Of the vector layers <paramref name="layerIds"/>, those a linked repository writes or once wrote,
+    /// each with every cave that repository is linked to now, filtering nothing: its own cave, every
+    /// bound cave in the bin or not, <see cref="GoneCave"/> for a binding whose cave was purged, and
+    /// every cave its repository on the installation's own git server is held to.
+    /// </summary>
+    /// <remarks>
+    /// Asked at each read of a layer, so that a cave linked after the layer was made counts at once and
+    /// one unlinked stops counting; what the layer was made over is kept on the layer itself.
+    /// </remarks>
+    public static async Task<IReadOnlyDictionary<Guid, HashSet<Guid>>> OfLayersAsync(
+        SilexGisDbContext db, IReadOnlyCollection<Guid> layerIds, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(layerIds);
+        var caves = new Dictionary<Guid, HashSet<Guid>>();
+        if (layerIds.Count == 0)
+        {
+            return caves;
+        }
+
+        var ids = layerIds.Distinct().ToArray();
+        var links = await (
+                from slot in db.PipelineSlots.AsNoTracking()
+                where slot.GeofileId != null && ids.Contains(slot.GeofileId.Value)
+                join project in db.PipelineProjects.AsNoTracking().IgnoreQueryFilters() on slot.PipelineProjectId equals project.Id
+                select new { LayerId = slot.GeofileId!.Value, project.Id, project.CaveFeatureId, project.HostedRepository })
+            .Distinct()
+            .ToListAsync(ct);
+        if (links.Count == 0)
+        {
+            return caves;
+        }
+
+        var projects = links.Select(l => l.Id).Distinct().ToArray();
+        var bound = (await db.PipelineProjectTargets.AsNoTracking()
+                .Where(t => projects.Contains(t.PipelineProjectId))
+                .Select(t => new { t.PipelineProjectId, t.CaveFeatureId })
+                .ToListAsync(ct))
+            .ToLookup(t => t.PipelineProjectId, t => t.CaveFeatureId ?? GoneCave);
+        var names = links.Select(l => l.HostedRepository).OfType<string>().Distinct().ToArray();
+        var held = names.Length == 0
+            ? null
+            : (await db.GitHostedRepositoryCaves.AsNoTracking()
+                .Where(c => names.Contains(c.RepositoryName))
+                .Select(c => new { c.RepositoryName, c.CaveFeatureId })
+                .ToListAsync(ct))
+            .ToLookup(c => c.RepositoryName, c => c.CaveFeatureId);
+        foreach (var link in links)
+        {
+            if (!caves.TryGetValue(link.LayerId, out var of))
+            {
+                caves[link.LayerId] = of = [];
+            }
+
+            of.Add(link.CaveFeatureId);
+            of.UnionWith(bound[link.Id]);
+            if (link.HostedRepository is { } name && held is not null)
+            {
+                of.UnionWith(held[name]);
+            }
+        }
+
+        return caves;
+    }
+
+    /// <summary>
     /// Whether what <paramref name="release"/> and <paramref name="publication"/> were made over is
     /// the link's own cave alone — a link of one cave, as far as these two rows know.
     /// </summary>

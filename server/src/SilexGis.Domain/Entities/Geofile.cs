@@ -68,10 +68,23 @@ public class Geofile : IProtectedEntity, ITimestamped, IAuditable
     /// <summary>
     /// The cave a layer drawn of it is tied to (FK to the cave subtype row), or null for a layer of
     /// no cave. Set by the pipeline for the layers it makes, and by nothing else. A tied layer is
-    /// withheld, as a whole, from whoever may not see that cave's exact position; it goes untied when
-    /// the cave is purged for good.
+    /// withheld, as a whole, from whoever may not see that cave's exact position; it keeps the id of a
+    /// cave purged for good, which nobody places.
     /// </summary>
     public Guid? CaveFeatureId { get; set; }
+
+    /// <summary>
+    /// Every cave a linked repository's publication may have drawn into this layer: the target's, every
+    /// cave the repository was linked to and every cave its build covered. Null for a layer no
+    /// repository wrote.
+    /// <para>
+    /// A build's file does not say which cave a shape belongs to, so the layer is shown only to a person
+    /// who may read and place every one of them, asked at each read. The next publication adds the caves it
+    /// covers and takes none away: the earlier revisions of the layer's file still draw them. No foreign
+    /// key, on purpose: a cave purged for good is placed by nobody, and its id staying here says so.
+    /// </para>
+    /// </summary>
+    public Guid[]? BuildCaves { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
 

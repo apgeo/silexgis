@@ -4392,6 +4392,10 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("geometry(Polygon, 4326)")
                         .HasColumnName("bbox");
 
+                    b.PrimitiveCollection<Guid[]>("BuildCaves")
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("build_caves");
+
                     b.Property<Guid?>("CaveFeatureId")
                         .HasColumnType("uuid")
                         .HasColumnName("cave_feature_id");

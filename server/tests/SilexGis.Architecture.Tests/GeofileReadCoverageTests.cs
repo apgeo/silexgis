@@ -33,7 +33,7 @@ public class GeofileReadCoverageTests
     /// <summary>The files that read the sets themselves, each with how often and why that is safe.</summary>
     private static readonly IReadOnlyDictionary<string, Listed> ReadsTheSets = new Dictionary<string, Listed>
     {
-        [Reads] = new(9, "the rule itself"),
+        [Reads] = new(11, "the rule itself"),
         [Ties] = new(1, "the purge's clean-up: removes the layers a repository wrote for caves being purged; answers nobody"),
         ["server/src/SilexGis.Infrastructure/Geodata/GeofileSources.cs"] =
             new(1, "adds a new layer, or reads again the one row its caller already holds; answers nothing"),

@@ -4,6 +4,7 @@ using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Pipelines;
 
 namespace SilexGis.Infrastructure.Geodata;
 
@@ -21,8 +22,17 @@ namespace SilexGis.Infrastructure.Geodata;
 /// layer is shown whole or not at all, as a map sheet tied to a cave is.
 /// </para>
 /// <para>
-/// The exact-view rule cannot be written into a query, so it is asked once of every cave tied from a
-/// layer the visibility walk admits, and what goes back into the query is the caves it admits — never
+/// A layer a linked repository wrote may draw more caves than the one it is tied to, and nothing in its
+/// file says which cave a shape belongs to. So it is shown only to a caller who may read and place every
+/// one of them: the cave it is tied to, the caves kept on the layer itself
+/// (<see cref="Geofile.BuildCaves"/>), and the caves the repository is linked to now — a cave linked
+/// after the layer was made counts from that moment and stops counting when it is unlinked. Whatever
+/// ties the layer, and whether its caves are protected or only read by fewer people, it is this one rule,
+/// asked at each read: nothing has to be narrowed when a cave is protected.
+/// </para>
+/// <para>
+/// The exact-view rule cannot be written into a query, so it is asked once of every cave of the layers
+/// the visibility walk admits, and what goes back into the query is the caves it admits — never
 /// the ones it refused, so a layer tied between the two reads is left out rather than let through.
 /// </para>
 /// <para>
@@ -48,15 +58,20 @@ public static class GeofileReads
         ArgumentNullException.ThrowIfNull(protection);
         ArgumentNullException.ThrowIfNull(caller);
         var visible = db.Geofiles.VisibleTo(caller, AccessDomain.Geofiles);
+        if (caller.IsFullAdmin)
+        {
+            return visible;
+        }
 
-        var tied = await visible
-            .Where(g => g.CaveFeatureId != null)
-            .Select(g => g.CaveFeatureId!.Value)
-            .Distinct()
-            .ToListAsync(ct);
-        Guid[] placeable = [.. await CaveTies.PlaceableAsync(protection, caller, tied, ct)];
+        var (placeable, open) = await JudgeAsync(db, protection, caller, await LayersOf(visible).ToListAsync(ct), ct);
+        Guid[] placed = [.. placeable];
+        Guid[] shown = [.. open];
 
-        return visible.Where(g => g.CaveFeatureId == null || placeable.Contains(g.CaveFeatureId.Value));
+        // A layer without a cave, or one judged open a moment ago and still of caves the caller places.
+        return visible.Where(g => (g.CaveFeatureId == null && g.BuildCaves == null)
+            || (shown.Contains(g.Id)
+                && (g.CaveFeatureId == null || placed.Contains(g.CaveFeatureId.Value))
+                && (g.BuildCaves == null || g.BuildCaves.All(c => placed.Contains(c)))));
     }
 
     /// <summary>
@@ -79,11 +94,9 @@ public static class GeofileReads
         var wanted = ids.Distinct().ToList();
         var rows = await db.Geofiles.AsNoTracking().VisibleTo(caller, AccessDomain.Geofiles)
             .Where(g => wanted.Contains(g.Id))
-            .Select(g => new { g.Id, g.CaveFeatureId })
+            .Select(g => new LayerCaves(g.Id, g.CaveFeatureId, g.BuildCaves))
             .ToListAsync(ct);
-        var placeable = await CaveTies.PlaceableAsync(
-            protection, caller, [.. rows.Where(r => r.CaveFeatureId != null).Select(r => r.CaveFeatureId!.Value)], ct);
-        return [.. rows.Where(r => r.CaveFeatureId is not { } cave || placeable.Contains(cave)).Select(r => r.Id)];
+        return (await JudgeAsync(db, protection, caller, rows, ct)).Open;
     }
 
     /// <summary>
@@ -103,17 +116,9 @@ public static class GeofileReads
         }
 
         var wanted = ids.Distinct().ToList();
-        var ties = await db.Geofiles.AsNoTracking()
-            .Where(g => wanted.Contains(g.Id) && g.CaveFeatureId != null)
-            .Select(g => new { g.Id, Cave = g.CaveFeatureId!.Value })
-            .ToListAsync(ct);
-        if (ties.Count == 0)
-        {
-            return [];
-        }
-
-        var placeable = await CaveTies.PlaceableAsync(protection, caller, [.. ties.Select(t => t.Cave)], ct);
-        return [.. ties.Where(t => !placeable.Contains(t.Cave)).Select(t => t.Id)];
+        var layers = await LayersOf(db.Geofiles.AsNoTracking().Where(g => wanted.Contains(g.Id))).ToListAsync(ct);
+        var (_, open) = await JudgeAsync(db, protection, caller, layers, ct);
+        return [.. layers.Select(l => l.Id).Where(id => !open.Contains(id))];
     }
 
     /// <summary>
@@ -121,12 +126,12 @@ public static class GeofileReads
     /// exact position the caller lacks. Asks nothing of the caller's rights on the layer itself.
     /// </summary>
     public static async Task<bool> WithheldAsync(
-        FeatureProtection protection, AccessContext? caller, Geofile geofile, CancellationToken ct)
+        SilexGisDbContext db, FeatureProtection protection, AccessContext? caller, Geofile geofile, CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(protection);
         ArgumentNullException.ThrowIfNull(geofile);
-        return geofile.CaveFeatureId is { } cave
-            && !(await CaveTies.PlaceableAsync(protection, caller, [cave], ct)).Contains(cave);
+        return !(await JudgeAsync(db, protection, caller, [LayerCaves.Of(geofile)], ct)).Open.Contains(geofile.Id);
     }
 
     /// <summary>
@@ -141,7 +146,7 @@ public static class GeofileReads
         ArgumentNullException.ThrowIfNull(db);
         var rows = tracked ? db.Geofiles : db.Geofiles.AsNoTracking();
         var geofile = await rows.FirstOrDefaultAsync(g => g.Id == id, ct);
-        return geofile is null || await WithheldAsync(protection, caller, geofile, ct) ? null : geofile;
+        return geofile is null || await WithheldAsync(db, protection, caller, geofile, ct) ? null : geofile;
     }
 
     /// <summary>
@@ -155,10 +160,10 @@ public static class GeofileReads
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(caller);
         var tied = await db.Geofiles.AsNoTracking()
-            .Where(r => r.OwnerUserId == caller.UserId && r.CaveFeatureId != null)
+            .Where(r => r.OwnerUserId == caller.UserId && (r.CaveFeatureId != null || r.BuildCaves != null))
             .ToListAsync(ct);
-        var placeable = await CaveTies.PlaceableAsync(protection, caller, [.. tied.Select(r => r.CaveFeatureId!.Value)], ct);
-        return [.. tied.Where(r => !placeable.Contains(r.CaveFeatureId!.Value))];
+        var (_, open) = await JudgeAsync(db, protection, caller, [.. tied.Select(LayerCaves.Of)], ct);
+        return [.. tied.Where(r => !open.Contains(r.Id))];
     }
 
     /// <summary>One of the rows <see cref="WithheldFromOwnerAsync"/> names, tracked, for its owner to delete; null for any other.</summary>
@@ -168,7 +173,7 @@ public static class GeofileReads
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(caller);
         var row = await db.Geofiles.FirstOrDefaultAsync(r => r.Id == id && r.OwnerUserId == caller.UserId, ct);
-        return row is not null && await WithheldAsync(protection, caller, row, ct) ? row : null;
+        return row is not null && await WithheldAsync(db, protection, caller, row, ct) ? row : null;
     }
 
     /// <summary>
@@ -191,9 +196,55 @@ public static class GeofileReads
 
         var wanted = ids.Distinct().ToList();
         var rows = await db.Geofiles.AsNoTracking().Where(g => wanted.Contains(g.Id)).ToListAsync(ct);
-        var placeable = await CaveTies.PlaceableAsync(
-            protection, caller, [.. rows.Where(g => g.CaveFeatureId != null).Select(g => g.CaveFeatureId!.Value)], ct);
-        return [.. rows.Where(g => g.CaveFeatureId is not { } cave || placeable.Contains(cave))];
+        var (_, open) = await JudgeAsync(db, protection, caller, [.. rows.Select(LayerCaves.Of)], ct);
+        return [.. rows.Where(g => open.Contains(g.Id))];
+    }
+
+    /// <summary>
+    /// The documents the withheld layers' files are kept in, except the caller's own: a layer's document
+    /// is private to its owner, but whoever reads every document — an editor does — would otherwise take
+    /// from there the outline the layer withholds, and so would everybody its owner opened it to.
+    /// </summary>
+    /// <remarks>The owner keeps their own file, as somebody who uploaded one does.</remarks>
+    internal static async Task<HashSet<Guid>> WithheldDocumentIdsAsync(
+        SilexGisDbContext db, FeatureProtection protection, AccessContext caller, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(caller);
+        if (caller.IsFullAdmin)
+        {
+            return [];
+        }
+
+        var held = await (
+                from geofile in db.Geofiles.AsNoTracking()
+                where geofile.CaveFeatureId != null || geofile.BuildCaves != null
+                join file in db.StoredFiles.AsNoTracking().IgnoreQueryFilters() on geofile.FileId equals file.Id
+                join version in db.DocumentVersions.AsNoTracking().IgnoreQueryFilters() on file.DocumentVersionId equals version.Id
+                join document in db.Documents.AsNoTracking().IgnoreQueryFilters() on version.DocumentId equals document.Id
+                where document.OwnerUserId != caller.UserId
+                select new { Layer = new LayerCaves(geofile.Id, geofile.CaveFeatureId, geofile.BuildCaves), DocumentId = document.Id })
+            .ToListAsync(ct);
+        if (held.Count == 0)
+        {
+            return [];
+        }
+
+        var (_, open) = await JudgeAsync(db, protection, caller, [.. held.Select(h => h.Layer)], ct);
+        return [.. held.Where(h => !open.Contains(h.Layer.Id)).Select(h => h.DocumentId)];
+    }
+
+    /// <summary>
+    /// Every cave each of <paramref name="ids"/> may draw: the one it is tied to, those kept on it and those
+    /// its repository is linked to now. A layer of no cave, or not there, is left out. For who decides
+    /// something by those caves; it says nothing of what the caller is shown.
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<Guid, HashSet<Guid>>> CavesOfAsync(
+        SilexGisDbContext db, IReadOnlyCollection<Guid> ids, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(ids);
+        return await CavesAsync(db, await LayersOf(db.Geofiles.AsNoTracking().Where(g => ids.Contains(g.Id))).ToListAsync(ct), ct);
     }
 
     /// <summary>
@@ -208,5 +259,59 @@ public static class GeofileReads
         ArgumentNullException.ThrowIfNull(shown);
         var id = shown.Id;
         return db.GeofileFeatures.Where(f => f.GeofileId == id);
+    }
+
+    /// <summary>What a layer's own row says of the caves it draws; neither for a layer of no cave.</summary>
+    private sealed record LayerCaves(Guid Id, Guid? Tie, Guid[]? BuildCaves)
+    {
+        public bool OfNone => Tie is null && BuildCaves is null;
+
+        public static LayerCaves Of(Geofile geofile) => new(geofile.Id, geofile.CaveFeatureId, geofile.BuildCaves);
+    }
+
+    /// <summary>The layers of <paramref name="layers"/> that are drawn of a cave.</summary>
+    private static IQueryable<LayerCaves> LayersOf(IQueryable<Geofile> layers) => layers
+        .Where(g => g.CaveFeatureId != null || g.BuildCaves != null)
+        .Select(g => new LayerCaves(g.Id, g.CaveFeatureId, g.BuildCaves));
+
+    /// <summary>
+    /// The rule itself, for layers already read: which of them the caller may be shown, as far as their
+    /// caves decide, and which of all their caves the caller may place. A layer of no cave is open.
+    /// </summary>
+    private static async Task<(HashSet<Guid> Placeable, HashSet<Guid> Open)> JudgeAsync(
+        SilexGisDbContext db, FeatureProtection protection, AccessContext? caller, IReadOnlyCollection<LayerCaves> layers,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(protection);
+        if (caller is { IsFullAdmin: true })
+        {
+            return ([.. layers.SelectMany(l => l.Tie is { } tie ? [tie, .. l.BuildCaves ?? []] : l.BuildCaves ?? [])], [.. layers.Select(l => l.Id)]);
+        }
+
+        var caves = await CavesAsync(db, layers, ct);
+        var placeable = await CaveTies.PlaceableAsync(protection, caller, [.. caves.Values.SelectMany(c => c).Distinct()], ct);
+        return (placeable, [.. layers.Where(l => caves[l.Id].All(placeable.Contains)).Select(l => l.Id)]);
+    }
+
+    /// <summary>Per layer, every cave it may draw.</summary>
+    private static async Task<Dictionary<Guid, HashSet<Guid>>> CavesAsync(
+        SilexGisDbContext db, IReadOnlyCollection<LayerCaves> layers, CancellationToken ct)
+    {
+        var caves = new Dictionary<Guid, HashSet<Guid>>();
+        foreach (var layer in layers)
+        {
+            caves[layer.Id] = [.. layer.BuildCaves ?? []];
+            if (layer.Tie is { } tie)
+            {
+                caves[layer.Id].Add(tie);
+            }
+        }
+
+        foreach (var (layer, linked) in await PipelineCaves.OfLayersAsync(db, [.. layers.Where(l => !l.OfNone).Select(l => l.Id)], ct))
+        {
+            caves[layer].UnionWith(linked);
+        }
+
+        return caves;
     }
 }
