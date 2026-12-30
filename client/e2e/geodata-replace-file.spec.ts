@@ -92,7 +92,7 @@ test('a layer takes a newer file and stays the same layer', async ({ page, conso
       buffer: pointsFile('Invented point', 'Second point', 'Third point'),
     });
     await page.getByTestId('replace-layer-confirm').click();
-    await expect(page.getByText(`${before.name} is being read from the new file.`, { exact: false })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(`The new file of ${before.name} is being read.`, { exact: false }).last()).toBeVisible({ timeout: 15_000 });
     await expect.poll(async () => (await layer()).featureCount, { timeout: 60_000 }).toBe(3);
     const after = await layer();
     expect(after.name).toBe(before.name);
