@@ -17,11 +17,17 @@ public sealed record JoinLimits
     /// <summary>The longest line, a line continued over several counted as one.</summary>
     public int LineCharacters { get; init; } = 64 * 1024;
 
-    /// <summary>The words of one file, every sign that stands alone counted as one: what the parsers hold of a file is many times its text.</summary>
+    /// <summary>
+    /// The words of one file, every sign that stands alone and every line's end counted as one: what
+    /// the readers hold of a file is many times its text, and goes by its words and lines.
+    /// </summary>
     public int FileWords { get; init; } = 2_000_000;
 
-    /// <summary>The words read in all, a file read twice counted twice.</summary>
-    public long ReadWords { get; init; } = 8_000_000;
+    /// <summary>
+    /// The words read in all, a file read twice counted twice. This is what bounds the time and the
+    /// memory of a reading. Half a million shots go into it, splays among them.
+    /// </summary>
+    public long ReadWords { get; init; } = 4_000_000;
 
     /// <summary>The blocks open at once in one file.</summary>
     public int OpenBlocks { get; init; } = 64;
@@ -141,6 +147,7 @@ public sealed class JoinScan
         var drawings = new List<string>();
         var missing = new HashSet<string>(StringComparer.Ordinal);
         long bytes = 0;
+        long allWords = 0;
         var waiting = new Queue<string>();
         waiting.Enqueue(entry);
         var seen = new HashSet<string>(StringComparer.Ordinal) { entry };
@@ -169,6 +176,12 @@ public sealed class JoinScan
 
             var full = FullOf(root, path);
             var text = ReadText(full, path, content, limits, out var words);
+            allWords += words;
+            if (allWords > limits.ReadWords)
+            {
+                throw new JoinRefusal(JoinCodes.TooLarge, path);
+            }
+
             var depth = CheckBlocks(full, text.Text, path, limits);
             var parse = Parse(full, text.Text);
             if (parse.Value is not { } ast)
@@ -290,6 +303,11 @@ public sealed class JoinScan
                 }
 
                 inWord = false;
+                if (!(c == '\r' && i + 1 < text.Length && text[i + 1] == '\n') && ++words > limits.FileWords)
+                {
+                    throw new JoinRefusal(JoinCodes.TooLarge, path);
+                }
+
                 continue;
             }
 

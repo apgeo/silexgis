@@ -535,6 +535,22 @@ public sealed class PipelineJoinCheckerTests : IDisposable
     }
 
     [Fact]
+    public void A_project_that_lacks_one_of_the_drawings_it_names_can_still_be_joined_to()
+    {
+        var files = JoinSurveys.Project();
+        files.Remove("caves/north.th2").ShouldBeTrue();
+
+        // Its maps are offered, though what the missing one holds is not known.
+        var side = JoinSide.Read(JoinSurveys.Tree(files), "thconfig", root, JoinLimits.Default, CancellationToken.None);
+        JoinReader.Maps(side).Select(m => m.Name).ShouldContain("north-plan@north.system");
+
+        var result = Check(JoinSurveys.Request(), project: files);
+
+        result.Check.Stopped.ShouldBeFalse(string.Join(", ", result.Check.Findings));
+        AddedTo(result, "caves/system.th").Select(l => l.Trim()).ShouldBe(["input branch.th", "equate 0@branch 4@north"], ignoreOrder: true);
+    }
+
+    [Fact]
     public void A_letter_the_files_encoding_cannot_hold_is_named_and_never_replaced()
     {
         var files = JoinSurveys.Project().ToDictionary(f => f.Key, f => Encoding.UTF8.GetBytes(f.Value));
