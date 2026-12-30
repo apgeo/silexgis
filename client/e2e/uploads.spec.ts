@@ -217,7 +217,7 @@ test('uploading the same bytes again is warned about and can be accepted', async
       // first" means when it is written down as a flow rather than a sentence.
       const warning = page.getByRole('dialog').filter({ hasText: 'Already in the archive' });
       await expect(warning).toBeVisible({ timeout: 60_000 });
-      await warning.getByRole('button', { name: 'Store anyway' }).click();
+      await confirmOk(page, { scope: warning, name: 'Store anyway' });
       await expect(drawer.getByText('1 of 1 stored', { exact: false })).toBeVisible({ timeout: 60_000 });
     }
 
@@ -316,7 +316,7 @@ test('closing the drawer while files are still going asks first, and keeping on 
   const question = page.getByRole('dialog').filter({ hasText: 'Stop this upload?' });
   await expect(question).toBeVisible();
   await expect(question).toContainText('0 of 2 files are stored');
-  await question.getByRole('button', { name: 'Keep uploading' }).click();
+  await confirmOk(page, { scope: question, name: 'Keep uploading' });
   await expect(question).toBeHidden();
   await expect(drawer).toBeVisible();
 
@@ -342,7 +342,7 @@ test('stopping an upload part-way closes the drawer once it is confirmed', async
   await drawer.getByTestId('upload-stop').click();
   const question = page.getByRole('dialog').filter({ hasText: 'Stop this upload?' });
   await expect(question).toContainText('The other 2 will not be sent.');
-  await question.getByRole('button', { name: 'Stop', exact: true }).click();
+  await confirmOk(page, { scope: question, name: 'Stop', exact: true });
   await expect(drawer).toBeHidden();
   await uploads.release();
 });
