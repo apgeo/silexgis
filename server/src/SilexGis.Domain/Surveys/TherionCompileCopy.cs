@@ -62,6 +62,13 @@ public static class TherionCompileCopy
     /// </summary>
     public const string CodeCommand = "code";
 
+    /// <summary>
+    /// What stands for the command of a file that ends before its last statement does: the backslash it
+    /// ends in. The compiler takes the line that follows in the file reading this one for the rest of
+    /// the statement, so no look at either file alone shows what is read.
+    /// </summary>
+    public const string UnfinishedLine = "\\";
+
     // A line is as long as its writer made it, and one of a few megabytes took a search that goes
     // back and tries again a time that grows with the square of its length or worse. These expressions
     // are matched without ever going back, in one pass over the line.
@@ -94,11 +101,11 @@ public static class TherionCompileCopy
         var drawn = MakeSketchesLive(lines, uploadedSketches);
 
         var fixUncommented = false;
-        var live = Live(lines).Select(l => Tokens(l.Line)).ToList();
-        if (live.Any(t => t is ["cs", ..]) && !live.Any(t => t is ["fix", ..]))
+        var statements = TherionStatements.Read(lines).ToList();
+        var system = statements.Find(s => TherionStatements.Words(s.Text) is ["cs", ..]);
+        if (system is not null && !statements.Any(s => TherionStatements.Words(s.Text) is ["fix", ..]))
         {
-            var system = lines.FindIndex(l => Tokens(WithoutComment(l)) is ["cs", ..]);
-            for (var i = system + 1; i < lines.Count; i++)
+            foreach (var i in statements.Where(s => s.First > system.Last && IsWhole(s)).Select(s => s.First))
             {
                 var match = CommentedFix.Match(lines[i]);
                 if (match.Success)
@@ -172,17 +179,19 @@ public static class TherionCompileCopy
     /// </summary>
     public static IReadOnlyList<string> SwallowedLines(string text)
     {
+        var lines = TherionStatements.LinesOf(text);
         var swallowed = new List<string>();
-        var taken = false;
-        foreach (var line in SplitLines(text))
+        foreach (var statement in TherionStatements.Read(lines).Where(s => s.Last > s.First))
         {
-            var code = WithoutComment(line);
-            if (taken && !string.IsNullOrWhiteSpace(code))
+            var comment = TherionStatements.CommentAt(statement.Text);
+            for (var i = 1; i < statement.Parts.Count; i++)
             {
-                swallowed.Add(line.Trim());
+                var line = lines[statement.First + i].Trim();
+                if (statement.Parts[i] > comment && line.Length > 0 && line[0] != '#')
+                {
+                    swallowed.Add(line);
+                }
             }
-
-            taken = (taken || code.Length < line.Length) && line.AsSpan().TrimEnd().EndsWith("\\");
         }
 
         return swallowed;
@@ -194,19 +203,20 @@ public static class TherionCompileCopy
         var sketches = uploadedSketches.ToHashSet(StringComparer.Ordinal);
         var liveInputs = new HashSet<string>(StringComparer.Ordinal);
         var drawn = new List<string>();
-        foreach (var (line, _) in Live(lines))
+        foreach (var path in Inputs(lines).Where(sketches.Contains))
         {
-            if (Tokens(line) is [var command, var path, ..] && command == "input" && sketches.Contains(SketchName(path)))
-            {
-                liveInputs.Add(SketchName(path));
-            }
+            liveInputs.Add(path);
         }
+
+        // Only a line that is a statement of its own can be made live: one below a backslash is a part
+        // of the line above it, whatever it looks like.
+        var whole = TherionStatements.Read(lines).Where(IsWhole).Select(s => s.First).ToHashSet();
 
         // The sketches' inputs first, so a map block can be judged on what is read in the end.
         for (var i = 0; i < lines.Count; i++)
         {
             var match = CommentedInput.Match(lines[i]);
-            if (!match.Success)
+            if (!match.Success || !whole.Contains(i))
             {
                 continue;
             }
@@ -218,19 +228,18 @@ public static class TherionCompileCopy
             }
         }
 
-        foreach (var (line, _) in Live(lines))
+        foreach (var path in Inputs(lines).Where(liveInputs.Contains))
         {
-            if (Tokens(line) is [var command, var path, ..] && command == "input" && liveInputs.Contains(SketchName(path))
-                && !drawn.Contains(SketchName(path)))
+            if (!drawn.Contains(path))
             {
-                drawn.Add(SketchName(path));
+                drawn.Add(path);
             }
         }
 
         for (var i = 0; i < lines.Count; i++)
         {
             var start = CommentedMapStart.Match(lines[i]);
-            if (!start.Success)
+            if (!start.Success || !whole.Contains(i))
             {
                 continue;
             }
@@ -241,11 +250,11 @@ public static class TherionCompileCopy
             {
                 if (CommentedMapEnd.IsMatch(lines[j]))
                 {
-                    end = j;
+                    end = whole.Contains(j) ? j : -1;
                     break;
                 }
 
-                if (!CommentedMember.IsMatch(lines[j]))
+                if (!CommentedMember.IsMatch(lines[j]) || !whole.Contains(j))
                 {
                     break;
                 }
@@ -286,16 +295,29 @@ public static class TherionCompileCopy
     /// The live lines of the uploaded file <paramref name="fileName"/> that would read a file other
     /// than one of <paramref name="uploadedFiles"/> (bare names): a reading command, or a scrap's
     /// <c>-sketch</c> image, whose path is rooted, climbs (<c>..</c>), has any directory part, or
-    /// names nothing that was uploaded. A name may leave out the <c>.th</c> or <c>.th2</c> it has.
+    /// names nothing that was uploaded. A name may leave out the <c>.th</c> or <c>.th2</c> it has. A
+    /// file that ends before its last statement does is one of them, with <see cref="UnfinishedLine"/>.
     /// </summary>
+    /// <remarks>
+    /// Every statement is read in three ways and each has to pass: as the compiler puts it together and
+    /// takes it apart, and in the two ways of <see cref="Statements"/>, which find more. The first is
+    /// what the compiler runs; the others stand beside it for what another version of it, or a reader of
+    /// the same files, may make of them.
+    /// </remarks>
     public static IReadOnlyList<TherionUnsafeReference> UnsafeReferences(
         string fileName, string text, IReadOnlyCollection<string> uploadedFiles)
     {
         var uploaded = uploadedFiles.ToHashSet(StringComparer.Ordinal);
         var found = new List<TherionUnsafeReference>();
-        foreach (var (line, number) in Statements(text))
+        var compiled = TherionStatements.Read(TherionStatements.LinesOf(text)).ToList();
+        if (compiled is [.., { RunsOn: true } last])
         {
-            var tokens = Tokens(line);
+            found.Add(new TherionUnsafeReference(fileName, last.Last + 1, UnfinishedLine));
+        }
+
+        foreach (var (tokens, number) in Statements(text).Select(s => (Tokens(s.Line), s.Number))
+            .Concat(compiled.Select(s => (TherionStatements.Words(s.Text), s.First + 1))))
+        {
             if (tokens.Count == 0)
             {
                 continue;
@@ -324,7 +346,7 @@ public static class TherionCompileCopy
             }
         }
 
-        return found.Distinct().ToList();
+        return found.Distinct().OrderBy(f => f.Line).ToList();
     }
 
     /// <summary>
@@ -398,18 +420,15 @@ public static class TherionCompileCopy
     private static List<string> SplitLines(string text) =>
         text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n').ToList();
 
-    /// <summary>Each line with its comment cut off, with its one-based number; lines left empty are skipped.</summary>
-    private static IEnumerable<(string Line, int Number)> Live(IReadOnlyList<string> lines)
-    {
-        for (var i = 0; i < lines.Count; i++)
-        {
-            var code = WithoutComment(lines[i]).Trim();
-            if (code.Length > 0)
-            {
-                yield return (code, i + 1);
-            }
-        }
-    }
+    /// <summary>The drawings the live inputs name, by the names they would have, in the order of the text.</summary>
+    private static IEnumerable<string> Inputs(IReadOnlyList<string> lines) =>
+        TherionStatements.Read(lines)
+            .Select(s => TherionStatements.Words(s.Text))
+            .Where(w => w is ["input", _, ..])
+            .Select(w => SketchName(w[1]));
+
+    /// <summary>Whether a statement is one line and ends with it.</summary>
+    private static bool IsWhole(TherionStatement statement) => statement.First == statement.Last && !statement.RunsOn;
 
     // A comment runs from a '#' outside double quotes to the end of the line.
     private static string WithoutComment(string line)

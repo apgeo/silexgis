@@ -113,8 +113,75 @@ public class TherionCompileCopyTests
     [InlineData("1 2 3\ninput \\\n  \\\n  /etc/hostname\n4 5 6", 2)]
     [InlineData("a \\\\\n\ninput /etc/hostname", 3)]
     [InlineData("a \\\\\ninput \\\n  /etc/hostname\ninput /etc/passwd", 4)]
+    [InlineData("inp\\\nut\\\n /etc/hostname\n", 1)]
+    [InlineData("foo \\ # c\ninput /etc/hostname\n", 2)]
+    [InlineData("comment\nfoo \\ # c\ninput /etc/hostname\nendcomment\n", 3)]
+    [InlineData("inp\\\u00e9\nut /etc/hostname\n", 1)]
+    [InlineData("inp\\ \u00e9 \u2003\u0219\nut /etc/hostname\n", 1)]
+    [InlineData("inp\\\r\r\nut /etc/hostname\n", 1)]
+    [InlineData("inp\\\u0001\u001f\nut /etc/hostname\n", 1)]
+    [InlineData("\u0001input /etc/hostname\n", 1)]
+    [InlineData("input\u0001/etc/hostname\n", 1)]
+    [InlineData("foo\0 \\\ninput /etc/hostname\n", 2)]
+    [InlineData("inp\\\0 # c\nut /etc/hostname\n", 1)]
+    [InlineData("input [/etc/hostname]\n", 1)]
+    [InlineData("a#b \\\n\ninput /etc/hostname\n", 3)]
     public void A_command_written_over_several_lines_is_read_with_and_without_a_blank_between_them(string text, int line) =>
         TherionCompileCopy.UnsafeReferences("a.th", text, ["a.th"]).ShouldBe([new TherionUnsafeReference("a.th", line, "input")]);
+
+    [Theory]
+    [InlineData("scrap a -sk\\\netch\\\n /etc/hostname 0 0\n", 1)]
+    [InlineData("scrap a -sk\\\u00e9\netch /etc/hostname 0 0\n", 1)]
+    [InlineData("scrap a\u0001-sketch\u0001/etc/hostname 0 0\n", 1)]
+    [InlineData("scrap a \"-sketch\"[/etc/hostname] 0 0\n", 1)]
+    public void A_drawings_image_is_found_however_its_line_is_written(string text, int line) =>
+        TherionCompileCopy.UnsafeReferences("a.th2", text, ["a.th", "a.th2"]).ShouldBe([new TherionUnsafeReference("a.th2", line, "-sketch")]);
+
+    [Theory]
+    [InlineData("survey a\nendsurvey\ninp\\", 3)]
+    [InlineData("survey a\nendsurvey\n  inp\\ \u00e9\r", 3)]
+    [InlineData("a \\\nb \\\nc\\", 3)]
+    [InlineData("# a note \\", 1)]
+    [InlineData("a b\\\0", 1)]
+    public void A_file_that_ends_before_its_last_line_does_is_refused(string text, int line) =>
+        TherionCompileCopy.UnsafeReferences("a.th2", text, ["a.th", "a.th2"])
+            .ShouldBe([new TherionUnsafeReference("a.th2", line, TherionCompileCopy.UnfinishedLine)]);
+
+    [Theory]
+    [InlineData("inp\\\n")]
+    [InlineData("inp\\\n  ")]
+    [InlineData("a b\\ # c")]
+    public void A_file_whose_last_line_ends_with_it_is_not_refused(string text) =>
+        TherionCompileCopy.UnsafeReferences("a.th2", text, ["a.th", "a.th2"]).ShouldBeEmpty();
+
+    [Fact]
+    public void A_line_that_belongs_to_the_one_above_it_is_not_made_live()
+    {
+        const string held = """
+            survey a -title \
+              # input "a-1p.th2"
+              cs long-lat
+              1 2 3 \
+              # fix 0 24.1 46.1 500
+              # map m -projection plan
+              #   a-1p
+              # endmap \
+              4 5 6
+            endsurvey
+            """;
+        var copy = TherionCompileCopy.ForCompile(held, ["a-1p.th2"]);
+        copy.Text.ShouldBe(held.Replace("\r\n", "\n", StringComparison.Ordinal));
+        copy.SketchesDrawn.ShouldBeEmpty();
+        copy.FixUncommented.ShouldBeFalse();
+        TherionCompileCopy.WithSketches(held, ["a-1p.th2"]).ShouldBe(held);
+    }
+
+    [Theory]
+    [InlineData("cs long-lat \\ # c\n# fix 0 24.1 46.1 500\n", true)]
+    [InlineData("c\\\ns long-lat\n# fix 0 24.1 46.1 500\n", true)]
+    [InlineData("cs long-lat\nfi\\\nx 1 24.1 46.1 500\n# fix 0 24.1 46.1 500\n", false)]
+    public void Whether_a_fix_is_made_live_goes_by_the_lines_the_compiler_puts_together(string text, bool live) =>
+        TherionCompileCopy.ForCompile(text, []).FixUncommented.ShouldBe(live);
 
     [Fact]
     public void A_sketch_that_did_not_come_keeps_its_input_and_its_map_commented()
