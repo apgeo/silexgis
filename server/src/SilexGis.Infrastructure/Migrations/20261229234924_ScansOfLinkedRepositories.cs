@@ -96,6 +96,10 @@ namespace SilexGis.Infrastructure.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            // Without the two columns a release's comparison is of no survey at all: it would belong to
+            // nothing, and keep the columns' check from ever being added again.
+            migrationBuilder.Sql("DELETE FROM scan_comparisons WHERE pipeline_release_id IS NOT NULL;");
+
             migrationBuilder.DropForeignKey(
                 name: "fk_scan_comparisons_pipeline_releases_pipeline_release_id",
                 table: "scan_comparisons");
