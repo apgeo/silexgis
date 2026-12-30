@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using Microsoft.EntityFrameworkCore;
+using SilexGis.Domain;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Infrastructure.Documents;
@@ -69,17 +70,18 @@ internal static class CaveTies
     /// <remarks>
     /// Run before the caves go: their slots go with them, and with the slots the only record of which
     /// rows a repository wrote. The rows that point at a removed row by kind and id — attachments, tags,
-    /// its place in a relation — go with it, as on the rows' own delete routes; stored files stay, as
-    /// they do there, and a layer's own document stays private to its owner, as it always was.
+    /// its place in a relation — go with it, as on the rows' own delete routes, and so does the document a
+    /// layer was read from (<see cref="LayerRemoval.RemoveFileAsync"/>). A sheet's stored files stay, as they do there.
     /// </remarks>
-    public static async Task RemoveWrittenForAsync(
+    /// <returns>The stored files whose bytes go once the caller has saved and committed.</returns>
+    public static async Task<IReadOnlyList<StoredFile>> RemoveWrittenForAsync(
         SilexGisDbContext db, IReadOnlyCollection<Guid> caveIds, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(caveIds);
         if (caveIds.Count == 0)
         {
-            return;
+            return [];
         }
 
         var caves = caveIds.Distinct().ToList();
@@ -105,5 +107,13 @@ internal static class CaveTies
         await PolymorphicRowCleanup.RemoveRowsPointingAtAsync(db, AttachedEntityType.Geofile, [.. layers.Select(g => g.Id)], ct);
         db.RemoveRange(maps);
         db.RemoveRange(layers);
+
+        var gone = new List<StoredFile>();
+        foreach (var layer in layers)
+        {
+            gone.AddRange(await LayerRemoval.RemoveFileAsync(db, layer, ct));
+        }
+
+        return gone;
     }
 }

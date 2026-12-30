@@ -684,7 +684,7 @@ public sealed class DocumentWriteService(
     /// that the database's set-null on the file's removal is done by the change tracker instead,
     /// and each pin that is cleared is in the history.
     /// </summary>
-    private async Task TrackPinsOnAsync(IReadOnlyCollection<Guid> fileIds, CancellationToken ct)
+    private static async Task TrackPinsOnAsync(SilexGisDbContext db, IReadOnlyCollection<Guid> fileIds, CancellationToken ct)
     {
         await db.DocumentComments.Where(c => c.AnchorFileId != null && fileIds.Contains(c.AnchorFileId.Value)).LoadAsync(ct);
         await db.ResLinkMembers.Where(m => m.AnchorFileId != null && fileIds.Contains(m.AnchorFileId.Value)).LoadAsync(ct);
@@ -881,7 +881,7 @@ public sealed class DocumentWriteService(
         // the statement outright rather than report anything useful.
         var files = await db.StoredFiles.Where(f => f.DocumentVersionId == versionId).ToListAsync(ct);
         var fileIds = files.Select(f => f.Id).ToList();
-        if (await AnythingPointsAtAsync(fileIds, ct))
+        if (await AnythingPointsAtAsync(db, fileIds, ct))
         {
             throw new DocumentWriteException(
                 VersionInUseCode,
@@ -890,7 +890,7 @@ public sealed class DocumentWriteService(
 
         // Removed through the change tracker rather than left to the cascade: a deleted file
         // is a forensic event the timeline keeps, and a database cascade writes no audit row.
-        await TrackPinsOnAsync(fileIds, ct);
+        await TrackPinsOnAsync(db, fileIds, ct);
         db.StoredFiles.RemoveRange(files);
         db.DocumentVersions.Remove(version);
         await db.SaveChangesAsync(ct);
@@ -913,7 +913,12 @@ public sealed class DocumentWriteService(
     /// through its uploader, the same "it belongs to that other thing now, leave it alone"
     /// answer the avatar path already gives for a single file.
     /// </remarks>
-    public async Task<IReadOnlyList<StoredFile>> DeleteDocumentOfFileAsync(Guid fileId, CancellationToken ct = default)
+    public Task<IReadOnlyList<StoredFile>> DeleteDocumentOfFileAsync(Guid fileId, CancellationToken ct = default) =>
+        DeleteDocumentOfFileAsync(db, fileId, ct);
+
+    /// <summary>The same, for a removal that has no writer at hand: the purge of a cave.</summary>
+    internal static async Task<IReadOnlyList<StoredFile>> DeleteDocumentOfFileAsync(
+        SilexGisDbContext db, Guid fileId, CancellationToken ct)
     {
         var documentId = await db.StoredFiles.AsNoTracking()
             .Where(f => f.Id == fileId)
@@ -931,7 +936,7 @@ public sealed class DocumentWriteService(
         var files = await db.StoredFiles.Where(f => versionIds.Contains(f.DocumentVersionId)).ToListAsync(ct);
 
         var siblingIds = files.Where(f => f.Id != fileId).Select(f => f.Id).ToList();
-        if (await AnythingPointsAtAsync(siblingIds, ct))
+        if (await AnythingPointsAtAsync(db, siblingIds, ct))
         {
             return [];
         }
@@ -950,7 +955,7 @@ public sealed class DocumentWriteService(
         // The remarks on the document go with it by cascade; loaded, so the cascade is the change
         // tracker's and each remark leaves its row on the document's trail.
         await db.DocumentComments.Where(c => c.DocumentId == documentId).LoadAsync(ct);
-        await TrackPinsOnAsync(files.Select(f => f.Id).ToList(), ct);
+        await TrackPinsOnAsync(db, files.Select(f => f.Id).ToList(), ct);
 
         db.StoredFiles.RemoveRange(files);
         db.DocumentVersions.RemoveRange(versions);
@@ -972,7 +977,8 @@ public sealed class DocumentWriteService(
     /// an upload's run read or made, matched by later runs — so its file is in use while the
     /// artefact row stands, whether or not a model still names it.
     /// </summary>
-    private async Task<bool> AnythingPointsAtAsync(IReadOnlyCollection<Guid> fileIds, CancellationToken ct)
+    private static async Task<bool> AnythingPointsAtAsync(
+        SilexGisDbContext db, IReadOnlyCollection<Guid> fileIds, CancellationToken ct)
     {
         if (fileIds.Count == 0)
         {

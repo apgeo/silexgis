@@ -128,18 +128,10 @@ public sealed class TestDataRemoval(IServiceScopeFactory scopes, TimeProvider cl
 
             // The bytes go once nothing names them any more; a file that cannot be deleted now is
             // logged and left on disk rather than failing a removal whose rows have gone.
-            var store = scope.ServiceProvider.GetRequiredService<IFileStore>();
-            foreach (var path in storedGone.Concat(geodata.Files).Select(f => f.StoragePath).Concat(geodata.Paths))
-            {
-                try
-                {
-                    await store.DeleteAsync(path, ct);
-                }
-                catch (IOException e)
-                {
-                    logger.LogWarning(e, "A removed test-data file could not be deleted from the store");
-                }
-            }
+            await DropBytesAsync(
+                scope.ServiceProvider.GetRequiredService<IFileStore>(),
+                storedGone.Concat(geodata.Files).Select(f => f.StoragePath).Concat(geodata.Paths),
+                ct);
 
             // A removed terrain build's tiles go from the workspace the build wrote them to.
             if (geodata.TerrainBuilds.Count > 0 && scope.ServiceProvider.GetService<Terrain.TerrainWorkspace>() is { } workspace)
@@ -166,6 +158,7 @@ public sealed class TestDataRemoval(IServiceScopeFactory scopes, TimeProvider cl
             changes.Begin(ChangeSource.Generated);
             var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
             var writer = scope.ServiceProvider.GetRequiredService<FeatureWriteService>();
+            var gone = new List<StoredFile>();
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             // Asked again inside the transaction, so a use made while the removal ran still counts.
             var inUse = await InUseAsync(db, chunk, ct);
@@ -197,12 +190,13 @@ public sealed class TestDataRemoval(IServiceScopeFactory scopes, TimeProvider cl
                     continue;
                 }
 
-                await writer.PurgeAsync(id, ct);
+                gone.AddRange(await writer.PurgeAsync(id, ct));
                 await db.SaveChangesAsync(ct);
                 removed++;
             }
 
             await transaction.CommitAsync(ct);
+            await DropBytesAsync(scope.ServiceProvider.GetRequiredService<IFileStore>(), gone.Select(f => f.StoragePath), ct);
         }
 
         int keptVocabulary;
@@ -277,6 +271,21 @@ public sealed class TestDataRemoval(IServiceScopeFactory scopes, TimeProvider cl
     /// would leave it to fail at whatever it wrote next, with its job still with the program that
     /// tiles it.
     /// </summary>
+    private async Task DropBytesAsync(IFileStore store, IEnumerable<string> paths, CancellationToken ct)
+    {
+        foreach (var path in paths)
+        {
+            try
+            {
+                await store.DeleteAsync(path, ct);
+            }
+            catch (IOException e)
+            {
+                logger.LogWarning(e, "A removed test-data file could not be deleted from the store");
+            }
+        }
+    }
+
     private async Task StopScansAsync(List<Guid> uploads, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();

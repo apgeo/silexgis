@@ -80,7 +80,7 @@ public static class TestDataGeodataRemoval
             var centrelines = await db.Centerlines.IgnoreQueryFilters().Where(c => c.SurveyModelId != null && models.Contains(c.SurveyModelId.Value)).Select(c => c.Id).ToListAsync(ct);
             foreach (var id in centrelines)
             {
-                await writer.PurgeAsync(id, ct);
+                files.AddRange(await writer.PurgeAsync(id, ct));
                 await db.SaveChangesAsync(ct);
             }
 

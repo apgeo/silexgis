@@ -106,7 +106,6 @@ public static class MeWithheldLayerEndpoints
         Guid id,
         SilexGisDbContext db,
         FeatureProtection protection,
-        DocumentWriteService documents,
         IFileStore fileStore,
         IAccessService access,
         IAccessContextAccessor accessAccessor,
@@ -133,7 +132,7 @@ public static class MeWithheldLayerEndpoints
 
         if (geofile is not null)
         {
-            await LayerRemoval.RemoveGeofileAsync(db, documents, fileStore, geofile, ct);
+            await LayerRemoval.RemoveGeofileAsync(db, fileStore, geofile, ct);
         }
         else
         {

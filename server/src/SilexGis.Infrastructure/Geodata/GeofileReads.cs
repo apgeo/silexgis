@@ -201,19 +201,29 @@ public static class GeofileReads
     }
 
     /// <summary>
-    /// The documents the withheld layers' files are kept in, except the caller's own: a layer's document
-    /// is private to its owner, but whoever reads every document — an editor does — would otherwise take
-    /// from there the outline the layer withholds, and so would everybody its owner opened it to.
+    /// The documents the withheld layers' files are kept in: a layer's document is private to its owner,
+    /// but whoever reads every document — an editor does — would otherwise take from there the outline
+    /// the layer withholds, and so would everybody its owner opened it to.
     /// </summary>
-    /// <remarks>The owner keeps their own file, as somebody who uploaded one does.</remarks>
-    internal static async Task<HashSet<Guid>> WithheldDocumentIdsAsync(
+    /// <remarks>
+    /// <para>
+    /// Of a layer somebody uploaded, the owner keeps their own file, as somebody who uploaded one does. Of a
+    /// layer a linked repository writes, nobody does: the document belongs to whoever published first, and
+    /// everybody who published since, over whichever caves, has added a file to it.
+    /// </para>
+    /// <para>
+    /// A document kept after its layer was removed (<see cref="Document.LayerCaves"/>) is judged as the
+    /// layer was; that a repository wrote it is read off <see cref="Document.BuildCaves"/>, which the removal fills.
+    /// </para>
+    /// </remarks>
+    internal static async Task<LayerDocuments> WithheldDocumentsAsync(
         SilexGisDbContext db, FeatureProtection protection, AccessContext caller, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(caller);
         if (caller.IsFullAdmin)
         {
-            return [];
+            return LayerDocuments.None;
         }
 
         var held = await (
@@ -222,16 +232,33 @@ public static class GeofileReads
                 join file in db.StoredFiles.AsNoTracking().IgnoreQueryFilters() on geofile.FileId equals file.Id
                 join version in db.DocumentVersions.AsNoTracking().IgnoreQueryFilters() on file.DocumentVersionId equals version.Id
                 join document in db.Documents.AsNoTracking().IgnoreQueryFilters() on version.DocumentId equals document.Id
-                where document.OwnerUserId != caller.UserId
-                select new { Layer = new LayerCaves(geofile.Id, geofile.CaveFeatureId, geofile.BuildCaves), DocumentId = document.Id })
+                select new
+                {
+                    Layer = new LayerCaves(geofile.Id, geofile.CaveFeatureId, geofile.BuildCaves),
+                    DocumentId = document.Id,
+                    document.OwnerUserId,
+                    Published = geofile.BuildCaves != null || db.PipelineSlots.Any(s => s.GeofileId == geofile.Id),
+                })
             .ToListAsync(ct);
+        held.AddRange(await db.Documents.AsNoTracking().IgnoreQueryFilters()
+            .Where(d => d.LayerCaves != null)
+            .Select(d => new
+            {
+                Layer = new LayerCaves(d.Id, null, d.LayerCaves),
+                DocumentId = d.Id,
+                d.OwnerUserId,
+                Published = d.BuildCaves != null,
+            })
+            .ToListAsync(ct));
+        held.RemoveAll(h => !h.Published && h.OwnerUserId == caller.UserId);
         if (held.Count == 0)
         {
-            return [];
+            return LayerDocuments.None;
         }
 
         var (_, open) = await JudgeAsync(db, protection, caller, [.. held.Select(h => h.Layer)], ct);
-        return [.. held.Where(h => !open.Contains(h.Layer.Id)).Select(h => h.DocumentId)];
+        var withheld = held.Where(h => !open.Contains(h.Layer.Id)).ToLookup(h => h.Published, h => h.DocumentId);
+        return new LayerDocuments(withheld[false].ToHashSet(), withheld[true].ToHashSet());
     }
 
     /// <summary>

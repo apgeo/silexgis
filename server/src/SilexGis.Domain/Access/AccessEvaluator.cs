@@ -107,6 +107,15 @@ public static class AccessEvaluator
     private static AccessDecision? DecideByLevels(
         AccessContext ctx, AccessDomain domain, AccessAction action, AccessTargetFacts? target)
     {
+        // The file of a layer a repository writes, for a caller who is not shown the layer: refused ahead of
+        // every rule, one written on the document too. No rule decided it, so there is none to name.
+        if (domain == AccessDomain.Documents
+            && target?.ObjectId is { } published
+            && ctx.DocumentsWithheldWithLayer.Published.Contains(published))
+        {
+            return new AccessDecision(false, AccessDecisionSource.Entries, AccessLevel.Object, []);
+        }
+
         // What Read is refused on by an entry is refused whole, by the same entries at the same
         // level (the rule and its reasons are in the summary above). A question about a domain
         // rather than a row has nothing to withhold and is decided by its own entries alone.
@@ -156,11 +165,11 @@ public static class AccessEvaluator
             (collectionLevel ??= []).AddRange(CaveDenyReach.Deciding(ctx, action));
         }
 
-        // So is the file of a layer the caller is not shown, at the same level: no rule decided it, but
-        // the caves the layer draws, so there is no entry to name.
+        // So is the file of an uploaded layer the caller is not shown, at the same level: no rule decided
+        // it, but the cave the layer is tied to, so there is no entry to name.
         if (domain == AccessDomain.Documents
             && target?.ObjectId is { } layerDocumentId
-            && ctx.DocumentsWithheldWithLayer.Contains(layerDocumentId))
+            && ctx.DocumentsWithheldWithLayer.Uploaded.Contains(layerDocumentId))
         {
             return new AccessDecision(false, AccessDecisionSource.Entries, AccessLevel.Collection, []);
         }

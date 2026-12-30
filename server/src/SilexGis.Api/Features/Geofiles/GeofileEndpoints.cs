@@ -548,7 +548,6 @@ public static class GeofileEndpoints
         Guid id,
         SilexGisDbContext db,
         FeatureProtection protection,
-        DocumentWriteService documents,
         IFileStore fileStore,
         IAccessService access,
         IAccessContextAccessor accessAccessor,
@@ -568,7 +567,7 @@ public static class GeofileEndpoints
                 : ApiProblems.NotFound("geofile.not_found");
         }
 
-        await LayerRemoval.RemoveGeofileAsync(db, documents, fileStore, geofile, ct);
+        await LayerRemoval.RemoveGeofileAsync(db, fileStore, geofile, ct);
         return TypedResults.NoContent();
     }
 

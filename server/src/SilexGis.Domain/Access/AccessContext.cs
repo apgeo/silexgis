@@ -15,12 +15,12 @@ public sealed class AccessContext(
     IReadOnlyList<Guid> cavingGroupIds,
     IReadOnlyList<AccessEntrySnapshot> entries,
     Func<IReadOnlyDictionary<Guid, AccessAction>>? documentsWithheldByCaveDeny = null,
-    Func<IReadOnlySet<Guid>>? documentsWithheldWithLayer = null)
+    Func<LayerDocuments>? documentsWithheldWithLayer = null)
 {
     private readonly Lazy<IReadOnlyDictionary<Guid, AccessAction>>? withheldDocuments =
         documentsWithheldByCaveDeny is null ? null : new(documentsWithheldByCaveDeny);
 
-    private readonly Lazy<IReadOnlySet<Guid>>? withheldLayerDocuments =
+    private readonly Lazy<LayerDocuments>? withheldLayerDocuments =
         documentsWithheldWithLayer is null ? null : new(documentsWithheldWithLayer);
 
     private readonly ConcurrentDictionary<(AccessDomain Domain, AccessAction Action), AccessFilterSet> filterSets = new();
@@ -59,12 +59,10 @@ public sealed class AccessContext(
 
     /// <summary>
     /// The documents that hold the file of a vector layer the caller is not shown because of the caves it
-    /// draws, the caller's own left out: withheld for every action, as the layer is. Resolved like the
-    /// documents a cave deny withholds — by whoever builds the context, once, at the first question
-    /// about a document.
+    /// draws: withheld for every action, as the layer is. Resolved like the documents a cave deny
+    /// withholds — by whoever builds the context, once, at the first question about a document.
     /// </summary>
-    public IReadOnlySet<Guid> DocumentsWithheldWithLayer =>
-        withheldLayerDocuments?.Value ?? System.Collections.Frozen.FrozenSet<Guid>.Empty;
+    public LayerDocuments DocumentsWithheldWithLayer => withheldLayerDocuments?.Value ?? LayerDocuments.None;
 
     /// <summary>The flattened (domain, action) slice for the filter twins, cached per
     /// context. <paramref name="action"/> must be a single flag.</summary>
@@ -79,19 +77,41 @@ public sealed class AccessContext(
             }
 
             return key.Domain == AccessDomain.Documents
-                && (DocumentsWithheldByCaveDeny.Count > 0 || DocumentsWithheldWithLayer.Count > 0)
+                && (DocumentsWithheldByCaveDeny.Count > 0 || !DocumentsWithheldWithLayer.IsEmpty)
                 ? set with
                 {
+                    // No rule written on such a document opens it, so both filter twins are given none:
+                    // the withheld band below then refuses it, whatever else would have admitted it.
+                    AllowObjectIds = [.. set.AllowObjectIds.Where(id => !DocumentsWithheldWithLayer.Published.Contains(id))],
                     WithheldObjectIds =
                     [
                         .. DocumentsWithheldByCaveDeny
                             .Where(d => (d.Value & key.Action) != 0)
                             .Select(d => d.Key)
-                            .Union(DocumentsWithheldWithLayer),
+                            .Union(DocumentsWithheldWithLayer.Uploaded)
+                            .Union(DocumentsWithheldWithLayer.Published),
                     ],
                 }
                 : set;
         });
+}
+
+/// <summary>The documents a caller is refused with the vector layers they are the files of.</summary>
+/// <param name="Uploaded">
+/// Of layers somebody uploaded and tied to a cave, the caller's own left out: a rule written on the
+/// document still decides it, as its owner's wish about their own file.
+/// </param>
+/// <param name="Published">
+/// Of layers a linked repository writes, whoever owns them: the owner is only whoever published first,
+/// and later publications, by other people and over other caves, add their files to the same document. So
+/// nothing opens one, neither owning it nor a rule written on it.
+/// </param>
+public sealed record LayerDocuments(IReadOnlySet<Guid> Uploaded, IReadOnlySet<Guid> Published)
+{
+    public static readonly LayerDocuments None = new(
+        System.Collections.Frozen.FrozenSet<Guid>.Empty, System.Collections.Frozen.FrozenSet<Guid>.Empty);
+
+    public bool IsEmpty => Uploaded.Count == 0 && Published.Count == 0;
 }
 
 /// <summary>Resolves the current request's <see cref="AccessContext"/> (null when

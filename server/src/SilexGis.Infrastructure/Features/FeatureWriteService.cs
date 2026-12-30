@@ -748,7 +748,8 @@ public sealed class FeatureWriteService(
     /// shares, feature attachments/taggings and cave satellites. Saves once, for the access
     /// rules, before the delete statement, so the caller holds the transaction.
     /// </summary>
-    public async Task PurgeAsync(Guid featureId, CancellationToken ct = default)
+    /// <returns>The stored files that went with it, whose bytes the caller drops once it has committed.</returns>
+    public async Task<IReadOnlyList<StoredFile>> PurgeAsync(Guid featureId, CancellationToken ct = default)
     {
         var subtree = await SubtreeIdsAsync(featureId, ct);
 
@@ -761,7 +762,7 @@ public sealed class FeatureWriteService(
         // a plain column the purge leaves in place: what a repository wrote for these caves goes with
         // them, and anything else tied to them stays tied to a cave that no longer exists — shown to
         // full administrators alone — rather than untied and shown whole to its audience.
-        await Geodata.CaveTies.RemoveWrittenForAsync(db, subtree, ct);
+        var gone = await Geodata.CaveTies.RemoveWrittenForAsync(db, subtree, ct);
         await db.SaveChangesAsync(ct);
 
         var purged = await db.Features.IgnoreQueryFilters()
@@ -793,6 +794,7 @@ public sealed class FeatureWriteService(
                     ["Purged"] = new() { ["old"] = null, ["new"] = true },
                 }),
         }));
+        return gone;
     }
 
     // ---------- derived-state recomputation (the verifier re-checks all of this) ----------

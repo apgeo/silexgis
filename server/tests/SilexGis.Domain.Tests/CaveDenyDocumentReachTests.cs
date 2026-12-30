@@ -211,4 +211,39 @@ public class CaveDenyDocumentReachTests
         write.WithheldByRead.ShouldBe(read);
         read.WithheldByRead.ShouldBeNull();
     }
+
+    /// <summary>
+    /// The file of an uploaded layer is refused below a rule written on the document; the file of a layer a
+    /// repository writes is refused whatever is written on it and whoever owns it.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_file_of_a_layer_not_shown_is_refused_and_a_repository_s_past_every_rule(bool published)
+    {
+        AccessContext With(bool fullAdmin, params AccessEntrySnapshot[] entries) => new(
+            CallerId, fullAdmin, [], entries,
+            documentsWithheldWithLayer: () => published
+                ? new LayerDocuments(new HashSet<Guid>(), new HashSet<Guid> { DocumentId })
+                : new LayerDocuments(new HashSet<Guid> { DocumentId }, new HashSet<Guid>()));
+        AccessTargetFacts theirs = Document with { OwnerUserId = CallerId };
+
+        foreach (var action in new[] { AccessAction.Read, AccessAction.Write, AccessAction.Delete })
+        {
+            var refused = AccessEvaluator.Decide(With(false, AllDocuments(AccessEffect.Allow)), AccessDomain.Documents, action, theirs);
+            refused.Allowed.ShouldBeFalse(action.ToString());
+            refused.DecidingEntries.ShouldBeEmpty();
+        }
+
+        var written = With(false, OnDocument(AccessEffect.Allow));
+        AccessEvaluator.Decide(written, AccessDomain.Documents, AccessAction.Read, theirs).Allowed.ShouldBe(!published);
+        AccessEvaluator.DecideByEntries(written, AccessDomain.Documents, AccessAction.Read, theirs).Allowed.ShouldBe(!published);
+        AccessEvaluator.Decide(With(true), AccessDomain.Documents, AccessAction.Read, theirs).Allowed.ShouldBeTrue();
+
+        // The filters are given the same answer: no rule on the document is left to admit it.
+        var set = written.For(AccessDomain.Documents, AccessAction.Read);
+        set.WithheldObjectIds.ShouldBe([DocumentId]);
+        set.AllowObjectIds.ShouldBe(published ? [] : [DocumentId]);
+        written.For(AccessDomain.TripLogs, AccessAction.Read).WithheldObjectIds.ShouldBeEmpty();
+    }
 }

@@ -147,7 +147,7 @@ public static class AccessContextResolver
                 : () => CaveDeniedDocuments.Resolve(db, snapshots),
             isFullAdmin
                 ? null
-                : () => GeofileReads.WithheldDocumentIdsAsync(
+                : () => GeofileReads.WithheldDocumentsAsync(
                     db, new FeatureProtection(db, new AccessService(db)), context!, CancellationToken.None).GetAwaiter().GetResult());
         return context;
     }

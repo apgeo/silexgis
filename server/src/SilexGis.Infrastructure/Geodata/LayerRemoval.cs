@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using Microsoft.EntityFrameworkCore;
 using SilexGis.Domain;
 using SilexGis.Domain.Entities;
 using SilexGis.Infrastructure.Documents;
@@ -24,16 +25,15 @@ public static class LayerRemoval
     /// goes — an imported file has no life of its own once the layer it produced is gone.
     /// </remarks>
     public static async Task RemoveGeofileAsync(
-        SilexGisDbContext db, DocumentWriteService documents, IFileStore fileStore, Geofile geofile, CancellationToken ct)
+        SilexGisDbContext db, IFileStore fileStore, Geofile geofile, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(db);
-        ArgumentNullException.ThrowIfNull(documents);
         ArgumentNullException.ThrowIfNull(fileStore);
         ArgumentNullException.ThrowIfNull(geofile);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await PolymorphicRowCleanup.RemoveRowsPointingAtAsync(db, AttachedEntityType.Geofile, [geofile.Id], ct);
         db.Remove(geofile);
-        var removed = await documents.DeleteDocumentOfFileAsync(geofile.FileId, ct);
+        var removed = await RemoveFileAsync(db, geofile, ct);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
 
@@ -41,6 +41,42 @@ public static class LayerRemoval
         {
             await fileStore.DeleteAsync(storedFile.StoragePath, CancellationToken.None);
         }
+    }
+
+    /// <summary>
+    /// Removes the document a layer that is being removed was read from, and answers the stored files whose
+    /// bytes go once the caller has saved and committed. A document kept because something else uses another
+    /// revision of it goes on being withheld as the layer was: every revision draws the layer's caves, and
+    /// with the layer gone nothing else would say so. Tracked, not saved; asked before the layer's slots go.
+    /// </summary>
+    internal static async Task<IReadOnlyList<StoredFile>> RemoveFileAsync(SilexGisDbContext db, Geofile geofile, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(geofile);
+        var removed = await DocumentWriteService.DeleteDocumentOfFileAsync(db, geofile.FileId, ct);
+        if (removed.Count > 0)
+        {
+            return removed;
+        }
+
+        var caves = (await GeofileReads.CavesOfAsync(db, [geofile.Id], ct)).GetValueOrDefault(geofile.Id) ?? [];
+        var documentId = await db.StoredFiles.AsNoTracking()
+            .Where(f => f.Id == geofile.FileId)
+            .Join(db.DocumentVersions.AsNoTracking(), f => f.DocumentVersionId, v => v.Id, (f, v) => v.DocumentId)
+            .FirstOrDefaultAsync(ct);
+        if (caves.Count == 0
+            || await db.Documents.IgnoreQueryFilters().FirstOrDefaultAsync(d => d.Id == documentId, ct) is not { } kept)
+        {
+            return [];
+        }
+
+        kept.LayerCaves = [.. caves.Union(kept.LayerCaves ?? [])];
+        if (geofile.BuildCaves is not null || await db.PipelineSlots.AsNoTracking().AnyAsync(s => s.GeofileId == geofile.Id, ct))
+        {
+            kept.BuildCaves = [.. caves.Union(kept.BuildCaves ?? [])];
+        }
+
+        return [];
     }
 
     /// <summary>Deletes a map with what points at it by kind and id, in one transaction.</summary>
