@@ -3,7 +3,7 @@ import { expect, type BrowserContext, type Page } from '@playwright/test';
 import { writeCogFixture } from '../src/scene3d/cogFixture.ts';
 import { toMercator } from '../src/scene3d/renderedTiles3d.ts';
 import { test } from './consoleGuard.ts';
-import { entranceToPick, login, openScene3dAt, scene3dSurface } from './helpers.ts';
+import { entranceToPick, login, openScene3dAt, openSection, scene3dSurface } from './helpers.ts';
 import { tintedPng } from './png.ts';
 
 // A flyby that changes how the scene looks, in the real scene. The unit tests put a flyby's look on
@@ -186,7 +186,7 @@ test('a flyby crosses into another background and colours the caves, scrubs back
 
   // Two ready-made sets: the backgrounds cross every two seconds, ending on the GeoTIFF; the caves
   // take one colour from the circle on.
-  await page.getByText('Ready-made changes').click();
+  await openSection(page, 'Ready-made changes');
   await pickFrom(page, 'flyby-recipe-cycle-backgrounds', ['OpenStreetMap', GEOTIFF_NAME], true);
   await page.getByTestId('flyby-recipe-cycle-seconds').fill('2');
   await page.getByTestId('flyby-recipe-cycle-seconds').blur();
