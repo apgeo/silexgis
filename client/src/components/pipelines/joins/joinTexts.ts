@@ -64,7 +64,7 @@ export const isRepositoryChanged = (error: unknown): boolean =>
 
 export const REPOSITORY_CHANGED_CODE = 'pipeline_join.repository_changed';
 
-/** The reading ended with the application twice in a row: the server does not read this join any more. */
+/** The reading ended with the application twice in a row: the server does not read this join again as it is. */
 export const GIVEN_UP_CODE = 'join.interrupted_twice';
 
 /**

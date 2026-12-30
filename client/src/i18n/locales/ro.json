@@ -10920,7 +10920,7 @@
       "name_too_long": "Calea unui fișier are peste 1024 de litere sau numele întreg al unei stații are peste 300.",
       "reader_busy": "Încă se citește altă topografie. Încearcă din nou peste câteva minute.",
       "interrupted": "SilexGIS s-a oprit în timp ce citea această topografie. Poate fi o repornire obișnuită. Citirea nu pornește din nou singură: apasă „Pregătește din nou”.",
-      "interrupted_twice": "SilexGIS s-a oprit de două ori la rând în timp ce citea această topografie, așa că nu o mai citește. Șterge această racordare și cere cuiva să verifice topografia.",
+      "interrupted_twice": "SilexGIS s-a oprit de două ori la rând în timp ce citea această topografie, așa că nu o mai citește decât dacă alegi altceva. Dacă aici nu e nimic de ales, șterge această racordare și cere cuiva să verifice topografia.",
       "unexpected": "Ceva nu a mers în SilexGIS. Încearcă din nou; dacă se repetă, spune-i celui care se ocupă de instalare."
     },
     "remarks": {
