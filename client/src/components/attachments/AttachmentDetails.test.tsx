@@ -124,6 +124,23 @@ describe('AttachmentDetails', () => {
     expect(screen.queryByDisplayValue('Main entrance')).not.toBeInTheDocument();
   });
 
+  it('shows a stored date that arrives after the popover was opened, and does not offer to store the old one', async () => {
+    const view = (documentDate: string | null) => (
+      <App>
+        <AttachmentDetails attachment={{ ...attachment, file: { ...attachment.file, documentDate } }} />
+      </App>
+    );
+    // Reopened just after a save, before the attachment has been read again.
+    const { rerender } = render(view(null));
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    await screen.findByDisplayValue('Main entrance');
+    expect(screen.queryByDisplayValue('2019-08-01')).not.toBeInTheDocument();
+
+    rerender(view('2019-08-01'));
+    expect(await screen.findByDisplayValue('2019-08-01')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+
   it('refills from the stored values when reopened after closing without saving', async () => {
     open();
     fireEvent.change(await screen.findByDisplayValue('Main entrance'), { target: { value: 'Winter view' } });
