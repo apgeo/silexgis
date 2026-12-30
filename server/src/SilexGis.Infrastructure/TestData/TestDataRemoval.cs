@@ -265,12 +265,7 @@ public sealed class TestDataRemoval(IServiceScopeFactory scopes, TimeProvider cl
             runId, removed, keptInUse, kept);
     }
 
-    /// <summary>
-    /// Asks the run's scans that are queued or being processed to stop, and waits until they have. A
-    /// scan is carried out by a worker of its own, beside this removal: its rows taken from under it
-    /// would leave it to fail at whatever it wrote next, with its job still with the program that
-    /// tiles it.
-    /// </summary>
+    /// <summary>Deletes the bytes of removed files from the store; one that cannot be deleted is reported and left.</summary>
     private async Task DropBytesAsync(IFileStore store, IEnumerable<string> paths, CancellationToken ct)
     {
         foreach (var path in paths)
@@ -286,6 +281,12 @@ public sealed class TestDataRemoval(IServiceScopeFactory scopes, TimeProvider cl
         }
     }
 
+    /// <summary>
+    /// Asks the run's scans that are queued or being processed to stop, and waits until they have. A
+    /// scan is carried out by a worker of its own, beside this removal: its rows taken from under it
+    /// would leave it to fail at whatever it wrote next, with its job still with the program that
+    /// tiles it.
+    /// </summary>
     private async Task StopScansAsync(List<Guid> uploads, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
