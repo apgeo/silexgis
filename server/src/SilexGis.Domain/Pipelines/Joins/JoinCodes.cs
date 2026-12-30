@@ -77,6 +77,7 @@ public static class JoinCodes
     public const string MapCircle = "join.map_circle";
     public const string Encoding = "join.encoding";
     public const string OutsideReference = "join.outside_reference";
+    public const string PictureName = "join.picture_name";
     public const string ChangesTooLarge = "join.changes_too_large";
     public const string RequestIncomplete = "join.request_incomplete";
 
@@ -124,6 +125,7 @@ public static class JoinCodes
         [MapCircle] = JoinFindingLevel.Stops,
         [Encoding] = JoinFindingLevel.Stops,
         [OutsideReference] = JoinFindingLevel.Stops,
+        [PictureName] = JoinFindingLevel.Stops,
         [ChangesTooLarge] = JoinFindingLevel.Stops,
         [NameTooLong] = JoinFindingLevel.Stops,
         [RequestIncomplete] = JoinFindingLevel.Stops,

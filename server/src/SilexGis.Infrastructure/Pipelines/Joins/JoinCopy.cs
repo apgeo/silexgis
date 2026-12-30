@@ -146,7 +146,7 @@ internal static class JoinCopy
     /// The first file of the survey, itself or a drawing it brings in, with a live line that would read a
     /// file it did not bring, or that ends in the middle of a line, with which the compiler would go on in
     /// the project's file; null when there is none. A drawing the survey names and does not have is not
-    /// such a file.
+    /// such a file. Where it is a picture's name that cannot be accepted, the finding is about the picture.
     /// </summary>
     /// <param name="text">The survey's own file as it would go into the project.</param>
     /// <param name="drawings">Whether its drawings are to go there too; those that stay behind may name what they like.</param>
@@ -154,10 +154,15 @@ internal static class JoinCopy
     {
         ArgumentNullException.ThrowIfNull(survey);
         var files = survey.Tree.Paths;
-        var file = TherionCompileCopy.UnsafeReferences(survey.Entry, text, [.. files, .. missingSketches]).Count > 0
-            ? survey.Entry
-            : survey.Drawings.FirstOrDefault(d => drawings && TherionCompileCopy.UnsafeReferences(d, TextOf(d), files).Count > 0);
-        return file is null ? null : JoinFindings.Of(JoinCodes.OutsideReference, file: file);
+        var first = TherionCompileCopy.UnsafeReferences(survey.Entry, text, [.. files, .. missingSketches])
+            .Concat((drawings ? survey.Drawings : []).SelectMany(d => TherionCompileCopy.UnsafeReferences(d, TextOf(d), files)))
+            .FirstOrDefault();
+        return first switch
+        {
+            null => null,
+            { Picture: { } picture } => JoinFindings.Of(JoinCodes.PictureName, file: picture),
+            _ => JoinFindings.Of(JoinCodes.OutsideReference, file: first.File),
+        };
 
         string TextOf(string drawing) => JoinScan.Decode(JoinScan.FullOf(survey.Root, drawing), drawing, survey.Tree.Read(drawing)!).Text;
     }

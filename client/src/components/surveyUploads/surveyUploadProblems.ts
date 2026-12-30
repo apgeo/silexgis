@@ -23,6 +23,7 @@ export const SURVEY_UPLOAD_RUN_ERROR_KEYS: Record<string, string> = {
   'survey_pipeline.unexpected': 'surveyUploads.problems.unexpected',
   'survey_pipeline.source_missing': 'surveyUploads.problems.sourceMissing',
   'survey_pipeline.source_invalid': 'surveyUploads.problems.sourceInvalid',
+  'survey_pipeline.picture_name': 'surveyUploads.problems.pictureName',
   'survey_pipeline.config_refused': 'surveyUploads.problems.configRefused',
   'survey_pipeline.compiler_unavailable': 'surveyUploads.problems.compilerUnavailable',
   'survey_pipeline.compile_failed': 'surveyUploads.problems.compileFailed',

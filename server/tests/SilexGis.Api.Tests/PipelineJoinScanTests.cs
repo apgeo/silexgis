@@ -297,6 +297,9 @@ public sealed class PipelineJoinScanTests : IDisposable
         Count(new Dictionary<string, string> { ["main.th"] = "input a.th\ninput a\ninput a.th2\ninput b.th\n", ["a.th"] = "1 2 3\n", ["a.th2"] = "1 2 3 4\n" }).ShouldBe(12 + 8);
         Count(new Dictionary<string, string> { ["main.th"] = "input a.th\n", ["a.th"] = "input main.th\n" }).ShouldBe(6);
 
+        // Every way a file is brought in counts, and every file a line names.
+        Count(new Dictionary<string, string> { ["main.th"] = "load a.th\nsource a.th a.th\n", ["a.th"] = "1 2 3\n" }).ShouldBe(7 + 12);
+
         var doubled = Enumerable.Range(0, 40).ToDictionary(i => i == 0 ? "main.th" : $"f{i}.th", i => $"input f{i + 1}.th\ninput f{i + 1}.th\n");
         doubled["f40.th"] = "survey last\nendsurvey\n";
         Count(doubled).ShouldBeGreaterThan(1e12);

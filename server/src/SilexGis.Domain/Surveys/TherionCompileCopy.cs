@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -18,7 +19,8 @@ public sealed record TherionCompileText(string Text, IReadOnlyList<string> Sketc
 /// upload's own. Names the uploaded file, the line and the command, never the path it gave: the
 /// path is the uploader's text, and a crafted one is exactly what a status message must not repeat.
 /// </summary>
-public sealed record TherionUnsafeReference(string File, int Line, string Command);
+/// <param name="Picture">The uploaded file that is named as a picture and has a name no picture may have; null for any other reason.</param>
+public sealed record TherionUnsafeReference(string File, int Line, string Command, string? Picture = null);
 
 /// <summary>
 /// The rules for turning an uploaded Therion survey into the copy the compiler reads.
@@ -41,6 +43,13 @@ public sealed record TherionUnsafeReference(string File, int Line, string Comman
 /// bare name. A sandbox stands behind this; this is the line in front of it.
 /// </para>
 /// <para>
+/// A picture's name goes further than the compiler: it is written into the command line of the program
+/// that measures the picture, and into the typesetter's own text, without anything in it being marked
+/// as a name. It is the only name of an uploaded file that leaves the compiler, so of a picture the
+/// name is held to letters, digits and a few harmless signs, while a survey or a drawing may be called
+/// whatever its owner likes.
+/// </para>
+/// <para>
 /// The Romanian letters with a comma below are printed by the compiler's default fonts as plain
 /// letters, so the copy uses the cedilla forms, which those fonts do carry.
 /// </para>
@@ -48,11 +57,19 @@ public sealed record TherionUnsafeReference(string File, int Line, string Comman
 public static class TherionCompileCopy
 {
     /// <summary>
-    /// The commands with which a Therion file reads another file: the four that read survey data,
+    /// The commands with which a Therion file reads another file: the five that read survey data,
     /// and a surface's <c>bitmap</c>, which opens an image to texture the surface with and carries
     /// it into the compiled model.
     /// </summary>
-    public static readonly IReadOnlyList<string> ReadingCommands = ["input", "source", "import", "load", "include", "bitmap"];
+    public static readonly IReadOnlyList<string> ReadingCommands = ["input", "source", "import", "load", "include", BitmapCommand];
+
+    /// <summary>The endings of the pictures the compiler draws, lower-case.</summary>
+    private static readonly HashSet<string> PictureEndings =
+        new(StringComparer.OrdinalIgnoreCase) { ".jpg", ".jpeg", ".png", ".gif", ".tif", ".tiff", ".bmp", ".pbm", ".pgm", ".ppm", ".pnm" };
+
+    private const string BitmapCommand = "bitmap";
+
+    private const string SketchOption = "-sketch";
 
     /// <summary>
     /// The command that opens a block of typesetting code (TeX or MetaPost) in a layout. That code
@@ -205,12 +222,19 @@ public static class TherionCompileCopy
         yield return (start, text.Length - start);
     }
 
-    /// <summary>The names the file's lines give to <c>input</c> and <c>source</c>, as the compiler reads them, in their order.</summary>
+    /// <summary>
+    /// The names of the survey files the file's lines bring in, in their order: with <c>input</c>, and with
+    /// <c>source</c> and <c>load</c>, which can name several.
+    /// </summary>
     public static IEnumerable<string> FilesNamed(string text) =>
         TherionStatements.Read(TherionStatements.LinesOf(text))
             .Select(s => TherionStatements.Words(s.Text))
-            .Where(w => w.Count > 1 && w[0].ToLowerInvariant() is "input" or "source")
-            .Select(w => w[1]);
+            .SelectMany(w => w.Count < 2 ? [] : w[0].ToLowerInvariant() switch
+            {
+                "input" => w.Skip(1).Take(1),
+                "source" or "load" => w.Skip(1),
+                _ => [],
+            });
 
     /// <summary>
     /// The live lines of <paramref name="text"/> that the compiler does not read as lines of their own.
@@ -346,8 +370,10 @@ public static class TherionCompileCopy
     /// The live lines of the uploaded file <paramref name="fileName"/> that would read a file other
     /// than one of <paramref name="uploadedFiles"/> (bare names): a reading command, or a scrap's
     /// <c>-sketch</c> image, whose path is rooted, climbs (<c>..</c>), has any directory part, or
-    /// names nothing that was uploaded. A name may leave out the <c>.th</c> or <c>.th2</c> it has. A
-    /// file that ends before its last statement does is one of them, with <see cref="UnfinishedLine"/>.
+    /// names nothing that was uploaded. A name may leave out the <c>.th</c> or <c>.th2</c> it has. An
+    /// image has to be a picture by its ending and to have a plain name
+    /// (<see cref="TherionUnsafeReference.Picture"/>). A file that ends before its last statement does
+    /// is one of them, with <see cref="UnfinishedLine"/>.
     /// </summary>
     /// <remarks>
     /// Every statement is read in three ways and each has to pass: as the compiler puts it together and
@@ -381,6 +407,12 @@ public static class TherionCompileCopy
                 continue;
             }
 
+            if (command == BitmapCommand)
+            {
+                Picture(command, 1);
+                continue;
+            }
+
             if (ReadingCommands.Contains(command) && (tokens.Count < 2 || !Names(tokens[1], uploaded)))
             {
                 found.Add(new TherionUnsafeReference(fileName, number, command));
@@ -389,10 +421,22 @@ public static class TherionCompileCopy
 
             for (var t = 1; t < tokens.Count; t++)
             {
-                if (string.Equals(tokens[t], "-sketch", StringComparison.OrdinalIgnoreCase)
-                    && (t + 1 >= tokens.Count || !Names(tokens[t + 1], uploaded)))
+                if (OptionAt(tokens, command, t) is { } option)
                 {
-                    found.Add(new TherionUnsafeReference(fileName, number, "-sketch"));
+                    Picture(option, t + 1);
+                }
+            }
+
+            void Picture(string by, int at)
+            {
+                var name = at < tokens.Count ? tokens[at] : "";
+                if (uploaded.Contains(name) && !IsPlainName(name))
+                {
+                    found.Add(new TherionUnsafeReference(fileName, number, by, name));
+                }
+                else if (!uploaded.Contains(name) || !PictureEndings.Contains(Path.GetExtension(name)))
+                {
+                    found.Add(new TherionUnsafeReference(fileName, number, by));
                 }
             }
         }
@@ -450,6 +494,41 @@ public static class TherionCompileCopy
             }
         }
     }
+
+    /// <summary>
+    /// The option that names a picture, when the word at <paramref name="at"/> is one. The compiler does
+    /// not look at the first letter of an option, a dash by custom, so in the commands that have such an
+    /// option (and in <c>revise</c>, which gives any object its options again) every first letter counts.
+    /// The first word after <c>scrap</c> and <c>revise</c> is the object's own name.
+    /// </summary>
+    private static string? OptionAt(List<string> tokens, string command, int at)
+    {
+        var word = tokens[at];
+        if (string.Equals(word, SketchOption, StringComparison.OrdinalIgnoreCase))
+        {
+            return SketchOption;
+        }
+
+        if (word.Length < 2 || !(command == "surface" || (command is "scrap" or "revise" && at > 1)))
+        {
+            return null;
+        }
+
+        return word[1..].ToLowerInvariant() switch
+        {
+            "sketch" => SketchOption,
+            BitmapCommand => BitmapCommand,
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// Whether a name says nothing to a shell or a typesetter: letters of any language with their
+    /// accents, digits, dots, dashes, underscores and blanks, which the compiler puts in quotes.
+    /// </summary>
+    private static bool IsPlainName(string name) =>
+        name.EnumerateRunes().All(r => r.Value is ' ' or '.' or '-' or '_' || Rune.IsLetterOrDigit(r)
+            || Rune.GetUnicodeCategory(r) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark);
 
     private static bool Names(string path, HashSet<string> uploaded)
     {

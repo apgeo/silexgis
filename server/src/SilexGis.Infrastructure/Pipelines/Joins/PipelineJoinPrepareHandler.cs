@@ -110,8 +110,10 @@ public sealed class PipelineJoinPrepareHandler(
 
         JoinWords.Check([(tree, target.Thconfig), (survey.Tree, survey.Entry)], root, limits, ct);
         var added = JoinSide.Read(survey.Tree, survey.Entry, root, limits, ct);
-        if (JoinCopy.OutsideReference(added.Scan, added.Scan.Sources[survey.Entry].Text.Text, drawings: false, JoinCopy.MissingSketches(added.Scan)) is { } outside)
+        if (JoinCopy.OutsideReference(added.Scan, added.Scan.Sources[survey.Entry].Text.Text, drawings: false, JoinCopy.MissingSketches(added.Scan))
+            is { Code: JoinCodes.OutsideReference } outside)
         {
+            // A picture's name is left to the check, whose findings say which it is.
             throw new JoinRefusal(outside.Code, outside.File);
         }
 

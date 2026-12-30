@@ -576,6 +576,26 @@ public sealed class PipelineJoinCheckerTests : IDisposable
     }
 
     [Fact]
+    public void A_picture_with_a_name_that_is_not_accepted_is_named_and_stops_the_join()
+    {
+        const string picture = "fundal $x.th2";
+        var survey = JoinSurveys.Survey();
+        survey = survey with
+        {
+            Tree = survey.Tree.With(new Dictionary<string, byte[]>
+            {
+                ["branch-1p.th2"] = Encoding.UTF8.GetBytes(JoinSurveys.NewDrawing + $"scrap b -sketch \"{picture}\" 0 0\nendscrap\n"),
+                [picture] = "encoding utf-8\n"u8.ToArray(),
+            }),
+        };
+
+        var result = Check(JoinSurveys.Request(), survey: survey);
+
+        result.Check.Findings.ShouldContain(f => f.Code == JoinCodes.PictureName && f.File == picture);
+        result.Files.ShouldBeEmpty();
+    }
+
+    [Fact]
     public void A_drawing_the_survey_names_and_did_not_bring_is_a_note()
     {
         var text = JoinSurveys.New.Replace("# input \"branch-1p.th2\"", "input \"branch-1p.th2\"", StringComparison.Ordinal);

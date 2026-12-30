@@ -302,6 +302,57 @@ public class TherionCompileCopyTests
             .ShouldBeEmpty();
     }
 
+    [Theory]
+    [InlineData("fundal.png")]
+    [InlineData("Peștera Mică, nu.jpg", false)]
+    [InlineData("Peștera Mică 2-a_v1.JPG")]
+    [InlineData("e\u0301tage.tif")]
+    [InlineData("a$b.png", false)]
+    [InlineData("a`b`.png", false)]
+    [InlineData("a;b.png", false)]
+    [InlineData("a&b.png", false)]
+    [InlineData("a'b.png", false)]
+    [InlineData("a (1).png", false)]
+    [InlineData("a{b}.png", false)]
+    [InlineData("a%b.png", false)]
+    [InlineData("a\u00a0b.png", false)]
+    public void A_picture_is_read_only_by_a_plain_name_and_the_refusal_says_which(string name, bool plain = true)
+    {
+        foreach (var (line, by) in new[]
+                 {
+                     ($"scrap s1 -sketch \"{name}\" 0 0", "-sketch"),
+                     ($"bitmap \"{name}\" [0 0 1 1 2 2 3 3]", "bitmap"),
+                 })
+        {
+            TherionCompileCopy.UnsafeReferences("a.th2", line, ["a.th2", name])
+                .ShouldBe(plain ? [] : [new TherionUnsafeReference("a.th2", 1, by, name)]);
+        }
+
+        // A survey or a drawing may have any name it was sent under: it goes no further than the compiler.
+        TherionCompileCopy.UnsafeReferences("a.th", $"input \"{name}.th2\"", ["a.th", name + ".th2"]).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void What_was_sent_is_no_picture_unless_its_ending_says_so() =>
+        TherionCompileCopy.UnsafeReferences("a.th2", "scrap s1 -sketch b.th2 0 0\nendscrap\nbitmap b 1", ["a.th2", "b.th2"])
+            .ShouldBe([new TherionUnsafeReference("a.th2", 1, "-sketch"), new TherionUnsafeReference("a.th2", 3, "bitmap")]);
+
+    [Theory]
+    [InlineData("scrap s1 +sketch /etc/hostname 0 0", "-sketch")]
+    [InlineData("scrap s1 -scale 1 xSketch /etc/hostname 0 0", "-sketch")]
+    [InlineData("revise s1 _sketch /etc/hostname 0 0", "-sketch")]
+    [InlineData("surface -bitmap /etc/hostname 1", "bitmap")]
+    [InlineData("surface s xbitmap /etc/hostname 1", "bitmap")]
+    [InlineData("revise s -bitmap /etc/hostname 1", "bitmap")]
+    public void An_option_that_reads_a_picture_is_found_whatever_letter_it_begins_with(string line, string by) =>
+        TherionCompileCopy.UnsafeReferences("a.th", line, ["a.th"]).ShouldBe([new TherionUnsafeReference("a.th", 1, by)]);
+
+    [Fact]
+    public void A_word_that_only_looks_like_such_an_option_is_left_alone() =>
+        TherionCompileCopy.UnsafeReferences(
+                "a.th", "scrap asketch -scale 1\nrevise asketch -title b\nsurvey asketch\nteam asketch\nmap a -sketches on", ["a.th"])
+            .ShouldBeEmpty();
+
     [Fact]
     public void Commented_reads_are_not_read_by_the_compiler_and_are_not_refused()
     {
@@ -378,8 +429,8 @@ public class TherionCompileCopyTests
 
     [Fact]
     public void The_files_a_survey_names_are_those_the_compiler_opens() =>
-        TherionCompileCopy.FilesNamed("input a.th\nINPUT \"b c.th\" # d\n# input e.th\nsource [f.th]\nin\\\nput g.th\nsource\nload h.th\n")
-            .ShouldBe(["a.th", "b c.th", "f.th", "g.th"]);
+        TherionCompileCopy.FilesNamed("input a.th\nINPUT \"b c.th\" # d\n# input e.th\nsource [f.th]\nin\\\nput g.th\nsource\nload h.th i.th\nsource j.th k.th\nimport l.3d\n")
+            .ShouldBe(["a.th", "b c.th", "f.th", "g.th", "h.th", "i.th", "j.th", "k.th"]);
 
     [Fact]
     public void A_compiled_run_says_how_much_came_out_and_whether_it_was_drawn()

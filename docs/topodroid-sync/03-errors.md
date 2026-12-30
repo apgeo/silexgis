@@ -127,7 +127,9 @@ result screen, which opens them with its access key:
 
 Sent by a server that compiles: `survey_pipeline.source_missing` (compiling asked for, no `.th`
 sent), `survey_pipeline.source_invalid` (more than one `.th`, or a survey that reads a file not sent
-with it), `survey_pipeline.compiler_unavailable` (a compiler is configured but could not be reached
+with it), `survey_pipeline.picture_name` (a picture the survey draws has a name with a sign other than
+letters, digits, blanks, dots, dashes and underscores; `errorMessage` names the file, and renaming it
+cures it), `survey_pipeline.compiler_unavailable` (a compiler is configured but could not be reached
 — the files are archived), `survey_pipeline.compile_failed`, `survey_pipeline.compile_timeout`,
 `survey_pipeline.output_missing`, `survey_pipeline.store_failed`.
 

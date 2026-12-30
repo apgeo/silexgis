@@ -39,6 +39,9 @@ public static class SurveyPipelineFailures
     /// </summary>
     public const string SourceInvalid = "survey_pipeline.source_invalid";
 
+    /// <summary>A survey names an uploaded file as a picture whose name has a sign no picture's name may have.</summary>
+    public const string PictureName = "survey_pipeline.picture_name";
+
     /// <summary>A repository's Therion configuration gives a command a build does not run (<c>system</c>).</summary>
     public const string ConfigRefused = "survey_pipeline.config_refused";
 
