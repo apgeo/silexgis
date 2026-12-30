@@ -44,8 +44,11 @@ public sealed record NewCaveDocument(
 /// The rule a survey upload's drawings follow: of a protected cave the document is private, bound to
 /// no club and attached to nothing — an attachment would list the cave's drawing to everybody who
 /// reads the cave, which for a protected cave is publishing its position. Otherwise it takes the
-/// cave's audience, and its club where the author may bind to it. It is typed as a map when it is a
-/// drawing and carries the tag a survey upload's outputs carry.
+/// cave's audience, and its club where the author may bind to it — unless it names the caves of its
+/// build, whose readers may change apart from this cave's. Such a document is given no audience of its
+/// own, which would go on answering after one of them was made private; it is read through the cave it
+/// is attached to, by whoever may read and place every one of them at that moment. It is typed as a map
+/// when it is a drawing and carries the tag a survey upload's outputs carry.
 /// </remarks>
 public sealed class CaveDocumentMaker(SilexGisDbContext db, DocumentWriteService documents)
 {
@@ -88,9 +91,14 @@ public sealed class CaveDocumentMaker(SilexGisDbContext db, DocumentWriteService
         var tagId = await OutputTagAsync(ct);
         var title = source.Title.Length <= MaxTitleLength ? source.Title : source.Title[..MaxTitleLength];
         var stored = documents.Create(
-            source.Content, title, source.Author.UserId, source.Author.UserId, source.Day, audience.CavingGroupId);
+            source.Content,
+            title,
+            source.Author.UserId,
+            source.Author.UserId,
+            source.Day,
+            source.BuildCaves is null ? audience.CavingGroupId : null);
         var document = db.Documents.Local.First(d => d.Id == stored.Version.DocumentId);
-        document.Visibility = audience.Visibility;
+        document.Visibility = source.BuildCaves is null ? audience.Visibility : Visibility.Private;
         document.UploadBatchId = source.UploadBatchId;
         document.BuildCaves = source.BuildCaves is null ? null : [.. source.BuildCaves];
         if (source.Drawing)

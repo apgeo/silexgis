@@ -306,9 +306,11 @@ of a survey of the cave, exactly as if somebody had uploaded it.
   build cannot follow, it says so and compiles every commit instead.
 - Beside each file a build compiled, **Save as a document of the cave** keeps that one file without publishing the
   release. The first time you choose a title; the next time the same output is saved, SilexGIS offers to add it as a new
-  revision of that document. When the repository also covers a cave whose location is protected, or one that fewer people
-  may read, the document is private to you, because the file may draw that cave too. The same happens later, by itself,
-  when such a cave becomes protected.
+  revision of that document. The document is yours and is listed on the cave's page. Because the file may draw every cave
+  the repository covers, only people who may read all of those caves, and know where they are, find it there; when one of
+  the caves is made private or protected later, whoever loses that cave loses the document with it, by itself. When the
+  repository covers a cave whose location is already protected, or one that fewer people may read, the document is private
+  to you and is not listed on the cave's page.
 - When a release is published from a repository kept on this installation's own git server, a git tag is left on its
   commit (`silexgis/live/…`), so whoever clones the repository sees what was published and when. The tag holds numbers
   and a time, and no name. **Tag each publication**, in the repository's settings, turns it off.

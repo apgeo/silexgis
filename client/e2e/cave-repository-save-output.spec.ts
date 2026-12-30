@@ -137,7 +137,7 @@ test("a build's map is saved as a document of the cave, and saved again as its r
   // The first time: a new document, under a title a person may change.
   await save.click();
   const saving = page.getByTestId('save-output-dialog');
-  await expect(saving).toContainText(`It becomes a document of the cave ${caveName}.`);
+  await expect(saving).toContainText(`It becomes a document of the cave ${caveName}, listed on its page for whoever may read every cave`);
   await saving.getByTestId('save-output-title').fill('Plan of the cave');
   await page.getByTestId('save-output-confirm').click();
   await expect(saving.getByTestId('save-output-done')).toContainText('Saved as a new document.');

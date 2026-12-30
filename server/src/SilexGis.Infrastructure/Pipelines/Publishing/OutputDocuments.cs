@@ -41,7 +41,7 @@ public sealed record OutputSaved(OutputSaveOutcome Outcome, Guid DocumentId, Gui
 /// <summary>Why a document of an output is made private and kept off the cave's page.</summary>
 public enum OutputPrivacy
 {
-    /// <summary>It is not: it takes the cave's audience and is listed on the cave.</summary>
+    /// <summary>It is not: it is listed on the cave, for whoever may read and place every cave it may draw.</summary>
     AsTheCave,
 
     /// <summary>The location of a cave it may draw is protected, or that cave is gone for good.</summary>
@@ -71,8 +71,9 @@ public sealed class OutputSaveRefused(string code, string message) : Exception(m
 /// </para>
 /// <para>
 /// No publication comes back to it, so the document carries those caves itself
-/// (<see cref="Document.BuildCaves"/>): one of them protected later narrows it in the same save, and
-/// whoever may not place one of them, or is denied one, does not reach it.
+/// (<see cref="Document.BuildCaves"/>) and is given no audience of its own: it is reached through the
+/// cave's page, and whoever may not read or place one of them, or is denied one, does not reach it. One
+/// of them protected later narrows an audience its owner gave it by hand, in the same save.
 /// </para>
 /// <para>
 /// The link remembers which document an output was last saved to, so saving it again can add a

@@ -105,7 +105,7 @@ public class Document : IProtectedEntity, ITimestamped, IAuditable
     /// build: its file may draw every one of them. Null for a document of no build.
     /// <para>
     /// It is the document's own and lasts as long as it does — not the link's, which may be deleted, nor
-    /// the build's — because what it answers is asked for good: whoever may not place one of these caves
+    /// the build's — because what it answers is asked for good: whoever may not read or place one of these caves
     /// does not reach the drawing through the cave it hangs on, and protecting one of them later narrows
     /// the document. A revision from another build adds that build's caves and takes none away: the
     /// earlier revisions still draw them. No foreign key, on purpose: a cave purged for good is placed by
