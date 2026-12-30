@@ -133,7 +133,7 @@ public class HistoryProtectionTests
     {
         var changes = Changes(("PlacementControlPoints", null, "{\"pairs\":[{\"station\":\"invented.1\"}]}"), ("Name", "one", "two"));
 
-        var result = HistoryProtection.Redact(nameof(SurveyModel), changes, governingHidden: true, NoLinkHidden, associationHidden: false, mayWriteSubject: true, peopleHidden: false, memberHidden: NoMemberHidden);
+        var result = HistoryProtection.Redact(nameof(SurveyModel), changes, governingHidden: true, NoLinkHidden, NoFeatureUnreadable, associationHidden: false, mayWriteSubject: true, peopleHidden: false, memberHidden: NoMemberHidden);
 
         result.Changes.ShouldBeNull();
         result.Redacted.ShouldContain("PlacementControlPoints");
