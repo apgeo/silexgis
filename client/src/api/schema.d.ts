@@ -22604,6 +22604,23 @@ export interface components {
             version: null | string;
             outputs: string[];
         };
+        SurveyedLengthSeries: {
+            /** Format: int32 */
+            surveyedCaveCount: number;
+            /** Format: double */
+            datedLengthM: number;
+            /** Format: double */
+            undatedLengthM: number;
+            years: components["schemas"]["SurveyedYear"][];
+        };
+        SurveyedYear: {
+            /** Format: int32 */
+            year: number;
+            /** Format: double */
+            lengthM: number;
+            /** Format: double */
+            soFarM: number;
+        };
         SurveyLineLegDto: {
             /** Format: int32 */
             from: number;
