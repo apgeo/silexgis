@@ -113,14 +113,15 @@ internal static class PipelinePublishEndpoints
 
         var targets = query.Targets is { Length: > 0 } named ? named : null;
         var (decision, problem) = await PlanAsync(
-            db, access, protection, fitness, factsReader, buildStore, ctx, id, number, targets, query.Rollback == true, new HashSet<string>(), ct);
+            db, access, protection, fitness, factsReader, buildStore, ctx, id, number, targets, query.Rollback == true, new HashSet<string>(),
+            asShown: true, ct);
         if (problem is not null)
         {
             return problem;
         }
 
         var plan = decision!.Plan;
-        var (actions, record, untold) = await ViewAsync(db, protection, ctx, decision, ct);
+        var (actions, record) = await ViewAsync(db, protection, ctx, decision, ct);
         return TypedResults.Ok(new PublishPreviewDto(
             decision.Release.Number,
             LiveOf(decision.Read.Manifest.Targets, decision.Live),
@@ -128,7 +129,7 @@ internal static class PipelinePublishEndpoints
             plan.Refusal ?? decision.StageRefusal?.Code,
             actions,
             record,
-            [.. plan.PowersAsked.Concat(untold).Select(p => new PowerAskedDto(
+            [.. plan.PowersAsked.Select(p => new PowerAskedDto(
                 p.Name,
                 PublicationResult.HolderName(p.From.Kind),
                 p.From.RepositoryName,
@@ -160,7 +161,7 @@ internal static class PipelinePublishEndpoints
         var acknowledged = (request.Acknowledge ?? []).ToHashSet(StringComparer.Ordinal);
         var (decision, problem) = await PlanAsync(
             db, access, protection, fitness, factsReader, buildStore, ctx, id, request.Release, request.Targets, request.Rollback,
-            acknowledged, ct);
+            acknowledged, asShown: false, ct);
         if (problem is not null)
         {
             return problem;
@@ -394,6 +395,11 @@ internal static class PipelinePublishEndpoints
     /// the decision. A planner's refusal is not a problem here — the preview shows it, the request
     /// answers it.
     /// </summary>
+    /// <param name="asShown">
+    /// For a plan that is shown and not carried out: a layer the caller is not shown does not exist for
+    /// them, so the plan is made as of a link that has made no such layer. A publication is planned on what
+    /// is there.
+    /// </param>
     private static async Task<(Decision? Decision, ProblemHttpResult? Problem)> PlanAsync(
         SilexGisDbContext db,
         IAccessService access,
@@ -407,6 +413,7 @@ internal static class PipelinePublishEndpoints
         IReadOnlyList<string>? targets,
         bool rollback,
         IReadOnlySet<string> acknowledged,
+        bool asShown,
         CancellationToken ct)
     {
         var found = await PipelineAccess.ProjectAsync(db, access, protection, ctx, id, PipelineRight.Publish, ct);
@@ -444,6 +451,16 @@ internal static class PipelinePublishEndpoints
 
         var live = await PipelinePublications.LiveAsync(db, id, ct);
         var facts = await factsReader.ReadAsync(project, read.Manifest, wanted, ctx, automatic: false, forUpdate: false, ct);
+        if (asShown)
+        {
+            var hidden = await GeofileReads.WithheldIdsAsync(
+                db, protection, ctx, [.. facts.Slots.Where(s => s.Role == PipelineSlotRole.VectorLayer).Select(s => s.EntityId).OfType<Guid>()], ct);
+            facts = facts with
+            {
+                Slots = [.. facts.Slots.Where(s => s.Role != PipelineSlotRole.VectorLayer || s.EntityId is not { } layer || !hidden.Contains(layer))],
+            };
+        }
+
         var plan = PublishPlanner.Plan(read.Manifest, facts, new PublishAsk(targets, rollback, acknowledged, read.CaveRecord));
 
         // A file the plan writes must still be in the build store: a build no longer kept takes its
@@ -487,13 +504,7 @@ internal static class PipelinePublishEndpoints
     /// The plan as the result a publication would keep — written by the same function — with each
     /// slot's thing, its cave's name and, for a thing changed by hand, the release last written into it.
     /// </summary>
-    /// <remarks>
-    /// A layer the caller is not shown does not exist for them, so what the plan would do to it is told as
-    /// it would be told of a layer to be made: neither that there is one, nor that somebody changed it, nor
-    /// that a file is being read into it. The agreement a new layer asks is asked for it as well
-    /// (<c>Untold</c>); the publication itself does not need it.
-    /// </remarks>
-    private static async Task<(IReadOnlyList<PublishActionDto> Actions, IReadOnlyList<CaveRecordChangeDto> Record, IReadOnlyList<PowerAsked> Untold)> ViewAsync(
+    private static async Task<(IReadOnlyList<PublishActionDto> Actions, IReadOnlyList<CaveRecordChangeDto> Record)> ViewAsync(
         SilexGisDbContext db, FeatureProtection protection, AccessContext ctx, Decision decision, CancellationToken ct)
     {
         var (manifest, targets, plan) = (decision.Read.Manifest, decision.Targets, decision.Plan);
@@ -516,26 +527,9 @@ internal static class PipelinePublishEndpoints
         var layers = await LayersAsync(db, protection, ctx, result, ct);
 
         var actions = new List<PublishActionDto>();
-        var untold = new List<PowerAsked>();
         for (var i = 0; i < result.Actions.Count; i++)
         {
             var planned = i < plan.Actions.Count ? plan.Actions[i] : null;
-            if (planned is not null && result.Actions[i].EntityId is { } entity && layers.Hidden.Contains(entity)
-                && planned.Code is null or PublishCodes.LayerFormatChanged or PublishCodes.EntityBusy or PublishCodes.SlotOfAnotherCave)
-            {
-                var made = result.Actions[i] with
-                {
-                    Outcome = PublicationResult.OutcomeName(PipelinePublishOutcome.Created),
-                    Code = null,
-                    EntityId = null,
-                    ChangedByHand = false,
-                    Notes = null,
-                };
-                actions.Add(ActionOf(made, planned.CaveId, names, protectedCaves, decision.LayersForPlacers, layers, since: null));
-                untold.Add(new PowerAsked(PublishPowers.NewVectorLayer, HeldBy.Nobody, StandingMayGive: true, planned.TargetId));
-                continue;
-            }
-
             var caveId = planned is not null ? planned.CaveId : cavesOfTargets.GetValueOrDefault(result.Actions[i].Target);
             int? since = planned is { ChangedByHand: true, SlotId: { } slotId }
                 && slots.TryGetValue(slotId, out var slot) && slot.LastReleaseId is { } last
@@ -545,7 +539,7 @@ internal static class PipelinePublishEndpoints
             actions.Add(ActionOf(result.Actions[i], caveId, names, protectedCaves, decision.LayersForPlacers, layers, since));
         }
 
-        return (actions, [.. result.CaveRecord.Select(RecordOf)], untold);
+        return (actions, [.. result.CaveRecord.Select(RecordOf)]);
     }
 
     /// <summary>
@@ -613,7 +607,7 @@ internal static class PipelinePublishEndpoints
             _ => action.Outcome,
         },
         action.Code,
-        action.EntityId is { } entity && layers.Hidden.Contains(entity) ? null : action.EntityId,
+        action.EntityId,
         action.ChangedByHand,
         since,
         action.Notes is { } notes
