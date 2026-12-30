@@ -43,7 +43,8 @@ internal static class PipelineJoinJobs
     /// <remarks>
     /// A job that finds the mark was given back by a process that ended during the reading. An update of
     /// the server does that, and so does a survey nobody foresaw, so the job is not carried on by itself:
-    /// whoever made the join may ask again, once. When that reading ends the same way, no other follows.
+    /// whoever made the join may ask again, once. When that reading ends the same way, no other follows
+    /// until something else is asked of the join.
     /// </remarks>
     /// <exception cref="JoinRefusal">The join is not to be read now, or what the reading was refused with.</exception>
     public static async Task<T> ReadAsync<T>(

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 using SilexGis.Domain.Pipelines.Joins;
 using SilexGis.Domain.Surveys;
 using Therion.Semantics;
@@ -88,6 +89,17 @@ public sealed class JoinChecker
         public bool Same(Spot other) => File == other.File && Local.SequenceEqual(other.Local);
     }
 
+    /// <summary>The changed files, with what the joined project is held to; nothing of the trees both sides were read into.</summary>
+    /// <param name="Copied">Where the survey's own file is in the project.</param>
+    /// <param name="Brought">Whether the join puts it there.</param>
+    /// <param name="Hidden">Whether what it puts there says where something is, in a way no reader of commands sees.</param>
+    /// <param name="Before">The project's shots, ties and fixed points without the join.</param>
+    /// <param name="Stations">Its stations without the join.</param>
+    /// <param name="Added">How many stations the survey has.</param>
+    private sealed record Made(
+        IReadOnlyList<JoinChangedFile> Changed, string Copied, bool Brought, bool Hidden, SurveySnapshot Before,
+        IReadOnlyDictionary<string, JoinStation> Stations, int Added);
+
     /// <summary>One tie with its stations' names in the joined project.</summary>
     private sealed record Tie(string Field, ImmutableArray<string> Stations, JoinTie Asked);
 
@@ -101,30 +113,22 @@ public sealed class JoinChecker
 
     private JoinCheckResult Run()
     {
-        var project = JoinSide.Read(input.Project, input.Entry, projectRoot, limits, ct);
+        JoinWords.Check([(input.Project, input.Entry), (input.Survey.Tree, input.Survey.Entry)], input.Root, limits, ct);
         IReadOnlyList<JoinPlaceOffer> places = [];
         JoinChoices? choices = null;
         IReadOnlyList<JoinChangedFile> changed = [];
         var position = input.CaveProtected;
         try
         {
-            var raw = input.Survey.Tree.Read(input.Survey.Entry)!;
-            var drawn = JoinCopy.Drawn(input.Survey, surveyRoot, limits);
-            var added = JoinSide.Read(drawn.Tree, drawn.Entry, surveyRoot, limits, ct);
-            CheckStations(project, added);
-
-            var station = Equates().SelectMany(t => t.Asked.Stations!)
-                .FirstOrDefault(s => s.Side == JoinStationRef.Project && project.Stations.ContainsKey(s.Name))?.Name;
-            var place = PlaceOf(project, station);
-            places = Offers(project, station, place);
-            if (request.Place is null && project.Roots.Count != 1)
+            if (Plan(ref places, ref choices) is { } made)
             {
-                Find(project.Roots.Count == 0 ? JoinCodes.NoRoot : JoinCodes.SeveralRoots);
-            }
-
-            if (place is not null)
-            {
-                changed = Join(project, added, drawn, raw, place, out choices, ref position);
+                changed = made.Changed;
+                CheckSize(changed);
+                if (!findings.Any(f => f.Level == JoinFindingLevel.Stops))
+                {
+                    Verify(made, out var reveals);
+                    position |= reveals || made.Hidden;
+                }
             }
         }
         catch (JoinStopped stopped)
@@ -148,8 +152,37 @@ public sealed class JoinChecker
             : new JoinCheckResult(check with { Files = [.. changed.Select(Describe)] }, places, changed);
     }
 
-    private List<JoinChangedFile> Join(
-        JoinSide project, JoinSide added, JoinUploadFiles drawn, byte[] raw, Spot place, out JoinChoices? choices, ref bool position)
+    /// <summary>
+    /// Reads the two sides and makes the changed files; null when something found stands in the way.
+    /// </summary>
+    /// <remarks>
+    /// A method that is not to be made a part of its caller: what the readers hold of the two sides is
+    /// most of the memory of a check, and it has to be let go of before the joined project is read,
+    /// which takes as much again.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private Made? Plan(ref IReadOnlyList<JoinPlaceOffer> places, ref JoinChoices? choices)
+    {
+        var project = JoinSide.Read(input.Project, input.Entry, projectRoot, limits, ct);
+        var raw = input.Survey.Tree.Read(input.Survey.Entry)!;
+        var drawn = JoinCopy.Drawn(input.Survey, surveyRoot, limits);
+        var added = JoinSide.Read(drawn.Tree, drawn.Entry, surveyRoot, limits, ct);
+        CheckStations(project, added);
+
+        var station = Equates().SelectMany(t => t.Asked.Stations!)
+            .FirstOrDefault(s => s.Side == JoinStationRef.Project && project.Stations.ContainsKey(s.Name))?.Name;
+        var place = PlaceOf(project, station);
+        places = Offers(project, station, place);
+        if (request.Place is null && project.Roots.Count != 1)
+        {
+            Find(project.Roots.Count == 0 ? JoinCodes.NoRoot : JoinCodes.SeveralRoots);
+        }
+
+        return place is null ? null : Join(project, added, drawn, raw, place, ref choices);
+    }
+
+    private Made? Join(
+        JoinSide project, JoinSide added, JoinUploadFiles drawn, byte[] raw, Spot place, ref JoinChoices? choices)
     {
         var survey = added.Scan.Sources[added.Scan.Entry];
         var missing = JoinCopy.MissingSketches(added.Scan);
@@ -160,7 +193,10 @@ public sealed class JoinChecker
 
         var text = JoinCopy.Edited(survey, new JoinCopyOptions(ownFixes, request.CoordinateSystem, request.Declination, request.Sketches, missing));
         var copy = text == survey.Text.Text ? drawn.Tree.Read(drawn.Entry)! : JoinCopy.Encode(survey.Text, drawn.Entry, text);
-        CheckReferences(drawn, text, missing);
+        if (JoinCopy.OutsideReference(added.Scan, text, request.Sketches, missing) is { } outside)
+        {
+            findings.Add(outside);
+        }
 
         // The project may have the survey already: then only what ties it is left to add.
         var known = Holding(project, raw, copy);
@@ -190,7 +226,7 @@ public sealed class JoinChecker
         choices = new JoinChoices(place.Place, folder, ownFixes, []);
         if (findings.Any(f => f.Level == JoinFindingLevel.Stops))
         {
-            return [];
+            return null;
         }
 
         var copies = new List<FileCopy>();
@@ -206,24 +242,18 @@ public sealed class JoinChecker
         PlanMaps(project, added, place);
         if (findings.Any(f => f.Level == JoinFindingLevel.Stops))
         {
-            return [];
+            return null;
         }
 
         if (edits.Count == 0 && copies.Count == 0)
         {
             Find(JoinCodes.AlreadyJoined, file: known);
-            return [];
+            return null;
         }
 
         var changed = Apply(project, context, drawn, copy, copies);
-        CheckSize(changed);
-        if (!findings.Any(f => f.Level == JoinFindingLevel.Stops))
-        {
-            Verify(project, added, changed, known ?? InFolder(folder, drawn.Entry), reader is null, out var reveals);
-            position |= reveals || (reader is null && JoinCopy.HoldsHiddenPosition(survey, text, ownFixes));
-        }
-
-        return changed;
+        var hidden = reader is null && JoinCopy.HoldsHiddenPosition(survey, text, ownFixes);
+        return new Made(changed, known ?? InFolder(folder, drawn.Entry), reader is null, hidden, project.Snapshot, project.Stations, added.Stations.Count);
     }
 
     // ---- What is asked of -------------------------------------------------------------------------
@@ -723,7 +753,7 @@ public sealed class JoinChecker
         return [.. changed.OrderBy(c => c.Path, StringComparer.Ordinal)];
     }
 
-    private void CheckSize(List<JoinChangedFile> changed)
+    private void CheckSize(IReadOnlyList<JoinChangedFile> changed)
     {
         if (changed.Count > MaxChangedFiles || changed.Sum(c => (long)c.After.Length) > MaxChangedBytes)
         {
@@ -731,22 +761,15 @@ public sealed class JoinChecker
         }
     }
 
-    private void CheckReferences(JoinUploadFiles drawn, string text, IReadOnlyList<string> missing)
-    {
-        if (JoinCopy.OutsideReference(drawn.Entry, text, drawn.Tree.Paths, missing) is { } finding)
-        {
-            findings.Add(finding);
-        }
-    }
-
     /// <summary>Reads the joined project and holds it to what was asked.</summary>
-    private void Verify(JoinSide project, JoinSide added, List<JoinChangedFile> changed, string copied, bool brought, out bool reveals)
+    private void Verify(Made made, out bool reveals)
     {
+        var (changed, copied, brought, _, before, stations, added) = made;
         reveals = false;
         JoinSide joined;
         try
         {
-            joined = JoinSide.Read(input.Project.With(changed.ToDictionary(c => c.Path, c => c.After, StringComparer.Ordinal)), input.Entry, projectRoot, limits, ct);
+            joined = JoinSide.Read(input.Project.With(changed.ToDictionary(c => c.Path, c => c.After, StringComparer.Ordinal)), input.Entry, projectRoot, WithTheJoin(), ct);
         }
         catch (JoinRefusal refusal) when (JoinCodes.Findings.ContainsKey(refusal.Code))
         {
@@ -766,7 +789,7 @@ public sealed class JoinChecker
             }
         }
 
-        if (brought && joined.Stations.Count != project.Stations.Count + added.Stations.Count)
+        if (brought && joined.Stations.Count != stations.Count + added)
         {
             Find(JoinCodes.SurveyNameTaken, file: copied);
         }
@@ -776,19 +799,22 @@ public sealed class JoinChecker
             throw new JoinRefusal(JoinCodes.Unexpected, copied);
         }
 
-        CheckHeld(project, joined, copied);
-        CheckSystems(project, joined);
-        reveals = SensitiveDataScan.ScanNew(project.Snapshot, joined.Snapshot).RevealsLocation;
+        CheckHeld(stations.Keys, joined, copied);
+        CheckSystems(before, joined.Snapshot);
+        reveals = SensitiveDataScan.ScanNew(before, joined.Snapshot).RevealsLocation;
     }
+
+    /// <summary>The limits the two sides together were held to, with room for the lines that tie them.</summary>
+    private JoinLimits WithTheJoin() => limits with { ReadWords = limits.ReadWords + (2 * JoinRequest.MaxBytes) };
 
     /// <summary>
     /// Whether each piece of the new survey is held: tied to the project, or by a position of its own.
     /// And whether it is held by both, or by positions alone.
     /// </summary>
-    private void CheckHeld(JoinSide project, JoinSide joined, string copied)
+    private void CheckHeld(IEnumerable<string> before, JoinSide joined, string copied)
     {
         var pieces = new JoinPieces(joined.Snapshot);
-        var theirs = project.Stations.Keys.Select(pieces.Of).ToHashSet(StringComparer.Ordinal);
+        var theirs = before.Select(pieces.Of).ToHashSet(StringComparer.Ordinal);
         var ours = joined.Stations.Values.Where(s => s.File == copied && s.Shots > 0).Select(s => pieces.Of(s.Name)).ToHashSet(StringComparer.Ordinal);
         var own = joined.Snapshot.Fixes
             .Where(f => f.File == copied || written.Any(w => w.Tie.Asked.Kind == JoinTie.Fix && w.File == f.File && w.Tie.Stations[0] == f.Station))
@@ -810,11 +836,11 @@ public sealed class JoinChecker
     }
 
     /// <summary>Some fixed points in a coordinate system and some in none is refused by the compiler; reported when the join brought it about.</summary>
-    private void CheckSystems(JoinSide project, JoinSide joined)
+    private void CheckSystems(SurveySnapshot before, SurveySnapshot joined)
     {
         static bool Mixed(SurveySnapshot s) =>
             s.Fixes.Any(f => SensitiveDataScan.IsRealCoordinateSystem(f.Cs)) && s.Fixes.Any(f => !SensitiveDataScan.IsRealCoordinateSystem(f.Cs));
-        if (Mixed(joined.Snapshot) && !Mixed(project.Snapshot))
+        if (Mixed(joined) && !Mixed(before))
         {
             Find(JoinCodes.CsMixed);
         }

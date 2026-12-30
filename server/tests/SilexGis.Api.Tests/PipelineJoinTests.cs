@@ -300,6 +300,15 @@ public sealed class PipelineJoinTests(PostgresFixture postgres) : IAsyncLifetime
             await joins.RunJobsAsync();
             (await RowAsync(id)).ErrorCode.ShouldBe(JoinCodes.InterruptedTwice);
         }
+
+        // The same request sent again is the same reading; another one is read.
+        (await joins.PutAsync(id, (await RowAsync(id)).Revision, JoinSurveys.Request())).StatusCode.ShouldBe(HttpStatusCode.OK);
+        await joins.RunJobsAsync();
+        (await RowAsync(id)).ErrorCode.ShouldBe(JoinCodes.InterruptedTwice);
+        (await joins.PutAsync(id, (await RowAsync(id)).Revision, JoinSurveys.Request() with { Comment = "another try" })).StatusCode.ShouldBe(HttpStatusCode.OK);
+        await joins.RunJobsAsync();
+        row = await RowAsync(id);
+        (row.State, row.Interruptions).ShouldBe((PipelineJoinState.Checked, 0));
     }
 
     [Fact]

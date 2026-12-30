@@ -1322,6 +1322,17 @@ public sealed class SurveyUploadPipelineTests : IAsyncLifetime, IDisposable, ICl
         error.GetProperty("message").GetString()!.ShouldStartWith("pestera_inventata.th, line ");
         error.GetProperty("message").GetString()!.ShouldNotContain("/etc/hostname");
 
+        // Two files that are each harmless: the compiler reads on in the survey with the line the drawing breaks off in.
+        var split = System.Text.Encoding.UTF8.GetBytes(
+            System.Text.Encoding.UTF8.GetString(Fixture("pestera_inventata.th"))
+                .Replace("endsurvey", "  input rupt.th2\n  ut /etc/hostname\nendsurvey", StringComparison.Ordinal));
+        var broken = await SendAsync(client, $"Broken {suffix}", "pestera_inventata",
+            ("pestera_inventata.zip", InventedArchive()), ("pestera_inventata.th", split), ("rupt.th2", "encoding utf-8\ninp\\"u8.ToArray()));
+        await Should.ThrowAsync<InvalidOperationException>(RunPipelineAsync(host, broken));
+        var unfinished = (await client.GetFromJsonAsync<JsonElement>($"/api/v1/survey-uploads/{broken}")).GetProperty("error");
+        unfinished.GetProperty("code").GetString().ShouldBe(SurveyPipelineFailures.SourceInvalid);
+        unfinished.GetProperty("message").GetString()!.ShouldStartWith("rupt.th2, line 2: ");
+
         compiler.Calls.ShouldBe(0);
     }
 

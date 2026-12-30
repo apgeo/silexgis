@@ -68,7 +68,7 @@ public sealed class PipelineJoinCheckHandler(
         var work = folders.NewWork(join.Id);
         try
         {
-            var limits = JoinLimits.Default;
+            var limits = options.Value.Limits;
             var survey = await files.UploadAsync(upload.Id, limits, ct);
             var tree = await files.UnpackAsync(folders.BasePath(join.Id), Path.Combine(work, "tree"), ct);
             var isProtected = await rights.IsProtectedAsync(upload.CaveFeatureId, ct);

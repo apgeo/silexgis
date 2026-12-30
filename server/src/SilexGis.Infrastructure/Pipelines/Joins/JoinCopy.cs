@@ -143,13 +143,24 @@ internal static class JoinCopy
         || Commands(survey.Ast.Children).Any(c => c is SurfaceCommand || (c is StationFix && ownFixes == JoinRequest.OwnFixesComment));
 
     /// <summary>
-    /// The live lines of the survey and of its drawings that would read a file it did not bring, by the
-    /// file they are in; a drawing that is only missing is not one of them.
+    /// The first file of the survey, itself or a drawing it brings in, with a live line that would read a
+    /// file it did not bring, or that ends in the middle of a line, with which the compiler would go on in
+    /// the project's file; null when there is none. A drawing the survey names and does not have is not
+    /// such a file.
     /// </summary>
-    public static JoinFinding? OutsideReference(string entry, string text, IReadOnlyCollection<string> files, IReadOnlyCollection<string> missingSketches) =>
-        TherionCompileCopy.UnsafeReferences(entry, text, [.. files, .. missingSketches]).Count == 0
-            ? null
-            : JoinFindings.Of(JoinCodes.OutsideReference, file: entry);
+    /// <param name="text">The survey's own file as it would go into the project.</param>
+    /// <param name="drawings">Whether its drawings are to go there too; those that stay behind may name what they like.</param>
+    public static JoinFinding? OutsideReference(JoinScan survey, string text, bool drawings, IReadOnlyCollection<string> missingSketches)
+    {
+        ArgumentNullException.ThrowIfNull(survey);
+        var files = survey.Tree.Paths;
+        var file = TherionCompileCopy.UnsafeReferences(survey.Entry, text, [.. files, .. missingSketches]).Count > 0
+            ? survey.Entry
+            : survey.Drawings.FirstOrDefault(d => drawings && TherionCompileCopy.UnsafeReferences(d, TextOf(d), files).Count > 0);
+        return file is null ? null : JoinFindings.Of(JoinCodes.OutsideReference, file: file);
+
+        string TextOf(string drawing) => JoinScan.Decode(JoinScan.FullOf(survey.Root, drawing), drawing, survey.Tree.Read(drawing)!).Text;
+    }
 
     /// <summary>The drawings the survey's lines name by a plain name and it did not bring.</summary>
     public static IReadOnlyList<string> MissingSketches(JoinScan scan) =>
@@ -200,23 +211,16 @@ internal static class JoinFindings
         new(code, JoinCodes.Findings[code], field, file, name);
 }
 
-/// <summary>The lines of a text, for changes to whole lines at a time.</summary>
+/// <summary>The lines of a text as the parser counts them, for changes to whole lines at a time.</summary>
 internal sealed class JoinLines
 {
     private readonly string text;
-    private readonly List<int> starts = [0];
+    private readonly List<int> starts;
 
     public JoinLines(string text)
     {
         this.text = text;
-        for (var i = 0; i < text.Length; i++)
-        {
-            if (text[i] == '\n' && i + 1 < text.Length)
-            {
-                starts.Add(i + 1);
-            }
-        }
-
+        starts = [.. TherionCompileCopy.LinesSeen(text).Select(l => l.Start).Where(start => start == 0 || start < text.Length)];
         NewLine = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
     }
 
@@ -252,10 +256,14 @@ internal sealed class JoinLines
         }
     }
 
-    /// <summary>A line taken out whole.</summary>
+    /// <summary>
+    /// A line taken out whole; one after a lone carriage return leaves its own end behind, or the line
+    /// before it would run into the line below, for the compiler reads on over a carriage return.
+    /// </summary>
     public TextEdit Removed(int line)
     {
-        var to = line + 1 < starts.Count ? starts[line + 1] : text.Length;
+        var after = line > 0 && text[starts[line] - 1] == '\r';
+        var to = after ? EndOf(line) : line + 1 < starts.Count ? starts[line + 1] : text.Length;
         return new TextEdit(starts[line], to - starts[line], text[starts[line]..to], string.Empty);
     }
 
