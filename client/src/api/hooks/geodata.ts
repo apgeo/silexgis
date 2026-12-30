@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, lastReadETag } from '../client.ts';
 import { uploadWithProgress, type UploadProgress } from '../uploadWithProgress.ts';
 import type { components } from '../schema';
-import { retryUnlessRefused, unwrap, unwrapVoid } from './shared.ts';
+import { refreshAfterWrite, retryUnlessRefused, unwrap, unwrapVoid } from './shared.ts';
 import type { EntranceFeatureCollection, GeofileListParams, RasterMapListParams } from './types.ts';
 import { queryKeys } from './queryKeys.ts';
 import type { GeofileSourceOptions } from './imports.ts';
@@ -26,18 +26,6 @@ export function useGeofiles(params: GeofileListParams, pollWhileImporting = fals
             : false
       : false,
   });
-}
-
-/**
- * Reads the lists under a key again after a write, including one whose first read is still on its
- * way. Invalidating alone does not do that: a query that has no answer yet keeps the request
- * already running instead of starting another, and that request may have been answered by the
- * server before the write landed — so a file dropped while its tab was still loading never
- * appeared in the list. Cancelling first makes the next read start after the write.
- */
-async function refreshAfterWrite(queryClient: QueryClient, queryKey: readonly unknown[]): Promise<void> {
-  await queryClient.cancelQueries({ queryKey });
-  await queryClient.invalidateQueries({ queryKey });
 }
 
 function useInvalidateGeofiles() {
