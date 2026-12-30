@@ -10138,7 +10138,8 @@
       "readingFailed": "The model could not be read",
       "rollbackAction": "Roll back…",
       "column": "Published",
-      "notOnCaveDocuments": "Not added to the cave's documents, because the cave's location is protected. People allowed to see where the cave is get it from the repository's card."
+      "notOnCaveDocuments": "Not added to the cave's documents, because the cave's location is protected. People allowed to see where the cave is get it from the repository's card.",
+      "onlyForPlacers": "Only people allowed to see exactly where every cave of this repository is will see this layer, whatever audience you give it later. For everybody else it does not exist."
     },
     "mode": {
       "title": "Publishing",
@@ -10151,6 +10152,7 @@
       "everyBuildAgree": "I understand",
       "paused": "Automatic publishing is paused: {{reason}}",
       "standingLimits": "After its first publication, automatic publishing adds nothing new and takes nothing that somebody else set — those wait for a person.",
+      "layerOfProtectedCave": "If a cave of the repository has a protected location, the layer is seen only by people allowed to see exactly where every cave of the repository is.",
       "willSwitchOff": "Automatic publishing runs as {{name}}. Saving this change will switch it off.",
       "willTakeOver": "Automatic publishing runs as {{name}}. Saving this change will make you the account it runs as.",
       "switchedOff": "Automatic publishing was switched off.",
@@ -10271,8 +10273,6 @@
         "output_missing": "The build did not make this file. What was published before stays.",
         "create_forbidden": "You may not create this kind of thing.",
         "entity_busy": "It is being processed. Publish again when it has finished.",
-        "cave_protected": "This server makes no vector layer of a cave whose location is protected.",
-        "covered_cave_protected": "This server makes no vector layer from a repository that also holds a cave whose location is protected.",
         "not_georeferenced": "The survey has no coordinate system, so it cannot be placed on the map.",
         "shapefile_incomplete": "The build made no complete shapefile, so there is no layer to publish.",
         "shapefile_no_crs": "The shapefile does not say which coordinate system it is in, so it cannot be placed on the map. Set the export's coordinate system (cs) in the Therion configuration.",

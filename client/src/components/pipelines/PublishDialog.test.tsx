@@ -55,6 +55,7 @@ function action(over: Partial<PublishAction> = {}): PublishAction {
     stationLinksLost: null,
     readingFailed: null,
     notOnCaveDocuments: false,
+    onlyForPlacers: false,
     ...over,
   };
 }
@@ -144,11 +145,11 @@ describe('the publish dialog', () => {
   });
 
   it('says why an output is withheld, in the reader\'s words', () => {
-    preview.data = answer({ actions: [action({ outcome: 'withheld', code: 'pipeline_publish.cave_protected', role: 'document', outputId: 'plan-pdf' })] });
+    preview.data = answer({ actions: [action({ outcome: 'withheld', code: 'pipeline_publish.not_georeferenced', role: 'vector-layer', outputId: 'outline' })] });
     show();
-    const row = screen.getByTestId('publish-action-main-plan-pdf');
+    const row = screen.getByTestId('publish-action-main-outline');
     expect(row.textContent).toContain(i18n.t('pipelines.publish.outcome.withheld'));
-    expect(row.textContent).toContain(i18n.t('pipelines.publishCodes.pipeline_publish.cave_protected'));
+    expect(row.textContent).toContain(i18n.t('pipelines.publishCodes.pipeline_publish.not_georeferenced'));
   });
 
   it("says a protected cave's plan is not added to the cave's documents, and where those who may place the cave find it", () => {
@@ -161,6 +162,19 @@ describe('the publish dialog', () => {
     preview.data = answer({ actions: [action({ outputId: 'plan-pdf', role: 'document', outcome: 'create' })] });
     show();
     expect(screen.getByTestId('publish-action-main-plan-pdf').textContent).not.toContain("Not added to the cave's documents");
+  });
+
+  it('says before publishing who will see a layer of a repository with a protected cave, and offers it', () => {
+    preview.data = answer({ actions: [action({ outputId: 'outline', role: 'vector-layer', outcome: 'create', entityId: null, onlyForPlacers: true })] });
+    show();
+    expect(screen.getByTestId('publish-action-main-outline').textContent).toContain(
+      'Only people allowed to see exactly where every cave of this repository is will see this layer, whatever audience you give it later. For everybody else it does not exist.',
+    );
+    expect(confirm().disabled).toBe(false);
+    cleanup();
+    preview.data = answer({ actions: [action({ outputId: 'outline', role: 'vector-layer', outcome: 'create', entityId: null })] });
+    show();
+    expect(screen.getByTestId('publish-action-main-outline').textContent).not.toContain('will see this layer');
   });
 
   it('shows a refusal and offers no Publish', () => {

@@ -193,7 +193,7 @@ describe('the releases drawer', () => {
         acknowledged: [],
         caveRecord: [],
         actions: [
-          { targetId: 'main', caveId: 'c1', caveName: null, outputId: 'plan-pdf', role: 'document', outcome: 'withheld', code: 'pipeline_publish.cave_protected', entityId: null, changedByHand: false, changedSinceRelease: null, notes: null, stationLinksLost: null, readingFailed: null, notOnCaveDocuments: false },
+          { targetId: 'main', caveId: 'c1', caveName: null, outputId: 'outline', role: 'vector-layer', outcome: 'withheld', code: 'pipeline_publish.not_georeferenced', entityId: null, changedByHand: false, changedSinceRelease: null, notes: null, stationLinksLost: null, readingFailed: null, notOnCaveDocuments: false, onlyForPlacers: false },
         ],
       },
     ];
@@ -203,7 +203,7 @@ describe('the releases drawer', () => {
     expect(within(table).getByText('Invented Publisher')).toBeTruthy();
     expect(within(table).getByText(i18n.t('pipelines.releases.kinds.rollback'))).toBeTruthy();
     fireEvent.click(within(table).getByRole('button', { name: /expand row/i }));
-    expect((await screen.findByTestId('publication-result-4')).textContent).toContain(i18n.t('pipelines.publishCodes.pipeline_publish.cave_protected'));
+    expect((await screen.findByTestId('publication-result-4')).textContent).toContain(i18n.t('pipelines.publishCodes.pipeline_publish.not_georeferenced'));
     expect(screen.queryByTestId('publication-tag'), 'none for a repository that gets no tags').toBeNull();
   });
 

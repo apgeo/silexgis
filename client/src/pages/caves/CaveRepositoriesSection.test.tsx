@@ -1132,7 +1132,7 @@ describe("the cave repositories section's publishing", () => {
     projects = [project({ live, newestRelease: newest(3, false) })];
     livePublication = publication({
       actions: [
-        { targetId: 'main', caveId: 'c1', caveName: null, outputId: 'lox', role: 'model', outcome: 'update', code: null, entityId: 'm1', changedByHand: false, changedSinceRelease: null, notes: null, stationLinksLost: null, readingFailed: true, notOnCaveDocuments: false },
+        { targetId: 'main', caveId: 'c1', caveName: null, outputId: 'lox', role: 'model', outcome: 'update', code: null, entityId: 'm1', changedByHand: false, changedSinceRelease: null, notes: null, stationLinksLost: null, readingFailed: true, notOnCaveDocuments: false, onlyForPlacers: false },
       ],
     });
     show();

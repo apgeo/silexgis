@@ -123,6 +123,7 @@ export function actionNotes(action: PublishAction, t: Translate): string[] {
     if (notes.adoptedFromVersion) lines.push(t('pipelines.publish.adoptsUnnamed'));
   }
   if (action.notOnCaveDocuments) lines.push(t('pipelines.publish.notOnCaveDocuments'));
+  if (action.onlyForPlacers) lines.push(t('pipelines.publish.onlyForPlacers'));
   if (action.readingFailed) lines.push(t('pipelines.publish.readingFailed'));
   if (action.stationLinksLost) lines.push(t('pipelines.publish.stationLinksLost', { count: action.stationLinksLost }));
   return lines;

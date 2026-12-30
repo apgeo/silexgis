@@ -109,6 +109,11 @@ export default function PublishModeDialog({ caveId, project, everyBuildOffered, 
                 label: <span data-testid={`publish-mode-power-${power}`}>{t(`pipelines.powers.${power}`)}</span>,
               }))}
             />
+            {powers.includes('new-vector-layer') && (
+              <Typography.Text type="secondary" data-testid="publish-mode-layer-note">
+                {t('pipelines.mode.layerOfProtectedCave')}
+              </Typography.Text>
+            )}
             <Typography.Text type="secondary">{t('pipelines.mode.standingLimits')}</Typography.Text>
           </Flex>
         )}
