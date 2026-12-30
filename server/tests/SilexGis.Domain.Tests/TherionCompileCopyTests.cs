@@ -342,6 +342,10 @@ public class TherionCompileCopyTests
     [InlineData("# fix 0 24.1 \\\n#   46.1 \\\r\n# 500\n# 501", new[] { 0, 1, 2 })]
     [InlineData("1 2 3\n# fix \\\n# 0 24.1 46.1 500", new[] { 1, 2 })]
     [InlineData("# fix 0 \\\n1 2 3 4 5", new[] { 0 })]
+    [InlineData("# fix 1 [24 30 10] [46 6 10] 500", new[] { 0 })]
+    [InlineData("comment\nfix 1 24.1 46.1 500\nfix 2 24.1 \\\n  46.1 500\nendcomment\nfix 3 24.1 46.1 500", new[] { 1, 2, 3 })]
+    [InlineData("1 2 3\r# fix 1 24.1 46.1 500\r4 5 6\n# fix 2 24.1 46.1 500", new[] { 1, 3 })]
+    [InlineData("comment a # fix 1 24.1\nfixed here in 1987\nendcomment", new int[0])]
     [InlineData("# fix this station again\n# fixed 0 1 2 3\n# prefix 0 1\n# the fix 0 was bad\n", new int[0])]
     public void A_position_in_a_comment_is_found_however_it_is_written(string text, int[] lines) =>
         TherionCompileCopy.CommentedFixes(text).ShouldBe(lines);
@@ -353,6 +357,11 @@ public class TherionCompileCopyTests
     [InlineData("# a \\\n# b \\\nequate a b", new[] { "equate a b" })]
     [InlineData("data normal from to \\\n  length # of tape \n1 2 3 \"# \\\n4\"", new string[0])]
     [InlineData("# a note \\\n\nequate a b", new string[0])]
+    [InlineData("a \\\u00e9\nequate a b\nc", new[] { "equate a b" })]
+    [InlineData("a \\ \t\r\nequate a b", new string[0])]
+    [InlineData("1 2 3\r4 5 6\r\n7 8 9", new[] { "4 5 6" })]
+    [InlineData("# a note\requate a b\r# c\r\n", new[] { "equate a b" })]
+    [InlineData("1 2 3\r\r# c\n4 5 6", new string[0])]
     public void The_lines_a_comment_takes_with_it_are_found(string text, string[] lines) =>
         TherionCompileCopy.SwallowedLines(text).ShouldBe(lines);
 

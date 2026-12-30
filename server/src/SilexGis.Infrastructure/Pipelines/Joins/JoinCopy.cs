@@ -211,23 +211,16 @@ internal static class JoinFindings
         new(code, JoinCodes.Findings[code], field, file, name);
 }
 
-/// <summary>The lines of a text, for changes to whole lines at a time.</summary>
+/// <summary>The lines of a text as the parser counts them, for changes to whole lines at a time.</summary>
 internal sealed class JoinLines
 {
     private readonly string text;
-    private readonly List<int> starts = [0];
+    private readonly List<int> starts;
 
     public JoinLines(string text)
     {
         this.text = text;
-        for (var i = 0; i < text.Length; i++)
-        {
-            if (text[i] == '\n' && i + 1 < text.Length)
-            {
-                starts.Add(i + 1);
-            }
-        }
-
+        starts = [.. TherionCompileCopy.LinesSeen(text).Select(l => l.Start).Where(start => start == 0 || start < text.Length)];
         NewLine = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
     }
 
@@ -263,10 +256,14 @@ internal sealed class JoinLines
         }
     }
 
-    /// <summary>A line taken out whole.</summary>
+    /// <summary>
+    /// A line taken out whole; one after a lone carriage return leaves its own end behind, or the line
+    /// before it would run into the line below, for the compiler reads on over a carriage return.
+    /// </summary>
     public TextEdit Removed(int line)
     {
-        var to = line + 1 < starts.Count ? starts[line + 1] : text.Length;
+        var after = line > 0 && text[starts[line] - 1] == '\r';
+        var to = after ? EndOf(line) : line + 1 < starts.Count ? starts[line + 1] : text.Length;
         return new TextEdit(starts[line], to - starts[line], text[starts[line]..to], string.Empty);
     }
 

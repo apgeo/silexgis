@@ -10866,7 +10866,7 @@
       "unknown": "The check found something this page has no words for ({{code}}).",
       "place_outside": "This place is not above both stations. Choose one that holds them both.",
       "place_gone": "The survey “{{name}}” is not in {{file}} any more. Choose another place.",
-      "file_broken": "{{file}} has a survey that is never closed, or a comment ending in a backslash, which takes the next line with it. Put that right in the repository first.",
+      "file_broken": "{{file}} has a survey that is never closed, a comment ending in a backslash, which takes the next line with it, or a line end that Therion does not take for one. Put that right first.",
       "file_exists": "The project already has {{file}}. Choose another folder for the new survey.",
       "file_name_refused": "“{{file}}” is not a name every system can store. Choose another folder, or send the survey under another file name.",
       "already_joined": "The project already has this survey, tied as you ask. There is nothing to add.",

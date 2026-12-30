@@ -67,10 +67,10 @@ describe('the form of a request', () => {
   });
 
   it('refuses a comment whose last sign would take the next line with it', () => {
-    for (const wrong of ['ends so \\', 'ends so \\  ', '\\']) expect(formProblems({ ...simple, comment: wrong }), wrong).toEqual({ comment: 'commentEnd' });
-    for (const right of ['', 'a\\b', 'ends so \\.']) expect(formProblems({ ...simple, comment: right }), right).toEqual({});
+    for (const wrong of ['ends so \\', 'ends so \\  ', 'ends so \\é', '\\']) expect(formProblems({ ...simple, comment: wrong }), wrong).toEqual({ comment: 'commentEnd' });
+    for (const right of ['', 'a\\b', 'é', 'ends so \\.']) expect(formProblems({ ...simple, comment: right }), right).toEqual({});
     // The server asks the same of it.
-    expect(rules).toMatch(/comment\.AsSpan\(\)\.TrimEnd\(\)\.EndsWith\("\\\\"\)/);
+    expect(rules).toContain('TherionStatements.GoesOn(comment)');
   });
 
   it('refuses a tie that names a station twice, or only one of the surveys', () => {

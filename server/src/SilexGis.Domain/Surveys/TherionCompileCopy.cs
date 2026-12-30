@@ -84,9 +84,10 @@ public static class TherionCompileCopy
 
     private static readonly Regex CommentedMember = new(@"^(?<indent>\s*)#\s*(?<member>\S+)\s*$", OnePass);
 
-    // A station and whatever begins like a number, or a line that goes on before it came to one.
+    // A station and whatever begins like a number, in quotes or brackets or without, or a line that goes
+    // on before it came to one.
     private static readonly Regex AnyCommentedFix = new(
-        @"^\s*#[#\s]*fix(\s*\\|\s+\S+\s*\\|\s+\S+\s+[-+.""0-9])", OnePass | RegexOptions.IgnoreCase);
+        @"^[#\s]*fix(\s*\\|\s+\S+\s*\\|\s+\S+\s+(\[\s*)?[-+.""0-9])", OnePass | RegexOptions.IgnoreCase);
 
     private static readonly Regex CommentedFix = new(
         @"^(?<indent>\s*)#\s*(?<command>fix\s+\S+\s+[-+]?[0-9][0-9.]*\s+[-+]?[0-9][0-9.]*.*)$", OnePass);
@@ -151,45 +152,88 @@ public static class TherionCompileCopy
     /// written, and with the comments below that go on with them — this looks for what a person can
     /// read, where a line to be made live has to be one the compiler reads.
     /// </summary>
+    /// <remarks>
+    /// A comment is a line that begins with a <c>#</c>, or any line between <c>comment</c> and
+    /// <c>endcomment</c>. Lines are those a person sees (<see cref="LinesSeen"/>).
+    /// </remarks>
     public static IReadOnlyList<int> CommentedFixes(string surveyText)
     {
-        var lines = SplitLines(surveyText);
+        var lines = LinesSeen(surveyText).Select(l => surveyText.Substring(l.Start, l.Length)).ToList();
         var found = new List<int>();
+        var within = false;
         for (var i = 0; i < lines.Count; i++)
         {
-            if (!AnyCommentedFix.IsMatch(lines[i]))
+            var word = TherionStatements.Words(lines[i]).FirstOrDefault()?.ToLowerInvariant();
+            if (word is "comment" or "endcomment")
+            {
+                within = word == "comment";
+                continue;
+            }
+
+            if (!IsComment(lines[i]) || !AnyCommentedFix.IsMatch(lines[i]))
             {
                 continue;
             }
 
             found.Add(i);
-            while (lines[i].AsSpan().TrimEnd().EndsWith("\\") && i + 1 < lines.Count && lines[i + 1].AsSpan().TrimStart().StartsWith("#"))
+            while (lines[i].AsSpan().TrimEnd().EndsWith("\\") && i + 1 < lines.Count && IsComment(lines[i + 1]))
             {
                 found.Add(++i);
             }
         }
 
         return found;
+
+        bool IsComment(string line) => within || line.AsSpan().TrimStart().StartsWith("#");
     }
 
     /// <summary>
-    /// The live lines of <paramref name="text"/> that a comment takes with it: one that ends in a
-    /// backslash goes on with the next line as a command does, so the compiler never reads that line,
-    /// while whoever ends a comment with its line does.
+    /// Where the lines of a text begin and how long they are without their ends, as a person sees them:
+    /// a carriage return alone ends one as well, which for the compiler is a blank like any other.
+    /// </summary>
+    public static IEnumerable<(int Start, int Length)> LinesSeen(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var start = 0;
+        while (text.AsSpan(start).IndexOfAny('\r', '\n') is var length and >= 0)
+        {
+            yield return (start, length);
+            start += length;
+            start += text[start] == '\r' && start + 1 < text.Length && text[start + 1] == '\n' ? 2 : 1;
+        }
+
+        yield return (start, text.Length - start);
+    }
+
+    /// <summary>
+    /// The live lines of <paramref name="text"/> that the compiler does not read as lines of their own.
+    /// A comment that ends in a backslash goes on with the next line as a command does, so the compiler
+    /// never reads that line, while whoever ends a comment with its line does. A line after a lone
+    /// carriage return is for the compiler more words of the line before it, and so is one after a
+    /// backslash that is only the last letter it counts, with an accented one behind it.
     /// </summary>
     public static IReadOnlyList<string> SwallowedLines(string text)
     {
         var lines = TherionStatements.LinesOf(text);
         var swallowed = new List<string>();
-        foreach (var statement in TherionStatements.Read(lines).Where(s => s.Last > s.First))
+        foreach (var statement in TherionStatements.Read(lines))
         {
             var comment = TherionStatements.CommentAt(statement.Text);
-            for (var i = 1; i < statement.Parts.Count; i++)
+            for (var i = 0; i < statement.Parts.Count; i++)
             {
-                var line = lines[statement.First + i].Trim();
-                if (statement.Parts[i] > comment && line.Length > 0 && line[0] != '#')
+                var line = lines[statement.First + i];
+
+                // Whether something before it holds it, which a person would not see.
+                var held = i > 0 && (statement.Parts[i] > comment || !lines[statement.First + i - 1].AsSpan().TrimEnd(" \t\r").EndsWith("\\"));
+                foreach (var (start, length) in LinesSeen(line))
                 {
-                    swallowed.Add(line);
+                    var part = line.AsSpan(start, length).Trim();
+                    if (part.Length > 0 && part[0] != '#' && held)
+                    {
+                        swallowed.Add(part.ToString());
+                    }
+
+                    held |= part.Length > 0;
                 }
             }
         }

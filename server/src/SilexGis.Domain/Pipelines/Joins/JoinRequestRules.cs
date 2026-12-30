@@ -2,6 +2,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using SilexGis.Domain.Surveys;
 
 namespace SilexGis.Domain.Pipelines.Joins;
 
@@ -126,7 +127,7 @@ public static partial class JoinRequestRules
 
         // With a backslash at its end the comment would take the line below it with it.
         if (request.Comment is { } comment
-            && (comment.Length > MaxCommentLength || !IsOneLine(comment) || comment.AsSpan().TrimEnd().EndsWith("\\")))
+            && (comment.Length > MaxCommentLength || !IsOneLine(comment) || TherionStatements.GoesOn(comment)))
         {
             Add("comment", $"A comment is one line of at most {MaxCommentLength} characters that does not end in a backslash.");
         }

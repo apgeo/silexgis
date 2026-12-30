@@ -10866,7 +10866,7 @@
       "unknown": "Verificarea a găsit ceva pentru care pagina nu are cuvinte ({{code}}).",
       "place_outside": "Acest loc nu este deasupra ambelor stații. Alege unul care le cuprinde pe amândouă.",
       "place_gone": "Topografia „{{name}}” nu mai este în {{file}}. Alege alt loc.",
-      "file_broken": "{{file}} are o topografie care nu se închide niciodată sau un comentariu terminat cu „\\”, care ia cu el și rândul următor. Repară întâi asta în depozit.",
+      "file_broken": "{{file}} are o topografie care nu se închide niciodată, un comentariu terminat cu „\\”, care ia cu el și rândul următor, sau un sfârșit de rând pe care Therion nu îl recunoaște. Repară întâi asta.",
       "file_exists": "Proiectul are deja {{file}}. Alege alt dosar pentru topografia nouă.",
       "file_name_refused": "„{{file}}” nu este un nume pe care îl poate păstra orice sistem. Alege alt dosar sau trimite topografia cu alt nume de fișier.",
       "already_joined": "Proiectul are deja această topografie, legată așa cum ceri. Nu este nimic de adăugat.",

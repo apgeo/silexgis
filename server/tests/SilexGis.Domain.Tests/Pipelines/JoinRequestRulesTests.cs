@@ -41,6 +41,7 @@ public class JoinRequestRulesTests
     [Theory]
     [InlineData("ends in one \\")]
     [InlineData("ends in one \\  ")]
+    [InlineData("ends in one \\\u00e9")]
     public void A_comment_that_would_take_the_next_line_with_it_is_refused(string comment)
     {
         FieldsOf(With(Equate) with { Comment = comment }).ShouldBe(["comment"]);
