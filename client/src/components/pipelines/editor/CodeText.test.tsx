@@ -31,7 +31,8 @@ describe('CodeText', () => {
     render(<Held initial={'version: 1\n'} />);
     expect((screen.getByRole('textbox', { name: 'File' }) as HTMLTextAreaElement).value).toBe('version: 1\n');
     await screen.findByTestId('code-editor', undefined, { timeout: 20_000 });
-    const editor = screen.getByRole('textbox', { name: 'File' });
+    // The editor's place is there a moment before the editor has drawn its text field.
+    const editor = await screen.findByRole('textbox', { name: 'File' });
     expect(editor.getAttribute('contenteditable')).toBe('true');
     expect(editor.textContent).toContain('version: 1');
   });
