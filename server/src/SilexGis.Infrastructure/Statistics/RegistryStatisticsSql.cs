@@ -55,6 +55,15 @@ namespace SilexGis.Infrastructure.Statistics;
 public static class RegistryStatisticsSql
 {
     /// <summary>
+    /// The region a cave is counted under: null when the column holds nothing, an empty text or only
+    /// spaces, and otherwise the text without the spaces around it. The column is free text that
+    /// forms and imports have filled in all three ways, and read as it stands it makes several rows
+    /// a reader cannot tell apart. The one spelling for grouping by region and for narrowing to one,
+    /// so a row of the breakdown can always be asked about.
+    /// </summary>
+    private const string Region = @"NULLIF(BTRIM(c.region, E' \t\n\r'), '')";
+
+    /// <summary>
     /// The column each measure reads, with the alias <see cref="From"/> gives its table. Never a caller-supplied string: a column name cannot be
     /// a parameter, so the only safe way to interpolate one is for it never to have come from
     /// outside, and the enumeration is what guarantees that.
@@ -291,7 +300,7 @@ public static class RegistryStatisticsSql
         if (scope.Region is { } region)
         {
             parameters.Add("rs_region", region);
-            clauses.Add("c.region = @rs_region");
+            clauses.Add($"{Region} = @rs_region");
         }
 
         return (From(exactSql, measures), string.Join("\n  AND ", clauses), parameters);
@@ -578,14 +587,14 @@ public static class RegistryStatisticsSql
         var (where, parameters) = BuildScope(ctx, scope with { Region = null }, spatial: true);
 
         var sql = $"""
-            SELECT c.region AS "Region",
+            SELECT {Region} AS "Region",
                    COUNT(*)::int AS "CaveCount"
             FROM features f
             JOIN caves c ON c.id = f.id
             WHERE {where}
-              AND btrim(c.region) <> ''
-            GROUP BY c.region
-            ORDER BY c.region
+              AND {Region} IS NOT NULL
+            GROUP BY {Region}
+            ORDER BY {Region}
             """;
 
         return (sql, parameters);
@@ -608,7 +617,8 @@ public static class RegistryStatisticsSql
     /// </para>
     /// <para>
     /// Caves with no region recorded make a row of their own rather than being dropped: how much of
-    /// a registry has been placed at all is part of what a breakdown says.
+    /// a registry has been placed at all is part of what a breakdown says. One row, whether the
+    /// column holds nothing, an empty text or only spaces.
     /// </para>
     /// </remarks>
     public static (string Sql, DynamicParameters Parameters) BuildRegionBreakdown(
@@ -617,13 +627,13 @@ public static class RegistryStatisticsSql
         var (where, parameters) = BuildScope(ctx, scope, spatial: true);
 
         var sql = $"""
-            SELECT c.region AS "Region",
+            SELECT {Region} AS "Region",
                    COUNT(*)::int AS "CaveCount"
             FROM features f
             JOIN caves c ON c.id = f.id
             WHERE {where}
-            GROUP BY c.region
-            ORDER BY c.region NULLS LAST
+            GROUP BY {Region}
+            ORDER BY {Region} NULLS LAST
             """;
 
         return (sql, parameters);

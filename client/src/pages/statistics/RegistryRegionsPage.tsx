@@ -184,10 +184,8 @@ export default function RegistryRegionsPage() {
             <Table
               data-testid="registry-regions-table"
               size="small"
-              // Never the region itself where the region is absent. The registry groups on the
-              // column as it stands, so a cave saved with an empty region and a cave saved with
-              // none are two rows — and keyed by the region alone they would be one key twice,
-              // which React reports on the console and antd resolves by losing row identity.
+              // Never the region itself where the region is absent: the caves without one are a
+              // row, and a row needs a key of its own that no region's name can be.
               rowKey={(row) => (row.region === null ? '\u0000 no region recorded' : row.region)}
               columns={columns}
               dataSource={data.regions}

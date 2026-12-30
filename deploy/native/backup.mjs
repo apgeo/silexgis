@@ -136,8 +136,14 @@ export async function runBackup({ layout, db }, outDir, { dump = dumpDatabase } 
   }
   if (staged) fs.renameSync(workDir, outDir);
   say(`Done: ${outDir}`);
-  note('(data-protection keys and token certificates are NOT backed up; losing them only signs');
-  note(' everybody out and invalidates outstanding file links, not stored data.)');
+  // Said, never copied: it holds passwords in the clear, and a backup is the copy most likely to travel.
+  say('Keep a copy of the settings file yourself, somewhere safe and off this machine:');
+  note(`  ${layout.envFile}`);
+  note('It is NOT in this backup, because it holds passwords in the clear. Copy it again whenever it');
+  note("changes. See 'Restoring on a new machine' in docs/INSTALL.md.");
+  note('(data-protection keys and token certificates are NOT backed up; losing them signs');
+  note(' everybody out, invalidates outstanding file links, and makes the saved mail password and the');
+  note(" SMS gateway's credentials unreadable until they are entered again; no other stored data is lost.)");
   note('(baked terrain is NOT backed up beyond the rasters uploaded through the browser and the computed');
   note(' cave-potential maps: the rest is');
   note(" derived data whose recipe is in the database. See 'Backups' in docs/INSTALL.md. Photo libraries");

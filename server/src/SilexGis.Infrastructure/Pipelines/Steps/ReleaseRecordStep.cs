@@ -339,7 +339,7 @@ public sealed class ReleaseRecordStep(
             ArchiveOnly = parameters.Mode == PipelinePlanner.ArchiveMode,
         };
         db.PipelineReleases.Add(release);
-        foreach (var row in Manifest(release.Id, parameters, compiled))
+        foreach (var row in PipelineReleaseOutput.InOrder(Manifest(release.Id, parameters, compiled), DateTimeOffset.UtcNow))
         {
             db.PipelineReleaseOutputs.Add(row);
         }

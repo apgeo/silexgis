@@ -75,8 +75,6 @@ public static class TestDataTables
         ["api_access_keys"] = P(TestDataParts.People), ["calendar_feed_tokens"] = P(TestDataParts.People), ["user_notification_preferences"] = P(TestDataParts.People),
         ["feature_links"] = P(TestDataParts.People), ["feature_external_ids"] = P(TestDataParts.People), ["feature_shares"] = P(TestDataParts.People),
         ["cave_qr_publications"] = P(TestDataParts.People),
-        ["hierarchies"] = X("parallel hierarchies are in the schema only: nothing in the application writes or reads them, so a generated row would show nothing"),
-        ["hierarchy_memberships"] = X("parallel hierarchies are in the schema only: nothing in the application writes or reads them"),
         ["link_kinds"] = P(TestDataParts.People, "extra kinds beside the shipped ones"),
         ["cave_types"] = P(TestDataParts.People, "extra types beside the shipped ones"),
         ["entrance_types"] = P(TestDataParts.People, "extra types beside the shipped ones"),

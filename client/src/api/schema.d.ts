@@ -9955,6 +9955,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/settings/sample-passwords": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where a password published in the sample settings file is still in use. Full administrators only. */
+        get: operations["adminSettingsSamplePasswords"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/settings/mail": {
         parameters: {
             query?: never;
@@ -9999,6 +10016,23 @@ export interface paths {
         get?: never;
         /** Saves the sign-in policy: address confirmation and which second factors are allowed. */
         put: operations["adminSettingsSaveSecurity"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/settings/new-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Saves the permission groups every new account joins, bounded by what the caller could hand to one account directly. Full Administrators is refused to everybody. */
+        put: operations["adminSettingsSaveNewAccounts"];
         post?: never;
         delete?: never;
         options?: never;
@@ -12594,7 +12628,7 @@ export interface paths {
         put?: never;
         /**
          * Queues a run that generates invented test data from a profile.
-         * @description Refused with testdata.existing_data_confirm_required (and the counts) when the database holds caves, trips or documents no run created, until confirmAlongsideExistingData is true; with testdata.run_in_progress while another run or removal is going; with testdata.profile_invalid and the problems for a profile that cannot run.
+         * @description Refused with testdata.existing_data_confirm_required (and the counts) when the database holds content no run created, of any kind, until confirmAlongsideExistingData is true; with testdata.run_in_progress while another run or removal is going; with testdata.profile_invalid and the problems for a profile that cannot run.
          */
         post: operations["testDataStart"];
         delete?: never;
@@ -12704,7 +12738,7 @@ export interface components {
             actions: components["schemas"]["AccessAction"][];
         };
         /** @enum {unknown} */
-        AccessDomain: "features" | "tripLogs" | "geofiles" | "georeferencedMaps" | "mapViews" | "files" | "mapLayers" | "tags" | "hierarchies" | "taxonomies" | "cavers" | "cavingGroups" | "users" | "permissionGroups" | "featureSets" | "settings" | "messageTemplates" | "audit" | "jobs" | "documents" | "expeditions" | "checklists" | "events" | "terrain" | "uploadReview" | "scanProfiles" | "pipelineProjects" | "pipelineTemplates";
+        AccessDomain: "features" | "tripLogs" | "geofiles" | "georeferencedMaps" | "mapViews" | "files" | "mapLayers" | "tags" | "taxonomies" | "cavers" | "cavingGroups" | "users" | "permissionGroups" | "featureSets" | "settings" | "messageTemplates" | "audit" | "jobs" | "documents" | "expeditions" | "checklists" | "events" | "terrain" | "uploadReview" | "scanProfiles" | "pipelineProjects" | "pipelineTemplates";
         /** @enum {unknown} */
         AccessEffect: "allow" | "deny";
         AccessEntryDto: {
@@ -12922,10 +12956,33 @@ export interface components {
             repositoryBuilds: components["schemas"]["RepositoryBuildSettingsDto"];
             repositoryBuildLimits: components["schemas"]["RepositoryBuildLimitsDto"];
             karstAnalyses: components["schemas"]["KarstAnalysisSettingsDto"];
+            newAccounts: components["schemas"]["NewAccountSettingsDto"];
             mailConfigured: boolean;
             smsConfigured: boolean;
             notices: string[];
+            unreadableSecrets: string[];
+            savedHere: components["schemas"]["AdminSettingsSavedHereDto"];
             versions: components["schemas"]["AdminSettingsVersionsDto"];
+        };
+        AdminSettingsSavedHereDto: {
+            mail: boolean;
+            sms: boolean;
+            security: boolean;
+            protection: boolean;
+            import: boolean;
+            interface: boolean;
+            notifications: boolean;
+            announcements: boolean;
+            photoLibraries: boolean;
+            sync: boolean;
+            surveyUploads: boolean;
+            testData: boolean;
+            mapSymbols: boolean;
+            activityLog: boolean;
+            repositoryBuilds: boolean;
+            repositoryBuildLimits: boolean;
+            karstAnalyses: boolean;
+            newAccounts: boolean;
         };
         AdminSettingsVersionsDto: {
             mail: string;
@@ -12945,6 +13002,7 @@ export interface components {
             repositoryBuilds: string;
             repositoryBuildLimits: string;
             karstAnalyses: string;
+            newAccounts: string;
         };
         AdminUserCavingGroupRefDto: {
             /** Format: uuid */
@@ -14471,6 +14529,7 @@ export interface components {
             /** Format: int32 */
             memberCount: number;
             canAnnounce: boolean;
+            isMember: boolean;
         };
         CavingGroupMemberDto: {
             /** Format: uuid */
@@ -15404,6 +15463,7 @@ export interface components {
             /** Format: date */
             endDate?: null | string;
             geom?: null | components["schemas"]["GeoJsonGeometry"];
+            geomApproximate?: boolean;
             /** Format: uuid */
             ownerUserId: string;
             /** Format: uuid */
@@ -18233,6 +18293,9 @@ export interface components {
             key: string;
             state: string;
         };
+        NewAccountSettingsDto: {
+            defaultPermissionGroups: string[];
+        };
         NewTripDraftDto: {
             /** Format: date */
             date: null | string;
@@ -18336,6 +18399,8 @@ export interface components {
             paidMessagesToday: number;
             /** Format: int32 */
             dailyPaidMessageCap: number;
+            /** Format: int32 */
+            paidAlarmMessagesToday: number;
         };
         NotificationPreferencesDto: {
             configuredChannels: components["schemas"]["NotificationChannelKind"][];
@@ -21893,6 +21958,10 @@ export interface components {
             /** Format: int32 */
             count: number;
         };
+        SamplePasswordsDto: {
+            database: boolean;
+            administrators: string[];
+        };
         SaveCaveLevelBandsRequest: {
             bands: components["schemas"]["SavedElevationBand"][];
             note: null | string;
@@ -22216,9 +22285,7 @@ export interface components {
             method: string;
             contentType: string;
             bodyTemplate: string;
-            headers: {
-                [key: string]: string;
-            };
+            headerNames: string[];
             hasAuthHeader: boolean;
             from: null | string;
             /** Format: int32 */
@@ -25316,9 +25383,21 @@ export interface components {
             /** Format: int32 */
             caves: number;
             /** Format: int32 */
+            places: number;
+            /** Format: int32 */
             trips: number;
             /** Format: int32 */
+            gatherings: number;
+            /** Format: int32 */
+            people: number;
+            /** Format: int32 */
             documents: number;
+            /** Format: int32 */
+            maps: number;
+            /** Format: int32 */
+            surveys: number;
+            /** Format: int32 */
+            other: number;
         };
         TestDataGeodataProfile: {
             /** Format: int32 */
@@ -26351,6 +26430,8 @@ export interface components {
             meetingGeom: null | components["schemas"]["GeoJsonGeometry"];
             checklistReadiness: null | components["schemas"]["TripChecklistReadinessDto"];
             attention: null | components["schemas"]["TripAttentionDto"];
+            geomApproximate: boolean;
+            meetingGeomApproximate: boolean;
         };
         TripLogFeatureCollection: {
             type: string;
@@ -44539,7 +44620,7 @@ export interface operations {
     attachmentList: {
         parameters: {
             query: {
-                entityType: string;
+                entityType: "feature" | "tripLog" | "cavingGroup" | "geofile" | "georeferencedMap" | "mapView" | "expedition" | "event";
                 entityId: string;
             };
             header?: never;
@@ -51856,7 +51937,7 @@ export interface operations {
     tagListTaggings: {
         parameters: {
             query: {
-                entityType: string;
+                entityType: "feature" | "tripLog" | "cavingGroup" | "geofile" | "georeferencedMap" | "mapView" | "storedFile" | "expedition" | "event";
                 entityId: string;
             };
             header?: never;
@@ -52135,7 +52216,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                entityType: string;
+                entityType: "feature" | "tripLog" | "geofile" | "georeferencedMap" | "mapView" | "expedition" | "event" | "checklist" | "pipelineProject";
                 id: string;
             };
             cookie?: never;
@@ -52167,7 +52248,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                entityType: string;
+                entityType: "feature" | "tripLog" | "geofile" | "georeferencedMap" | "mapView" | "expedition" | "event" | "checklist" | "pipelineProject";
                 id: string;
             };
             cookie?: never;
@@ -52214,7 +52295,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                entityType: string;
+                entityType: "feature" | "tripLog" | "geofile" | "georeferencedMap" | "mapView" | "expedition" | "event" | "checklist" | "pipelineProject";
                 id: string;
             };
             cookie?: never;
@@ -55403,6 +55484,35 @@ export interface operations {
             };
         };
     };
+    adminSettingsSamplePasswords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SamplePasswordsDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     adminSettingsSaveMail: {
         parameters: {
             query?: never;
@@ -55497,6 +55607,48 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SecuritySettingsDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSettingsDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    adminSettingsSaveNewAccounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewAccountSettingsDto"];
             };
         };
         responses: {

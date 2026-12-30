@@ -15,7 +15,7 @@ import { invalidateAfterDelete, unwrap, unwrapVersioned, unwrapVoid, useInvalida
 import type {
   AnnotatedText,
   AnnotatedTextCreate,
-  AttachedEntityType,
+  AttachmentTargetType,
   AttachmentRole,
   CabinetDocumentParams,
   CabinetWrite,
@@ -34,7 +34,7 @@ export type FileInfo = components['schemas']['FileDto'];
  * passes, so selecting an object on the map costs one small request instead of six.
  */
 export function useAttachments(
-  entityType: AttachedEntityType,
+  entityType: AttachmentTargetType,
   entityId: string | undefined,
   enabled = true,
 ) {
@@ -605,7 +605,7 @@ export function useCreateAttachment() {
   return useMutation({
     mutationFn: (body: {
       fileId: string;
-      entityType: AttachedEntityType;
+      entityType: AttachmentTargetType;
       entityId: string;
       role: AttachmentRole;
       caption: string | null;

@@ -9,8 +9,8 @@ namespace SilexGis.Domain.Settings;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A stored secret (the mail server's password, the SMS gateway's authorisation header) was typed
-/// for one server. Whoever may edit the settings without knowing the secret must not be able to
+/// A stored secret (the mail server's password, the SMS gateway's authorisation header and the
+/// values of its extra headers) was typed for one server. Whoever may edit the settings without knowing the secret must not be able to
 /// point the settings somewhere else and have the installation hand the secret over there, so a
 /// move to another mail host or port, or to another gateway address, drops the secret unless the
 /// same save types one again.
@@ -30,6 +30,9 @@ public static class MessagingEndpointRules
 
     /// <summary>The save dropped the stored gateway authorisation header because the address moved.</summary>
     public const string SmsAuthHeaderClearedCode = "settings.sms_auth_header_cleared";
+
+    /// <summary>The save dropped the stored extra headers of the gateway because the address moved.</summary>
+    public const string SmsHeadersClearedCode = "settings.sms_headers_cleared";
 
     /// <summary>The SMS gateway address is (or resolves to) an internal address.</summary>
     public const string SmsGatewayInternalCode = "settings.sms_gateway_internal";

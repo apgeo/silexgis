@@ -30,7 +30,7 @@ export function useGeofiles(params: GeofileListParams, pollWhileImporting = fals
 
 function useInvalidateGeofiles() {
   const queryClient = useQueryClient();
-  return () => void refreshAfterWrite(queryClient, ['geofiles']);
+  return () => void queryClient.invalidateQueries({ queryKey: ['geofiles'] });
 }
 
 /** A file to send, and who to tell how much of it has gone up. */
@@ -176,7 +176,7 @@ export function useRasterMaps(params: RasterMapListParams, pollWhileProcessing =
 
 function useInvalidateRasterMaps() {
   const queryClient = useQueryClient();
-  return () => void refreshAfterWrite(queryClient, ['raster-maps']);
+  return () => void queryClient.invalidateQueries({ queryKey: ['raster-maps'] });
 }
 
 export function useUploadRasterMap() {

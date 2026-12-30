@@ -149,6 +149,10 @@ fișierele de geodate se exportă ca:
 
 **GeoJSON · GPX · KML · CSV · shapefile arhivat**
 
+Unde un loc are **altitudine**, exportul o poartă, iar importul fișierului o păstrează. În CSV face
+parte din geometria scrisă. Un shapefile ține altitudini pentru tot stratul sau deloc, așa că le
+poartă numai când toate locurile din export au una.
+
 Un export din registrul peșterilor sau din lista de obiecte cuprinde **tot ce găsește filtrul
 listei**, nu doar pagina de pe ecran — vezi
 [Căutare și filtre](search-and-filters.md#filtrarea-pe-paginile-de-listă). Peșterile se pot

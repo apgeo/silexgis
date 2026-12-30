@@ -84,8 +84,7 @@ public sealed partial class GitServerContainerFixture : IAsyncLifetime
             builder = builder.WithLabel("silexgis.test-run", runLabel);
         }
 
-        container = builder.Build();
-        await container.StartAsync();
+        container = await ContainerStart.StartedAsync(builder.Build);
         BaseAddress = new Uri($"http://127.0.0.1:{container.GetMappedPublicPort(Port)}/");
 
         var made = await container.ExecAsync(

@@ -36,6 +36,10 @@ export interface CaverNameFieldProps {
  * answer the save then gives. So the sentence under the box says what the rule is, and makes no
  * claim about how it will come out for the text in it.
  *
+ * One case gets a sentence of its own: several people on the list under exactly the name typed.
+ * The save then settles on one of them without a word, and whoever is writing is the only person
+ * who knows whether that is the right one — so the box says it, and that choosing settles it.
+ *
  * Which of the two a row is, is read where the row is written, by the same function wherever a
  * form lets somebody edit the text beside a person it already knows: a row still reading the
  * name it was picked or loaded under still means that person, and one typed over means whoever
@@ -66,6 +70,10 @@ export default function CaverNameField({
 
   const picked = referencesLoadedCaver(row);
   const typed = !picked && asked.length > 0;
+  // Read off the choices on offer, so it says nothing the list itself does not show: somebody the
+  // directory is closed to has no choices and is told nothing. Compared exactly, spaces around it
+  // aside, because that is how the server compares it.
+  const shared = typed && answered.filter((caver) => caver.name.trim() === asked).length > 1;
 
   return (
     <Flex vertical gap={4}>
@@ -123,9 +131,14 @@ export default function CaverNameField({
           {t('cavers.picker.picked')}
         </Typography.Text>
       )}
-      {typed && (
+      {typed && !shared && (
         <Typography.Text type="secondary" className="hint-text" data-testid="caver-name-typed">
           {t('cavers.picker.typed')}
+        </Typography.Text>
+      )}
+      {shared && (
+        <Typography.Text type="warning" className="hint-text" data-testid="caver-name-shared">
+          {t('cavers.picker.shared')}
         </Typography.Text>
       )}
     </Flex>

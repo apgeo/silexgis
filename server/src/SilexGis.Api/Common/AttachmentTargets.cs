@@ -22,6 +22,14 @@ public static class AttachmentTargets
 {
     public const string FeatureName = "feature";
 
+    /// <summary>Every name read here, for the published description of the tagging routes.</summary>
+    public static IReadOnlyList<string> TaggableNames { get; } =
+        [FeatureName, .. Enum.GetValues<AttachedEntityType>().Where(IsAttachable).Select(type => NameOf(null, type))];
+
+    /// <summary>The same for attachments, which hang on everything a tag does but a stored file.</summary>
+    public static IReadOnlyList<string> AttachableNames { get; } =
+        [.. TaggableNames.Where(name => name != NameOf(null, AttachedEntityType.StoredFile))];
+
     /// <summary>On success a null <paramref name="entityType"/> means the feature world.</summary>
     public static bool TryParse(string? value, out AttachedEntityType? entityType)
     {

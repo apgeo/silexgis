@@ -671,7 +671,7 @@ export default function TripFormModal({ open, trip, intent = 'report', draft, on
             label={t('trips.organizingCavingGroup')}
             style={{ flex: 1 }}
           >
-            <CavingGroupPicker />
+            <CavingGroupPicker files />
           </Form.Item>
         </Flex>
         {/* Where the trip went is recorded on the trip's page, role by role, so that what it
@@ -706,7 +706,7 @@ export default function TripFormModal({ open, trip, intent = 'report', draft, on
           <Input.TextArea rows={4} maxLength={10000} />
         </Form.Item>
         <Form.Item name="geom" label={t('trips.geometry')}>
-          <TripGeometryField active={shown} height={260} />
+          <TripGeometryField active={shown} height={260} approximate={trip?.geomApproximate} />
         </Form.Item>
         {/* Where the party gathers, drawn by the same control as the sketch above and carrying the
             same warning, because it is disclosed on the same terms: everybody who may read the
@@ -723,6 +723,7 @@ export default function TripFormModal({ open, trip, intent = 'report', draft, on
             testId="trip-meeting-geometry"
             warningTitle={t('trips.meetingGeometryWarning')}
             warningDetail={t('trips.meetingGeometryWarningDetail')}
+            approximate={trip?.meetingGeomApproximate}
           />
         </Form.Item>
       </Form>

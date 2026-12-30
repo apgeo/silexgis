@@ -65,7 +65,9 @@ public class Expedition : IProtectedEntity, ITimestamped, IAuditable
     /// <summary>
     /// Roughly where the camp works — a massif, a valley, a permit area. Not a position anybody
     /// navigates by and not derived from the caves the trips reach: it is the area drawn on the
-    /// plan before the first trip exists, and it stays what it was drawn as afterwards.
+    /// plan before the first trip exists, and it stays what it was drawn as afterwards. A camp
+    /// marked by a point instead of an area is shown the way a trip's own point is
+    /// (<see cref="Geo.DrawnPointProtection"/>).
     /// </summary>
     public Geometry? Geom { get; set; }
 

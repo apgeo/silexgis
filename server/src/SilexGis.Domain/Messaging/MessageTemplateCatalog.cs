@@ -13,7 +13,15 @@ public sealed record MessageTemplateDefinition(
     MessageChannel Channel,
     string Description,
     IReadOnlyList<string> Placeholders,
-    IReadOnlyDictionary<string, MessageTemplateText> Defaults);
+    IReadOnlyDictionary<string, MessageTemplateText> Defaults)
+{
+    /// <summary>
+    /// For a text message: the one placeholder that gives way when the message would cost more
+    /// than <see cref="TextMessageFit.MaxSegments"/>. A name somebody typed, never a fact the
+    /// message exists to tell. Null when nothing in the message may be shortened.
+    /// </summary>
+    public string? ShortenedPlaceholder { get; init; }
+}
 
 /// <summary>
 /// The message vocabulary, in one place. An operator may rewrite any of these from the admin
@@ -1244,7 +1252,12 @@ public static class MessageTemplateCatalog
             {
                 ["en"] = new(null, "{tripTitle}: nobody has confirmed the party is out. Due back {expectedReturn} {url}"),
                 ["ro"] = new(null, "{tripTitle}: ieșire neconfirmată. Termen {expectedReturn} {url}"),
-            }),
+            })
+        {
+            // A title is as long as somebody made it. The hour and the link are what a reader acts
+            // on, so it is the title that is cut when the three do not fit.
+            ShortenedPlaceholder = "tripTitle",
+        },
 
         new(
             NotifyTripInviteeCannotOpenCave,

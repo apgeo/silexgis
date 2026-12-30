@@ -260,6 +260,11 @@ public sealed class TestDataPeopleTests : IAsyncLifetime, IDisposable, IClassFix
         var job = (await QueuedJob.OfKindAsync(factory.Services, kind))
             .First(j => j.Payload.Contains(runId.ToString(), StringComparison.Ordinal));
         await QueuedJob.RunAsync(factory.Services, job.Id);
+
+        // On a busy machine a job can outlast the sign-in it was asked for with, which is not what
+        // this test is about.
+        admin.Dispose();
+        admin = await AuthHelper.BearerClientAsync(factory, $"tdp-admin-{suffix}@t.local");
         return await admin.GetFromJsonAsync<JsonElement>($"{Base}/runs/{runId}");
     }
 }

@@ -81,6 +81,7 @@ public class GeoreferencedMapReadCoverageTests
         ["server/src/SilexGis.Api/Features/Users/UserDeleteBlockers.cs"] = new(1, "the blocker's label, not a statement"),
         ["server/src/SilexGis.Infrastructure/Persistence/Configurations/GeoreferencedMapConfiguration.cs"] = new(1, "maps the table"),
         ["server/src/SilexGis.Domain/TestData/TestDataTables.cs"] = new(1, "the test-data generator's table list"),
+        ["server/src/SilexGis.Domain/TestData/TestDataContent.cs"] = new(1, "how many there are, asked before test data is generated beside them"),
         ["server/src/SilexGis.Infrastructure/TestData/TestDataCoverageSql.cs"] = new(2, "counts generated test data"),
         ["server/src/SilexGis.Infrastructure/TestData/TestDataBackdateSql.cs"] = new(2, "dates generated test data"),
         ["server/src/SilexGis.Infrastructure/TestData/TestDataGeodataRemoval.cs"] = new(1, Seeding),

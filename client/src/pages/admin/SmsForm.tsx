@@ -17,12 +17,15 @@ import { api } from '../../api/client.ts';
 import { type SmsSettingsWrite } from '../../api/hooks.ts';
 import { useSectionFields } from './useSectionFields.ts';
 import { isSettingsConflict, sectionIfMatch, settingsSaveProblem, testSendProblem } from './settingsProblems.ts';
-import { type SectionProps, SECRET_KEPT, SaveNotices, StatusBanner } from './settingsSection.tsx';
+import { headersFromText } from './smsHeaders.ts';
+import { type SectionProps, SECRET_KEPT, SaveNotices, StatusBanner, UnreadableSecrets } from './settingsSection.tsx';
+
+type SmsFields = Omit<SmsSettingsWrite, 'headers'> & { authHeader?: string; headersText?: string };
 
 export default function SmsForm({ settings, onSaved, onStale }: SectionProps) {
   const { t } = useTranslation();
   const { message } = App.useApp();
-  const [form] = Form.useForm<SmsSettingsWrite & { authHeader?: string }>();
+  const [form] = Form.useForm<SmsFields>();
   const [saving, setSaving] = useState(false);
   // Notes the last accepted save came back with (a stored secret dropped because its server
   // moved). Kept on screen until the next save rather than flashed, because each asks the
@@ -31,18 +34,28 @@ export default function SmsForm({ settings, onSaved, onStale }: SectionProps) {
   const [testing, setTesting] = useState(false);
   const [testTo, setTestTo] = useState('');
 
+  const unreadable = (settings.unreadableSecrets ?? []).filter((secret) => secret.startsWith('sms.'));
+  const fieldNames: Record<string, string> = {
+    'sms.url': t('admin.messaging.smsUrl'),
+    'sms.bodyTemplate': t('admin.messaging.smsBody'),
+    'sms.authHeader': t('admin.messaging.smsAuthHeader'),
+    'sms.headers': t('admin.messaging.smsHeaders'),
+  };
+  const again = (secret: string) => (unreadable.includes(secret) ? t('admin.messaging.secretEnterAgain') : undefined);
+  const headerNames = settings.sms.headerNames ?? [];
+
   useSectionFields(form, settings.sms, 'authHeader');
 
-  const save = async (values: SmsSettingsWrite & { authHeader?: string }) => {
+  const save = async ({ headersText, ...values }: SmsFields) => {
     setSaving(true);
     try {
       const { data, error } = await api.PUT('/api/v1/admin/settings/sms', {
         headers: sectionIfMatch(settings.versions?.sms),
         body: {
           ...values,
-          // Extra headers are not editable here yet; passing the stored set back keeps a save
-          // from dropping ones an operator set through configuration.
-          headers: settings.sms.headers,
+          // Like the authorisation header, the stored ones are never sent here, so an empty field
+          // means "leave them alone".
+          headers: headersFromText(headersText) ?? null,
           authHeader: !values.authHeader || values.authHeader === SECRET_KEPT ? null : values.authHeader,
         },
       });
@@ -54,7 +67,7 @@ export default function SmsForm({ settings, onSaved, onStale }: SectionProps) {
         return;
       }
       onSaved(data);
-      form.setFieldValue('authHeader', undefined);
+      form.setFieldsValue({ authHeader: undefined, headersText: undefined });
       setNotices(data.notices ?? []);
       message.success(t('common.saved'));
     } catch {
@@ -91,18 +104,26 @@ export default function SmsForm({ settings, onSaved, onStale }: SectionProps) {
   return (
     <Flex vertical gap={16}>
       <SaveNotices codes={notices} />
-      <StatusBanner
-        configured={settings.smsConfigured}
-        okText={t('admin.messaging.smsWorking')}
-        offText={t('admin.messaging.smsInactive')}
-      />
+      {unreadable.length > 0 ? (
+        <UnreadableSecrets names={unreadable.map((secret) => fieldNames[secret] ?? secret)} />
+      ) : (
+        <StatusBanner
+          configured={settings.smsConfigured}
+          okText={t('admin.messaging.smsWorking')}
+          offText={t('admin.messaging.smsInactive')}
+        />
+      )}
       <Alert type="info" showIcon title={t('admin.messaging.smsIntro')} />
 
       <Form form={form} layout="vertical" onFinish={save} requiredMark={false} style={{ maxWidth: 640 }}>
         <Form.Item name="enabled" label={t('admin.messaging.enabled')} valuePropName="checked">
           <Switch />
         </Form.Item>
-        <Form.Item name="url" label={t('admin.messaging.smsUrl')}>
+        <Form.Item
+          name="url"
+          label={t('admin.messaging.smsUrl')}
+          extra={again('sms.url') ?? t('admin.messaging.smsUrlHint')}
+        >
           <Input placeholder="https://gateway.example.org/send" />
         </Form.Item>
         <Form.Item name="method" label={t('admin.messaging.smsMethod')}>
@@ -122,18 +143,41 @@ export default function SmsForm({ settings, onSaved, onStale }: SectionProps) {
             ]}
           />
         </Form.Item>
-        <Form.Item name="bodyTemplate" label={t('admin.messaging.smsBody')} extra={t('admin.messaging.smsBodyHint')}>
+        <Form.Item name="bodyTemplate" label={t('admin.messaging.smsBody')} extra={again('sms.bodyTemplate') ?? t('admin.messaging.smsBodyHint')}>
           <Input.TextArea rows={4} spellCheck={false} />
         </Form.Item>
         <Form.Item
           name="authHeader"
           label={t('admin.messaging.smsAuthHeader')}
-          extra={settings.sms.hasAuthHeader ? t('admin.messaging.secretStored') : t('admin.messaging.smsAuthHint')}
+          extra={
+            again('sms.authHeader')
+            ?? (settings.sms.hasAuthHeader ? t('admin.messaging.secretStored') : t('admin.messaging.smsAuthHint'))
+          }
         >
           <Input.Password
             autoComplete="new-password"
             placeholder={settings.sms.hasAuthHeader ? SECRET_KEPT : 'Basic …'}
           />
+        </Form.Item>
+        <Form.Item
+          name="headersText"
+          label={t('admin.messaging.smsHeaders')}
+          rules={[
+            {
+              validator: (_, value?: string) =>
+                headersFromText(value) === undefined
+                  ? Promise.reject(new Error(t('admin.messaging.smsHeadersInvalid')))
+                  : Promise.resolve(),
+            },
+          ]}
+          extra={
+            again('sms.headers')
+            ?? (headerNames.length > 0
+              ? t('admin.messaging.smsHeadersStored', { names: headerNames.join(', ') })
+              : t('admin.messaging.smsHeadersHint'))
+          }
+        >
+          <Input.TextArea rows={2} spellCheck={false} autoComplete="off" placeholder="X-Api-Key: …" />
         </Form.Item>
         <Form.Item name="from" label={t('admin.messaging.smsFrom')}>
           <Input placeholder="+40712345678" />

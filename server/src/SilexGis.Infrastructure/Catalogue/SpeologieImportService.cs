@@ -125,6 +125,14 @@ public sealed class SpeologieImportService(
             throw new SpeologieImportException(CreateRules.ForbiddenCode, "You may not create caves here.");
         }
 
+        // A right to create anywhere does not carry the right to file under any club.
+        if (importOptions.CavingGroupId is { } groupId
+            && !CavingGroupBindingRules.MayBind(ctx, AccessDomain.Features, groupId))
+        {
+            throw new SpeologieImportException(
+                CavingGroupBindingRules.ForbiddenCode, "You may not file caves under this caving group.");
+        }
+
         // Everything the far end has to say, before the transaction opens. A slow third party is
         // not something to hold a database transaction open across, and the throttle means this
         // takes seconds rather than milliseconds by design.

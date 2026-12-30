@@ -187,12 +187,12 @@ public static class AuthEndpoints
             return RegistrationAccepted(request.Email, policy, hint);
         }
 
-        // Capabilities live in permission groups; a new account joins the configured
+        // Capabilities live in permission groups; a new account joins the installation's
         // default list (none by default — the implicit All Users membership and the
         // built-ins are a complete starting point). No global role is assigned: roles
         // survive only as the seed-time mapping for pre-existing accounts.
         await PermissionGroupSeeder.EnsureMembershipsAsync(
-            db, user.Id, options.Value.DefaultPermissionGroupSlugs, ct);
+            db, user.Id, (await settings.GetNewAccountsAsync(ct)).GroupSlugs(), ct);
 
         CaverDirectory.CreateForNewAccount(db, user.Id, user.DisplayName, user.UserName, user.Email);
         AccountHistory.Stage(db, user.Id, user.Id, AuditActions.AccountRegistered, ("Email", null, user.Email));

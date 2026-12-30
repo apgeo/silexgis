@@ -12,6 +12,7 @@ import {
   type TripCsvField,
   type TripImportOptions,
 } from '../../api/hooks.ts';
+import { clubOptions } from '../cavingGroups/clubOptions.ts';
 
 /** Every column the reader can be pointed at, in the order a sheet usually writes them. */
 const FIELDS: readonly TripCsvField[] = [
@@ -450,10 +451,7 @@ export default function TripImportOptionsPanel({
                       value={options.cavingGroupId ?? undefined}
                       onChange={(value?: string) => set('cavingGroupId', value ?? null)}
                       data-testid="trip-import-caving-group"
-                      options={(cavingGroups.data ?? []).map((group) => ({
-                        value: group.id,
-                        label: group.name,
-                      }))}
+                      options={clubOptions(cavingGroups.data, t)}
                     />
                   </Form.Item>
                 </Col>

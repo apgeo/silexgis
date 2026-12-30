@@ -28,9 +28,10 @@ A camp goes through the same states a trip does.
 
 **Activity → Camps → New camp**, if you may create one. The form asks for the name, the days,
 who may read it (the caving group unless you say otherwise), the organising club, a description
-and the **working area** — a rough shape drawn on a small map. The working area carries no
-location protection: *"Shown exactly to everybody who may read the camp"*, so draw it roughly,
-never tightly around an entrance that must stay protected.
+and the **working area** — a rough shape drawn on a small map. A line or an area is shown exactly
+to everybody who may read the camp, so draw it roughly, never tightly around an entrance that must
+stay protected. A camp marked by a **point** shows it exactly only to readers who may see exactly
+where the caves of its trips are, and moved to a coarse grid to the others.
 
 A camp entered without touching the dates is a one-day camp today. Saving opens the camp.
 
@@ -138,7 +139,8 @@ The camp's working area plus the trips you may read, drawn together. If a camp h
 says so rather than showing an empty map.
 
 The caveat it prints: *"Drawn over the trips you may read. The working area is the shape
-somebody drew on the map."*
+somebody drew on the plan"* — and that a point is moved to a coarse grid where its exact position
+is not yours to see.
 
 ### Leads
 

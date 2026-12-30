@@ -2,7 +2,7 @@
 import { expect, type Page } from '@playwright/test';
 import { asPerson } from './arrange.ts';
 import { test } from './consoleGuard.ts';
-import { login, openScene3dAt, scene3dSurface } from './helpers.ts';
+import { login, openScene3dAt, openSection, scene3dSurface } from './helpers.ts';
 import { tintedPng } from './png.ts';
 
 // A flyby about what a saved filter selects, showing features of its own, in the real scene.
@@ -199,7 +199,7 @@ test('a flyby tours the caves a saved filter selects, shows features of a kind w
     await pickFrom(page, 'flyby-features-f1-colour', ['magenta']);
 
     // The cave being visited lit and the others dimmed, written as changes at each stop of the tour.
-    await page.getByText('Ready-made changes').click();
+    await openSection(page, 'Ready-made changes');
     await page.getByTestId('flyby-recipe-light-add').click();
     await page.getByText('2 changes').click();
     await expect(page.getByTestId('flyby-changes')).toContainText('The cave visited in #ffb000, 85%');

@@ -521,7 +521,7 @@ export default function GeodataPage() {
             label={t('geodata.cavingGroup')}
             rules={[{ required: editVisibility === 'cavingGroup', message: t('geodata.cavingGroupRequired') }]}
           >
-            <CavingGroupPicker />
+            <CavingGroupPicker files />
           </Form.Item>
         </Form>
         </Spin>

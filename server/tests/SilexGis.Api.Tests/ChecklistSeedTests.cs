@@ -61,6 +61,13 @@ public sealed class ChecklistSeedTests : IAsyncLifetime, IDisposable, IClassFixt
     [Fact]
     public async Task The_shipped_list_is_seeded_once_published_to_every_account_and_put_back_whole_when_lost()
     {
+        // The class shares one database, and any test of it that ran first may have left a shipped
+        // list that belongs to its own administrator.
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<SilexGisDbContext>().Checklists.ExecuteDeleteAsync();
+        }
+
         await SeedTwiceAsync();
 
         await using (var scope = factory.Services.CreateAsyncScope())

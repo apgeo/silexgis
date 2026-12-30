@@ -107,6 +107,8 @@ describe('GraphCanvas', () => {
     vi.stubGlobal('navigator', { ...navigator, webdriver: true });
     const { unmount } = render(<GraphCanvas {...props()} />);
     await waitFor(() => expect(window.__silexgisGraph).toBeDefined());
+    // The hook is there before the view has been handed over, and until then it knows no positions.
+    await waitFor(() => expect(screen.getByTestId('graph-canvas')).toHaveAttribute('data-drawn-nodes', '2'));
     expect(Object.keys(window.__silexgisGraph!.positions())).toEqual(['feature:s', 'document:a']);
     unmount();
     expect(window.__silexgisGraph).toBeUndefined();

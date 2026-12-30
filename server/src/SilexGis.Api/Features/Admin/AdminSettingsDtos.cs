@@ -50,11 +50,17 @@ public sealed record SmsSettingsDto(
     string Method,
     string ContentType,
     string BodyTemplate,
-    IReadOnlyDictionary<string, string> Headers,
+    IReadOnlyList<string> HeaderNames,
     bool HasAuthHeader,
     string? From,
     int TimeoutSeconds);
 
+/// <summary>
+/// An SMS gateway save. <see cref="AuthHeader"/> and <see cref="Headers"/> are write-only and
+/// follow the rule of the mail password: null leaves what is stored alone, an empty value clears
+/// it. The headers are replaced as a whole, because a page that is shown only their names cannot
+/// say what the others should go on being.
+/// </summary>
 [EveryValueRequired]
 public sealed record SmsSettingsWriteRequest(
     bool Enabled,
@@ -76,6 +82,14 @@ public sealed record SecuritySettingsDto(
     bool SmsTwoFactorEnabled,
     int TwoFactorCodeLifetimeMinutes,
     int TwoFactorResendIntervalSeconds);
+
+/// <summary>
+/// What an account is given when it is made: the short names of the permission groups it joins,
+/// besides All Users, which every account is in. Names rather than ids, because the deployment's
+/// own configuration writes the same list and an id means nothing in a compose file.
+/// </summary>
+[EveryValueRequired]
+public sealed record NewAccountSettingsDto(IReadOnlyList<string> DefaultPermissionGroups);
 
 /// <summary>
 /// What the installation gives away about a protected position's surroundings, whether it
@@ -117,10 +131,44 @@ public sealed record AdminSettingsDto(
     RepositoryBuildSettingsDto RepositoryBuilds,
     RepositoryBuildLimitsDto RepositoryBuildLimits,
     KarstAnalysisSettingsDto KarstAnalyses,
+    NewAccountSettingsDto NewAccounts,
     bool MailConfigured,
     bool SmsConfigured,
     IReadOnlyList<string> Notices,
+    IReadOnlyList<string> UnreadableSecrets,
+    AdminSettingsSavedHereDto SavedHere,
     AdminSettingsVersionsDto Versions);
+
+/// <summary>
+/// Where the installation still uses a password published in the sample settings file: on its
+/// database, and on which full administrators' accounts, by name. Never which password it is.
+/// </summary>
+public sealed record SamplePasswordsDto(bool Database, IReadOnlyList<string> Administrators);
+
+/// <summary>
+/// Which sections are saved in this installation. A saved section is in force whole, and what the
+/// deployment's configuration says for it is not used; one that is not saved takes its values from
+/// that configuration, and saving it copies them here as they stand.
+/// </summary>
+public sealed record AdminSettingsSavedHereDto(
+    bool Mail,
+    bool Sms,
+    bool Security,
+    bool Protection,
+    bool Import,
+    bool Interface,
+    bool Notifications,
+    bool Announcements,
+    bool PhotoLibraries,
+    bool Sync,
+    bool SurveyUploads,
+    bool TestData,
+    bool MapSymbols,
+    bool ActivityLog,
+    bool RepositoryBuilds,
+    bool RepositoryBuildLimits,
+    bool KarstAnalyses,
+    bool NewAccounts);
 
 /// <summary>
 /// The version of each section as this read shows it. A section is saved whole, so its save names
@@ -146,7 +194,8 @@ public sealed record AdminSettingsVersionsDto(
     string ActivityLog,
     string RepositoryBuilds,
     string RepositoryBuildLimits,
-    string KarstAnalyses);
+    string KarstAnalyses,
+    string NewAccounts);
 
 /// <summary>
 /// What the installation has decided about surveys sent from a field device: whether a cave an
@@ -472,6 +521,26 @@ public sealed class SecuritySettingsDtoValidator : AbstractValidator<SecuritySet
     {
         RuleFor(x => x.TwoFactorCodeLifetimeMinutes).InclusiveBetween(1, 60);
         RuleFor(x => x.TwoFactorResendIntervalSeconds).InclusiveBetween(0, 600);
+    }
+}
+
+public sealed class NewAccountSettingsDtoValidator : AbstractValidator<NewAccountSettingsDto>
+{
+    public const int MaxGroups = 50;
+
+    public NewAccountSettingsDtoValidator()
+    {
+        RuleFor(x => x.DefaultPermissionGroups)
+            .NotNull()
+            .Must(slugs => slugs is null || slugs.Count <= MaxGroups)
+            .WithMessage("At most fifty permission groups.");
+        // The list is kept as one comma-separated line, so a comma inside a name would read back
+        // as two names. No group's short name can hold one.
+        RuleForEach(x => x.DefaultPermissionGroups)
+            .NotEmpty()
+            .MaximumLength(100)
+            .Must(slug => slug is null || !slug.Contains(','))
+            .WithMessage("A permission group's short name holds no comma.");
     }
 }
 

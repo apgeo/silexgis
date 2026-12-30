@@ -167,6 +167,8 @@ export interface TripLoadState {
   truncated: boolean;
   /** Trips in the date window with no position anywhere — reported, never silently dropped. */
   unlocatedCount: number;
+  /** Trips drawn at a position that is moved to the protection grid for this reader. */
+  approximateCount: number;
 }
 
 const emptyLoadState: TripLoadState = {
@@ -174,6 +176,7 @@ const emptyLoadState: TripLoadState = {
   shownTripCount: 0,
   truncated: false,
   unlocatedCount: 0,
+  approximateCount: 0,
 };
 
 let loadState: TripLoadState = emptyLoadState;
@@ -206,10 +209,15 @@ function publish(state: TripLoadState): void {
  */
 export function summariseTripFeatures(collection: TripLogFeatureCollection): TripLoadState {
   const ids = new Set<string>();
+  const approximate = new Set<string>();
   for (const feature of collection.features ?? []) {
-    const id = (feature.properties as Record<string, unknown> | undefined)?.id;
+    const properties = feature.properties as Record<string, unknown> | undefined;
+    const id = properties?.id;
     if (typeof id === 'string') {
       ids.add(id);
+      if (properties?.approximate === true) {
+        approximate.add(id);
+      }
     }
   }
   return {
@@ -217,6 +225,7 @@ export function summariseTripFeatures(collection: TripLogFeatureCollection): Tri
     shownTripCount: ids.size,
     truncated: collection.truncated === true,
     unlocatedCount: collection.unlocatedCount ?? 0,
+    approximateCount: approximate.size,
   };
 }
 

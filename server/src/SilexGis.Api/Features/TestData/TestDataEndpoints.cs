@@ -29,7 +29,39 @@ public sealed record TestDataOverviewDto(
     IReadOnlyList<TestDataRunDto> Runs,
     IReadOnlyList<TestDataTableDto> Tables);
 
-public sealed record TestDataExistingDataDto(int Caves, int Trips, int Documents);
+/// <summary>What no run created, by kind. Counts only.</summary>
+/// <param name="Places">Entrances, areas and every other place on the map that is not a cave.</param>
+/// <param name="Gatherings">Camps, events and announcements.</param>
+/// <param name="People">Cavers, clubs and the people phones have sent.</param>
+/// <param name="Documents">Documents, photographs, shelves and albums.</param>
+/// <param name="Maps">Map files, georeferenced and raster maps.</param>
+/// <param name="Other">Links, saved searches and views, checklists, templates and unfinished imports.</param>
+public sealed record TestDataExistingDataDto(
+    int Caves,
+    int Places,
+    int Trips,
+    int Gatherings,
+    int People,
+    int Documents,
+    int Maps,
+    int Surveys,
+    int Other)
+{
+    public static TestDataExistingDataDto Of(TestDataExistingData existing)
+    {
+        ArgumentNullException.ThrowIfNull(existing);
+        return new TestDataExistingDataDto(
+            existing[TestDataContentKind.Caves],
+            existing[TestDataContentKind.Places],
+            existing[TestDataContentKind.Trips],
+            existing[TestDataContentKind.Gatherings],
+            existing[TestDataContentKind.People],
+            existing[TestDataContentKind.Documents],
+            existing[TestDataContentKind.Maps],
+            existing[TestDataContentKind.Surveys],
+            existing[TestDataContentKind.Other]);
+    }
+}
 
 /// <param name="Counts">Rows written, by kind. Counts only.</param>
 /// <param name="Notes">What the run could not do, and why.</param>
@@ -107,8 +139,8 @@ public static class TestDataEndpoints
         group.MapPost("/runs", StartAsync).WithValidation<TestDataStartRequest>()
             .WithSummary("Queues a run that generates invented test data from a profile.")
             .WithDescription(
-                "Refused with testdata.existing_data_confirm_required (and the counts) when the database holds caves, trips "
-                + "or documents no run created, until confirmAlongsideExistingData is true; with testdata.run_in_progress "
+                "Refused with testdata.existing_data_confirm_required (and the counts) when the database holds content "
+                + "no run created, of any kind, until confirmAlongsideExistingData is true; with testdata.run_in_progress "
                 + "while another run or removal is going; with testdata.profile_invalid and the problems for a profile "
                 + "that cannot run.");
         group.MapGet("/runs/{id:guid}", RunAsync)
@@ -147,7 +179,7 @@ public static class TestDataEndpoints
             true,
             Math.Min(availability.MaxCaves, TestDataProfileRules.AbsoluteMaxCaves),
             TestDataProfiles.All,
-            new TestDataExistingDataDto(existing.Caves, existing.Trips, existing.Documents),
+            TestDataExistingDataDto.Of(existing),
             [.. runs.Select(ToDto)],
             [.. TestDataTables.All.OrderBy(t => t.Key, StringComparer.Ordinal)
                 .Select(t => new TestDataTableDto(t.Key, t.Value.Role, t.Value.Part, t.Value.Note))]));
@@ -203,7 +235,7 @@ public static class TestDataEndpoints
                 "testdata.existing_data_confirm_required",
                 "The database holds data no test-data run created; confirm to generate beside it.",
                 "existing",
-                new TestDataExistingDataDto(result.Existing.Caves, result.Existing.Trips, result.Existing.Documents)),
+                TestDataExistingDataDto.Of(result.Existing)),
             _ => TypedResults.Accepted($"/api/v1/admin/test-data/runs/{result.Run!.Id}", ToDto(result.Run)),
         };
     }

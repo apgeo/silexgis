@@ -89,6 +89,7 @@ public class OptionsDocumentationTests
         ("Mail", typeof(MailSettings)),
         ("Sms", typeof(SmsSettings)),
         ("Security", typeof(SecuritySettings)),
+        ("Auth", typeof(NewAccountSettings)),
         ("Protection", typeof(ProtectionSettings)),
         ("Import", typeof(ImportSettings)),
         ("Interface", typeof(InterfaceSettings)),

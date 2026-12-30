@@ -35,12 +35,26 @@ public sealed partial class HttpSmsSender(
     /// <summary>Name of the typed client; registered in <c>DependencyInjection</c>.</summary>
     public const string HttpClientName = "sms-gateway";
 
-    public async ValueTask<bool> IsConfiguredAsync(CancellationToken ct = default) =>
-        (await settings.GetSmsAsync(ct)).IsUsable;
+    /// <remarks>
+    /// A gateway whose stored secrets cannot be read is configured and broken, not absent: a
+    /// message to it is tried again until somebody enters them, where one with no gateway behind it
+    /// would be settled at once as written to the log.
+    /// </remarks>
+    public async ValueTask<bool> IsConfiguredAsync(CancellationToken ct = default)
+    {
+        var sms = await settings.GetSmsAsync(ct);
+        return sms.IsUsable
+            || (sms.Enabled && (await settings.GetStateAsync(AppSettingSections.Sms, ct)).Obstacle is not null);
+    }
 
     public async Task SendAsync(string to, string text, CancellationToken ct = default)
     {
         var sms = await settings.GetSmsAsync(ct);
+        if (sms.Enabled && (await settings.GetStateAsync(AppSettingSections.Sms, ct)).Obstacle is { } obstacle)
+        {
+            throw new InvalidOperationException(obstacle);
+        }
+
         if (!sms.IsUsable)
         {
             LogUnsent(logger, to);

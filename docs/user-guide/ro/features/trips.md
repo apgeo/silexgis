@@ -20,7 +20,7 @@ O tură se înregistrează **pe zilele în care s-a desfășurat efectiv**, nu p
 | | |
 |---|---|
 | **Titlu** · **Scop de tură** · **Date** · **Loc** | |
-| **Grupul organizator** | Ales dintre grupurile de speologie. Un club care nu este încă în listă poate fi adăugat de aici — tastarea numelui lui oferă **Creează «nume»** |
+| **Grupul organizator** | Ales dintre grupurile de speologie: cluburile tale vin primele, celelalte sub ele, cu un titlu care spune că sunt refuzate dacă nu ai primit drepturi acolo. Un club care nu este încă în listă poate fi adăugat de aici — tastarea numelui lui oferă **Creează «nume»** |
 | **Ora de intrare / ieșire** și **timpul în subteran** | Calculat peste câte zile a durat |
 | **Vizibilitate** | Cine are voie să citească tura |
 | **Locuri** | Câți oameni încap. Gol înseamnă fără limită |
@@ -106,7 +106,9 @@ acolo. **Nu anunță pe nimeni** — toți cei pe care îi înscrie au cerut să
 
 Când cineva invitat pe o tură nu poate citi o peșteră despre care este tura, **proprietarul
 peșterii și administratorii deplini** primesc un mesaj, indiferent dacă peștera era deja pe tură
-sau a fost adăugată ulterior.
+sau a fost adăugată ulterior — din formularul turei sau legând-o de tură din pagina peșterii, a unui
+document sau de oriunde se poate face o legătură. Despre fiecare peșteră se anunță o singură dată,
+oricum ar fi legată.
 
 **Acel mesaj este calea rapidă de a-i da acces.** Deschiderea lui — rândul din
 [notificările](notifications.md#cutia-poștală) tale, sau linkul din e-mail — te duce
@@ -140,6 +142,10 @@ o extinde. *Participarea* și *propunerea* există din start și nu pot fi scoas
 doi oameni cu același nume să poată fi deosebiți. Alege unul sau lasă numele așa cum l-ai scris: un
 nume sub care cineva este deja înregistrat înseamnă acea persoană, iar unul nou este adăugat în
 evidență.
+
+Dacă **mai mulți oameni din listă au exact numele scris**, formularul o spune sub câmp. Lăsat așa cum
+e scris, numele îl înseamnă pe cel aflat de cel mai mult timp în listă; alege din listă ca să spui la
+cine te referi. Același mesaj apare și pe lista unei tabere.
 
 Cine a făcut două treburi este **înregistrat făcându-le pe amândouă**, nu pus să aleagă.
 
@@ -264,18 +270,24 @@ ture*, *Importă o înregistrare*) **nu** se deschid prin dreptul unui grup: cer
 
 Un punct, sau drumul de acces, desenat pe același fel de hartă ca schița turei.
 
-> ⚠ **Poziție exactă — locul unde se adună echipa nu este niciodată aproximat.** Toți cei care pot
-> citi tura îl văd exact cum a fost plasat. Un punct de întâlnire lângă o intrare păzită
-> localizează acea intrare pentru toți cei invitați.
+> ⚠ **Un punct este exact doar pentru unii cititori.** Cel care a înregistrat tura și cititorii
+> care pot vedea exact unde este fiecare loc pe care îl numește tura îl văd așa cum a fost pus.
+> Toți ceilalți, inclusiv cei invitați, îl văd mutat pe o grilă grosieră și marcat **aproximativ**.
+> O tură care nu numește nicio peșteră este tratată la fel oriunde există peșteri protejate, așa că
+> numește peșterile la care merge și scrie și în cuvinte unde vă întâlniți. O cale de acces
+> desenată ca **linie** este arătată exact cum a fost desenată.
 
 ### Schița turei
 
 Un punct, o linie sau o zonă pentru locul unde s-a desfășurat tura. Alege o formă, apoi
 desenează; o formă nouă o înlocuiește pe cea dinainte.
 
-> ⚠ Același avertisment. **Schița unei ture nu este niciodată aproximată** — este arătată exact
-> cum a fost desenată tuturor celor care pot citi tura, *indiferent ce protecție poartă peșterile
-> pe care tura le numește*.
+> ⚠ **O linie sau o zonă nu este niciodată aproximată** — este arătată exact cum a fost desenată
+> tuturor celor care pot citi tura, *indiferent ce protecție poartă peșterile pe care tura le
+> numește*. Un **punct** urmează aceeași regulă ca punctul de întâlnire de mai sus.
+
+Dacă poți edita o tură al cărei punct îl vezi aproximativ, salvarea formularului lasă poziția
+exactă așa cum este. Dacă desenezi altă formă, o înlocuiești.
 
 **Importă traseul (GPX)**, de pe pagina turei, înlocuiește schița cu traseul înregistrat de un
 GPS — toate traseele din fișier unite într-o singură linie. Nimic altceva din fișier nu este păstrat.

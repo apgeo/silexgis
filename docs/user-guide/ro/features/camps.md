@@ -28,9 +28,11 @@ O tabără trece prin aceleași stări ca o tură.
 
 **Activitate → Tabere → Tabără nouă**, dacă ai dreptul să creezi una. Formularul cere numele,
 zilele, cine o poate citi (clubul, dacă nu spui altfel), clubul organizator, o descriere și
-**zona de lucru** — o formă aproximativă desenată pe o hartă mică. Zona de lucru nu poartă nicio
-protecție a locației: *„Arătată exact tuturor celor care pot citi tabăra"*, așa că desenează-o
-aproximativ, niciodată strâns în jurul unei intrări care trebuie să rămână protejată.
+**zona de lucru** — o formă aproximativă desenată pe o hartă mică. O linie sau o zonă este arătată
+exact tuturor celor care pot citi tabăra, așa că desenează-o aproximativ, niciodată strâns în jurul
+unei intrări care trebuie să rămână protejată. O tabără marcată printr-un **punct** îl arată exact
+doar cititorilor care pot vedea exact unde sunt peșterile turelor ei, iar celorlalți mutat pe o
+grilă grosieră.
 
 O tabără introdusă fără a atinge datele este o tabără de o zi, astăzi. Salvarea deschide tabăra.
 
@@ -145,9 +147,9 @@ Zona de lucru a taberei plus turele pe care le poți citi, desenate împreună. 
 are niciuna, o spune, în loc să arate o hartă goală.
 
 Rezerva pe care o tipărește: *„Desenat peste turele pe care le poți citi. Zona de lucru este
-forma trasată pe plan; schița unei ture este arătată exact așa cum a fost trasată, oricare ar fi
-protecția peșterilor pe care le numește; iar o intrare de peșteră apare doar acolo unde îi poți
-vedea poziția exactă."*
+forma trasată pe plan. O linie sau o zonă este arătată exact așa cum a fost trasată; un punct este
+mutat pe o grilă grosieră dacă poziția lui exactă nu este a ta s-o vezi; iar o intrare de peșteră
+apare doar acolo unde îi poți vedea poziția exactă."*
 
 ### Continuări
 

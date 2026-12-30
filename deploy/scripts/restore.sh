@@ -182,3 +182,5 @@ elif [ -n "$GIT_SERVER" ]; then
 fi
 
 echo "==> Done. Start the stack: docker compose up -d"
+echo "    (on another machine than the backup's: enter the mail password and the SMS gateway's"
+echo "     credentials again under Administration > Installation settings, which says which are missing)"

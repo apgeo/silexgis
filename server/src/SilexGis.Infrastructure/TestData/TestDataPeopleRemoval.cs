@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
+using OpenIddict.EntityFrameworkCore.Models;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Infrastructure.Persistence;
@@ -249,6 +250,13 @@ public static class TestDataPeopleRemoval
 
         // An account's roles and sign-in records go with it, by the keys Identity declares.
         var users = Guids(Free(listed["users"], kept.Users));
+        // The sign-in server's rows name the account by text, not by a key: a token left valid would go
+        // on being accepted, for an account that is gone, until it ran out.
+        var subjects = users.ConvertAll(id => id.ToString());
+        await db.Set<OpenIddictEntityFrameworkCoreToken>()
+            .Where(x => x.Subject != null && subjects.Contains(x.Subject)).ExecuteDeleteAsync(ct);
+        await db.Set<OpenIddictEntityFrameworkCoreAuthorization>()
+            .Where(x => x.Subject != null && subjects.Contains(x.Subject)).ExecuteDeleteAsync(ct);
         db.Users.RemoveRange(await db.Users.Where(x => users.Contains(x.Id)).ToListAsync(ct));
         await db.SaveChangesAsync(ct);
         // A generated feature kept because somebody used it is still bound to its club, which

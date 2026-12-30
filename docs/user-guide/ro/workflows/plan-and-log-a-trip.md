@@ -54,9 +54,11 @@ De obicei:
 Poți desena **unde se adună echipa** — un punct, sau drumul de acces — pe același fel de hartă
 ca schița turei.
 
-> ⚠ **Citește avertismentul de lângă el.** Un punct de întâlnire este arătat **exact cum a fost
-> plasat** tuturor celor care au voie să citească tura. Nu este niciodată aproximat. Un punct de
-> întâlnire lăsat lângă o intrare păzită localizează acea intrare pentru toți cei invitați.
+> ⚠ **Citește nota de lângă el.** Un punct de întâlnire este arătat exact cititorilor care pot vedea
+> exact unde sunt peșterile turei și **mutat pe o grilă grosieră** tuturor celorlalți, inclusiv celor
+> pe care îi inviți. Numește peșterile la care merge tura și scrie locul de întâlnire și în cuvinte,
+> dacă trebuie să-l găsească toată lumea. O cale de acces desenată ca **linie** este arătată exact
+> cum a fost desenată.
 
 ### Lista de verificare
 
@@ -184,9 +186,9 @@ bârfă pentru tot clubul.
 
 Un punct, o linie sau o zonă pentru locul unde s-a desfășurat tura.
 
-> ⚠ Ca și punctul de întâlnire, schița unei ture este arătată **exact cum a fost desenată**
-> tuturor celor care pot citi tura, *indiferent ce protecție poartă peșterile pe care le
-> numește*.
+> ⚠ O **linie** sau o **zonă** este arătată **exact cum a fost desenată** tuturor celor care pot
+> citi tura, *indiferent ce protecție poartă peșterile pe care le numește*. Un **punct** urmează
+> peșterile, ca punctul de întâlnire.
 
 ## Etapa 6 — Publică
 

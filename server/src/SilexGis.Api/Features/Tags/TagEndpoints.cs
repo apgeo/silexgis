@@ -47,6 +47,7 @@ public static class TagEndpoints
 
         var taggings = api.MapGroup("/taggings").WithTags("Tags");
         taggings.MapGet("/", ListTaggingsAsync)
+            .WithMetadata(new ParameterWords("entityType", AttachmentTargets.TaggableNames))
             .WithSummary("Tags of one target; requires Read on the target.");
         taggings.MapPost("/", CreateAsync).WithValidation<TaggingCreateRequest>()
             .WithSummary("Tags a target, creating the tag if new; requires Write on the target. Idempotent.");

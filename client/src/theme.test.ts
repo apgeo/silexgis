@@ -112,17 +112,16 @@ function contrast(foreground: string, background: string): number {
 
 /**
  * The colours the screens are drawn in are antd's own derivation from the brand colour, in both
- * themes, with one exception: the dark theme's keyboard focus ring. Pinned value by value, so that
- * a token override slipping in (or the library's derivation moving under an upgrade) changes the
- * look on purpose rather than silently.
+ * themes, with two exceptions: text that says something is drawn dark enough to be read, and the
+ * dark theme's keyboard focus ring. Pinned value by value, so that a token override slipping in (or
+ * the library's derivation moving under an upgrade) changes the look on purpose rather than
+ * silently — the decorative greys among them, which are meant to stand back.
  */
 describe('the look the theme draws', () => {
   const restored = {
     light: {
       colorBorder: '#d9d9d9',
       colorTextTertiary: 'rgba(0,0,0,0.45)',
-      colorTextDescription: 'rgba(0,0,0,0.45)',
-      colorTextPlaceholder: 'rgba(0,0,0,0.25)',
       colorTextDisabled: 'rgba(0,0,0,0.25)',
       colorPrimaryBg: '#97a19f',
       colorPrimaryBgHover: '#7c9491',
@@ -130,18 +129,20 @@ describe('the look the theme draws', () => {
       colorPrimaryText: '#146262',
       colorLink: '#1677ff',
       colorError: '#ff4d4f',
-      colorErrorText: '#ff4d4f',
       colorWarningText: '#faad14',
       colorSuccessText: '#52c41a',
       colorInfoText: '#1677ff',
       gold7: '#d48806',
       yellow7: '#d4b106',
       green7: '#389e0d',
+      // Replaced: text.
+      colorTextDescription: 'rgba(0, 0, 0, 0.56)',
+      colorTextPlaceholder: 'rgba(0, 0, 0, 0.56)',
+      colorErrorText: '#cf1322',
     },
     dark: {
       colorBorder: '#424242',
       colorTextTertiary: 'rgba(255,255,255,0.45)',
-      colorTextPlaceholder: 'rgba(255,255,255,0.25)',
       colorTextDisabled: 'rgba(255,255,255,0.25)',
       colorPrimary: '#145656',
       colorPrimaryText: '#145656',
@@ -149,18 +150,18 @@ describe('the look the theme draws', () => {
       colorPrimaryTextActive: '#144747',
       colorLink: '#1668dc',
       colorError: '#dc4446',
-      colorErrorText: '#dc4446',
-      colorErrorTextHover: '#e86e6b',
-      colorErrorTextActive: '#ad393a',
       colorInfoText: '#1668dc',
       geekblue7: '#5273e0',
       purple7: '#854eca',
-      // The one replaced value: the keyboard focus ring.
+      // Replaced: text, and the keyboard focus ring.
+      colorTextDescription: 'rgba(255, 255, 255, 0.5)',
+      colorTextPlaceholder: 'rgba(255, 255, 255, 0.5)',
+      colorErrorText: '#ff7875',
       colorPrimaryBorder: '#3fa8a8',
     },
   } as const;
 
-  it.each(['light', 'dark'] as const)("the %s theme draws antd's own colours", (mode) => {
+  it.each(['light', 'dark'] as const)("the %s theme draws antd's own colours but for its text", (mode) => {
     const token = theme.getDesignToken(buildThemeConfig({ ...DEFAULT_APPEARANCE, theme: mode })) as unknown as Record<
       string,
       string
@@ -170,9 +171,11 @@ describe('the look the theme draws', () => {
     }
   });
 
-  it.each(['light', 'dark'] as const)('the %s theme overrides no component colour beyond the slider', (mode) => {
+  it.each(['light', 'dark'] as const)('the %s theme overrides no component colour beyond text and the slider', (mode) => {
     const components = buildThemeConfig({ ...DEFAULT_APPEARANCE, theme: mode }).components ?? {};
-    expect(Object.keys(components).sort()).toEqual(mode === 'dark' ? ['Layout', 'Slider'] : ['Layout']);
+    expect(Object.keys(components).sort()).toEqual(
+      ['Descriptions', 'Layout', ...(mode === 'dark' ? ['Slider'] : []), 'Table', 'Tag'],
+    );
   });
 
   it("the dark theme's slider keeps the colour the dark algorithm gives it, not the focus ring's", () => {
@@ -215,6 +218,57 @@ describe('the look the theme draws', () => {
     expect(contrast(dark.colorText, dark.colorBgContainer)).toBeGreaterThanOrEqual(4.5);
     // What the dark rule is there to prevent: the dark theme's text on the light theme's white.
     expect(contrast(dark.colorText, '#ffffff')).toBeLessThan(4.5);
+  });
+});
+
+/**
+ * Words that say something are held at 4.5:1 in every look, the ordinary one included: a hint in an
+ * empty field, a label, a figure's title, an empty table, a coloured tag, a red button that is only
+ * words. Measured on the page, on dialogs and menus, and on the grey the pages lie on.
+ */
+describe.each([
+  ['light', false],
+  ['dark', false],
+  ['light', true],
+  ['dark', true],
+] as const)('text that says something, %s theme, higher contrast %s', (mode, highContrast) => {
+  const config = buildThemeConfig({ ...DEFAULT_APPEARANCE, theme: mode, highContrast });
+  const token = theme.getDesignToken(config) as unknown as Record<string, string>;
+  const component = (name: string) =>
+    ((config.components as Record<string, Record<string, string | undefined> | undefined>)[name] ?? {});
+  const surfaces = ['colorBgContainer', 'colorBgElevated', 'colorBgLayout'];
+
+  it.each([
+    ['a hint in an empty field', token.colorTextPlaceholder],
+    ["a line of secondary text and a figure's title", token.colorTextDescription],
+    ['a label in a list of details', component('Descriptions').labelColor ?? token.colorTextTertiary],
+    ['an empty table', component('Table').colorTextDisabled ?? token.colorTextDisabled],
+  ])('%s reads at 4.5:1', (_, colour) => {
+    for (const surface of surfaces) {
+      expect(contrast(colour, token[surface]), surface).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('a red button that is only words reads at 4.5:1, at rest, hovered and pressed', () => {
+    const properties = propertiesIn(indexCss, 'html[data-theme] .ant-btn-color-dangerous:not(.ant-btn-variant-solid)');
+    expect(properties).toHaveLength(3);
+    for (const property of properties) {
+      for (const surface of surfaces) {
+        expect(contrast(token[tokenOf(property)], token[surface]), `${property} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it.each(['red', 'volcano', 'orange', 'gold', 'yellow', 'lime', 'green', 'cyan', 'blue', 'geekblue', 'purple', 'magenta'])(
+    'a %s tag reads at 4.5:1 on its own background',
+    (colour) => {
+      expect(contrast(component('Tag')[`${colour}7`] ?? token[`${colour}7`], token[`${colour}1`])).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+
+  it.each(['Success', 'Warning', 'Error', 'Info'])('a %s status tag reads at 4.5:1 on its own background', (status) => {
+    expect(contrast(component('Tag')[`color${status}`] ?? token[`color${status}`], token[`color${status}Bg`]))
+      .toBeGreaterThanOrEqual(4.5);
   });
 });
 
@@ -346,26 +400,6 @@ describe.each(['light', 'dark'] as const)('higher contrast in the %s theme', (mo
     expect(contrast(steps?.colorTextLightSolid ?? token.colorTextLightSolid, brandFor('Steps'))).toBeGreaterThanOrEqual(4.5);
   });
 
-  it.each(['red', 'volcano', 'orange', 'gold', 'yellow', 'lime', 'green', 'cyan', 'blue', 'geekblue', 'purple', 'magenta'])(
-    'a %s tag reads at 4.5:1 on its own background',
-    (colour) => {
-      const tag = (config.components?.Tag ?? {}) as Record<string, string | undefined>;
-      const palette = token as unknown as Record<string, string>;
-      expect(contrast(tag[`${colour}7`] ?? palette[`${colour}7`], palette[`${colour}1`])).toBeGreaterThanOrEqual(4.5);
-    },
-  );
-
-  it.each(['Success', 'Warning', 'Error', 'Info'])('a %s status tag reads at 4.5:1 on its own background', (status) => {
-    const tag = (config.components?.Tag ?? {}) as Record<string, string | undefined>;
-    const palette = token as unknown as Record<string, string>;
-    expect(contrast(tag[`color${status}`] ?? palette[`color${status}`], palette[`color${status}Bg`])).toBeGreaterThanOrEqual(4.5);
-  });
-
-  it('an empty table says so at 4.5:1', () => {
-    const empty = (config.components?.Table as { colorTextDisabled?: string } | undefined)?.colorTextDisabled;
-    expect(contrast(empty ?? token.colorTextDisabled, surfaces.page)).toBeGreaterThanOrEqual(4.5);
-  });
-
   it("a default button's text under the pointer reads at 4.5:1", () => {
     const button = config.components?.Button;
     expect(contrast(button?.defaultHoverColor ?? token.colorPrimaryHover, surfaces.page)).toBeGreaterThanOrEqual(4.5);
@@ -400,7 +434,6 @@ describe('overrides the stylesheet draws for the higher-contrast dark theme', ()
 
   it.each([
     "html[data-theme='dark'][data-contrast='high'] .ant-btn-color-primary:not(.ant-btn-variant-solid)",
-    "html[data-theme='dark'][data-contrast='high'] .ant-btn-color-dangerous:not(.ant-btn-variant-solid)",
   ])('the text shades of %s read at 4.5:1, at rest, hovered and pressed', (selector) => {
     const properties = propertiesIn(indexCss, selector);
     expect(properties).toHaveLength(3);

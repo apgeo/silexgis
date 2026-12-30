@@ -31,6 +31,7 @@ import {
   useStartTestDataRun,
   useTestDataCoverage,
   useTestDataOverview,
+  type TestDataOverview,
   type TestDataProfile,
   type TestDataRun,
   type TestDataTable,
@@ -39,6 +40,28 @@ import HiddenTitle from '../../components/a11y/HiddenTitle.tsx';
 
 type RunStatus = TestDataRun['status'];
 type TableRole = TestDataTable['role'];
+type ExistingData = TestDataOverview['existing'];
+
+/** What the installation already holds, in the order it is told, and what each kind is called. */
+const EXISTING_KEYS: Record<keyof ExistingData, string> = {
+  caves: 'testData.existingKind.caves',
+  places: 'testData.existingKind.places',
+  trips: 'testData.existingKind.trips',
+  gatherings: 'testData.existingKind.gatherings',
+  people: 'testData.existingKind.people',
+  documents: 'testData.existingKind.documents',
+  maps: 'testData.existingKind.maps',
+  surveys: 'testData.existingKind.surveys',
+  other: 'testData.existingKind.other',
+};
+const EXISTING_KINDS = Object.keys(EXISTING_KEYS) as (keyof ExistingData)[];
+
+/** The kinds there is something of, with how much: "caves: 3; trips: 1". */
+function describeExisting(existing: Partial<ExistingData>, t: TFunction, number: (value: number) => string): string {
+  return EXISTING_KINDS.filter((kind) => (existing[kind] ?? 0) > 0)
+    .map((kind) => t(EXISTING_KEYS[kind], { n: number(existing[kind] ?? 0) }))
+    .join('; ');
+}
 
 const STATUS_KEYS: Record<RunStatus, string> = {
   queued: 'testData.status.queued',
@@ -250,13 +273,11 @@ export default function TestDataPage() {
       message.success(t('testData.started'));
     } catch (error) {
       if (error instanceof ApiError && error.code === 'testdata.existing_data_confirm_required') {
-        const existing = error.problem?.existing as { caves?: number; trips?: number; documents?: number } | undefined;
+        const existing = error.problem?.existing as Partial<ExistingData> | undefined;
         modal.confirm({
           title: t('testData.existingTitle'),
           content: t('testData.existingBody', {
-            caves: number(existing?.caves ?? 0),
-            trips: number(existing?.trips ?? 0),
-            documents: number(existing?.documents ?? 0),
+            what: describeExisting(existing ?? {}, t, number),
           }),
           okText: t('testData.existingOk'),
           cancelText: t('common.cancel'),
@@ -359,7 +380,7 @@ export default function TestDataPage() {
   const data = overview.data;
   const busy = data.runs.some(testDataRunIsBusy);
   const existing = data.existing;
-  const hasExisting = existing.caves + existing.trips + existing.documents > 0;
+  const hasExisting = EXISTING_KINDS.some((kind) => existing[kind] > 0);
 
   return (
     <div style={{ padding: 24, maxWidth: 1200 }} data-testid="test-data-page">
@@ -372,9 +393,7 @@ export default function TestDataPage() {
             showIcon
             style={{ marginBottom: 12 }}
             title={t('testData.existingNote', {
-              caves: number(existing.caves),
-              trips: number(existing.trips),
-              documents: number(existing.documents),
+              what: describeExisting(existing, t, number),
             })}
           />
         )}

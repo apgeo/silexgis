@@ -23,6 +23,18 @@ export function settingsSaveProblem(error: unknown, t: TFunction): string {
       return t('admin.settingsProblems.forbidden');
     case 'settings.sms_gateway_internal':
       return t('admin.settingsProblems.smsGatewayInternal');
+    case 'settings.default_group_unknown':
+      return t('admin.settingsProblems.defaultGroupUnknown');
+    case 'settings.default_group_implicit':
+      return t('admin.settingsProblems.defaultGroupImplicit');
+    case 'settings.default_group_not_yours':
+      return t('admin.settingsProblems.defaultGroupNotYours');
+    case 'settings.default_group_full_administrators':
+      return t('admin.settingsProblems.defaultGroupFullAdministrators');
+    case 'access_entry.exceeds_own_rights':
+      return t('admin.settingsProblems.defaultGroupExceedsOwnRights');
+    case 'access_entry.removal_exceeds_own_rights':
+      return t('admin.settingsProblems.defaultGroupRemovalExceedsOwnRights');
     case 'concurrency.version_mismatch':
       return t('common.conflict');
     default:
@@ -44,6 +56,8 @@ export function settingsNotice(code: string, t: TFunction): string {
       return t('admin.settingsProblems.mailPasswordCleared');
     case 'settings.sms_auth_header_cleared':
       return t('admin.settingsProblems.smsAuthHeaderCleared');
+    case 'settings.sms_headers_cleared':
+      return t('admin.settingsProblems.smsHeadersCleared');
     default:
       return t('admin.settingsProblems.noticeUnworded');
   }

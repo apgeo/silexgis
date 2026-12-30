@@ -54,12 +54,12 @@ const mail = {
   acceptInvalidCertificate: false,
 };
 
-function show() {
+function show(more: Record<string, unknown> = {}) {
   return render(
     <QueryClientProvider client={new QueryClient()}>
       <App>
         <MailForm
-          settings={{ mail, mailConfigured: true } as unknown as AdminSettings}
+          settings={{ mail, mailConfigured: true, ...more } as unknown as AdminSettings}
           onSaved={onSaved}
           defaultTestRecipient=""
         />
@@ -90,6 +90,13 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('MailForm', () => {
+  it('asks again for a password that can no longer be read, and does not call mail working', () => {
+    show({ unreadableSecrets: ['mail.password', 'sms.url'] });
+    expect(screen.getByTestId('settings-secrets-unreadable')).toHaveTextContent(i18n.t('admin.messaging.password'));
+    expect(screen.getByText(i18n.t('admin.messaging.secretEnterAgain'))).toBeInTheDocument();
+    expect(screen.queryByText(i18n.t('admin.messaging.mailWorking'))).toBeNull();
+  });
+
   it('keeps the stored password when the field is left empty', async () => {
     show();
     save();

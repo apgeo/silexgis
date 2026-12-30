@@ -96,6 +96,7 @@ public class GeofileReadCoverageTests
         ["server/src/SilexGis.Api/Features/Users/UserDeleteBlockers.cs"] = new(1, "the blocker's label, not a statement"),
         ["server/src/SilexGis.Infrastructure/Persistence/Configurations/GeodataConfigurations.cs"] = new(2, "maps the tables"),
         ["server/src/SilexGis.Domain/TestData/TestDataTables.cs"] = new(2, "the test-data generator's table list"),
+        ["server/src/SilexGis.Domain/TestData/TestDataContent.cs"] = new(2, "how many there are, asked before test data is generated beside them"),
         ["server/src/SilexGis.Domain/TestData/TestDataProfileRules.cs"] = new(1, "a test-data profile's label"),
         ["server/src/SilexGis.Infrastructure/TestData/TestDataCoverageSql.cs"] = new(2, "counts generated test data"),
         ["server/src/SilexGis.Infrastructure/TestData/TestDataBackdateSql.cs"] = new(2, "dates generated test data"),

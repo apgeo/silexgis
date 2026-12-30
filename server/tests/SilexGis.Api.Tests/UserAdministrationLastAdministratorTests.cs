@@ -30,9 +30,9 @@ namespace SilexGis.Api.Tests;
 /// to be aimed at the caller's own account, and a caller who is not a full administrator is refused
 /// any full administrator's account before the guard is asked. So the only caller who can leave the
 /// installation without a live administrator is a full administrator whose own account is locked
-/// while the access token they already hold is still good (an issued token is validated by its
-/// signature, not looked up again, for its short lifetime). That is the caller used below: signed
-/// in first, then locked directly in the store.
+/// while the access token they already hold is still good. An administrator's lock stops those
+/// tokens; the lock that failed passwords bring about does not, for the rest of a token's short
+/// lifetime. That is the caller used below: signed in first, then locked directly in the store.
 /// </para>
 /// <para>
 /// The class owns its database, so it can rewrite the escape-hatch group's membership to exactly

@@ -402,7 +402,7 @@ public static class ResLinkRules
     /// A membership seen together with its siblings. A link is one association among all
     /// of its members, so when any sibling member shows this caller exact coordinates —
     /// a feature whose exact position they may see, a trip they may read that carries a
-    /// sketch of its own (trip geometry is served exactly to every reader of the trip), a
+    /// sketch of its own (counted whether or not this reader is shown it exactly), a
     /// document with a capture-point file they may both see and fetch (a superseded
     /// revision's counts only for callers the document lets into version history), a
     /// survey model they may open, an anchor that reads coordinates out of a geofile they

@@ -324,7 +324,8 @@ public sealed record AnnouncementSettings
     /// an installation opts into spending money rather than inheriting it.</b> While it is off the
     /// paid channels are not merely hidden: they are masked out of what the category can use at
     /// all, so no preference for one can be stored, none can be resolved, and no outbound copy on
-    /// one can be created.
+    /// one can be created. It does not speak for the overdue-party alarm, which neither waits for
+    /// this answer nor counts against the ceiling below.
     /// </summary>
     public bool PaidChannelsEnabled { get; init; }
 
@@ -630,18 +631,47 @@ public sealed record MapSymbolSettings
     };
 }
 
+/// <summary>
+/// What an account is given when it is made, however it is made: by registering itself, by a first
+/// sign-in through an external provider, or by an administrator.
+/// </summary>
+public sealed record NewAccountSettings
+{
+    /// <summary>
+    /// The permission groups a new account joins, as comma-separated short names (slugs). Empty is
+    /// a complete answer: every account is an implicit member of All Users and holds the built-in
+    /// rules. Written one way in the deployment's configuration and here, so both read alike.
+    /// </summary>
+    public string DefaultPermissionGroups { get; init; } = string.Empty;
+
+    /// <summary>The short names, trimmed, lower-cased, each once, empties dropped.</summary>
+    public IReadOnlyList<string> GroupSlugs() =>
+        [.. DefaultPermissionGroups
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(s => s.ToLowerInvariant())
+            .Distinct(StringComparer.Ordinal)];
+
+    public static NewAccountSettings Joining(IEnumerable<string> slugs) =>
+        new() { DefaultPermissionGroups = string.Join(',', slugs) };
+}
+
 public static class AppSettingSections
 {
     /// <summary>
-    /// The members of a section, by their stored (camelCase) name, whose value is a credential. The
-    /// change history records that such a member changed and whether it is now set, never the value:
-    /// the history is read by people who were never meant to hold the installation's mail password.
+    /// The members of a section, by their stored (camelCase) name, whose value is a credential or
+    /// may hold one. They are encrypted in the database, and the change history records that such a
+    /// member changed and whether it is now set, never the value: neither a database dump nor the
+    /// history is read only by people meant to hold the installation's mail password.
     /// </summary>
+    /// <remarks>
+    /// The gateway's address and body are here beside its two kinds of header because a gateway
+    /// that offers no header takes its key in one of them.
+    /// </remarks>
     public static readonly IReadOnlyDictionary<string, IReadOnlySet<string>> SecretMembers =
         new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal)
         {
             [Mail] = new HashSet<string>(StringComparer.Ordinal) { "password" },
-            [Sms] = new HashSet<string>(StringComparer.Ordinal) { "authHeader", "headers" },
+            [Sms] = new HashSet<string>(StringComparer.Ordinal) { "authHeader", "headers", "url", "bodyTemplate" },
         };
 
     public const string Mail = "mail";
@@ -685,6 +715,9 @@ public static class AppSettingSections
     /// </summary>
     public const string ShippedChecklistGiven = "shippedChecklistGiven";
 
+    /// <summary>What an account is given when it is made: the permission groups it joins.</summary>
+    public const string NewAccounts = "newAccounts";
+
     /// <summary>What the installation has decided about surveys sent from a field device.</summary>
     public const string SurveyUploads = "surveyUploads";
 
@@ -707,5 +740,5 @@ public static class AppSettingSections
     public const string KarstAnalyses = "karstAnalyses";
 
     public static IReadOnlyList<string> All { get; } =
-        [Mail, Sms, Security, Protection, Import, Interface, Notifications, Announcements, PhotoLibrarySuspension, Sync, SurveyUploads, TestData, MapSymbols, ActivityLog, RepositoryBuilds, RepositoryBuildLimits, KarstAnalyses];
+        [Mail, Sms, Security, NewAccounts, Protection, Import, Interface, Notifications, Announcements, PhotoLibrarySuspension, Sync, SurveyUploads, TestData, MapSymbols, ActivityLog, RepositoryBuilds, RepositoryBuildLimits, KarstAnalyses];
 }

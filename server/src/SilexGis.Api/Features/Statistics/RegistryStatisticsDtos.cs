@@ -43,7 +43,7 @@ public static class RegistryScopeRequestExtensions
             request.AreaId,
             request.CaveTypeId,
             request.RockTypeId,
-            string.IsNullOrWhiteSpace(request.Region) ? null : request.Region);
+            string.IsNullOrWhiteSpace(request.Region) ? null : request.Region.Trim());
     }
 }
 

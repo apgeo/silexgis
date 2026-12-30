@@ -72,6 +72,26 @@ The first start creates the database schema, seeds taxonomies, default map layer
 built-in permission groups, and creates the admin account as a member of **Full
 Administrators**. Sign in at `SILEXGIS_PUBLIC_URL` with the admin credentials.
 
+**Do not keep the passwords `.env.example` ships with.** They are published, so anybody can read
+them. An installation that kept one still starts, and says so: a line beginning `INSECURE:` in the
+log at every start, and a red notice to full administrators at the top of **Administration →
+Installation settings**. It checks the database password and the passwords of the full
+administrators' accounts. It cannot check pgAdmin or the photo libraries, whose passwords it never
+learns. To change one on an installation that already runs:
+
+- **An administrator's password**: sign in as that account and change it in its settings. Editing
+  `SILEXGIS_ADMIN_PASSWORD` changes nothing once the account exists.
+- **The database password**: editing `SILEXGIS_DB_PASSWORD` alone locks the application out, because
+  the database read it only when it was first created. Change it in the database first, then in
+  `.env`, then recreate the services, from the `deploy` directory:
+
+  ```bash
+  openssl rand -hex 24                                          # a new password: letters and digits only
+  docker compose exec db psql -U silexgis -d silexgis -c '\password silexgis'   # asks for it twice
+  nano .env                                                     # SILEXGIS_DB_PASSWORD=<the same>
+  docker compose up -d
+  ```
+
 The built-in groups are given to an installation once. Administrators, Caving Group Managers,
 Editors and Reviewers can be deleted, and a deleted one stays deleted through restarts and
 updates; Full Administrators and All Users cannot be deleted and are always present.
@@ -164,8 +184,10 @@ the same data), listed row by row, and removable from the same page; removal nev
 run did not create, and keeps a generated area that somebody has since put a cave of their own in.
 
 Every generated object carries the tag `testgenerated`, and every generated description ends with a
-line saying it is test data. When the database already holds caves, trips or documents that no run
-created, the page asks for a confirmation before generating beside them.
+line saying it is test data. When the database already holds content that no run
+created — caves and other places, trips, camps and events, cavers and clubs, documents, maps, surveys,
+links, saved views, templates — the page names how much of each and asks for a confirmation before
+generating beside it. Accounts, settings and vocabularies (types, tags) are not counted.
 
 The same is available from the command line, for the bootstrap administrator:
 
@@ -545,30 +567,44 @@ It protects against none of the following, and nothing at the storage layer can:
   is a separate matter, managed through permission groups and access entries.
 - Anyone who is legitimately given a copy of a file.
 
-### Two things stored in the clear that may surprise you
+### What the data-protection keys hold, and what a restore loses
 
 - **The data-protection keys** in `/data/keys` are stored unencrypted, and so are the two
   certificates the sign-in tokens are signed and encrypted with (`token-signing.pfx`,
   `token-encryption.pfx`, written readable by their owner only), unless you configure your own.
   They protect sign-in cookies, tokens, file-download links and confirmation e-mails — all
   short-lived or renewable — so losing them logs everyone out and invalidates outstanding
-  download links. They also hold three things an administrator has to set again by hand: a
+  download links. They also hold four things an administrator has to set again by hand: the
+  outgoing-mail password and the SMS gateway's credentials saved on the settings page (next point), a
   build repository's access token (its next fetch fails until the token is entered again), an
   outgoing webhook's signing secret (its deliveries stop with "The secret can no longer be read" until a new
   secret is generated and given to the receiver) and the shown address of a public share (the
   share keeps working for whoever holds its link, but it can no longer be shown again — withdraw
-  it and make a new one to hand out a fresh link). Nothing stored in the database is lost. They
-  are deliberately excluded from backups for that reason.
+  it and make a new one to hand out a fresh link). Nothing else stored in the database is lost, and
+  they are deliberately excluded from backups: a copy that held both the database and its keys
+  would hold every one of these secrets in the open.
   Anyone who can read them can forge a download link, a session or a token, so the directory
   deserves the same care as the files themselves.
-- **Secrets saved through the admin settings pages** — the outgoing-mail password and the SMS
-  gateway's authorisation header — are stored as plain text in the database. The interface never
-  sends them back to a browser, but they are readable in the database and therefore in any
-  unencrypted database dump. Configuring them as `SILEXGIS__Mail__Password` /
-  `SILEXGIS__Sms__AuthHeader` environment variables keeps them out of the database instead — but
-  only for as long as nobody saves that section from the admin page, because a saved section is
-  stored whole and from then on takes precedence over the environment. Pick one place for these
-  and stay there.
+- **Secrets saved through the admin settings pages** — the outgoing-mail password, and the SMS
+  gateway's authorisation header, extra headers, address and request body, any of which may carry
+  its key — are encrypted in the database with those keys, so a database dump alone does not give
+  them away. An installation that saved them before they were encrypted has them encrypted at its
+  next start, with nothing to do; **a database dump or backup made before that still holds them in
+  plain text**, so change the password if such a copy may have left your hands.
+
+  **After a restore onto another machine, or an import of another installation's bundle, they have
+  to be entered again**, because the keys that open them stayed behind. The settings page says which
+  ones, nothing is sent by that channel meanwhile (messages that wait are tried again for a while,
+  and the delivery page shows why), and everything else keeps working. To move an installation
+  without that, copy the keys as well, over a channel you would trust with the passwords themselves:
+  the `silexgis-keys` volume, or the `keys/` directory of a native installation. A restore onto the
+  same machine loses nothing, as long as that volume is still there.
+
+  The alternative is to configure them as `SILEXGIS__Mail__Password` / `SILEXGIS__Sms__AuthHeader`
+  environment variables, which keeps them out of the database — but only for as long as nobody saves
+  that section from the admin page, because a saved section is stored whole and from then on takes
+  precedence over the environment. The page says above every section which of the two is in force.
+  Pick one place for these and stay there.
 
 ## Showing Word and Excel files
 
@@ -2644,6 +2680,17 @@ sh scripts/restore.sh ./backups/<timestamp>
 docker compose up -d
 ```
 
+**The settings file `deploy/.env` is not in a backup, and you have to keep a copy of it yourself.**
+It holds passwords in the clear — the database's, and those of the mail server, the text-message
+gateway and the git server where you set them — so the script never copies it: a backup is the copy
+most likely to end up somewhere you do not control. Every backup ends by naming the file. Keep the copy
+where you keep other passwords, off this machine, and renew it whenever you change the file. If you
+wrote a compose file of your own, keep that beside it.
+
+On another machine than the one the backup was made on, the mail password and the SMS gateway's
+credentials have to be entered again afterwards if they were saved on the settings page; see
+[what the data-protection keys hold](#what-the-data-protection-keys-hold-and-what-a-restore-loses).
+
 A backup without `terrain-uploads.tar.gz` or without `cave-potential.tar.gz` — one made before it
 existed, or by an installation that never uploaded a raster or computed a cave-potential map —
 restores as before and leaves that folder of the terrain volume as it is.
@@ -2655,6 +2702,44 @@ without that file is refused while the git server is in `COMPOSE_FILE`, because 
 than the git server's volume can open repositories to people who may not place their caves; that
 section says when `SILEXGIS_RESTORE_KEEP_GIT=1` leaves the volume as it is, and when to run
 `scripts/git-server-init.sh` again after a restore.
+
+### Restoring on a new machine
+
+When the old machine is gone, you need two things: the backup folder, and your copy of `.env`.
+
+1. Install Docker and fetch SilexGIS as for a new installation, **the same version or a newer one**
+   than the backup was made with.
+2. Put your copy of `.env` in `deploy/`, and any compose file of your own beside it. Check the settings
+   that name the old machine: the public address, the ports, and folders such as
+   `SILEXGIS_TERRAIN_DIR`.
+3. Start the stack once and let it come up, so that it creates its database and its volumes. Then
+   restore into it:
+
+   ```bash
+   cd deploy
+   docker compose up -d
+   docker compose stop api
+   sh scripts/restore.sh /path/to/backup/<timestamp>
+   docker compose up -d
+   ```
+
+4. Sign in with an account of the old installation: the accounts and their passwords are in the
+   backup. The first administrator named in `.env` is not created again beside them.
+
+**Without a copy of `.env`** the data can still be restored, but the settings are lost. Write a new
+`.env` from `.env.example`, with a new database password — a backup does not hold the old one and does
+not need it, because the new database takes the password it is first started with — and then set again
+everything you had set in it: which parts run (`COMPOSE_FILE`), the public address, mail and text
+messages, limits, workers and photo libraries. What was saved on the administration pages is in the
+database and comes back with it. With the installation's own git server, run
+`sh scripts/git-server-init.sh` after the restore, because the restored server still holds the old
+password.
+
+**If only `.env` is lost and the machine is not**, do not put a new database password in: the existing
+database keeps the one it was first started with, and the application could no longer sign in to it. The
+old password can be read from the running container before anything is recreated —
+`docker compose exec db printenv POSTGRES_PASSWORD` — or a new one set in the database first, with
+`docker compose exec db psql -U silexgis -c '\password silexgis'`, and then in `.env`.
 
 ### Copying an installation's data to another installation
 
@@ -2676,7 +2761,9 @@ sh scripts/import-bundle.sh https://host/<random-name>/ --yes
 The import downloads everything, checks it against `SHA256SUMS`, and only then stops the api, runs
 `restore.sh` and starts the stack again, which applies any newer migrations. **It replaces the
 receiving installation's database and uploads.** The bundle carries everything the database holds,
-password hashes and share tokens included, so serve it only where that is acceptable.
+password hashes and share tokens included, so serve it only where that is acceptable. The mail
+password and the SMS gateway's credentials travel encrypted and without their keys, so the receiving
+installation asks for them again on its settings page.
 
 ### Rehearsing a restore
 
@@ -3408,8 +3495,15 @@ it dropped, and the warning stays until the next save; type the password or head
 A configured SMS gateway is also what a charging notification channel needs: with
 `SILEXGIS__Announcements__PaidChannelsEnabled` on, an announcement to a caving group may be
 texted to the members who have confirmed a telephone number, and every such message is charged by
-your gateway. Nothing else is ever texted, and `SILEXGIS__Announcements__DailyPaidMessageCap`
-bounds what one day of it may cost.
+your gateway. `SILEXGIS__Announcements__DailyPaidMessageCap` bounds what one day of it may cost.
+
+**Alarms about an overdue party are outside both settings.** As soon as a gateway is configured,
+the alarm is texted to every member it concerns who has confirmed a telephone number and chosen
+text messages for it in their own notification settings — whether or not paid announcements are
+switched on, and however much was already sent that day. Your gateway charges for each of these
+messages. They use up none of the announcements' daily allowance, and
+**Administration → Message delivery** shows what they cost today beside it. No other notification is
+ever texted.
 
 That bound is counted in **segments**, which is what a gateway bills for, and not in messages. A
 text message travels in segments of 160 characters while every character in it is in the plain
@@ -3443,9 +3537,13 @@ per-object *Permissions* tab for one-off grants. The first start seeds a working
 
 A fresh account is a member of *All Users* only: it can sign in, browse what visibility
 settings and share links admit, keep its own saved views and content, and take part in trips —
-but it cannot create shared content until somebody adds it to a group that allows that (or
-`SILEXGIS__Auth__DefaultPermissionGroups` names groups every new account should join, e.g.
-`editors`). Every group, including the seeded ones except Full Administrators and All Users,
+but it cannot create shared content until somebody adds it to a group that allows that, or until
+the installation names groups every new account joins: under **Administration → Installation
+settings → Sign-in policy → New accounts**, or with `SILEXGIS__Auth__DefaultPermissionGroups`
+(e.g. `editors`), which holds until that page is saved for the first time. The page refuses Full
+Administrators, and refuses a group whose rights the person saving does not hold; the variable is
+yours and is taken as written, so the log warns at every start if it names Full Administrators.
+Every group, including the seeded ones except Full Administrators and All Users,
 is editable — rename them, change their rules, or add your own.
 
 **Terrain is a right of its own.** On a freshly seeded installation the *Administrators* group
@@ -3704,7 +3802,11 @@ uploads directory) and, when rasters were uploaded through the terrain page,
 `terrain-uploads.tar.gz` (the terrain directory's `builds/uploads` folder, the same member path as on
 the Docker path, so either path restores the other's) and, when any cave-potential map was computed,
 `cave-potential.tar.gz` (`builds/cave-potential`, likewise). The keys and the rest of the terrain are left
-out for the reasons given under [Backups](#backups). The installer's nightly timer runs this command; see it with
+out for the reasons given under [Backups](#backups). So is the settings file (`/etc/silexgis/silexgis.env`
+on Linux), which holds passwords in the clear: every backup ends by naming it, and you keep a copy of it
+yourself. To restore on a new machine, install there first, set again in the new settings file what you
+had set in the old one — but keep the new file's database connection, which belongs to the new machine's
+database — and then restore. The installer's nightly timer runs this command; see it with
 `systemctl list-timers silexgis-backup.timer`.
 
 ```bash
@@ -4061,8 +4163,8 @@ the reasoning beside each one.
 | `SILEXGIS__Jobs__LeaseSeconds` | `120` | how long a running job stays its worker's without the worker renewing its claim. A job whose claim runs out was lost — the process died under it, or its outcome could not be saved — and is taken back: queued again, or failed once it has had three attempts, so a job that keeps bringing the application down stops doing so on its third start. After a restart, a job the old process was running is picked up again within this plus the sweep interval. Shorter means a lost job resumes sooner; too short, and a busy machine that is late renewing hands a live job to a second runner |
 | `SILEXGIS__Jobs__HeartbeatSeconds` | `30` | how often a running job's claim is renewed. A value of zero or less, or more than half the lease, is replaced by a third of the lease, so a renewal can be missed once without the job being taken away |
 | `SILEXGIS__Jobs__SweepSeconds` | `60` | how often each worker looks for jobs whose claim has run out, besides once at start. Zero or less means at start only, but for scans: a scan's run whose claim has run out holds up the others, so they are looked for at least every 60 seconds whatever this says |
-| `SILEXGIS__Announcements__PaidChannelsEnabled` | `false` | whether an announcement to a caving group may go out by a channel that charges for every message. Off, so an installation opts into spending money rather than inheriting it — and while it is off such a channel is not merely hidden: no member can choose it, no preference for it resolves to anything, and no outbound copy on it is created. Also editable in **Admin → Installation settings → Notifications**; what is saved there replaces this value. The charging channel is the **text message**, so switching this on can put real messages on a real bill: it additionally needs the `SILEXGIS__Sms__*` settings (or **Admin → Installation settings → SMS**) pointing at a working gateway, and only an announcement to a caving group may use it. A member is texted only if they have confirmed a telephone number on their own security page |
-| `SILEXGIS__Announcements__DailyPaidMessageCap` | `100` | how much this installation will send in a day on a charging channel before it refuses, counted in the **segments** a gateway bills for rather than in messages — one Romanian diacritic makes a message cost two of them, so this buys a Romanian installation about half as many messages as an English one. Counted over what is already committed today, including copies still waiting to go out, because money committed is money spent. An announcement that has been accepted and not yet handed out is charged what its wording was weighed at when it was accepted — the club's own name in it, in whichever language costs most — so a long club name is projected as the expensive thing it is; anything else queued without being weighed is charged a floor of two segments apiece until it is sent. Values of zero or less are ignored in favour of the default — the switch above is how an installation sends none. Also editable in **Admin → Installation settings → Notifications** |
+| `SILEXGIS__Announcements__PaidChannelsEnabled` | `false` | whether an announcement to a caving group may go out by a channel that charges for every message. Off, so an installation opts into spending money rather than inheriting it — and while it is off such a channel is not merely hidden: no member can choose it, no preference for it resolves to anything, and no outbound copy on it is created. Also editable in **Admin → Installation settings → Notifications**; what is saved there replaces this value. The charging channel is the **text message**, so switching this on can put real messages on a real bill: it additionally needs the `SILEXGIS__Sms__*` settings (or **Admin → Installation settings → SMS**) pointing at a working gateway. It is about announcements to a caving group only: alarms about an overdue party do not depend on it and are texted wherever a gateway is configured. A member is texted only if they have confirmed a telephone number on their own security page and chosen text messages for that kind of notification |
+| `SILEXGIS__Announcements__DailyPaidMessageCap` | `100` | how much this installation will send in a day on a charging channel before it refuses, counted in the **segments** a gateway bills for rather than in messages — one Romanian diacritic makes a message cost two of them, so this buys a Romanian installation about half as many messages as an English one. Counted over what is already committed today, including copies still waiting to go out, because money committed is money spent. An announcement that has been accepted and not yet handed out is charged what its wording was weighed at when it was accepted — the club's own name in it, in whichever language costs most — so a long club name is projected as the expensive thing it is; anything else queued without being weighed is charged a floor of two segments apiece until it is sent. Values of zero or less are ignored in favour of the default — the switch above is how an installation sends none. Alarms about an overdue party are neither counted here nor stopped by it. Also editable in **Admin → Installation settings → Notifications** |
 | `SILEXGIS__Telemetry__OtlpEndpoint` | *(empty)* | the OpenTelemetry collector the application sends traces, metrics and logs to — `http://collector:4317` for gRPC, the base address `http://collector:4318` for HTTP (the per-signal paths are added). Empty turns telemetry off; an address that is not `http://` or `https://` stops the start. See [Telemetry](#telemetry-optional) |
 | `SILEXGIS__Telemetry__OtlpProtocol` | `Grpc` | `Grpc` or `HttpProtobuf`, whichever the collector speaks |
 | `SILEXGIS__Telemetry__OtlpHeaders` | *(empty)* | headers sent with every export, as `name=value` pairs separated by commas — for a collector that wants a key, e.g. `x-otlp-api-key=…`. Anything that is not such a list stops the start (the message does not repeat it) |
@@ -4071,7 +4173,7 @@ the reasoning beside each one.
 | `SILEXGIS__About__InstanceName` | `SilexGIS` | name used in the messages this installation sends and in the header of photo pages seen without an account |
 | `SILEXGIS__About__SourceUrl` | `https://github.com/apgeo/silexgis` | where the source code of what this installation runs can be had; the **About** page links to it. An installation running a modified copy must point this at its own source — that is what section 13 of the licence asks of whoever offers a modified version over a network |
 | `SILEXGIS__Interface__PanelDefaults` | `{}` | the arrangement of panels a person starts from until they choose their own, as the browser client's own preferences document (JSON). A default, never a policy: it fills in what somebody has not chosen and never overrides what they have. `{}` means the built-in arrangement; the document's keys belong to the client and change with it, so copy one the client wrote rather than composing it by hand. What is saved through the application replaces this |
-| `SILEXGIS__Auth__DefaultPermissionGroups` | *(empty)* | comma-separated permission-group slugs (e.g. `editors`) every new account joins at registration or first external sign-in |
+| `SILEXGIS__Auth__DefaultPermissionGroups` | *(empty)* | comma-separated permission-group slugs (e.g. `editors`) every new account joins: at registration, at a first external sign-in, or when an administrator makes it. One list for every external provider. What is saved on the installation settings page replaces it, an empty list included |
 | `SILEXGIS__Map__CenterlineDetailZoom` | `18` | zoom at which cave centerlines switch from passage outlines to full survey detail |
 | `SILEXGIS__Map__CenterlineMaxPaths` | `25000` | line budget per centerline request; over it, outlines are served instead |
 | `SILEXGIS__Map__CenterlineMaxPathsLimit` | `100000` | the most a member may raise that line budget to for the browser they are using, under **Settings › Advanced** or in the map's layer list; a request for more is answered as this many. Set it equal to the default to let nobody raise it; a default set above it is held to it |

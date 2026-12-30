@@ -55,7 +55,7 @@ public sealed class PipelineWorkersMigrationTests(PostgresFixture postgres) : IA
         }
 
         var after = await FingerprintAsync(connectionString, before.ToDictionary(t => t.Key, t => t.Value.Columns));
-        foreach (var (table, was) in before)
+        foreach (var (table, was) in before.Where(t => !MigrationFixtureSql.RemovedTables.Contains(t.Key)))
         {
             after[table].ShouldBe(was, $"the rows of {table} changed");
         }
@@ -65,13 +65,17 @@ public sealed class PipelineWorkersMigrationTests(PostgresFixture postgres) : IA
             (await MigrationFixtureSql.CountAsync(connectionString, $"SELECT count(*) FROM {table}")).ShouldBe(0L, table);
         }
 
-        // And back: the two tables go and nothing else with them.
+        // And back: the two tables go and nothing else with them. The ones a later step removed
+        // return empty with their columns in another order, so of those only the return is asked.
         await using (var db = Context(connectionString))
         {
             await db.GetService<IMigrator>().MigrateAsync(BeforeWorkers);
         }
 
-        (await FingerprintAsync(connectionString, columns: null)).ShouldBe(before, ignoreOrder: true);
+        var back = await FingerprintAsync(connectionString, columns: null);
+        back.Keys.ShouldBe(before.Keys, ignoreOrder: true);
+        back.Where(t => !MigrationFixtureSql.RemovedTables.Contains(t.Key))
+            .ShouldBe(before.Where(t => !MigrationFixtureSql.RemovedTables.Contains(t.Key)), ignoreOrder: true);
     }
 
     [Fact]

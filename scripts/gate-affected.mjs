@@ -15,9 +15,13 @@
 //   node scripts/gate-affected.mjs [--base <ref>] [--json | --list | --filter] [--map <file>]
 //
 //   --base <ref>   diff the working tree (tracked + untracked) against <ref>; default: master
-//   --json         machine-readable result (mode, classes, filter, reasons)
+//   --json         machine-readable result (mode, classes, filter, reasons, and `run`: what to run)
 //   --list         one class per line
 //   --filter       just the `dotnet test --filter` expression (empty when mode is full/none)
+//
+// Mode "full" names no class because it means all of them, so an empty list or filter is not
+// "nothing to test": --list and --filter then say so, and what to run, on the error output.
+//
 //   --rederive     rewrite the map's two cross-cutting lists from the test sources and say what
 //                  changed; the map's own test fails until they match, and this is how they are
 //                  made to — by a command somebody runs and commits, never behind their back
@@ -220,6 +224,19 @@ export async function selectionFor(base = 'master', mapFile = DEFAULT_MAP) {
 }
 
 /**
+ * The command that proves what a mode selects, from the repository root, or null when the change
+ * is outside what the integration classes answer for.
+ */
+export function commandFor(mode, base) {
+  if (mode === 'full') {
+    return 'node scripts/gate-lock.mjs run --full --label "whole suite" -- node scripts/gate-sharded.mjs';
+  }
+  return mode === 'targeted'
+    ? `node scripts/gate-lock.mjs run --label "targeted" -- node scripts/gate-sharded.mjs --affected ${base}`
+    : null;
+}
+
+/**
  * The working tree's changes against `base`: tracked differences and untracked files, as paths
  * from the repository root whatever directory this runs from.
  *
@@ -289,7 +306,7 @@ async function main() {
   const filter = filterExpression(result.classes);
 
   if (asJson) {
-    console.log(JSON.stringify({ base, changed: files.length, ...result, filter }, null, 2));
+    console.log(JSON.stringify({ base, changed: files.length, ...result, filter, run: commandFor(result.mode, base) }, null, 2));
   } else if (asList) {
     for (const c of result.classes) console.log(c);
   } else if (asFilter) {
@@ -301,18 +318,24 @@ async function main() {
       console.log(`\n${result.classes.length} classes:`);
       for (const c of result.classes) console.log(`  ${c}`);
       console.log(
-        `\nrun them with:\n  dotnet test tests/SilexGis.Api.Tests --no-build --filter "${filter}"`,
+        `\nrun them with, from server/:\n  dotnet test tests/SilexGis.Api.Tests --no-build --filter "${filter}"`,
       );
       // One process builds applications on about two cores whatever its thread count, so a
       // long list is quicker dealt into several.
       console.log(
-        `or, in several test processes, from the repository root:\n  node scripts/gate-sharded.mjs --affected ${base}`,
+        `or, in several test processes, from the repository root:\n  ${commandFor('targeted', base)}`,
       );
     } else if (result.mode === 'full') {
-      console.log('\nrun the full suite:\n  dotnet test tests/SilexGis.Api.Tests --no-build');
+      console.log(`\nrun the full suite, from the repository root:\n  ${commandFor('full', base)}`);
     } else {
       console.log('\nno integration classes selected — the change is outside the API.');
     }
+  }
+  if (result.mode === 'full' && (asList || asFilter)) {
+    console.error(
+      'The change selects every integration class, so there is no list to print; this is not '
+        + `"nothing to test". Run the whole suite:\n  ${commandFor('full', base)}`,
+    );
   }
   process.exit(result.mode === 'full' ? 10 : 0);
 }

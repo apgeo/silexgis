@@ -206,6 +206,16 @@ public static class AccessEvaluator
     /// another parent, outside the admitting ancestor, stops nothing. A row's own visibility
     /// admits by itself, whatever sits above it. The chain starts with the row's own facts.
     /// </para>
+    /// <para>
+    /// Nor does it pass through a row an explicit deny of Read keeps from the caller. "This person
+    /// may not read this row" cannot leave that row being the very reason they read what is inside
+    /// it: a private entrance is shown to others because they may read its cave, and an entrance's
+    /// position is the cave's. So a denied ancestor lends nothing at or below itself, exactly as an
+    /// unnamed one does, whichever scope the deny was written at — the deny is decided on the
+    /// ancestor by the ordinary walk, so a more specific allow on the ancestor makes it lend again.
+    /// What the caller holds on the row itself is untouched, having been asked first: a rule about
+    /// the row, owning it, and the row's own visibility.
+    /// </para>
     /// </summary>
     public static bool VisibilityAdmits(AccessContext ctx, AccessTargetFacts target)
     {
@@ -228,7 +238,7 @@ public static class AccessEvaluator
         for (var i = 1; i < chain.Count; i++)
         {
             var ancestor = chain[i];
-            if (Admits(ctx, ancestor) && !chain.Any(link => LiesBelow(link, ancestor)))
+            if (Admits(ctx, ancestor) && !chain.Any(link => LiesBelow(link, ancestor) && StopsTheCascade(ctx, link)))
             {
                 return true;
             }
@@ -238,15 +248,22 @@ public static class AccessEvaluator
     }
 
     /// <summary>
-    /// Whether <paramref name="link"/> is an unnamed caving-group row at or below
-    /// <paramref name="ancestor"/> — on the way from the evaluated row up to it. Every link of
-    /// the chain is already an ancestor of the evaluated row, so it is enough that the
-    /// admitting row is among the link's own ancestors. A link whose ancestry is unknown is
-    /// taken to lie on the way.
+    /// Whether <paramref name="link"/> is at or below <paramref name="ancestor"/> — on the way from
+    /// the evaluated row up to it. Every link of the chain is already an ancestor of the evaluated
+    /// row, so it is enough that the admitting row is among the link's own ancestors. A link whose
+    /// ancestry is unknown is taken to lie on the way.
     /// </summary>
     private static bool LiesBelow(VisibilityFact link, VisibilityFact ancestor) =>
+        link.AncestorIds is null || link.AncestorIds.Contains(ancestor.Id);
+
+    /// <summary>
+    /// Whether the cascade does not pass through a row of the chain: one marked "caving group"
+    /// without naming one, or one an explicit deny of Read keeps from the caller.
+    /// </summary>
+    private static bool StopsTheCascade(AccessContext ctx, VisibilityFact link) =>
         IsUnnamedCavingGroup(link)
-        && (link.AncestorIds is null || link.AncestorIds.Contains(ancestor.Id));
+        || (link.Row is { } row
+            && DecideByLevels(ctx, AccessDomain.Features, AccessAction.Read, row) is { Allowed: false });
 
     /// <summary>
     /// Whether a row is marked "caving group" without naming one — the shape the visibility

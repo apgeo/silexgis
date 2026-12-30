@@ -200,9 +200,10 @@ public enum NotificationChannelKind : short
     /// somewhere with no data. Being in a ceiling is not the same as being reachable: a paid
     /// channel is additionally masked out unless the installation has said it will pay for that
     /// kind of message, so an installation that has not said so resolves this to nothing however
-    /// many accounts have a number. And it is not the same as being on, either — a paid channel
-    /// is off for every account until that account chooses it, including for a category nobody
-    /// may switch off.
+    /// many accounts have a number — except for the alarm, which needs a gateway and no further
+    /// agreement (see <see cref="NotificationCategories.IsExemptFromPaidSwitch"/>). And it is not
+    /// the same as being on, either — a paid channel is off for every account until that account
+    /// chooses it, including for a category nobody may switch off.
     /// </summary>
     Sms = 4,
 }
@@ -255,7 +256,8 @@ public static class NotificationChannelKinds
     /// question, because two things ask it and must agree: what an installation has to switch on
     /// deliberately before it can be reached at all, and what counts against the day's ceiling on
     /// spending. A channel added here is refused everywhere until somebody chooses to pay for it,
-    /// which is the safe direction to be wrong in.
+    /// which is the safe direction to be wrong in. The overdue-party alarm is outside both, by
+    /// name and in one place: <see cref="NotificationCategories.IsExemptFromPaidSwitch"/>.
     /// </summary>
     public static NotificationChannelKind Paid { get; } = NotificationChannelKind.Sms;
 
@@ -316,10 +318,11 @@ public static class NotificationCategories
         // whoever is going to drive to a cave entrance is standing outside with no data, where a
         // text arrives and a mailbox does not. Naming the channel here makes it permissible and
         // nothing more — it costs money, so it stays off until the account whose number it is
-        // chooses it, and the installation has to have agreed to pay for texts at all. An alarm
-        // that started texting everybody who ever set up a sign-in code would be reading this
-        // line as consent, and a number confirmed to sign in with was never offered as a contact
-        // address.
+        // chooses it. An alarm that started texting everybody who ever set up a sign-in code would
+        // be reading this line as consent, and a number confirmed to sign in with was never
+        // offered as a contact address. The installation's own agreement to pay is not asked for
+        // here: having a gateway is enough, because the switch it would be asked through is about
+        // announcements.
         NotificationCategory.TripCallout => InboxAndMail | NotificationChannelKind.Sms,
         NotificationCategory.CommentReply => InboxAndMail,
         NotificationCategory.CommentOnMine => InboxAndMail,
@@ -334,6 +337,29 @@ public static class NotificationCategories
         // surprising everyone with messages they never asked for.
         _ => NotificationChannelKind.None,
     };
+
+    /// <summary>
+    /// Whether a category may use a channel that charges without the installation having switched
+    /// paid messages on, and outside the day's ceiling on what they may cost.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The overdue-party alarm and nothing else. The switch and the ceiling exist to keep a
+    /// message somebody composes for a whole roster from becoming a bill, and an operator who
+    /// declines that has not said that a party which never came back is not worth a text. So the
+    /// alarm goes wherever a gateway is configured, is refused by no count, and takes nothing from
+    /// what announcements may spend that day. What it does not skip is the reader: a paid channel
+    /// still starts off, and only somebody who asked to be texted about this is.
+    /// </para>
+    /// <para>
+    /// Named one by one and answering no for everything else, including a category added to the
+    /// enum tomorrow. A rule written over a property — safety categories, categories nobody may
+    /// switch off — would hand this exemption, and the bill, to the next category that happened to
+    /// have the property.
+    /// </para>
+    /// </remarks>
+    public static bool IsExemptFromPaidSwitch(NotificationCategory category) =>
+        category is NotificationCategory.TripCallout;
 
     /// <summary>
     /// What a category is set to on a channel for somebody who has never touched their settings.

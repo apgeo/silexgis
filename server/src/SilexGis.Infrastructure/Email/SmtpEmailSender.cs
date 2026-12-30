@@ -40,6 +40,11 @@ public sealed class SmtpEmailSender(
             return;
         }
 
+        if ((await settings.GetStateAsync(AppSettingSections.Mail, ct)).Obstacle is { } obstacle)
+        {
+            throw new InvalidOperationException(obstacle);
+        }
+
         var message = new MimeMessage();
         message.From.Add(new MailboxAddress(mail.FromName, mail.FromAddress));
         message.To.Add(RecipientAddress(to));

@@ -16,7 +16,7 @@
 // Infrastructure area) names its owners once.
 export const groups = {
   trips: [
-    'GraphRelationParityTests',
+    'DrawnPointDisclosureTests', 'GraphRelationParityTests',
     'TripAndTagTests', 'TripAttendanceLimitTests', 'TripAudienceTests',
     'TripCalloutFieldsTests', 'TripCalloutStandDownTests', 'TripCalloutSweepTests',
     'TripCaveReachTests', 'TripChecklistTickTests', 'TripInvitationTests',
@@ -66,7 +66,7 @@ export const groups = {
     'DateWindowTests',
   ],
   expeditions: [
-    'GraphRelationParityTests',
+    'DrawnPointDisclosureTests', 'GraphRelationParityTests',
     'ExpeditionDeleteCleanupTests',
     'ExpeditionDiscoveryTests', 'ExpeditionEntityTests', 'ExpeditionLeadsTests',
     'DateWindowTests', 'ExpeditionListFilterTests', 'ExpeditionMapTests', 'ExpeditionMembershipTests',
@@ -144,6 +144,8 @@ export const groups = {
     // The permission-group surface as a whole, a roster write bounded by the rulesets a caving
     // group is a trustee of, and the duplicate writes answered with a code when they race.
     'PermissionGroupCrudTests', 'RosterTrusteeRightsBoundTests', 'UniqueViolationRaceTests',
+    // Which permission groups a new account joins, bounded by what the person saving holds.
+    'NewAccountSettingsTests',
     // The shipped groups are given once: one an operator deleted stays deleted.
     'PermissionGroupSeedOnceTests',
   ],
@@ -185,7 +187,7 @@ export const groups = {
   geoFeatures: [
     'GraphDisclosureTests', 'GraphParityTests',
     'ClosestApproachTests', 'FeatureFilterCompilerTests', 'FeatureHierarchyTests',
-    'FeatureIntegrityTests', 'FeatureLinkTests', 'FeatureTests', 'GeoJsonGeometryTests',
+    'FeatureIntegrityTests', 'FeatureLinkTests', 'FeatureTests', 'GeoJsonGeometryTests', 'StoredHeightsTests',
     'MapWindowMembershipTests', 'PolygonMorphometryTests', 'StructureComparisonTests',
     'FeatureListFilterTests',
     // Structural readings: strike entry stored as dip direction, and the map's orientation tick.
@@ -232,7 +234,7 @@ export const groups = {
     // Bytes a phone stages through the same transfer routes, the sweep and the quota over them.
     'SyncStagedUploadTests',
   ],
-  geofiles: ['GeofileTests', 'JobFailureRecordingTests', 'PagedListOrderTests', 'UploadedGeodataDriverTests', 'UploadedGeodataCeilingTests', 'ImportedCoordinatesTests',
+  geofiles: ['StoredHeightsTests', 'GeofileTests', 'JobFailureRecordingTests', 'PagedListOrderTests', 'UploadedGeodataDriverTests', 'UploadedGeodataCeilingTests', 'ImportedCoordinatesTests',
     // The map's layer lists narrowed to what can be drawn, walked past a hundred.
     'ReadyLayerListTests',
     // A layer tied to a protected cave withheld on every path that reads a layer; a layer's file
@@ -248,7 +250,11 @@ export const groups = {
     // A sheet tied to a protected cave withheld on every path that reaches a sheet by its id.
     'GeoreferencedMapCaveLinkTests',
   ],
-  history: ['AccessHistoryTests', 'ChangeAttributionTests', 'HistoryRestoreTests', 'HistoryTests', 'SyncUndoTests'],
+  history: [
+    'AccessHistoryTests', 'ChangeAttributionTests', 'HistoryRestoreTests', 'HistoryTests', 'SyncUndoTests',
+    // What a timeline may name to whom, over everything a timeline can be opened for.
+    'HistoryCaveDisclosureTests',
+  ],
   imports: [
     'BulkImportTests', 'PhotoImportTests',
     'ServerDirectoryContainmentTests',
@@ -356,6 +362,8 @@ export const groups = {
     'TokenStorePruneTests',
     // Signing out cancels that sign-in's renewal key at the revocation endpoint.
     'SignOutRevocationTests',
+    // A sign-in ended in any way is refused on its next request.
+    'EndedSignInTests',
     // A personal access key is a second kind of bearer value, kept to the routes that declare it.
     'AccessKeyTests', 'AccessKeySurfaceTests',
   ],
@@ -409,7 +417,7 @@ export const groups = {
   // and, for the lost-update tests, the race they mean to be in.
   about: [
     'ApiSmokeTests', 'ResponseCompressionTests', 'TestClassDisposalTests', 'TestModeTests',
-    'AnotherWriterFirstTests',
+    'TestApplicationIsLetGoTests', 'AnotherWriterFirstTests',
   ],
   // How a database the old migration chain built is moved onto the baseline; a change to
   // persistence or the migrations selects the whole suite anyway, so this group only names it.
@@ -433,6 +441,8 @@ export const groups = {
     'RealDataGuardTests', 'TestLoginBootstrapContentGuardTests', 'DemoAlongsideRealDataTests',
     // A settings section is saved whole, held to the version its form was filled from.
     'AdminSettingsVersionTests',
+    // A password published in the sample settings file is reported where it is still in use.
+    'SamplePasswordTests',
     // Which map backgrounds a document may copy is an administrator's setting, kept across
     // restarts beside the shipped catalogue's answer.
     'MapBackgroundDocumentChoiceTests',
@@ -730,7 +740,7 @@ export const groups = {
   // The administrators' test-data generator: its switch, its runs and their removal, and the
   // guards that hold it to the schema and to the job and option registries it joins.
   testData: [
-    'TestDataGeneratorTests', 'OptionsDocumentationTests', 'JobFailureRecordingTests', 'EnumBindingTests',
+    'TestDataGeneratorTests', 'TestDataExistingContentTests', 'OptionsDocumentationTests', 'JobFailureRecordingTests', 'EnumBindingTests',
     'TestDataPeopleTests', 'TestDataUndergroundTests', 'TestDataActivityTests', 'TestDataDocumentsTests', 'TestDataGeodataTests', 'TestDataLanguageAndTerrainTests', 'TestDataHotspotsTests',
     // A removal asks the scans among its rows to stop first.
     'ScanLaneTests',
@@ -1109,9 +1119,9 @@ export const crossCutting = {
     'HostedRepositoryGenerationTests', 'HypsometryTests', 'ImmichPhotoLibraryTests',
     'KarstAnalysisTests', 'KarstReferenceCheckTests', 'MaintenanceSweepTests',
     'MapBackgroundDocumentChoiceTests', 'MapLayerKindTests', 'MapPassageDepthTests',
-    'MapSymbolSettingsTests', 'MapViewTests', 'NotificationHealthTests',
-    'PermissionGroupCrudTests', 'PhotoGalleryTests', 'PhotoImportTests',
-    'PhotoLibraryAlbumEndpointTests', 'PhotoLibraryBrowseEndpointTests',
+    'MapSymbolSettingsTests', 'MapViewTests', 'NewAccountSettingsTests',
+    'NotificationHealthTests', 'PermissionGroupCrudTests', 'PhotoGalleryTests',
+    'PhotoImportTests', 'PhotoLibraryAlbumEndpointTests', 'PhotoLibraryBrowseEndpointTests',
     'PhotoLibraryEndpointTests', 'PhotoLibrarySearchEndpointTests', 'PhotoLibraryTests',
     'PipelineAdminRouteTests', 'PipelineArtefactRouteTests', 'PipelineAutoPublishTests',
     'PipelineChartTests', 'PipelineCommandTests', 'PipelineDataPublishTests',
@@ -1129,7 +1139,8 @@ export const crossCutting = {
     'ProcessingProfileTests', 'ProcessingProfileTransferTests', 'ProcessingProfileUseTests',
     'PublicTripMomentPicturesTests', 'PublicationTagTests', 'PublishedLinkWithdrawalTests',
     'PublishedLinksAdminTests', 'RenderNodeApiTests', 'ReportTemplateTests', 'ResLinkApiTests',
-    'RosterFullAdministratorsGuardTests', 'RosterTrusteeRightsBoundTests', 'SavedFilterTests',
+    'ResLinkProtectionFloorTests', 'RosterFullAdministratorsGuardTests',
+    'RosterTrusteeRightsBoundTests', 'SamplePasswordTests', 'SavedFilterTests',
     'ScanRunStopTests', 'SpeleolocTripImportTests', 'SpeologieCatalogueTests',
     'StagedImportTests', 'StorageReportTests', 'SurveyModelComparisonTests',
     'SurveyModelPlacementTests', 'SurveyModelReadingTests', 'SurveyModelTests',
@@ -1173,30 +1184,31 @@ export const crossCutting = {
     'ChangeAttributionTests', 'ClosestApproachTests', 'ConcurrencyTests', 'DashboardTests',
     'DemoSeedIdempotencyTests', 'DocumentAccessApiTests', 'DocumentCommentNotificationTests',
     'DocumentContentSearchTests', 'DocumentSurfaceProtectionSweepTests',
-    'DocumentViewerBytesTests', 'EntranceAltitudeTests', 'EntrancePlacementGuardTests',
-    'EnumBindingTests', 'ExpeditionDeleteCleanupTests', 'ExpeditionLeadsTests',
-    'ExpeditionMapTests', 'ExpeditionReportTests', 'ExpeditionSurfaceLogTests',
-    'FeatureDerivedStateRepairTests', 'FeatureFilterCompilerTests', 'FeatureHierarchyTests',
-    'FeatureLinkTests', 'FeatureListFilterTests', 'FeaturePassagesTests', 'FeatureRestoreTests',
-    'FeatureShareTests', 'FeatureTests', 'FileAccessBatchParityTests', 'FileAttachmentTests',
-    'FileImportReviewHoldTests', 'FilterEndpointTests', 'FilterKindPositionTests',
-    'FilterParityTests', 'FilterSpatialConditionTests', 'FilterWorldConformanceTests',
-    'FilterWorldListParityTests', 'FlybyBlenderBundleApiTests', 'GeofileCaveLinkTests',
-    'GeofileReplaceTests', 'GeofileTests', 'GeophysicalSurveyTests',
-    'GeoreferencedMapCaveLinkTests', 'GeoreferencedMapSheetTests',
+    'DocumentViewerBytesTests', 'DrawnPointDisclosureTests', 'EntranceAltitudeTests',
+    'EntrancePlacementGuardTests', 'EnumBindingTests', 'ExpeditionDeleteCleanupTests',
+    'ExpeditionLeadsTests', 'ExpeditionMapTests', 'ExpeditionReportTests',
+    'ExpeditionSurfaceLogTests', 'FeatureDerivedStateRepairTests', 'FeatureFilterCompilerTests',
+    'FeatureHierarchyTests', 'FeatureLinkTests', 'FeatureListFilterTests',
+    'FeaturePassagesTests', 'FeatureRestoreTests', 'FeatureShareTests', 'FeatureTests',
+    'FileAccessBatchParityTests', 'FileAttachmentTests', 'FileImportReviewHoldTests',
+    'FilterEndpointTests', 'FilterKindPositionTests', 'FilterParityTests',
+    'FilterSpatialConditionTests', 'FilterWorldConformanceTests', 'FilterWorldListParityTests',
+    'FlybyBlenderBundleApiTests', 'GeofileCaveLinkTests', 'GeofileReplaceTests', 'GeofileTests',
+    'GeophysicalSurveyTests', 'GeoreferencedMapCaveLinkTests', 'GeoreferencedMapSheetTests',
     'GeoreferencedMapSourceTests', 'GeoreferencedMapStationPointTests', 'GeoreferencedMapTests',
     'GitServerAccessSyncTests', 'GraphDisclosureTests', 'GraphParityTests',
-    'GraphRelationParityTests', 'HiddenRowCapTests', 'HistoryRestoreTests', 'HistoryTests',
-    'HostedRepositoryCavesTests', 'HostedRepositoryGenerationTests', 'HypsometryTests',
-    'KarstAnalysisTests', 'KarstLinkExportTests', 'KarstReferenceCheckTests',
-    'MapClusterConfigurationTests', 'MapDensityTests', 'MapFilterTests', 'MapKarstIndexTests',
-    'MapPassageDepthTests', 'MapPointPatternTests', 'MapWindowMembershipTests',
-    'NotificationReadAtSendingTests', 'PhotoBytesProtectionTests', 'PhotoImportTests',
-    'PhotoLibraryEndpointTests', 'PhotoPositionReadTests', 'PipelineAdminRouteTests',
-    'PipelineAdoptionTests', 'PipelineArtefactRouteTests', 'PipelineCaveRecordTests',
-    'PipelineDataOutEndToEndTests', 'PipelineDataRightsTests', 'PipelineEndToEndPublishTests',
-    'PipelineEntranceMoveTests', 'PipelineFileBuildTests',
-    'PipelineHostedSourceNotEnabledTests', 'PipelineJoinRightsTests', 'PipelineKeptBuildTests',
+    'GraphRelationParityTests', 'HiddenRowCapTests', 'HistoryCaveDisclosureTests',
+    'HistoryRestoreTests', 'HistoryTests', 'HostedRepositoryCavesTests',
+    'HostedRepositoryGenerationTests', 'HypsometryTests', 'KarstAnalysisTests',
+    'KarstLinkExportTests', 'KarstReferenceCheckTests', 'MapClusterConfigurationTests',
+    'MapDensityTests', 'MapFilterTests', 'MapKarstIndexTests', 'MapPassageDepthTests',
+    'MapPointPatternTests', 'MapWindowMembershipTests', 'NotificationReadAtSendingTests',
+    'PhotoBytesProtectionTests', 'PhotoImportTests', 'PhotoLibraryEndpointTests',
+    'PhotoPositionReadTests', 'PipelineAdminRouteTests', 'PipelineAdoptionTests',
+    'PipelineArtefactRouteTests', 'PipelineCaveRecordTests', 'PipelineDataOutEndToEndTests',
+    'PipelineDataRightsTests', 'PipelineEndToEndPublishTests', 'PipelineEntranceMoveTests',
+    'PipelineFileBuildTests', 'PipelineHostedSourceNotEnabledTests', 'PipelineJoinRightsTests',
+    'PipelineKeptBuildTests',
     'PipelineLatestPerTargetTests', 'PipelineLatestRouteTests', 'PipelineLeadBindingTests',
     'PipelineLeadProtectionTests', 'PipelineLinkWiringTests', 'PipelineModelUnreadableTests',
     'PipelineOutputDocumentTests', 'PipelineOwnerTests', 'PipelineProjectTests',
@@ -1223,14 +1235,15 @@ export const crossCutting = {
     'ResLinkTargetPictureTests', 'SearchEndpointTests', 'SharedViewDataTests',
     'SpeleoLocDevSeedTests', 'SpeleolocTripImportTests', 'SpeologieCatalogueTests',
     'StagedImportTests', 'StepRouterWorkerTests', 'StorageAlertTests', 'StorageReportTests',
-    'StorageRoomTests', 'StructuralMeasurementTests', 'StructuralStereonetTests',
-    'StructureComparisonTests', 'SurveyCompilationTests', 'SurveyGraphTests',
-    'SurveyModelComparisonTests', 'SurveyModelPlacementTests', 'SurveyModelReadingTests',
-    'SurveyModelSurveyLineTests', 'SurveyModelTests', 'SurveyModelTileTests',
-    'SurveyModelTrackedTripCountsTests', 'SurveyModelTrackedTripReplayTests',
-    'SurveyModelTrackedTripsTests', 'SurveySegmentSubstrateTests', 'SurveySourceTests',
-    'SurveyUploadDocumentReachTests', 'SurveyUploadExternalStepTests',
-    'SurveyUploadMandeyeTests', 'SurveyUploadMandeyeWorkerTests', 'SurveyUploadPipelineTests',
+    'StorageRoomTests', 'StoredHeightsTests', 'StructuralMeasurementTests',
+    'StructuralStereonetTests', 'StructureComparisonTests', 'SurveyCompilationTests',
+    'SurveyGraphTests', 'SurveyModelComparisonTests', 'SurveyModelPlacementTests',
+    'SurveyModelReadingTests', 'SurveyModelSurveyLineTests', 'SurveyModelTests',
+    'SurveyModelTileTests', 'SurveyModelTrackedTripCountsTests',
+    'SurveyModelTrackedTripReplayTests', 'SurveyModelTrackedTripsTests',
+    'SurveySegmentSubstrateTests', 'SurveySourceTests', 'SurveyUploadDocumentReachTests',
+    'SurveyUploadExternalStepTests', 'SurveyUploadMandeyeTests', 'SurveyUploadMandeyeWorkerTests',
+    'SurveyUploadPipelineTests',
     'SurveyUploadPointCloudTests', 'SurveyUploadPointCloudWorkerTests',
     'SurveyUploadPublicLinkTests', 'SurveyUploadRouteTests', 'SurveyUploadSchemaTests',
     'SurveyUploadSurfaceTests', 'SurveyUploadViewerTests', 'SurveyWallsTests',

@@ -10,6 +10,7 @@ using SilexGis.Api.Common.Targets;
 using SilexGis.Domain;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Permissions;
 using SilexGis.Domain.ResLinks;
 using SilexGis.Infrastructure.Features;
 using SilexGis.Infrastructure.Permissions;
@@ -136,6 +137,7 @@ public static partial class ResLinkEndpoints
         PhotoPositionDisclosure photoPositions,
         IAccessService access,
         IAccessContextAccessor accessAccessor,
+        IUserContextAccessor userAccessor,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -244,9 +246,15 @@ public static partial class ResLinkEndpoints
             member.ResLinkId = link.Id;
         }
 
+        // One transaction, so a link that puts a cave on a trip and the word to whoever can open
+        // that cave to the people asked are written together or not at all.
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var trips = await TripCaveWatch.BeginAsync(db, relation, members, ct);
         db.ResLinks.Add(link);
         db.ResLinkMembers.AddRange(members);
         await SaveWithFreshShortCodeAsync(db, link, ct);
+        await trips.TellAsync(db, access, userAccessor, ct);
+        await tx.CommitAsync(ct);
 
         // Echoed without the membership-disclosure cut, like the member-write
         // acknowledgments: every member of this response was asserted by this caller in
@@ -309,6 +317,7 @@ public static partial class ResLinkEndpoints
         PlaceStationDisclosure placeStations,
         IAccessService access,
         IAccessContextAccessor accessAccessor,
+        IUserContextAccessor userAccessor,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -389,6 +398,7 @@ public static partial class ResLinkEndpoints
         // Demotions land before the promotion: the single-main partial unique index is
         // checked per statement, so the marker must come off one row before it can go
         // onto another inside the same transaction.
+        var trips = await TripCaveWatch.BeginAsync(db, relation, members, ct);
         foreach (var member in demotions)
         {
             member.IsMain = false;
@@ -403,6 +413,7 @@ public static partial class ResLinkEndpoints
             await db.SaveChangesAsync(ct);
         }
 
+        await trips.TellAsync(db, access, userAccessor, ct);
         await tx.CommitAsync(ct);
 
         return TypedResults.Ok((await ProjectAsync(

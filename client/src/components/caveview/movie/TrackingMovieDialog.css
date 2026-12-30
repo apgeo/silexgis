@@ -44,7 +44,7 @@
   inset: 0;
   z-index: 2;
   pointer-events: none;
-  outline: 2px solid var(--ant-color-primary, #1677ff);
+  outline: 2px solid var(--ant-color-primary-border, #1677ff);
   outline-offset: -2px;
 }
 

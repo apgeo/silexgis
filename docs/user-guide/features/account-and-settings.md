@@ -350,7 +350,8 @@ opening the application again asks for your email address and password. Nothing 
 handed to whoever signs in next on that browser.
 
 To sign out **everywhere** — a lost phone, a shared computer you cannot reach — change your
-password; see [Losing a device](#losing-a-device).
+password; see [Losing a device](#losing-a-device). Either way it takes effect at once: a device or
+a page that was signed in is refused the next time it asks the server for anything.
 
 ---
 

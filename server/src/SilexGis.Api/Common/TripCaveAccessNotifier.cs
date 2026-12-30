@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using Microsoft.EntityFrameworkCore;
-using SilexGis.Api.Common;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Messaging;
@@ -9,7 +8,7 @@ using SilexGis.Infrastructure.Notifications;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 
-namespace SilexGis.Api.Features.TripLogs;
+namespace SilexGis.Api.Common;
 
 /// <summary>
 /// Tells somebody who can grant it when a person asked on a trip cannot open a cave that trip is
@@ -35,6 +34,11 @@ namespace SilexGis.Api.Features.TripLogs;
 /// already asked. A plan floated before its objective is settled is at least as ordinary as the
 /// other way round, and watching only the first would leave the loop closed only when the caves
 /// happened to come first.
+/// </para>
+/// <para>
+/// A cave is named onto a trip by the trip's own form and by the general link routes alike, so
+/// both ask here. What counts is that the pairing is new, whichever way it was made: a cave the
+/// trip already names in one role and is given in another says nothing again.
 /// </para>
 /// <para>
 /// <b>The audience is sound but not complete, and the message says so.</b> Everybody told really
@@ -119,6 +123,41 @@ internal static class TripCaveAccessNotifier
             .ToListAsync(ct);
 
         await SendAsync(db, access, user, trip, [.. addedCaveIds], invitees, ct);
+    }
+
+    /// <summary>
+    /// The caves these trips name in any role, before a link is written: what
+    /// <see cref="CavesLinkedAsync"/> compares with afterwards.
+    /// </summary>
+    public static async Task<IReadOnlySet<TripFeaturePair>> NamedCavesAsync(
+        SilexGisDbContext db, IReadOnlyCollection<Guid> tripIds, CancellationToken ct) =>
+        (await TripRoleLinks.PairsForAsync(db, tripIds, FeatureKind.Cave, ct)).ToHashSet();
+
+    /// <summary>
+    /// A link touching these trips has just been written, and is saved: weighs the caves each trip
+    /// names now and did not name before. Queues only; the caller saves.
+    /// </summary>
+    public static async Task CavesLinkedAsync(
+        SilexGisDbContext db,
+        IAccessService access,
+        UserContext user,
+        IReadOnlyCollection<Guid> tripIds,
+        IReadOnlySet<TripFeaturePair> namedBefore,
+        CancellationToken ct)
+    {
+        var added = (await TripRoleLinks.PairsForAsync(db, tripIds, FeatureKind.Cave, ct))
+            .Where(pair => !namedBefore.Contains(pair))
+            .ToLookup(pair => pair.TripId, pair => pair.FeatureId);
+        if (added.Count == 0)
+        {
+            return;
+        }
+
+        var addedTo = added.Select(trip => trip.Key).ToList();
+        foreach (var trip in await db.TripLogs.AsNoTracking().Where(t => addedTo.Contains(t.Id)).ToListAsync(ct))
+        {
+            await CavesAddedAsync(db, access, user, trip, [.. added[trip.Id].Distinct()], ct);
+        }
     }
 
     /// <summary>

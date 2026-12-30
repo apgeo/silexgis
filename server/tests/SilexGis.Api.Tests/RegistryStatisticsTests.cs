@@ -238,6 +238,56 @@ public sealed class RegistryStatisticsTests : IAsyncLifetime, IDisposable, IClas
             .Single().GetProperty("caveCount").GetInt32().ShouldBe(3);
     }
 
+    /// <summary>
+    /// The column is free text, and rows written over time hold "no region" as nothing, as an empty
+    /// text and as spaces. All of them are one row of the breakdown, and a region written with a
+    /// space after it stands under the region itself.
+    /// </summary>
+    [Fact]
+    public async Task Every_way_of_recording_no_region_is_one_row_of_the_breakdown()
+    {
+        var region = Unique("NR");
+        var areaId = await CreateKarstAreaAsync();
+        string?[] stored = [null, "", "  ", region, $"{region} "];
+        foreach (var value in stored)
+        {
+            await StoreRegionAsync(await CreateCaveAsync(region, 100m), value, areaId);
+        }
+
+        var rows = (await ReadJsonAsync(owner, $"regions?areaId={areaId}"))
+            .GetProperty("regions").EnumerateArray()
+            .Select(r => (r.GetProperty("region").GetString(), r.GetProperty("caveCount").GetInt32()))
+            .ToList();
+        rows.ShouldBe([(region, 2), (null, 3)]);
+
+        // The row can be asked about as it is named, with and without a space around it.
+        foreach (var asked in new[] { region, $" {region} " })
+        {
+            (await ReadJsonAsync(owner, $"regions?areaId={areaId}&region={Uri.EscapeDataString(asked)}"))
+                .GetProperty("caveCount").GetInt32().ShouldBe(2);
+        }
+
+        // The count beside the control is what choosing that region leaves: one entry, both caves.
+        (await ReadJsonAsync(owner, $"facets?areaId={areaId}")).GetProperty("regions").EnumerateArray()
+            .Select(r => (r.GetProperty("region").GetString(), r.GetProperty("caveCount").GetInt32()))
+            .ShouldBe([(region, 2)]);
+
+        var sheet = RegionRows(await SheetAsync(owner, $"regions?areaId={areaId}"));
+        sheet.ShouldBe([(region, 2), ("(no region recorded)", 3)]);
+    }
+
+    [Fact]
+    public async Task A_cave_saved_with_a_cleared_region_stores_nothing()
+    {
+        foreach (var typed in new[] { "", "   " })
+        {
+            var id = await CreateCaveAsync(typed, 100m);
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            (await db.Caves.Where(c => c.Id == id).Select(c => c.Region).SingleAsync()).ShouldBeNull();
+        }
+    }
+
     [Fact]
     public async Task The_breakdown_is_ordered_by_the_region_and_never_by_how_many_stand_under_it()
     {
@@ -1470,6 +1520,21 @@ public sealed class RegistryStatisticsTests : IAsyncLifetime, IDisposable, IClas
         var payload = await response.Content.ReadAsStringAsync();
         response.StatusCode.ShouldBe(HttpStatusCode.Created, payload);
         return JsonDocument.Parse(payload).RootElement.GetProperty("id").GetGuid();
+    }
+
+    /// <summary>Puts a cave under an area and gives it a region as an older row may hold it.</summary>
+    private async Task StoreRegionAsync(Guid caveId, string? region, Guid areaId)
+    {
+        var placed = await owner.PutAsJsonAsync($"/api/v1/features/{caveId}/parents", new
+        {
+            parents = new[] { new { parentId = areaId, isPrimary = true } },
+        });
+        placed.IsSuccessStatusCode.ShouldBeTrue(await placed.Content.ReadAsStringAsync());
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        (await db.Caves.Where(c => c.Id == caveId)
+            .ExecuteUpdateAsync(set => set.SetProperty(c => c.Region, region))).ShouldBe(1);
     }
 
     private async Task<Guid> CreateKarstAreaAsync()

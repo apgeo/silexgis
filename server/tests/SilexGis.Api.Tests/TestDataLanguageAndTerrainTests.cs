@@ -231,6 +231,11 @@ public sealed class TestDataLanguageAndTerrainTests : IAsyncLifetime, IDisposabl
         var job = (await QueuedJob.OfKindAsync(factory.Services, kind))
             .First(j => j.Payload.Contains(runId.ToString(), StringComparison.Ordinal));
         await QueuedJob.RunAsync(factory.Services, job.Id);
+
+        // On a busy machine a job can outlast the sign-in it was asked for with, which is not what
+        // this test is about.
+        admin.Dispose();
+        admin = await AuthHelper.BearerClientAsync(factory, $"tdl-admin-{suffix}@t.local");
     }
 
     /// <summary>An active terrain build whose one prepared raster is the plane, over Pădurea Craiului and its margin.</summary>

@@ -11,8 +11,14 @@
 autentificarea și alte câteva răspunsuri valabile pentru toată instalarea. **Administrare →
 Trimiterea mesajelor** arată dacă ceva din toate acestea chiar funcționează.
 
-> Acestea pot fi stabilite și din mediul de instalare, iar pagina o spune. Stabilirea lor aici
-> este calea care nu are nevoie de repornire.
+> Acestea pot fi stabilite și din mediul de instalare. Stabilirea lor aici este calea care nu are
+> nevoie de repornire.
+
+**Fiecare secțiune spune deasupra formularului care dintre cele două este în vigoare.** *Din
+configurația de instalare* înseamnă că valorile vin din mediul de instalare sau sunt cele implicite;
+**la salvare se păstrează aici toate**, nu doar cea pe care ai schimbat-o. *Salvat aici* înseamnă că
+mediul de instalare nu mai este folosit deloc pentru acea secțiune, iar o schimbare făcută acolo nu
+are efect.
 
 Pagina are aceste file:
 
@@ -20,7 +26,7 @@ Pagina are aceste file:
 |---|---|---|
 | **E-mail** | Serverul de e-mail | [E-mail](#e-mail) |
 | **SMS** | Poarta SMS | [Mesaje text](#mesaje-text) |
-| **Politică de autentificare** | Adresele confirmate, ce factori secundari se oferă, cât trăiește un cod | [Politica de autentificare](#politica-de-autentificare) |
+| **Politică de autentificare** | Adresele confirmate, ce factori secundari se oferă, cât trăiește un cod și în ce grupuri de permisiuni intră un cont nou | [Politica de autentificare](#politica-de-autentificare) · [Conturi noi](#conturi-noi) |
 | **Protecția locației** | Două comutatoare despre cât de departe ajung locurile protejate și datele clubului | [Protecția locațiilor](#protecția-locațiilor) |
 | **Import vectorial** | Dacă un import poate sări peste verificare și cum se caută duplicatele | [Import vectorial](#import-vectorial) |
 | **Sincronizare cu telefonul** | Ce primește aplicația de pe telefon și cât așteaptă fișierele nefolosite | [Sincronizare cu telefonul](#sincronizare-cu-telefonul) |
@@ -55,10 +61,24 @@ Starea este declarată limpede: **„E-mailul este configurat"**, sau:
 de confirmare și codurile ajung în jurnalul serverului. Acesta este un mod legitim de a rula o
 instalare mică — atâta timp cât cine are nevoie de un link poate citi jurnalul.
 
+### Când o parolă salvată trebuie introdusă din nou
+
+Parolele și cheile salvate pe această pagină sunt păstrate criptat și nu mai sunt arătate niciodată.
+După o restaurare pe alt calculator nu mai pot fi citite, pentru că cheile care le deschid nu fac
+parte din copia de siguranță. Pagina spune atunci *„Salvat, dar nu mai poate fi citit"* și numește
+câmpul. Nu se trimite nimic pe acea cale până când nu îl introduci din nou; restul funcționează ca
+înainte.
+
 ## Mesaje text
 
 Orice poartă SMS care vorbește HTTP. Aceeași formă: configurată, sau *„Mesajele text sunt scrise
 în jurnalul serverului în loc să fie trimise."*
+
+**Pune cheia porții într-un antet, dacă poarta permite** — *Antet Authorization* sau *Antete
+suplimentare*, câte un `Nume: valoare` pe rând. Acestea nu mai sunt arătate niciodată: pagina
+înșiră doar numele antetelor suplimentare pe care le are, iar câmpul lăsat gol le păstrează.
+**Adresa** și **corpul cererii** rămân vizibile oricui poate deschide această pagină. Schimbarea
+adresei către alt server șterge ambele feluri de antete, iar pagina le cere din nou.
 
 ### Garda de cheltuială
 
@@ -72,6 +92,12 @@ este pornită anume**, o persoană nu le poate trimite în șir, iar cheltuiala 
 > engleză**.
 
 Stabilește plafonul având asta în minte și spune-i cui scrie anunțuri.
+
+**Alarmele despre o echipă întârziată nu intră sub această gardă.** De îndată ce este configurată o
+poartă SMS, ele se trimit prin mesaj text membrilor care și-au confirmat numărul și au ales mesajele
+text pentru ele — și cu comutatorul oprit, și într-o zi al cărei plafon s-a consumat. Fiecare costă
+bani, niciuna nu se scade din plafonul anunțurilor, iar pagina de trimitere arată separat cât au
+costat astăzi.
 
 ## Politica de autentificare
 
@@ -89,6 +115,35 @@ ale membrilor.
 
 Aceleași coduri sunt cerute și după o autentificare printr-un furnizor extern: un furnizor
 dovedește cine este cineva la furnizor, nu că deține al doilea factor al contului.
+
+### Conturi noi
+
+**Grupurile de permisiuni în care intră orice cont nou** se află în aceeași filă și se salvează cu
+butonul propriu. Se aplică oricărui cont creat de atunci înainte: prin înregistrare liberă, la prima
+autentificare printr-un furnizor extern sau de către un administrator. Conturile existente își
+păstrează grupurile. Lista goală înseamnă că un cont nou este doar în **Toți utilizatorii**, unde
+este deja toată lumea.
+
+Cine intră într-un grup primește drepturile lui, așa că schimbarea listei cere mai mult decât
+dreptul de a schimba setările:
+
+- **Administratori deplini** nu poate fi niciodată în listă. Adaugă fiecare administrator deplin
+  manual.
+- Ca să adaugi un grup, trebuie să ai voie să îl modifici în
+  [Grupuri de permisiuni](permissions.md) și să ai toate drepturile pe care le dă. Ca să scoți un
+  grup care interzice ceva, trebuie să ai ceea ce interzice el.
+- Fără dreptul de a citi grupurile de permisiuni, vezi lista și nu o poți schimba.
+
+Un grup din listă nu poate fi șters; scoate-l întâi din listă.
+
+## Avertismentul despre parola model
+
+O notificare roșie în partea de sus a acestei pagini spune că instalarea folosește încă o parolă
+din fișierul de setări model, pe care o poate citi oricine. O văd doar administratorii deplini. Îi
+numește pe administratorii care se autentifică încă cu acea parolă: fiecare trebuie să și-o schimbe
+din [setările](../features/account-and-settings.md) proprii. Dacă numește baza de date, parola aceea
+o schimbă cel care administrează serverul, așa cum descrie ghidul de instalare. Notificarea dispare
+singură.
 
 ## Protecția locațiilor
 
@@ -365,7 +420,7 @@ Cine este împuternicit poate scrie un rând unui grup de speologie. Vezi
 | Nimeni nu primește nimic | Este e-mailul *Activat*? Spune pagina *„scrise în jurnalul serverului"*? |
 | Unii primesc, alții nu | [Grila lor de notificări](../features/notifications.md) — un membru poate să fi oprit acel fel |
 | Mesajele se adună și nu pleacă niciodată | Cifra **cel mai vechi în așteptare** de pe pagina de trimitere și ce a spus capătul celălalt |
-| Mesajele text se opresc la mijlocul zilei | **Plafonul zilnic** — și amintește-ți că numără segmente |
+| Anunțurile nu mai pleacă prin mesaje text de la mijlocul zilei | **Plafonul zilnic** — și amintește-ți că numără segmente |
 | Cineva spune că un mesaj a numit o peșteră | Nu se poate. Mesajele nu numesc niciodată peșteri. Verifică dacă nu se referă la *pagina* la care a dus linkul |
 
 ---

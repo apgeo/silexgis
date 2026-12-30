@@ -329,9 +329,10 @@ feature and walkthroughs of whole jobs.
   what the reader may place; a cave whose position is protected is refused whole.
 - **Trips** — a trip is logged over the days it actually ran, with who was there, what came of it
   and how long was spent underground, and it can be sketched on a map: a point, a line or an area
-  for where it happened. That sketch is shown exactly to everyone who may read the trip, including
-  on the trip map, so the editor says so beside it — a sketch dropped on a protected entrance
-  discloses that entrance, whatever protection the caves the trip names carry. A trip starts as a
+  for where it happened. A line or an area is shown exactly to everyone who may read the trip,
+  including on the trip map, and the editor says so beside it. A point follows the caves: it is
+  exact for readers who may see exactly where every place the trip names is, and moved to a coarse
+  grid, marked approximate, for everybody else. A trip starts as a
   **draft**: you can write it up over several sittings without anybody being told, and publishing it
   is what announces it to the people who were there — and only to those of them who may actually
   open it. A draft is not a hidden trip, though: whoever the trip's visibility admits can read it
@@ -356,8 +357,8 @@ feature and walkthroughs of whole jobs.
   they leave from, what gear and rigging to bring, whether a permit is needed and whether it has been
   obtained, what the forecast says, and where the group is doing its talking. A plan can also carry
   **where the party gathers** — a point, or the walk in to it — drawn on the same kind of map as the
-  trip's own sketch and shown, like it, to everybody who may read the trip, which the form says out
-  loud: a meeting point near a guarded entrance places that entrance for everybody invited. Beside them a trip records the figures worth counting — how deep, how far surveyed,
+  trip's own sketch and shown by the same rule, which the form says out loud: a meeting point near a
+  guarded entrance is not handed to somebody who may not place that entrance. Beside them a trip records the figures worth counting — how deep, how far surveyed,
   how many stations, how much rope — in metres, once, shown in your own language's numbers. It also
   records **whether anything went wrong**, which anyone who may read the trip can see and search for,
   while the account of *what* went wrong is shown only to the people who may correct the trip: a
@@ -610,7 +611,9 @@ feature and walkthroughs of whole jobs.
   one person cannot send them in a stream, and a day's spending has a ceiling an administrator sets and
   can see on the delivery page. That ceiling counts the pieces a carrier splits a text message into
   rather than messages: one diacritic makes the same wording cost two of them, so a ceiling means half
-  as many messages to members who read Romanian as to members who read English.
+  as many messages to members who read Romanian as to members who read English. An alarm about an
+  overdue party is not an announcement: where a text gateway is set up it is texted to the members who
+  asked for that, whatever the switch and the ceiling say, and the delivery page shows its cost apart.
 - **A trip can say when its party is due back, and be told the party is out** — a plan records when
   the party expects to be out and the hour to raise the alarm if nobody has said so. A pass runs on
   a schedule; when that hour goes by with nothing said, everyone the trip concerns who may read it
@@ -942,7 +945,8 @@ feature and walkthroughs of whole jobs.
   imports (deleted ones included) is refused, and the page names each kind with its count. Nothing
   is reassigned behind your back; lock the account to shut somebody out instead.
 - **Email and SMS that an operator controls** — any SMTP server, any SMS gateway that speaks
-  HTTP, and the wording of every message editable per language from the admin pages. Configure
+  HTTP, and the wording of every message editable per language from the admin pages. Passwords and
+  gateway keys entered there are kept encrypted and never shown again. Configure
   nothing and the app still runs, but nothing is delivered: the log records only the recipient and
   which message it was, never a link or a code, and an invitation link is shown to the administrator.
 - **You can see whether the mail is actually going out** — a page for whoever runs the installation
@@ -958,9 +962,10 @@ feature and walkthroughs of whole jobs.
 - **Usable from the keyboard, in light or dark** — a skip link and named landmarks on every page, a
   map that takes focus and pans and zooms from the keyboard, the list of shortcuts behind **?**,
   list rows that open with Enter, and a picture's regions drawn and picked with the arrow keys. A
-  light theme, a dark one, or whichever the system uses, with a keyboard focus ring that stays
-  visible on both, and an optional **higher contrast** — darker text, visible field outlines and a
-  stronger focus ring — in either.
+  light theme, a dark one, or whichever the system uses, with hints, labels, empty-list messages and
+  coloured tags drawn dark enough to read and a keyboard focus ring that stays visible on both, and
+  an optional **higher contrast** — darker links and text, visible field outlines and a stronger
+  focus ring — in either.
 - **Looking after itself, and saying so** — background work that failed for a passing reason, a
   database restart or a timeout, is tried again by itself; a long import says how far it has got;
   and sweeps and backfills wait behind work somebody is waiting for. An error a signed-in person's

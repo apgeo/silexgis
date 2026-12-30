@@ -36,6 +36,8 @@ vi.mock('../../api/hooks.ts', async (importOriginal) => {
 vi.mock('./MailForm.tsx', () => ({ default: () => <div data-testid="section-mail" /> }));
 for (const name of [
   'SmsForm',
+  'NewAccountsForm',
+  'SamplePasswordsWarning',
   'ProtectionForm',
   'ImportForm',
   'NotificationsForm',
@@ -131,6 +133,20 @@ describe('MessagingSettingsPage', () => {
     expect(get).toHaveBeenCalledWith('/api/v1/admin/settings');
     expect(await openPolicy()).toHaveValue('12');
     expect(screen.queryByTestId('messaging-settings-load-failed')).toBeNull();
+  });
+
+  it('says above each section whether what is saved here or the deployment is in force', async () => {
+    get.mockResolvedValue(answer({ ...stored(), savedHere: { mail: true, security: false } }));
+    put.mockResolvedValue(answer({ ...stored({}, 'v2'), savedHere: { mail: true, security: true } }));
+    show();
+
+    expect(await screen.findByTestId('settings-section-source')).toHaveTextContent(t('admin.messaging.sourceSaved'));
+    await openPolicy();
+    const policy = () => screen.getAllByTestId('settings-section-source')[1];
+    expect(policy()).toHaveTextContent(t('admin.messaging.sourceDeploymentHint'));
+
+    fireEvent.click(screen.getByRole('button', { name: t('common.save') }));
+    await waitFor(() => expect(policy()).toHaveTextContent(t('admin.messaging.sourceSavedHint')));
   });
 
   it('names a failed read instead of an empty page, and reads again on Retry', async () => {

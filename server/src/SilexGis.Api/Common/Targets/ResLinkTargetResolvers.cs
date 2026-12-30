@@ -148,8 +148,9 @@ public interface IResLinkTargetSearch
 }
 
 /// <summary>The registered resolvers, one per admissible target type. Fully populated by
-/// construction — a linkable type without a resolver is a wiring error, surfaced loudly
-/// here rather than as a member nobody can display.</summary>
+/// construction — a linkable type without a resolver is a wiring error the constructor
+/// refuses. The application builds it once while starting, so such an error stops the start
+/// instead of failing whichever request first asks about the missing type.</summary>
 public sealed class ResLinkTargetDirectory
 {
     private readonly IResLinkTargetResolver feature;
@@ -160,6 +161,15 @@ public sealed class ResLinkTargetDirectory
         var all = resolvers.ToList();
         feature = all.Single(r => r.TargetType is null);
         byType = all.Where(r => r.TargetType is not null).ToDictionary(r => r.TargetType!.Value);
+
+        var missing = Enum.GetValues<AttachedEntityType>()
+            .Where(type => ResLinkRules.IsLinkableType(type) && !byType.ContainsKey(type))
+            .ToList();
+        if (missing.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"No resource-link resolver is registered for {string.Join(", ", missing)}.");
+        }
     }
 
     public IResLinkTargetResolver Of(AttachedEntityType? type) =>
@@ -547,9 +557,9 @@ public sealed class TripLogTargetResolver(SilexGisDbContext db, IAccessService a
     private static string Subtitle(TripLog t) => t.TripDate.ToString("yyyy-MM-dd");
 }
 
-/// <summary>Cavers projected through the roster's disclosure tiers: any signed-in caller
-/// may see a person's display label (the linked account's chosen label wins over the
-/// roster name), and the subtitle is the person's email exactly as the tiers serve it —
+/// <summary>Cavers projected through the roster's disclosure tiers: a caller who may read
+/// the roster sees a person's display label (the linked account's chosen label wins over the
+/// roster name), anybody else is told of nobody, and the subtitle is the person's email exactly as the tiers serve it —
 /// a linked person's own per-field profile settings decide, an account-less person's is
 /// roster-keeper-only. Every field travels through the one projection in
 /// <see cref="CaverProtection"/>, so link display can never show more of a person than
@@ -608,6 +618,13 @@ public sealed class CaverTargetResolver(
             return new Dictionary<Guid, ResLinkTargetDisplayDto>();
         }
 
+        // Being able to open a link says nothing about the people it names: a caller the roster
+        // refuses to name anybody to is not told a name, an address or a portrait here either.
+        if (!CaverDirectory.MayReadPeople(ctx))
+        {
+            return new Dictionary<Guid, ResLinkTargetDisplayDto>();
+        }
+
         var cavers = await db.Cavers.AsNoTracking().Where(c => ids.Contains(c.Id)).ToListAsync(ct);
         var canKeepRoster = CaverDirectory.CanKeepRoster(ctx);
         var profiles = await ProfileDirectory.ResolveAsync(
@@ -645,8 +662,7 @@ public sealed class CaverTargetResolver(
             return [];
         }
 
-        // Showing a person's label on something already readable is one thing; the
-        // picker feed is a roster-wide enumeration by name — the same query the roster
+        // The picker feed is a roster-wide enumeration by name — the same query the roster
         // list serves — so it answers under the roster's own domain read gate. Every
         // account holds that read on a default install, but the entry is removable, and
         // an installation that removed it must not find its roster searchable here.

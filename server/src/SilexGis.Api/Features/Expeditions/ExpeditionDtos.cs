@@ -49,9 +49,16 @@ public sealed record ExpeditionDto
 
     /// <summary>
     /// Roughly where the camp works — the area drawn on the plan, not a position anybody
-    /// navigates by and not derived from the caves its trips reach.
+    /// navigates by and not derived from the caves its trips reach. A camp that drew a single point
+    /// instead is shown it by the rule a cave's own point follows.
     /// </summary>
     public GeoJsonGeometry? Geom { get; init; }
+
+    /// <summary>
+    /// Whether a point in it is shown to this caller on the protection grid rather than where it was
+    /// drawn. An area and a line are always as drawn.
+    /// </summary>
+    public bool GeomApproximate { get; init; }
 
     public required Guid OwnerUserId { get; init; }
 

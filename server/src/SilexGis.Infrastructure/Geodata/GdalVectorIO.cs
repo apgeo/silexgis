@@ -895,7 +895,7 @@ public sealed class GdalVectorIO(
             switch (feature.Geom)
             {
                 case Point or MultiPoint:
-                    waypoints.Add(feature);
+                    waypoints.Add(WithElevationField(feature));
                     break;
                 case Polygon or MultiPolygon:
                     tracks.Add(feature with { Geom = feature.Geom.Boundary });
@@ -925,6 +925,26 @@ public sealed class GdalVectorIO(
         return File.ReadAllBytes(path);
     }
 
+    /// <summary>
+    /// The waypoint with its height among its fields as well. The driver writes the heights of a
+    /// track from its shape, but a waypoint's only from the field named after the element, so a
+    /// height the shape alone holds would be left out of the file.
+    /// </summary>
+    private static VectorFeature WithElevationField(VectorFeature waypoint)
+    {
+        const string elevation = "ele";
+        if (waypoint.Geom is not Point point || !HasHeights(point))
+        {
+            return waypoint;
+        }
+
+        var properties = waypoint.Properties
+            .Where(p => !p.Key.Equals(elevation, StringComparison.OrdinalIgnoreCase))
+            .ToDictionary(p => p.Key, p => p.Value);
+        properties[elevation] = point.Coordinate.Z;
+        return waypoint with { Properties = properties };
+    }
+
     private static byte[] WriteShapefileZip(string workDir, string layerName, IReadOnlyList<VectorFeature> features)
     {
         // A shapefile holds exactly one geometry class; mixed exports produce one
@@ -937,9 +957,9 @@ public sealed class GdalVectorIO(
         var groups = features
             .GroupBy(f => f.Geom switch
             {
-                Point or MultiPoint => ("points", wkbGeometryType.wkbPoint),
-                LineString or MultiLineString => ("lines", wkbGeometryType.wkbLineString),
-                _ => ("polygons", wkbGeometryType.wkbPolygon),
+                Point or MultiPoint => ("points", wkbGeometryType.wkbPoint, wkbGeometryType.wkbPoint25D),
+                LineString or MultiLineString => ("lines", wkbGeometryType.wkbLineString, wkbGeometryType.wkbLineString25D),
+                _ => ("polygons", wkbGeometryType.wkbPolygon, wkbGeometryType.wkbPolygon25D),
             });
 
         using (var dataSource = driver.CreateDataSource(shpDir, []))
@@ -947,7 +967,10 @@ public sealed class GdalVectorIO(
             using var srs = Epsg4326();
             foreach (var group in groups)
             {
-                var (suffix, geometryType) = group.Key;
+                // A shapefile's shapes all have heights or none do, and one without would be given
+                // a height of zero. So the file carries heights only when every shape in it does.
+                var (suffix, flat, withHeights) = group.Key;
+                var geometryType = group.All(f => HasHeights(f.Geom)) ? withHeights : flat;
                 var layer = dataSource.CreateLayer($"{layerName}_{suffix}", srs, geometryType, []);
                 WriteFeatures(layer, [.. group]);
             }
@@ -959,6 +982,18 @@ public sealed class GdalVectorIO(
         ZipFile.CreateFromDirectory(shpDir, zipPath);
         return File.ReadAllBytes(zipPath);
     }
+
+    /// <summary>
+    /// Whether every position of the shape records a height. A shape where only some do is written
+    /// flat: these formats give all of a shape's positions a height or none, and a height nobody
+    /// recorded would read as one somebody measured.
+    /// </summary>
+    private static bool HasHeights(Geometry geometry) =>
+        !geometry.IsEmpty && geometry.Coordinates.All(c => !double.IsNaN(c.Z));
+
+    /// <summary>The shape in the library's exchange form, with its heights where it has them.</summary>
+    private static byte[] Wkb(Geometry geometry) =>
+        new WKBWriter(ByteOrder.LittleEndian, handleSRID: false, emitZ: HasHeights(geometry)).Write(geometry);
 
     private static void WriteFeatures(Layer layer, IReadOnlyList<VectorFeature> features)
     {
@@ -991,7 +1026,7 @@ public sealed class GdalVectorIO(
         foreach (var feature in features)
         {
             using var ogrFeature = new Feature(definition);
-            using var ogrGeometry = OSGeo.OGR.Geometry.CreateFromWkb(feature.Geom.AsBinary());
+            using var ogrGeometry = OSGeo.OGR.Geometry.CreateFromWkb(Wkb(feature.Geom));
             ogrFeature.SetGeometry(ogrGeometry);
 
             foreach (var (key, value) in feature.Properties)

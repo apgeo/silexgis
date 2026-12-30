@@ -571,9 +571,8 @@ public class MessageTemplateTests
         //
         // Measured with a title made of characters outside the carrier's seven-bit alphabet,
         // because a cave name spelled properly is written with them and that is the case that
-        // costs. What this does not do is bound the message that actually leaves: nothing shortens
-        // a long title on the way out, so a title longer than the room measured here is charged
-        // the extra part, for every person the trip names.
+        // costs. A title longer than the room measured here is shortened on the way out, so what
+        // this holds is how much of it a reader is left with.
         const int floorCharacters = 40;
 
         var definition = MessageTemplateCatalog

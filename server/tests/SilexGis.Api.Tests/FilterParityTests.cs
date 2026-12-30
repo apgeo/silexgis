@@ -21,7 +21,7 @@ namespace SilexGis.Api.Tests;
 /// (<c>Features.VisibleTo</c>) and the Dapper fragment
 /// (<c>AccessSql.FeatureVisibleToFragment</c>) — plus the exact-location pair
 /// (<c>FeatureProtection.ExactViewIdsAsync</c> vs <c>AccessSql.ExactViewFragment</c>).
-/// Evaluated for twelve caller archetypes over one seeded matrix covering every band of
+/// Evaluated for eighteen caller archetypes over one seeded matrix covering every band of
 /// the walk: object allow over subtree deny, feature-set allow and deny, deny-own,
 /// deny-own∧kind, allow-own∧kind (the conjunction that must never widen to all∧kind),
 /// the caving-group starter ruleset, read-time visibility inheritance, and a VEL deny on
@@ -75,6 +75,20 @@ public sealed class FilterParityTests : IAsyncLifetime, IDisposable, IClassFixtu
     private Guid areaUnnamedGroup;    // karst area marked caving-group naming no group
     private Guid caveInUnnamedArea;   // public cave inside areaUnnamedGroup
     private Guid entranceInUnnamedArea; // its private entrance: read through the cave, not stopped
+    private Guid caveInOpenArea;      // private cave inside areaOpen: read by others through the area alone
+    private Guid entranceInOpenArea;
+    private Guid areaBesideOpen;      // authenticated karst area beside areaOpen
+    private Guid areaInBoth;          // private area filed in both of them
+    private Guid caveClubLent;        // authenticated and filed under the caving group; its entrance names no group
+    private Guid entranceClubLent;
+    private Guid caveOwnKindOpen;     // authenticated, owned by ownKindDenied; its entrance is somebody else's
+    private Guid entranceOwnKindOpen;
+    private Guid areaDeniedId;        // Viewer; object deny on areaOpen
+    private Guid kindDeniedId;        // Viewer; deny on every cave
+    private Guid typeDeniedId;        // Viewer; deny on everything of the karst-area type
+    private Guid clubDeniedId;        // Viewer; deny on what the caving group holds
+    private Guid ownKindDeniedId;     // Viewer; deny on their own caves
+    private Guid setDeniedCaveAllowedId; // Viewer; the set deny, and an allow on the cave itself
     private Guid featureSetId;
     private Guid[] candidateIds = [];
 
@@ -96,6 +110,12 @@ public sealed class FilterParityTests : IAsyncLifetime, IDisposable, IClassFixtu
         ownDeniedId = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Editor, $"par-ownd-{suffix}@t.local");
         ownKindAllowedId = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Viewer, $"par-ownk-{suffix}@t.local");
         velDeniedId = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Viewer, $"par-veld-{suffix}@t.local");
+        areaDeniedId = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Viewer, $"par-aread-{suffix}@t.local");
+        kindDeniedId = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Viewer, $"par-kindd-{suffix}@t.local");
+        typeDeniedId = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Viewer, $"par-typed-{suffix}@t.local");
+        clubDeniedId = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Viewer, $"par-clubd-{suffix}@t.local");
+        ownKindDeniedId = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Viewer, $"par-ownkd-{suffix}@t.local");
+        setDeniedCaveAllowedId = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Viewer, $"par-setda-{suffix}@t.local");
         _ = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Manager, $"par-mgr-{suffix}@t.local");
 
         using (var scope = factory.Services.CreateScope())
@@ -161,6 +181,16 @@ public sealed class FilterParityTests : IAsyncLifetime, IDisposable, IClassFixtu
         caveInUnnamedArea = await CreateCaveAsync(owner, "Par In Unnamed", "public", parentId: areaUnnamedGroup);
         entranceInUnnamedArea = await AddEntranceAsync(owner, caveInUnnamedArea);
 
+        // Rows read by others through something above them, for the callers denied that something.
+        caveInOpenArea = await CreateCaveAsync(owner, "Par In Open", "private", parentId: areaOpen);
+        entranceInOpenArea = await AddEntranceAsync(owner, caveInOpenArea);
+        areaBesideOpen = await CreateAreaAsync("Par Beside", "authenticated", locationProtected: false);
+        areaInBoth = await CreateAreaAsync("Par In Both", "private", locationProtected: false, areaOpen, areaBesideOpen);
+        caveClubLent = await CreateCaveAsync(owner, "Par Club Lent", "authenticated", cavingGroupId: cavingGroupId);
+        entranceClubLent = await AddEntranceAsync(owner, caveClubLent);
+        caveOwnKindOpen = await CreateCaveAsync(owner, "Par OwnKind Open", "authenticated");
+        entranceOwnKindOpen = await AddEntranceAsync(owner, caveOwnKindOpen);
+
         // Direct object-scope grants ride the per-object surface (the one-off-grant
         // shape of the entry model).
         await ReplaceAccessRulesAsync(caveEntryOnly, [(entryReaderId, AccessAction.Read)]);
@@ -199,6 +229,28 @@ public sealed class FilterParityTests : IAsyncLifetime, IDisposable, IClassFixtu
             db.AccessEntries.Add(Direct(setDeniedId, AccessEffect.Deny, AccessAction.Read,
                 AccessScopeKind.FeatureSet, scopeId: set.Id));
 
+            // Denied something above a row and nothing about the row itself, at every scope a rule
+            // can name the row above by.
+            db.AccessEntries.Add(Direct(setDeniedCaveAllowedId, AccessEffect.Deny, AccessAction.Read,
+                AccessScopeKind.FeatureSet, scopeId: set.Id));
+            db.AccessEntries.Add(Direct(setDeniedCaveAllowedId, AccessEffect.Allow, AccessAction.Read,
+                AccessScopeKind.Object, scopeFeatureId: caveAuth));
+            db.AccessEntries.Add(Direct(areaDeniedId, AccessEffect.Deny, AccessAction.Read,
+                AccessScopeKind.Object, scopeFeatureId: areaOpen));
+            db.AccessEntries.Add(Direct(kindDeniedId, AccessEffect.Deny, AccessAction.Read,
+                AccessScopeKind.All, kind: FeatureKind.Cave));
+            var ofType = Direct(typeDeniedId, AccessEffect.Deny, AccessAction.Read, AccessScopeKind.All);
+            ofType.FeatureTypeId = karstAreaTypeId;
+            db.AccessEntries.Add(ofType);
+            db.AccessEntries.Add(Direct(clubDeniedId, AccessEffect.Deny, AccessAction.Read,
+                AccessScopeKind.CavingGroup, scopeId: cavingGroupId));
+            db.AccessEntries.Add(Direct(ownKindDeniedId, AccessEffect.Deny, AccessAction.Read,
+                AccessScopeKind.Own, kind: FeatureKind.Cave));
+            await db.Features.Where(f => f.Id == caveOwnKindOpen)
+                .ExecuteUpdateAsync(s => s.SetProperty(f => f.OwnerUserId, ownKindDeniedId));
+            await db.Features.Where(f => f.Id == entranceClubLent)
+                .ExecuteUpdateAsync(s => s.SetProperty(f => f.CavingGroupId, (Guid?)null));
+
             // selfDenied: deny Read on their OWN caves only (own∧kind conjunction).
             db.AccessEntries.Add(Direct(selfDeniedId, AccessEffect.Deny, AccessAction.Read,
                 AccessScopeKind.Own, kind: FeatureKind.Cave));
@@ -232,7 +284,8 @@ public sealed class FilterParityTests : IAsyncLifetime, IDisposable, IClassFixtu
             caveChain, entranceChain, caveProt, entranceProt, caveCavingGroupProt,
             entranceCavingGroupProt, caveDenyOwn, entranceDenyOwn, caveOwnDeniedPriv,
             caveOwnKindPriv, areaOpen, caveUnnamedGroup, entranceUnnamedGroup, areaUnnamedGroup,
-            caveInUnnamedArea, entranceInUnnamedArea,
+            caveInUnnamedArea, entranceInUnnamedArea, caveInOpenArea, entranceInOpenArea, areaBesideOpen,
+            areaInBoth, caveClubLent, entranceClubLent, caveOwnKindOpen, entranceOwnKindOpen,
         ];
     }
 
@@ -292,10 +345,11 @@ public sealed class FilterParityTests : IAsyncLifetime, IDisposable, IClassFixtu
         visible["subtree-denied"].ShouldNotContain(entranceChain);
         visible["subtree-denied"].ShouldNotContain(areaProt);
         visible["subtree-denied"].ShouldContain(caveAuth);
-        // Set deny at the Collection level hides an otherwise authenticated cave, but
-        // not its entrance (the set contains only the cave; the entrance inherits
-        // readability from the cave's visibility, which no entry touched for it).
+        // Set deny at the Collection level hides an otherwise authenticated cave, and its
+        // entrance with it: the set contains only the cave, but the entrance was readable
+        // through the cave's audience alone, and a cave denied to the caller lends them none.
         visible["set-denied"].ShouldNotContain(caveAuth);
+        visible["set-denied"].ShouldNotContain(entranceAuth);
         visible["set-denied"].ShouldContain(caveProt);
         // Set allow at the Collection level opens a private row that nothing else
         // admits — and only that row.
@@ -320,6 +374,25 @@ public sealed class FilterParityTests : IAsyncLifetime, IDisposable, IClassFixtu
         visible["own-kind-allowed"].ShouldNotContain(caveOwnDeniedPriv);
         visible["own-kind-allowed"].ShouldNotContain(caveEntryOnly);
         visible["own-kind-allowed"].ShouldContain(caveAuth);
+        // The same at every other scope that can name the row above and not the row below...
+        visible["stranger"].ShouldContain(caveInOpenArea);
+        visible["stranger"].ShouldContain(entranceInOpenArea);
+        visible["stranger"].ShouldContain(entranceClubLent);
+        visible["stranger"].ShouldContain(entranceOwnKindOpen);
+        visible["area-denied"].ShouldNotContain(areaOpen);
+        visible["area-denied"].ShouldNotContain(caveInOpenArea);
+        visible["area-denied"].ShouldNotContain(entranceInOpenArea);
+        visible["kind-denied"].ShouldNotContain(entranceAuth);
+        visible["kind-denied"].ShouldNotContain(entranceInOpenArea, "the open area is read, but not through the denied cave");
+        visible["type-denied"].ShouldNotContain(caveInOpenArea);
+        visible["type-denied"].ShouldContain(entranceAuth);
+        visible["club-denied"].ShouldNotContain(entranceClubLent);
+        visible["own-kind-denied"].ShouldNotContain(entranceOwnKindOpen);
+        // ... while another way up that does not pass through the denied row still lends its
+        // audience, and a rule on the cave itself that outranks the deny makes it lend again.
+        visible["area-denied"].ShouldContain(areaInBoth);
+        visible["set-denied-cave-allowed"].ShouldContain(caveAuth);
+        visible["set-denied-cave-allowed"].ShouldContain(entranceAuth);
         // A caving-group row naming no group: its editors read it, nobody reads it or what sits
         // inside it through the open area above — not even a member of some caving group — while
         // a public cave inside an unnamed area still lends its private entrance its audience.
@@ -497,7 +570,7 @@ public sealed class FilterParityTests : IAsyncLifetime, IDisposable, IClassFixtu
     private Task<Guid> CreateProtectedAreaAsync(string name) =>
         CreateAreaAsync(name, "authenticated", locationProtected: true);
 
-    private async Task<Guid> CreateAreaAsync(string name, string visibility, bool locationProtected)
+    private async Task<Guid> CreateAreaAsync(string name, string visibility, bool locationProtected, params Guid[] parents)
     {
         var response = await owner.PostAsJsonAsync("/api/v1/features", new
         {
@@ -518,6 +591,7 @@ public sealed class FilterParityTests : IAsyncLifetime, IDisposable, IClassFixtu
             },
             locationProtected,
             visibility,
+            parents = parents.Select((id, i) => new { parentId = id, isPrimary = i == 0 }).ToArray(),
         });
         var payload = await response.Content.ReadAsStringAsync();
         response.StatusCode.ShouldBe(HttpStatusCode.Created, payload);
@@ -573,6 +647,12 @@ public sealed class FilterParityTests : IAsyncLifetime, IDisposable, IClassFixtu
             ("own-denied", await ContextOf(ownDeniedId)),
             ("own-kind-allowed", await ContextOf(ownKindAllowedId)),
             ("vel-denied", await ContextOf(velDeniedId)),
+            ("area-denied", await ContextOf(areaDeniedId)),
+            ("kind-denied", await ContextOf(kindDeniedId)),
+            ("type-denied", await ContextOf(typeDeniedId)),
+            ("club-denied", await ContextOf(clubDeniedId)),
+            ("own-kind-denied", await ContextOf(ownKindDeniedId)),
+            ("set-denied-cave-allowed", await ContextOf(setDeniedCaveAllowedId)),
         ];
     }
 
@@ -586,10 +666,7 @@ public sealed class FilterParityTests : IAsyncLifetime, IDisposable, IClassFixtu
             .Select(f => new { f.Id, f.OwnerUserId, f.CavingGroupId, f.Kind, f.FeatureTypeId, f.AncestorIds })
             .ToListAsync();
         var chainIds = rows.SelectMany(r => r.AncestorIds).Distinct().ToArray();
-        var trios = await db.Features.AsNoTracking()
-            .Where(f => chainIds.Contains(f.Id))
-            .Select(f => new { f.Id, f.Visibility, f.CavingGroupId, f.AncestorIds })
-            .ToDictionaryAsync(x => x.Id);
+        var links = await FeatureAncestry.LinksAsync(db, chainIds);
         var sets = (await db.FeatureSetMembers.AsNoTracking()
                 .Where(m => ids.Contains(m.FeatureId)).ToListAsync())
             .ToLookup(m => m.FeatureId, m => m.FeatureSetId);
@@ -607,10 +684,9 @@ public sealed class FilterParityTests : IAsyncLifetime, IDisposable, IClassFixtu
             // ancestors, each carrying its own ancestry.
             VisibilityChain =
             [
-                .. r.AncestorIds.Where(trios.ContainsKey)
+                .. r.AncestorIds.Where(links.ContainsKey)
                     .OrderBy(a => a == r.Id ? 0 : 1)
-                    .Select(a => new VisibilityFact(
-                        trios[a].Visibility, trios[a].CavingGroupId, a, trios[a].AncestorIds)),
+                    .Select(a => links[a]),
             ],
         });
     }

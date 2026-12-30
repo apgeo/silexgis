@@ -173,8 +173,31 @@ describe('TripGeometryField', () => {
 
     fireEvent.click(screen.getByTestId('trip-geometry-warning'));
 
-    expect(screen.getByText(/never approximated/)).toBeInTheDocument();
-    expect(screen.getByText(/discloses that entrance/)).toBeInTheDocument();
+    expect(screen.getByText('A line or an area is shown exactly as drawn.')).toBeInTheDocument();
+    expect(screen.getByText(/A point is shown exactly only to readers/)).toBeInTheDocument();
+  });
+
+  /**
+   * A point on the protection grid looks like any other point on a map, so it is said in words —
+   * and to somebody editing, that saving does not put the coarse one in the exact one's place.
+   */
+  it('says when the point it was given is not the exact one, until another is drawn', () => {
+    vi.spyOn(Map.prototype, 'addInteraction');
+    const { unmount } = render(<TripGeometryField value={point} readOnly approximate />);
+    expect(screen.getByText('Approximate position')).toBeInTheDocument();
+    expect(screen.queryByText(/Saving leaves the exact position/)).toBeNull();
+    unmount();
+
+    render(<TripGeometryField value={point} onChange={vi.fn()} approximate />);
+    expect(screen.getByText(/Saving leaves the exact position/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Line' }));
+    const draw = attachedDraw();
+    act(() => {
+      draw.appendCoordinates([fromLonLat([25.6, 45.65]), fromLonLat([25.7, 45.7])]);
+      draw.finishDrawing();
+    });
+    expect(screen.queryByText('Approximate position')).toBeNull();
   });
 
   /**
@@ -189,16 +212,16 @@ describe('TripGeometryField', () => {
         value={point}
         readOnly
         testId="trip-meeting-geometry"
-        warningTitle="Exact position — where the party gathers is never approximated."
-        warningDetail="Everyone who may read this trip sees this position exactly as placed."
+        warningTitle="Where the party gathers, and who is told."
+        warningDetail="Not everybody sees this position exactly as placed."
       />,
     );
 
     fireEvent.click(screen.getByTestId('trip-meeting-geometry-warning'));
 
-    expect(screen.getByText(/where the party gathers/)).toBeInTheDocument();
+    expect(screen.getByText(/Where the party gathers/)).toBeInTheDocument();
     expect(screen.getByText(/exactly as placed/)).toBeInTheDocument();
-    expect(screen.queryByText(/discloses that entrance/)).toBeNull();
+    expect(screen.queryByText(/A line or an area is shown exactly/)).toBeNull();
   });
 
   it("draws over the installation's background, not a tile server of its own choosing", () => {

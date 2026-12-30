@@ -66,8 +66,8 @@ public static class AccessKeySchemes
 /// Everything is re-read on every request — the key row and the account — so revoking a key,
 /// revoking every key (a password change or reset with key revocation asked for, or an
 /// administrator's reset of the second factor) or locking the account takes effect on the very next
-/// call. A plain password change or reset, without key revocation asked for, leaves keys working. That is the difference from a sign-in access token, which is a self-contained signed
-/// value checked against its signature and keeps working for up to its fifteen minutes.
+/// call. A plain password change or reset, without key revocation asked for, leaves keys working. The account itself is not re-read for a sign-in access token, whose own row
+/// in the token store is, which is why locking or deleting an account revokes those rows.
 /// </para>
 /// <para>
 /// A key that is unknown, revoked, expired, or belongs to an account that may not sign in is not

@@ -76,6 +76,26 @@ public static class LocationProtection
         return new Point(SnapValue(point.X, cell), SnapValue(point.Y, cell)) { SRID = point.SRID };
     }
 
+    /// <summary>
+    /// The window a search has to look in to find every point that is <em>shown</em> inside
+    /// <paramref name="window"/>, snapped points included.
+    /// </summary>
+    /// <remarks>
+    /// A search over stored positions asked about the window itself would answer by where a point
+    /// really is: narrowed box by box it finds the exact position of a point it only ever draws on
+    /// the grid. So the search looks in whole grid cells, whose edges say nothing about where in a
+    /// cell a point lies, and whoever asks then keeps what is shown inside the window.
+    /// </remarks>
+    public static Envelope SearchWindow(Envelope window, double gridMeters)
+    {
+        var cell = CellDegrees(gridMeters);
+        return new Envelope(
+            (Math.Floor(window.MinX / cell) - 0.5) * cell,
+            (Math.Ceiling(window.MaxX / cell) + 0.5) * cell,
+            (Math.Floor(window.MinY / cell) - 0.5) * cell,
+            (Math.Ceiling(window.MaxY / cell) + 0.5) * cell);
+    }
+
     private static double SnapValue(double value, double cell) =>
         Math.Round(value / cell, MidpointRounding.AwayFromZero) * cell;
 }

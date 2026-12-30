@@ -17,6 +17,7 @@ import { expeditionProblemKey } from './expeditionProblems.ts';
 import { tripDateEndForWrite } from '../../components/trips/tripDates.ts';
 import TripGeometryField from '../../components/trips/TripGeometryField.tsx';
 import type { TripGeometry } from '../../components/trips/tripGeometry.ts';
+import { clubOptions } from '../../components/cavingGroups/clubOptions.ts';
 
 const { RangePicker } = DatePicker;
 
@@ -185,7 +186,7 @@ export default function ExpeditionFormModal({ open, camp, onClose }: ExpeditionF
             allowClear
             showSearch
             optionFilterProp="label"
-            options={(cavingGroups ?? []).map((group) => ({ value: group.id, label: group.name }))}
+            options={clubOptions(cavingGroups, t)}
           />
         </Form.Item>
         <Form.Item name="description" label={t('features.description')}>
@@ -197,9 +198,8 @@ export default function ExpeditionFormModal({ open, camp, onClose }: ExpeditionF
           <Input.TextArea rows={2} maxLength={1000} showCount data-testid="expedition-form-public-note" />
         </Form.Item>
         {/* Roughly where the camp works — the shape somebody draws on the plan, not a position
-            anybody navigates by and not derived from the caves its trips reach. It carries no
-            location protection of its own, and the warning says so: everybody who may read the
-            camp is shown it exactly as drawn. */}
+            anybody navigates by and not derived from the caves its trips reach. An area is
+            shown exactly as drawn to everybody who may read the camp, and the warning says so. */}
         <Form.Item
           name="geom"
           label={t('expeditions.workingArea')}
@@ -211,6 +211,7 @@ export default function ExpeditionFormModal({ open, camp, onClose }: ExpeditionF
             testId="expedition-working-area"
             warningTitle={t('expeditions.workingAreaWarning')}
             warningDetail={t('expeditions.workingAreaWarningDetail')}
+            approximate={camp?.geomApproximate}
           />
         </Form.Item>
       </Form>

@@ -69,6 +69,9 @@ public sealed record WriteUpWording
     /// <summary>What a camp's working area is, printed inside the same value as the position.</summary>
     public required string AreaWarning { get; init; }
 
+    /// <summary>Printed instead of any of the three above when the position is not the drawn one.</summary>
+    public required string ApproximateWarning { get; init; }
+
     /// <summary>A drawn shape: {0} its kind, {1} how many positions, {2} and {3} its centre.</summary>
     public required string Shape { get; init; }
 
@@ -147,12 +150,15 @@ public sealed record WriteUpWording
             + "document may read; somebody else may be able to see more of them.",
         CampAccounts = "What each trip wrote about itself, for the trips gathered into this camp that the "
             + "person who produced this document may read; somebody else may be able to see more.",
-        SketchWarning = "Everyone who may read this trip sees this shape exactly as drawn, whatever "
-            + "protection the caves it names carry.",
-        MeetingWarning = "Everyone who may read this trip sees this position exactly as placed, whatever "
-            + "protection the caves it names carry.",
-        AreaWarning = "This is the area the camp worked in, drawn on its own plan; everyone who may read "
-            + "this camp sees it exactly as drawn, and it says nothing about where the caves it names are.",
+        SketchWarning = "Everyone who may read this trip sees a line or an area exactly as drawn; a point "
+            + "is exact only for readers who may see exactly where the caves are.",
+        MeetingWarning = "This position is exact only for readers who may see exactly where the caves are; "
+            + "a way in drawn as a line is exact for everyone who may read this trip.",
+        AreaWarning = "This is where the camp worked, drawn on its own plan, and it says nothing about "
+            + "where the caves it names are. Everyone who may read this camp sees an area exactly as "
+            + "drawn; a point is exact only for readers who may see exactly where the caves are.",
+        ApproximateWarning = "This position is approximate, moved to a coarse grid: the exact one is shown "
+            + "only to readers who may see exactly where the caves are.",
         Shape = "{0} of {1} position(s), centred on {2}, {3}",
         West = "W",
         StillThere = "from {0}, still there",
@@ -183,13 +189,16 @@ public sealed record WriteUpWording
             + "produs acest document; altcineva ar putea vedea mai multe dintre ele.",
         CampAccounts = "Ce a scris fiecare tură despre ea însăși, pentru turele adunate în această tabără pe "
             + "care le poate citi persoana care a produs acest document; altcineva ar putea vedea mai mult.",
-        SketchWarning = "Oricine poate citi această tură vede forma exact așa cum a fost desenată, oricare ar "
-            + "fi protecția peșterilor pe care le numește.",
-        MeetingWarning = "Oricine poate citi această tură vede poziția exact așa cum a fost pusă, oricare ar "
-            + "fi protecția peșterilor pe care le numește.",
-        AreaWarning = "Aceasta este zona în care a lucrat tabăra, desenată pe planul ei; oricine poate citi "
-            + "această tabără o vede exact așa cum a fost desenată și nu spune nimic despre locul în care se "
-            + "află peșterile pe care le numește.",
+        SketchWarning = "Oricine poate citi această tură vede o linie sau o zonă exact așa cum a fost "
+            + "desenată; un punct este exact doar pentru cine poate vedea exact unde sunt peșterile.",
+        MeetingWarning = "Poziția este exactă doar pentru cine poate vedea exact unde sunt peșterile; o cale "
+            + "de acces desenată ca linie este exactă pentru oricine poate citi această tură.",
+        AreaWarning = "Aici a lucrat tabăra, așa cum e desenat pe planul ei, și nu spune nimic despre locul "
+            + "în care se află peșterile pe care le numește. Oricine poate citi această tabără vede o zonă "
+            + "exact așa cum a fost desenată; un punct este exact doar pentru cine poate vedea exact unde "
+            + "sunt peșterile.",
+        ApproximateWarning = "Poziția este aproximativă, mutată pe o grilă grosieră: cea exactă este arătată "
+            + "doar celor care pot vedea exact unde sunt peșterile.",
         Shape = "{0}, poziții: {1}, cu centrul la {2}, {3}",
         West = "V",
         StillThere = "din {0}, încă acolo",

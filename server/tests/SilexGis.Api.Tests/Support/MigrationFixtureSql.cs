@@ -16,6 +16,13 @@ namespace SilexGis.Api.Tests.Support;
 /// </remarks>
 internal static class MigrationFixtureSql
 {
+    /// <summary>
+    /// Tables of the baseline that a later step removes, none of which any page ever wrote to. A
+    /// test that says no existing row changed leaves these out of what it compares.
+    /// </summary>
+    public static readonly IReadOnlySet<string> RemovedTables =
+        new HashSet<string>(StringComparer.Ordinal) { "hierarchies", "hierarchy_memberships" };
+
     /// <summary>An invented account, with the columns the baseline requires.</summary>
     public static string User(Guid id, string userName) => $"""
         INSERT INTO users (id, access_failed_count, address_point_visibility, address_visibility,

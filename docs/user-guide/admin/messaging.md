@@ -11,8 +11,13 @@
 requires, and a handful of other installation-wide answers. **Administration → Message
 delivery** shows whether any of it is actually working.
 
-> These can also be set from the deployment's environment, and the page says so. Setting them
-> here is the route that does not need a restart.
+> These can also be set from the deployment's environment. Setting them here is the route that
+> does not need a restart.
+
+**Each section says above its form which of the two is in force.** *From the deployment* means the
+values come from the environment or are the defaults; **saving stores all of them here**, not only
+the one you changed. *Saved here* means the environment is not used for that section at all, and
+changing a value there has no effect.
 
 The page has these tabs:
 
@@ -20,7 +25,7 @@ The page has these tabs:
 |---|---|---|
 | **Email** | The mail server | [Email](#email) |
 | **Text messages** | The SMS gateway | [Text messages](#text-messages) |
-| **Sign-in policy** | Confirmed addresses, which second factors are offered, how long a code lives | [Sign-in policy](#sign-in-policy) |
+| **Sign-in policy** | Confirmed addresses, which second factors are offered, how long a code lives, and which permission groups a new account joins | [Sign-in policy](#sign-in-policy) · [New accounts](#new-accounts) |
 | **Location protection** | Two switches about how far protected places and the club's dates travel | [Location protection](#location-protection) |
 | **Vector import** | Whether an import may skip its review, and how duplicates are looked for | [Vector import](#vector-import) |
 | **Phone sync** | What the phone app is given and how long unused files wait | [Phone sync](#phone-sync) |
@@ -54,10 +59,23 @@ Status is stated plainly: **"Email is configured"**, or:
 codes go to the server log. That is a legitimate way to run a small installation — as long as
 whoever needs a link can read the log.
 
+### When a saved password has to be entered again
+
+Passwords and keys saved on this page are kept encrypted and are never shown again. After a
+restore onto another machine they can no longer be read, because the keys that open them are not
+part of a backup. The page then says *"Saved, but no longer readable"* and names the field. Nothing
+is sent that way until you enter it again; everything else works as before.
+
 ## Text messages
 
 Any SMS gateway that speaks HTTP. Same shape: configured, or *"Texts are written to the
 server log instead of being sent."*
+
+**Put the gateway's key in a header if the gateway allows it** — *Authorization header*, or *Extra
+headers*, one `Name: value` on a line. Those are never shown again: the page lists only the names of
+the extra headers it holds, and leaving the field blank keeps them. The **address** and the
+**request body** stay visible to everybody who may open this page. Changing the address to another
+server removes both kinds of header, and the page asks for them again.
 
 ### The money guard
 
@@ -70,6 +88,11 @@ administrator sets and can see on the delivery page.
 > members who read Romanian as to members who read English**.
 
 Set the ceiling with that in mind, and tell whoever writes announcements.
+
+**Alarms about an overdue party are outside this guard.** Once a gateway is configured they are
+texted to the members who confirmed a number and chose text messages for them — with the switch
+off, and on a day whose ceiling is used up. Each one costs money, none of them counts against the
+announcements' ceiling, and the delivery page shows what they cost today on a line of its own.
 
 ## Sign-in policy
 
@@ -87,6 +110,32 @@ pages.
 
 The same codes are asked for after a sign-in through an external provider: a provider proves
 who somebody is at the provider, not that they hold the account's second factor.
+
+### New accounts
+
+**Permission groups every new account joins** is on the same tab, saved by its own button. It
+applies to every account made from then on: by self-registration, by a first sign-in through an
+external provider, or by an administrator. Accounts that exist keep the groups they have. Empty
+means a new account is only in **All Users**, which everybody is in already.
+
+Whoever gets a group gets its rights, so changing this list takes more than changing the
+settings:
+
+- **Full Administrators** can never be on it. Add each full administrator by hand.
+- To add a group you must be allowed to change it in
+  [Permission groups](permissions.md), and hold every right it gives. To take off a group that
+  refuses things, you must hold what it refuses.
+- Without the right to read permission groups, you see the list and cannot change it.
+
+A group on the list cannot be deleted; take it off first.
+
+## The sample password warning
+
+A red notice at the top of this page says that the installation still uses a password from the
+sample settings file, which anybody can read. Only full administrators see it. It names the
+administrators who still sign in with that password: each has to change it in their own
+[settings](../features/account-and-settings.md). If it names the database, whoever runs the
+server changes that password, as the installation guide describes. The notice goes away by itself.
 
 ## Location protection
 
@@ -356,7 +405,7 @@ Whoever is entrusted with it can write one line to a caving group. See
 | Nobody is getting anything | Is email *Enabled*? Does the page say *"written to the server log"*? |
 | Some people get it, some do not | Their own [notification grid](../features/notifications.md) — a member may have switched that kind off |
 | Messages queue and never leave | The **oldest waiting** figure on Message delivery, and what the far end said |
-| Texts stop partway through a day | The **daily ceiling** — and remember it counts segments |
+| Announcements stop being texted partway through a day | The **daily ceiling** — and remember it counts segments |
 | Somebody says a message named a cave | It cannot have. Messages never name caves. Check whether they mean the *page* they followed the link to |
 
 ---
