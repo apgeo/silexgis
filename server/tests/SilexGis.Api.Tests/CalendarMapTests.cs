@@ -53,6 +53,12 @@ public sealed class CalendarMapTests : IAsyncLifetime, IDisposable, IClassFixtur
     public async Task Trips_standing_together_are_one_numbered_point_from_far_out_and_themselves_close_in()
     {
         const string Day = "2035-01-10";
+        // A trip that names no place shows its point exactly only where the installation protects
+        // nothing, and the tests of this class share a database. So something is protected here
+        // from the start, whichever test came first, and every trip names a cave open to all.
+        await fixtures.FeatureAsync(
+            $"Guarded elsewhere {marker}", FeatureKind.Cave, locationProtected: true, entranceAt: (West, Lat + 1.5));
+        var open = await fixtures.FeatureAsync($"Open {marker}", FeatureKind.Cave);
         var together = new[]
         {
             await TripAsync(Day, at: (West, Lat)),
@@ -61,6 +67,11 @@ public sealed class CalendarMapTests : IAsyncLifetime, IDisposable, IClassFixtur
             await TripAsync(Day, at: (West + 0.04, Lat), meetingAt: (West + 0.05, Lat)),
         };
         var alone = await TripAsync(Day, at: (East, Lat), meetingAt: (East + 0.01, Lat));
+
+        foreach (var trip in together.Append(alone))
+        {
+            await fixtures.NameAsync(trip, open, "trip-visited");
+        }
 
         var far = await MapAsync(stranger, Day, FarOut);
         var cluster = Clusters(far).ShouldHaveSingleItem();
