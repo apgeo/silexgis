@@ -100,8 +100,9 @@ test('publishing a layer of a protected cave says before and after who will see 
   for (const address of [`**${project}/releases/1/publish-preview*`, new RegExp(`${project}/publications/\\d+$`)]) {
     await page.route(address, async (route) => {
       const response = await route.fetch();
-      const answer = (await response.json()) as { actions: unknown[] };
-      await route.fulfill({ response, json: { ...answer, actions: [...answer.actions, layer] } });
+      // A publication that is still queued or being carried out has no result yet, and no actions.
+      const answer = (await response.json()) as { actions: unknown[] | null };
+      await route.fulfill({ response, json: { ...answer, actions: answer.actions && [...answer.actions, layer] } });
     });
   }
 
