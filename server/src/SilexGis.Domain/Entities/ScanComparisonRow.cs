@@ -21,7 +21,8 @@ public enum ScanComparisonStatus : short
 
 /// <summary>
 /// How far apart a scan of a cave and a survey of it are, worked out by a background job: one row
-/// for a pair, written over when the two are compared again.
+/// for a pair, written over when the two are compared again. The survey is a line plot of the cave,
+/// or what a build of a linked repository made of one target.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -44,8 +45,17 @@ public class ScanComparisonRow
     /// <summary>The scan.</summary>
     public Guid ScanModelId { get; set; }
 
-    /// <summary>The line plot it is compared with.</summary>
+    /// <summary>The line plot it is compared with; null when it is the survey of a release.</summary>
     public Guid? LineModelId { get; set; }
+
+    /// <summary>
+    /// The release whose survey it is compared with; null for a line plot. Such a row is in no list of
+    /// the scan's or the cave's: it is read where the release is, by whoever may open that as well.
+    /// </summary>
+    public Guid? PipelineReleaseId { get; set; }
+
+    /// <summary>The target of the release whose survey it is; null for a line plot.</summary>
+    public string? TargetId { get; set; }
 
     /// <summary>
     /// The outline the figures were made from. Not a foreign key: preparing the scan again replaces

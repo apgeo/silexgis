@@ -58,6 +58,7 @@ import CaveWatchButton from '../../components/caves/CaveWatchButton.tsx';
 import CommandsDialog from '../../components/pipelines/CommandsDialog.tsx';
 import { JoinSurveyDialog } from '../../components/pipelines/joins/StartJoin.tsx';
 import PublishDialog from '../../components/pipelines/PublishDialog.tsx';
+import RepositoryScans from '../../components/pipelines/scans/RepositoryScans.tsx';
 import RepositoryCharts from '../../components/pipelines/charts/RepositoryCharts.tsx';
 import PipelineDataPanel from '../../components/pipelines/data/PipelineDataPanel.tsx';
 import PipelineSharesPanel from '../../components/pipelines/share/PipelineSharesPanel.tsx';
@@ -206,6 +207,7 @@ export default function CaveRepositoriesSection({ caveId, caveProtected = false 
                 <PipelineDataPanel projectId={project.id} canBind={project.can.bindData === true} />
               )}
               <PipelineSharesPanel caveId={caveId} project={project} />
+              <RepositoryScans projectId={project.id} />
               <RunList caveId={caveId} project={project} />
               {/* Read only once it is opened: a cave page with several repositories asks for none of them. */}
               <Collapse

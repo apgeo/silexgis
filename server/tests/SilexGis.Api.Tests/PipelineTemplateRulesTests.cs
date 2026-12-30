@@ -94,13 +94,15 @@ public sealed class PipelineTemplateRulesTests
         problems[0].Pointer.ShouldBe("/inputs/properties/scale/default");
     }
 
-    [Fact]
-    public void Group_three_a_section_a_file_may_not_give()
+    [Theory]
+    [InlineData("after-build")]
+    [InlineData("scans")]
+    public void Group_three_a_section_only_a_file_may_give(string section)
     {
-        var problems = Check(d => d["body"]!["after-build"] = new JsonArray());
+        var problems = Check(d => d["body"]![section] = new JsonArray());
 
         problems.ShouldHaveSingleItem().Code.ShouldBe(PipelineTemplateRules.BodyCode);
-        problems[0].Pointer.ShouldBe("/body/after-build");
+        problems[0].Pointer.ShouldBe("/body/" + section);
     }
 
     [Fact]

@@ -379,6 +379,7 @@ describe('the wording for a comparison that was not made', () => {
     const codes = [
       'SilexGis.Domain/Scans/ScanComparison.cs',
       'SilexGis.Infrastructure/Jobs/ScanComparisonHandler.cs',
+      'SilexGis.Api/Common/ScanComparisonRequests.cs',
       'SilexGis.Api/Features/Caves/SurveyModelComparisonEndpoints.cs',
     ].flatMap((file) =>
       [...readFileSync(path.join(server, file), 'utf8').matchAll(/"((?:scan_comparison|survey_upload)\.[a-z_]+)"/g)].map(

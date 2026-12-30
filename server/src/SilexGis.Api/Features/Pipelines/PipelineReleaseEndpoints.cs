@@ -86,7 +86,7 @@ internal static class PipelineReleaseEndpoints
             .WithName("listPipelineTargets")
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithSummary("A linked repository's targets, each with the cave it publishes to and the release and publication that are Live for it.");
-        return api.MapPipelineSlotEndpoints().MapPipelineTargetEndpoints().MapPipelineStageEndpoints();
+        return api.MapPipelineSlotEndpoints().MapPipelineTargetEndpoints().MapPipelineStageEndpoints().MapPipelineScanEndpoints();
     }
 
     private static async Task<Results<Ok<PagedResult<PipelineReleaseSummaryDto>>, UnauthorizedHttpResult, ProblemHttpResult>> ListAsync(

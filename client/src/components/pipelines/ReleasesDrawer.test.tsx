@@ -42,6 +42,14 @@ vi.mock('../../api/hooks.ts', async () => {
   };
 });
 
+let named: string[] = [];
+
+vi.mock('../../api/hooks/pipelineScans.ts', () => ({
+  usePipelineScans: () => ({ data: { named: named.map((name) => ({ name })), available: [], targets: [], mayEdit: false } }),
+  useReleaseScans: () => ({ data: [] }),
+  useCompareReleaseScan: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+
 const { default: ReleasesDrawer } = await import('./ReleasesDrawer.tsx');
 
 function release(number: number, over: Partial<PipelineRelease> = {}): PipelineRelease {
@@ -89,6 +97,7 @@ beforeEach(async () => {
   await i18n.changeLanguage('en');
   releases = [release(5, { isNewest: true }), release(3, { liveFor: ['main'] }), release(2), release(1, { filesAvailable: false, archiveOnly: true })];
   publications = [];
+  named = [];
   onPublish.mockReset();
   downloadFile.mockReset().mockResolvedValue(undefined);
 });
@@ -114,6 +123,17 @@ describe('the releases drawer', () => {
     expect(onPublish).toHaveBeenLastCalledWith(2, true);
     expect(screen.queryByTestId('release-publish-3')).toBeNull();
     expect(screen.queryByTestId('release-publish-1')).toBeNull();
+  });
+
+  it("opens a release's scans, and offers none where the repository names none or the release holds no survey", async () => {
+    show();
+    expect(screen.queryByTestId('release-scans-5')).toBeNull();
+    cleanup();
+    named = ['old'];
+    show();
+    expect(screen.queryByTestId('release-scans-1')).toBeNull();
+    fireEvent.click(screen.getByTestId('release-scans-5'));
+    expect(await screen.findByText('Release 5 and the scans')).toBeTruthy();
   });
 
   it('marks a release of sources alone Live when the link says it is, and offers no publishing of it', () => {

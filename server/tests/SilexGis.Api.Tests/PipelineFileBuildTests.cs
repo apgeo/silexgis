@@ -207,7 +207,7 @@ public sealed class PipelineFileBuildTests : IAsyncLifetime, IDisposable, IClass
         { "an alias", "version: 1\nkind: therion-project\ninputs: *settings\n", PipelineFile.Alias, 3, 9 },
         { "a duplicate key", "version: 1\nkind: therion-project\nversion: 1\n", PipelineFile.DuplicateKey, 3, 1 },
         { "an unknown key", "version: 1\nkind: therion-project\ninputs: { thconfig: thconfig }\nbuild: fast\n", PipelineFile.Schema, 4, 1 },
-        { "a key of a later version", "version: 1\nkind: therion-project\ninputs: { thconfig: thconfig }\nscans: []\n", PipelineFile.FeatureUnsupported, 4, 1 },
+        { "a key of a later version", "version: 1\nkind: therion-project\ntargets:\n  - id: survey\n    thconfig: thconfig\n    needs: []\n", PipelineFile.FeatureUnsupported, 6, 5 },
         { "a directive", "%YAML 1.2\n---\nversion: 1\n", PipelineFile.Directive, 1, 1 },
         { "a later version", "version: 2\nkind: therion-project\n", PipelineFile.VersionUnsupported, 1, 10 },
         { "a path that leaves the repository", "version: 1\nkind: therion-project\ninputs: { thconfig: ../thconfig }\n", PipelineFile.PathRefused, 3, 21 },

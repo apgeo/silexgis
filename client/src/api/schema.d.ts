@@ -11260,6 +11260,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pipeline-projects/{projectId}/scans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The laser scans a linked repository's surveys are measured against, by its pipeline file or by a person, and for who may change its settings the scans that can be added. A name that means no scan of the project's caves the caller sees is listed without one. */
+        get: operations["listPipelineScans"];
+        put?: never;
+        /** Names a finished scan of one of the project's caves for the releases of one target to be measured against. Needs what changing the repository's settings needs. The next release is measured by itself; a standing one when somebody asks. */
+        post: operations["addPipelineScan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-projects/{projectId}/scans/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Takes a scan a person named off the repository; one the pipeline file names is refused with 409 pipeline_scan.from_file. The scan itself is not touched. */
+        delete: operations["removePipelineScan"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-projects/{projectId}/releases/{number}/scans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How far the surveys of a release are from the scans the repository names now, a line for each scan and target. The figures are given only for a scan the caller sees with its cave's exact location. They keep nothing from being published. */
+        get: operations["listPipelineReleaseScans"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-projects/{projectId}/releases/{number}/scans/{scanModelId}/comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Has the survey of one target of a release measured against a scan, or measured again (Write on the scan's cave). The first time the scan is prepared by the worker, which can take minutes. Refused while the scan has no place, while its processing is queued or running for something else, and while a step of it is being done on another computer. */
+        post: operations["comparePipelineReleaseScan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pipeline-projects/{id}/releases/{number}/publish-preview": {
         parameters: {
             query?: never;
@@ -19947,6 +20016,22 @@ export interface components {
             outputs: components["schemas"]["ReleaseOutputDto"][];
             publications: number[];
         };
+        PipelineReleaseScanDto: {
+            name: string;
+            targetId: string;
+            /** Format: double */
+            warnOver: null | number;
+            fromFile: boolean;
+            scan: null | components["schemas"]["PipelineScanSourceDto"];
+            status: null | components["schemas"]["ScanComparisonStatus"];
+            errorCode: null | string;
+            figures: null | components["schemas"]["PipelineScanFiguresDto"];
+            age: components["schemas"]["PipelineScanAge"];
+            warned: boolean;
+            mayCompare: boolean;
+            /** Format: date-time */
+            finishedAt: null | string;
+        };
         PipelineReleaseSummaryDto: {
             /** Format: int32 */
             number: number;
@@ -20075,6 +20160,67 @@ export interface components {
             widthM: null | number;
             /** Format: double */
             heightM: null | number;
+        };
+        /** @enum {unknown} */
+        PipelineScanAge: "current" | "scanReplaced" | "scanMoved";
+        PipelineScanDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            targetId: string;
+            /** Format: double */
+            warnOver: null | number;
+            fromFile: boolean;
+            scan: null | components["schemas"]["PipelineScanSourceDto"];
+        };
+        PipelineScanFiguresDto: {
+            /** Format: double */
+            cellM: number;
+            /** Format: int32 */
+            stations: number;
+            /** Format: int32 */
+            covered: number;
+            /** Format: double */
+            nineOfTenM: null | number;
+            /** Format: double */
+            worstM: null | number;
+            worstStation: null | string;
+            /** Format: int32 */
+            legs: number;
+            /** Format: int32 */
+            legsThrough: null | number;
+            /** Format: int32 */
+            fittedStations: number;
+            /** Format: double */
+            heightShiftM: null | number;
+        };
+        PipelineScanRequest: {
+            name: null | string;
+            /** Format: uuid */
+            caveSurveyId: string;
+            targetId: string;
+            /** Format: double */
+            warnOver: null | number;
+        };
+        PipelineScansDto: {
+            named: components["schemas"]["PipelineScanDto"][];
+            mayEdit: boolean;
+            available: components["schemas"]["PipelineScanSourceDto"][];
+            targets: string[];
+        };
+        PipelineScanSourceDto: {
+            /** Format: uuid */
+            caveFeatureId: string;
+            caveName: string;
+            /** Format: uuid */
+            caveSurveyId: string;
+            /** Format: uuid */
+            scanModelId: string;
+            title: string;
+            /** Format: date */
+            scannedAt: null | string;
+            /** Format: date-time */
+            addedAt: string;
         };
         PipelineShareAdminItemDto: {
             /** Format: uuid */
@@ -59786,6 +59932,288 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PipelineStageDto"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listPipelineScans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineScansDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    addPipelineScan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PipelineScanRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineScansDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    removePipelineScan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineScansDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listPipelineReleaseScans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineReleaseScanDto"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    comparePipelineReleaseScan: {
+        parameters: {
+            query?: {
+                Target?: string;
+            };
+            header?: never;
+            path: {
+                projectId: string;
+                number: number;
+                scanModelId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineReleaseScanDto"];
                 };
             };
             /** @description Bad Request */

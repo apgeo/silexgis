@@ -190,6 +190,14 @@ public sealed record PipelineFileDefinition(int Version, string Kind, string? Te
     public IReadOnlyList<string> AfterPublish { get; init; } = [];
 
     /// <summary>
+    /// The scans each release's survey is measured against, in the file's order. Never in the hash,
+    /// as the addresses above are not: a scan changes nothing a build makes, so naming one compiles
+    /// nothing again.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<PipelineScan> Scans { get; init; } = [];
+
+    /// <summary>
     /// What each build is checked for before its release may be published by itself, in the file's
     /// order; null for a definition with none, which keeps the hash it had.
     /// </summary>
@@ -372,6 +380,18 @@ public static class PipelineFile
 
     /// <summary>Steps or stages that need one another in a circle.</summary>
     public const string NeedsCycle = "pipeline.file_needs_cycle";
+
+    /// <summary>What a scan is named by is not the id of one.</summary>
+    public const string ScanId = "pipeline.file_scan_id";
+
+    /// <summary>Two scans with one name, or one scan named twice for the same target.</summary>
+    public const string ScanTwice = "pipeline.file_scan_twice";
+
+    /// <summary>More scans than a definition may name.</summary>
+    public const string ScansTooMany = "pipeline.file_scans_too_many";
+
+    /// <summary>A scan does not say which of several targets it is a scan of.</summary>
+    public const string ScanTargetNeeded = "pipeline.file_scan_target_needed";
 
     /// <summary>A stage has a name that means something else already.</summary>
     public const string StageReserved = "pipeline.file_stage_reserved";

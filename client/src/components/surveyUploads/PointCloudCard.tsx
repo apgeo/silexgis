@@ -140,6 +140,19 @@ export default function PointCloudCard({
           />
         )}
         {cloud.pictures && <ScanPictures pictures={cloud.pictures} />}
+        {/* What the pipeline file of a linked repository names this scan by; of use to who may edit. */}
+        {canWrite && cloud.tilesetUrl !== null && upload.caveSurvey && (
+          <Typography.Text type="secondary">
+            {t('pipelines.scans.idHint')}{' '}
+            <Typography.Text
+              code
+              copyable={{ text: upload.caveSurvey.id, tooltips: [t('pipelines.scans.copyId'), t('pipelines.scans.copiedId')] }}
+              data-testid="point-cloud-id"
+            >
+              {upload.caveSurvey.id}
+            </Typography.Text>
+          </Typography.Text>
+        )}
         {/* Making a surface writes a wall mesh of a cave, so it is offered only beside a run the
             caller may start; the card on the cave page is drawn read-only and never offers it. */}
         {canWrite && upload.id && upload.cave && !awaiting && (

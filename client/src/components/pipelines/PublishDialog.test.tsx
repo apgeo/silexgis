@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
 import { ApiError } from '../../api/client.ts';
 import type { PipelineProject, PipelinePublication, PublishAction, PublishPreview } from '../../api/hooks.ts';
+import type { PipelineReleaseScan } from '../../api/hooks/pipelineScans.ts';
 
 /**
  * Publishing a release: the server's preview, each power the release needs asked once and unticked,
@@ -29,6 +30,10 @@ vi.mock('../../api/hooks.ts', async () => {
     usePipelinePublication: (_projectId: string, number: number | null) => ({ data: number != null ? publication : undefined }),
   };
 });
+
+let scans: PipelineReleaseScan[] = [];
+
+vi.mock('../../api/hooks/pipelineScans.ts', () => ({ useReleaseScans: () => ({ data: scans }) }));
 
 const { default: PublishDialog } = await import('./PublishDialog.tsx');
 
@@ -91,10 +96,23 @@ beforeEach(async () => {
   previewAsked.mockReset();
   publish.mockReset().mockResolvedValue({ number: 9 });
   publication = undefined;
+  scans = [];
 });
 afterEach(cleanup);
 
 describe('the publish dialog', () => {
+  it('says how far the survey is from a scan that warned, and lets the release be published all the same', () => {
+    const line = (name: string, over: Partial<PipelineReleaseScan>) =>
+      ({ name, targetId: 'main', fromFile: true, warned: false, warnOver: 0.5, figures: { nineOfTenM: 0.82 }, ...over }) as PipelineReleaseScan;
+    scans = [line('old', { warned: true }), line('low', {}), line('other', { warned: true, targetId: 'second' })];
+    show();
+    expect(screen.getByTestId('publish-note-scan-old').textContent).toBe(
+      'Nine of ten stations are within 0.82 m of the scan “old”, and a warning was asked for over 0.5 m. You can publish all the same.',
+    );
+    expect(screen.queryByTestId('publish-note-scan-low')).toBeNull();
+    expect(confirm().disabled).toBe(false);
+  });
+
   it('asks each power once, however many outputs ask it, and holds Publish back until every one is ticked', async () => {
     preview.data = answer({
       actions: [action(), action({ outputId: '3d' }), action({ outputId: 'plan-pdf', role: 'map-sheet', outcome: 'create' })],

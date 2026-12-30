@@ -24,4 +24,10 @@ public sealed record PlannerResult(RunPlan? Plan, IReadOnlyList<PipelineProblem>
     /// whom a build is told to re-compiles nothing.
     /// </summary>
     public Events.LinkEventWiring? Wiring { get; init; }
+
+    /// <summary>
+    /// The scans the planned definition names, for each release's survey to be measured against; null
+    /// where the source that planned it does not read a definition. No part of the plan either.
+    /// </summary>
+    public IReadOnlyList<PipelineScan>? Scans { get; init; }
 }

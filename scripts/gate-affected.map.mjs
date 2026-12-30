@@ -473,7 +473,7 @@ export const groups = {
     // A scan's tiles, delivered one archive entry at a time by the address its upload hands out.
     'SurveyModelTileTests', 'CaveScansInViewTests', 'SurveyModelPlacementTests', 'ScanAutoPlacementTests',
     // A cave's survey in the frame of one of its scans, and how far apart the two are.
-    'SurveyModelSurveyLineTests', 'SurveyModelComparisonTests',
+    'SurveyModelSurveyLineTests', 'SurveyModelComparisonTests', 'PipelineReleaseScanTests',
     // A point cloud's processing steps, whose parameter schemas the installation's validator reads.
     'ScanStepSchemaTests',
     'TopoDroidArchiveReaderTests', 'SurveyUploadTherionTests', 'SurveyUploadPublicLinkTests',
@@ -600,6 +600,8 @@ export const groups = {
     // "latest" per target and output, the route itself, and two releases compared.
     'PipelineReleaseTests', 'PipelineRetentionReleaseTests', 'PipelineLatestPerTargetTests', 'PipelineLatestRouteTests',
     'PipelineReleaseCompareTests', 'PipelineReleaseFiguresTests',
+    // The scans a repository names, and how far the survey of a release is from them.
+    'PipelineScanTests', 'PipelineReleaseScanTests',
     // The writers of a publication: the slot's model and document, a protected cave's document,
     // the survey version a publication makes, the cave record's figures, a model the reader could
     // not read, and the routes of slots and of what a slot's entity was published from.

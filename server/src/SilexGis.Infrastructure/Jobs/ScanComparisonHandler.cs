@@ -6,13 +6,14 @@ using SilexGis.Domain;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Scans;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Pipelines.Releases;
 using SilexGis.Infrastructure.Scans;
 
 namespace SilexGis.Infrastructure.Jobs;
 
 /// <summary>
-/// Works out how far apart a scan and a survey of the same cave are, and writes it on the
-/// comparison's row.
+/// Works out how far apart a scan and a survey are — a line plot of the scan's cave, or what a build
+/// of a linked repository made — and writes it on the comparison's row.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -25,7 +26,8 @@ namespace SilexGis.Infrastructure.Jobs;
 /// outline, a file of 48 MB, it was measured to take 150 MB, and 280 with the largest survey as well.
 /// </para>
 /// </remarks>
-public class ScanComparisonHandler(SilexGisDbContext db, IFileStore fileStore, TimeProvider clock, ILogger<ScanComparisonHandler> logger)
+public class ScanComparisonHandler(
+    SilexGisDbContext db, IFileStore fileStore, ReleaseSurveyReader releases, TimeProvider clock, ILogger<ScanComparisonHandler> logger)
     : IProcessingJobHandler
 {
     /// <summary>It broke off, for a reason the server's log has.</summary>
@@ -62,7 +64,7 @@ public class ScanComparisonHandler(SilexGisDbContext db, IFileStore fileStore, T
         var scan = row is null ? null : await db.SurveyModels.AsNoTracking().FirstOrDefaultAsync(m => m.Id == row.ScanModelId, ct);
         if (row is null || scan is null)
         {
-            // Gone with its scan or its line plot.
+            // Gone with its scan or its survey.
             return;
         }
 
@@ -97,14 +99,31 @@ public class ScanComparisonHandler(SilexGisDbContext db, IFileStore fileStore, T
 
     private async Task CompareAsync(ScanComparisonRow row, SurveyModel scan, CancellationToken ct)
     {
-        var line = await ScanSurveyLines.LinePlotAsync(db, row.CaveFeatureId, row.LineModelId, ct);
-        if (line is null || line.Id != row.LineModelId)
+        var fit = await ScanSurveyLines.FitOfAsync(db, scan, ct);
+        ScanSurveyFrame? frame;
+        ScanSurveyObstacle? obstacle;
+        string surveyHash;
+        Func<ScanSurveyFrame, CancellationToken, Task<(ScanSurveyLine? Line, string? Refusal)>> read;
+        if (row is { PipelineReleaseId: { } releaseId, TargetId: { } targetId })
+        {
+            (frame, obstacle) = ScanSurveyLines.FrameOfRelease(scan, fit);
+            surveyHash = ScanComparisons.ReleaseHash(releaseId, targetId);
+            read = async (into, stop) => await releases.ReadAsync(releaseId, targetId, stop) is var made && made.Extraction is { } survey
+                ? (await ScanSurveyLines.ReadAsync(survey, into, ScanComparison.MaxStations, MaxLegs, stop), null)
+                : (null, made.Refusal);
+        }
+        else if (await ScanSurveyLines.LinePlotAsync(db, row.CaveFeatureId, row.LineModelId, ct) is { } line && line.Id == row.LineModelId)
+        {
+            (frame, obstacle) = ScanSurveyLines.FrameOf(scan, line, fit);
+            surveyHash = ScanComparisons.LineHash(line);
+            read = async (into, stop) => (await ScanSurveyLines.ReadAsync(db, line.Id, into, ScanComparison.MaxStations, MaxLegs, stop), null);
+        }
+        else
         {
             await RefuseAsync(row.Id, ScanComparisonRefusals.NoSurvey, ct);
             return;
         }
 
-        var (frame, obstacle) = ScanSurveyLines.FrameOf(scan, line, await ScanSurveyLines.FitOfAsync(db, scan, ct));
         if (frame is null)
         {
             await RefuseAsync(row.Id, RefusalOf(obstacle), ct);
@@ -117,12 +136,14 @@ public class ScanComparisonHandler(SilexGisDbContext db, IFileStore fileStore, T
             : await db.StoredFiles.AsNoTracking().Where(f => f.Id == outline.FileId).Select(f => f.StoragePath).FirstOrDefaultAsync(ct);
         if (outline is null || path is null || !File.Exists(fileStore.GetAbsolutePath(path)))
         {
-            await RefuseAsync(row.Id, ScanComparisonRefusals.OutlineMissing, ct);
+            // What keeps the survey of a build away is said first: having the scan prepared takes
+            // minutes and would not cure it.
+            await RefuseAsync(row.Id, await ReleaseRefusalAsync(row, ct) ?? ScanComparisonRefusals.OutlineMissing, ct);
             await DropAsync(outline, ct);
             return;
         }
 
-        var comparing = ScanComparisons.InputsHash(frame, line, outline.Id);
+        var comparing = ScanComparisons.InputsHash(frame, surveyHash, outline.Id);
         await Row(row.Id).ExecuteUpdateAsync(s => s.SetProperty(c => c.RunningOf, comparing), ct);
         await OneAtATime.WaitAsync(ct);
         ScanComparisonOutcome found;
@@ -130,7 +151,7 @@ public class ScanComparisonHandler(SilexGisDbContext db, IFileStore fileStore, T
         {
             using var allowed = CancellationTokenSource.CreateLinkedTokenSource(ct);
             allowed.CancelAfter(TimeAllowed);
-            found = await FoundAsync(scan, line, frame, path, allowed.Token);
+            found = await FoundAsync(scan, read, frame, path, allowed.Token);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -155,7 +176,7 @@ public class ScanComparisonHandler(SilexGisDbContext db, IFileStore fileStore, T
 
         var figures = JsonSerializer.Serialize(found.Figures, JsonSerializerOptions.Web);
         var stations = JsonSerializer.Serialize(found.Stations.Take(MaxStationsKept), JsonSerializerOptions.Web);
-        var (placement, compared) = (ScanComparisons.PlacementHash(frame), ScanComparisons.LineHash(line));
+        var (placement, compared) = (ScanComparisons.PlacementHash(frame), surveyHash);
         var now = clock.GetUtcNow();
         await Row(row.Id).ExecuteUpdateAsync(
             s => s.SetProperty(c => c.Status, ScanComparisonStatus.Done)
@@ -173,9 +194,18 @@ public class ScanComparisonHandler(SilexGisDbContext db, IFileStore fileStore, T
     }
 
     private async Task<ScanComparisonOutcome> FoundAsync(
-        SurveyModel scan, SurveyModel line, ScanSurveyFrame frame, string outlinePath, CancellationToken ct)
+        SurveyModel scan,
+        Func<ScanSurveyFrame, CancellationToken, Task<(ScanSurveyLine? Line, string? Refusal)>> survey,
+        ScanSurveyFrame frame,
+        string outlinePath,
+        CancellationToken ct)
     {
-        var read = await ScanSurveyLines.ReadAsync(db, line.Id, frame, ScanComparison.MaxStations, MaxLegs, ct);
+        var (read, none) = await survey(frame, ct);
+        if (read is null)
+        {
+            return new ScanComparisonOutcome(null, [], none);
+        }
+
         if (read.Truncated)
         {
             return new ScanComparisonOutcome(null, [], ScanComparisonRefusals.TooLarge);
@@ -213,6 +243,25 @@ public class ScanComparisonHandler(SilexGisDbContext db, IFileStore fileStore, T
 
         var legs = read.Legs.Where(l => !l.Surface).Select(l => new ScanComparisonLeg(place[l.From], place[l.To])).ToList();
         return ScanComparison.Of(outline, stations, legs, ct);
+    }
+
+    /// <summary>Why the survey of a release cannot be compared with anything; null when it can, and for a line plot.</summary>
+    private async Task<string?> ReleaseRefusalAsync(ScanComparisonRow row, CancellationToken ct)
+    {
+        if (row is not { PipelineReleaseId: { } releaseId, TargetId: { } targetId })
+        {
+            return null;
+        }
+
+        await OneAtATime.WaitAsync(ct);
+        try
+        {
+            return (await releases.ReadAsync(releaseId, targetId, ct)).Refusal;
+        }
+        finally
+        {
+            OneAtATime.Release();
+        }
     }
 
     /// <summary>Forgets the outline this comparison could not use, so that asking again has another made.</summary>

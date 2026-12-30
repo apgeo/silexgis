@@ -27,6 +27,13 @@ vi.mock('../../api/hooks.ts', async () => {
   };
 });
 
+const measured = (nineOfTenM: number | null) => [{ name: 'old', targetId: 'main', fromFile: true, figures: nineOfTenM === null ? null : { nineOfTenM } }];
+let scans: Record<number, unknown[]> = {};
+
+vi.mock('../../api/hooks/pipelineScans.ts', () => ({
+  useReleaseScans: (_projectId: string, number: number | null) => ({ data: number === null ? undefined : scans[number] }),
+}));
+
 const { default: ReleaseCompareModal } = await import('./ReleaseCompareModal.tsx');
 
 const release = (number: number) => ({ number }) as PipelineRelease;
@@ -34,6 +41,7 @@ const release = (number: number) => ({ number }) as PipelineRelease;
 beforeEach(async () => {
   await i18n.changeLanguage('en');
   compared.mockReset();
+  scans = {};
   downloadFile.mockReset().mockResolvedValue(undefined);
   comparison = {
     isError: false,
@@ -83,6 +91,16 @@ describe('the comparison of two releases', () => {
     const difference = screen.getByTestId('compare-difference-main').textContent ?? '';
     expect(difference).toContain('50');
     expect(difference).toContain('—');
+  });
+
+  it('puts the distances from a scan side by side, and only where both releases have one', () => {
+    scans = { 5: measured(0.42), 3: measured(1.1) };
+    show();
+    expect(screen.getByTestId('compare-scan-old').textContent).toBe('Scan: nine of ten stations within (old): 0.42 m · 1.1 m');
+    cleanup();
+    scans = { 5: measured(0.42), 3: measured(null) };
+    show();
+    expect(screen.queryByTestId('compare-scan-old')).toBeNull();
   });
 
   it('says when the comparison could not be read', () => {

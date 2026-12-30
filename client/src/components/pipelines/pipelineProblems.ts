@@ -73,6 +73,12 @@ export const PIPELINE_REQUEST_ERROR_KEYS: Record<string, string> = {
   'pipeline_share.closed': 'pipelines.share.refusals.closed',
   'pipeline_share.not_openable': 'pipelines.share.refusals.not_openable',
   'pipeline_share.changed_since_seen': 'pipelines.share.refusals.changed_since_seen',
+  'pipeline_scan.not_found': 'pipelines.scans.refusals.not_found',
+  'pipeline_scan.name_taken': 'pipelines.scans.refusals.name_taken',
+  'pipeline_scan.named_already': 'pipelines.scans.refusals.named_already',
+  'pipeline_scan.too_many': 'pipelines.scans.refusals.too_many',
+  'pipeline_scan.target_unknown': 'pipelines.scans.refusals.target_unknown',
+  'pipeline_scan.from_file': 'pipelines.scans.refusals.from_file',
   // A repository on the installation's own git server, made or attached with a link.
   'pipeline_project.repository_name_unavailable': 'pipelines.link.refusals.repositoryNameUnavailable',
   'pipeline_project.repository_limit': 'pipelines.link.refusals.repositoryLimit',

@@ -261,6 +261,7 @@ public class SilexGisDbContext(DbContextOptions<SilexGisDbContext> options)
     public DbSet<PipelineSlot> PipelineSlots => Set<PipelineSlot>();
     public DbSet<PipelineSavedDocument> PipelineSavedDocuments => Set<PipelineSavedDocument>();
     public DbSet<PipelineProjectTarget> PipelineProjectTargets => Set<PipelineProjectTarget>();
+    public DbSet<PipelineProjectScan> PipelineProjectScans => Set<PipelineProjectScan>();
     public DbSet<PipelineEvent> PipelineEvents => Set<PipelineEvent>();
     public DbSet<PipelineWebhookEndpoint> PipelineWebhookEndpoints => Set<PipelineWebhookEndpoint>();
     public DbSet<PipelineWebhookDelivery> PipelineWebhookDeliveries => Set<PipelineWebhookDelivery>();

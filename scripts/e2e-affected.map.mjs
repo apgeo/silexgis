@@ -437,6 +437,7 @@ export const clientAreas = {
   'client/src/api/hooks/pipelineWebhook': 'pipelines',
   'client/src/api/hooks/pipelineWorkers': 'pipelines',
   'client/src/api/hooks/pipelineShares': 'pipelines',
+  'client/src/api/hooks/pipelineScans': 'pipelines',
   'client/src/api/hooks/pipelineJoins': 'pipelines',
   'client/src/pages/pipelineJoins/': 'pipelines',
   'client/src/api/hooks/caveWatch': 'caves',
