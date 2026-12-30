@@ -297,9 +297,14 @@ describe('joining a survey to a project', () => {
     expect(within(failed).getByTestId('join-refresh')).toBeEnabled();
     cleanup();
     show(aJoin({ state: 'failed', errorCode: 'join.interrupted_twice' }));
-    expect(await screen.findByTestId('join-failed')).toHaveTextContent('Remove this join');
+    expect(await screen.findByTestId('join-failed')).toHaveTextContent('unless something else is chosen');
     expect(screen.queryByTestId('join-refresh')).toBeNull();
-    // Nothing chosen here would be read either; what is left is to remove it.
+    // Another choice is read again, so the choices stay; without them what is left is to remove it.
+    expect(screen.getByTestId('join-station-new')).toBeInTheDocument();
+    expect(screen.getByTestId('join-remove')).toBeEnabled();
+    cleanup();
+    show(aJoin({ state: 'failed', errorCode: 'join.interrupted_twice', reading: null, commit: null }));
+    expect(await screen.findByTestId('join-failed')).toHaveTextContent('remove this join');
     expect(screen.queryByTestId('join-station-new')).toBeNull();
     expect(screen.getByTestId('join-remove')).toBeEnabled();
   });

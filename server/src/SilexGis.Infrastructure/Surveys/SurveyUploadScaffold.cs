@@ -77,14 +77,19 @@ public static class SurveyUploadScaffold
         {
             var first = refused[0];
             throw new SurveyPipelineException(
-                SurveyPipelineFailures.SourceInvalid,
-                first.Command == TherionCompileCopy.CodeCommand
-                    ? string.Create(
-                        CultureInfo.InvariantCulture,
-                        $"{first.File}, line {first.Line}: a layout's 'code' block is not accepted in an uploaded survey. The server writes the layout a compile uses itself.")
-                    : string.Create(
-                        CultureInfo.InvariantCulture,
-                        $"{first.File}, line {first.Line}: '{first.Command}' names a file that is not part of this upload. A survey may read only the files sent with it, by their bare names."));
+                first.Picture is null ? SurveyPipelineFailures.SourceInvalid : SurveyPipelineFailures.PictureName,
+                string.Create(CultureInfo.InvariantCulture, $"{first.File}, line {first.Line}: ") + first.Command switch
+                {
+                    _ when first.Picture is { } picture =>
+                        $"the picture '{picture}' has a sign in its name that is not accepted there. Rename the file, with letters, digits, blanks, dots, dashes and underscores only, write the new name in this line, and send the survey again.",
+                    "bitmap" or "-sketch" =>
+                        $"'{first.Command}' names something that is not a picture sent with this upload. Take the picture out of the survey and send it again.",
+                    TherionCompileCopy.CodeCommand =>
+                        "a layout's 'code' block is not accepted in an uploaded survey. The server writes the layout a compile uses itself.",
+                    TherionCompileCopy.UnfinishedLine =>
+                        "the last line of the file ends in a backslash, which says that it goes on in a line that is not there. Take the backslash out or end the file with an empty line.",
+                    _ => $"'{first.Command}' names a file that is not part of this upload. A survey may read only the files sent with it, by their bare names.",
+                });
         }
 
         var header = TopodroidSurveyHeaderReader.Read(copy.Text);

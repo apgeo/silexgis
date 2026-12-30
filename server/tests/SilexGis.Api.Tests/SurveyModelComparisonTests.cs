@@ -331,6 +331,29 @@ public sealed class SurveyModelComparisonTests(PostgresFixture postgres) : IAsyn
         (await QueuedComparisonsAsync()).ShouldBeEmpty();
     }
 
+    /// <summary>
+    /// The database is the class's and the order of its tests is another each time: one that ends with a
+    /// comparison waiting must not have the next one find it, in the queue or through the sweep.
+    /// </summary>
+    [Fact]
+    public async Task What_a_test_before_left_waiting_is_not_found_by_the_next()
+    {
+        var (caveId, uploadId, scanId, _) = await ReadyAsync();
+        var second = await LinePlotAsync(caveId, current: false);
+        await AcceptedAsync(await AskAsync(bench.Owner, scanId));
+        await bench.RunAsync(uploadId);
+        var queued = (await QueuedComparisonsAsync()).ShouldHaveSingleItem();
+        await AcceptedAsync(await AskAsync(bench.Owner, scanId, second));
+        await bench.ReadAsync(db => db.ProcessingJobs
+            .Where(j => j.Kind == ProcessingJobKinds.ScanComparison && j.Id > queued).ExecuteDeleteAsync());
+
+        await using var next = await ScanBench.StartAsync(postgres, "cmpnext");
+
+        (await QueuedComparisonsAsync()).ShouldBeEmpty();
+        await SweepAsync();
+        (await QueuedComparisonsAsync()).ShouldBeEmpty();
+    }
+
     [Fact]
     public async Task A_comparison_that_takes_too_long_is_broken_off_and_says_that_it_failed()
     {

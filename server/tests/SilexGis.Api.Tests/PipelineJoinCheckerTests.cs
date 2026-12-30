@@ -142,22 +142,25 @@ public sealed class PipelineJoinCheckerTests : IDisposable
         result.Files.ShouldBeEmpty();
     }
 
-    [Fact]
-    public void Nothing_is_written_where_a_comment_would_take_it_with_it()
+    [Theory]
+    [InlineData(" # so \\")]
+    [InlineData(" \\\u00e9")]
+    public void Nothing_is_written_where_the_line_above_would_take_it_with_it(string end)
     {
         // The survey's own lines, one of which the compiler would not read.
         var own = Check(JoinSurveys.Request(), survey: JoinSurveys.Survey(JoinSurveys.New.Replace("    0 1 5.20", "    # the first \\\n    0 1 5.20", StringComparison.Ordinal)));
         Codes(own).ShouldContain(JoinCodes.FileBroken);
         own.Files.ShouldBeEmpty();
 
-        // The project's: a comment of that kind after each of its lines in turn. Where the join's own
+        // The project's: a comment of that kind after each of its lines in turn, or a backslash with an
+        // accented letter behind it, which the compiler does not count. Where the join's own
         // lines come below it, it is refused; elsewhere what was so before stays so.
         var lines = JoinSurveys.System.Split('\n');
         var refused = 0;
         for (var i = 0; i < lines.Length; i++)
         {
             var files = JoinSurveys.Project();
-            files["caves/system.th"] = string.Join('\n', lines.Select((l, at) => at == i ? l + " # so \\" : l));
+            files["caves/system.th"] = string.Join('\n', lines.Select((l, at) => at == i ? l + end : l));
             var result = Check(JoinSurveys.Request(), project: files);
             refused += Codes(result).Contains(JoinCodes.FileBroken) ? 1 : 0;
             foreach (var file in result.Files.Where(f => f.Before is not null))
@@ -184,6 +187,37 @@ public sealed class PipelineJoinCheckerTests : IDisposable
         var removed = Check(JoinSurveys.Request() with { OwnFixes = JoinRequest.OwnFixesRemove });
         removed.Check.PositionInFiles.ShouldBeFalse();
         Codes(removed).ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("    # fix 0 [24 42 48.9] [46 17 30.6] 500\n", "42 48.9")]
+    [InlineData("    comment\n      fix 0 24.713596 \\\n        46.291847 500\n    endcomment\n", "46.291847")]
+    [InlineData("    date 2026.10.25\r    # fix 0 24.713596 46.291847 500\n", "24.713596")]
+    public void A_position_only_a_person_would_find_is_said_to_be_there_and_goes_with_the_others(string line, string position)
+    {
+        var text = JoinSurveys.New.Replace("    fix 0 24.713596 46.291847 500\n", line, StringComparison.Ordinal);
+
+        var kept = Check(JoinSurveys.Request() with { OwnFixes = JoinRequest.OwnFixesComment }, survey: JoinSurveys.Survey(text));
+        kept.Check.PositionInFiles.ShouldBeTrue(string.Join(", ", kept.Check.Findings));
+        TextOf(kept, "caves/branch.th").ShouldContain(position);
+
+        var removed = Check(JoinSurveys.Request() with { OwnFixes = JoinRequest.OwnFixesRemove }, survey: JoinSurveys.Survey(text));
+        removed.Check.PositionInFiles.ShouldBeFalse();
+        Codes(removed).ShouldBeEmpty();
+        var copy = TextOf(removed, "caves/branch.th");
+        copy.ShouldNotContain(position);
+
+        // Nothing goes with it: every other line is there, and none has run into the next.
+        copy.Split('\n').Count(l => l.Trim() == "date 2026.10.25").ShouldBe(line.Contains("date", StringComparison.Ordinal) ? 2 : 1);
+        copy.ShouldContain("\n    data normal from to length compass clino\n    0 1 5.20 30.0 -10.0\n");
+    }
+
+    [Fact]
+    public void A_line_the_compiler_would_take_for_words_of_another_stops_the_join()
+    {
+        var own = Check(JoinSurveys.Request(), survey: JoinSurveys.Survey(JoinSurveys.New.Replace("    0 1 5.20 30.0 -10.0\n", "    0 1 5.20 30.0 -10.0\r", StringComparison.Ordinal)));
+        Codes(own).ShouldContain(JoinCodes.FileBroken);
+        own.Files.ShouldBeEmpty();
     }
 
     [Fact]
@@ -523,6 +557,44 @@ public sealed class PipelineJoinCheckerTests : IDisposable
         result.Files.ShouldBeEmpty();
     }
 
+    [Theory]
+    [InlineData("input /etc/hostname\n")]
+    [InlineData("scrap b -sk\\\netch /etc/hostname 0 0\nendscrap\n")]
+    [InlineData("inp\\")]
+    public void A_drawing_that_reads_a_file_it_did_not_bring_or_breaks_off_is_refused(string last)
+    {
+        var survey = JoinSurveys.Survey();
+        survey = survey with { Tree = survey.Tree.With(new Dictionary<string, byte[]> { ["branch-1p.th2"] = Encoding.UTF8.GetBytes(JoinSurveys.NewDrawing + last) }) };
+
+        var result = Check(JoinSurveys.Request(), survey: survey);
+
+        result.Check.Findings.ShouldContain(f => f.Code == JoinCodes.OutsideReference && f.File == "branch-1p.th2");
+        result.Files.ShouldBeEmpty();
+
+        // Left behind, it is no matter what it names.
+        Check(JoinSurveys.Request() with { Sketches = false }, survey: survey).Check.Stopped.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_picture_with_a_name_that_is_not_accepted_is_named_and_stops_the_join()
+    {
+        const string picture = "fundal $x.th2";
+        var survey = JoinSurveys.Survey();
+        survey = survey with
+        {
+            Tree = survey.Tree.With(new Dictionary<string, byte[]>
+            {
+                ["branch-1p.th2"] = Encoding.UTF8.GetBytes(JoinSurveys.NewDrawing + $"scrap b -sketch \"{picture}\" 0 0\nendscrap\n"),
+                [picture] = "encoding utf-8\n"u8.ToArray(),
+            }),
+        };
+
+        var result = Check(JoinSurveys.Request(), survey: survey);
+
+        result.Check.Findings.ShouldContain(f => f.Code == JoinCodes.PictureName && f.File == picture);
+        result.Files.ShouldBeEmpty();
+    }
+
     [Fact]
     public void A_drawing_the_survey_names_and_did_not_bring_is_a_note()
     {
@@ -548,6 +620,38 @@ public sealed class PipelineJoinCheckerTests : IDisposable
 
         result.Check.Stopped.ShouldBeFalse(string.Join(", ", result.Check.Findings));
         AddedTo(result, "caves/system.th").Select(l => l.Trim()).ShouldBe(["input branch.th", "equate 0@branch 4@north"], ignoreOrder: true);
+    }
+
+    [Fact]
+    public void What_there_is_no_memory_for_is_refused_before_it_is_read()
+    {
+        var input = new JoinCheckInput(3, JoinSurveys.Request(), JoinSurveys.Survey(), JoinSurveys.Tree(JoinSurveys.Project()), "thconfig", root, false);
+        string? With(JoinLimits limits)
+        {
+            try
+            {
+                return JoinChecker.Check(input, limits, CancellationToken.None).Check.Stopped ? "stopped" : null;
+            }
+            catch (JoinRefusal refusal)
+            {
+                return refusal.Code;
+            }
+        }
+
+        // The words of both sides are counted together, and no reading of either is begun.
+        var words = JoinWords.Count(input.Project, "thconfig", root, JoinLimits.Default, CancellationToken.None).AsRead;
+        var ours = JoinWords.Count(input.Survey.Tree, "branch.th", root, JoinLimits.Default, CancellationToken.None).AsRead;
+        words.ShouldBeGreaterThan(50);
+        ours.ShouldBeGreaterThan(20);
+        var needed = (long)(words + ours) * JoinWords.BytesPerWord;
+        With(JoinLimits.Default with { MemoryBytes = () => needed }).ShouldBeNull();
+        With(JoinLimits.Default with { MemoryBytes = () => needed - 1 }).ShouldBe(JoinCodes.NotEnoughMemory);
+
+        // Only what is still missing after tidying up is missing.
+        var asked = 0;
+        With(JoinLimits.Default with { MemoryBytes = () => asked++ == 0 ? 0 : needed }).ShouldBeNull();
+        With(JoinLimits.Default with { ReadWords = (long)(words + ours) }).ShouldBeNull();
+        With(JoinLimits.Default with { ReadWords = (long)(words + ours) - 1 }).ShouldBe(JoinCodes.TooLarge);
     }
 
     [Fact]

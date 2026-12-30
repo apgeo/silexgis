@@ -48,6 +48,9 @@ export function isKnownSystem(name: string | null | undefined): boolean {
 // oxlint-disable-next-line no-control-regex
 const NOT_ONE_LINE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
 
+// Therion asks the last character of a line that is ASCII and no blank whether the line goes on.
+const GOES_ON = /\\[^!-\u007f]*$/;
+
 const isNewName = (name: string): boolean =>
   name.length > 0 &&
   name.length <= MAX_NAME_LENGTH &&
@@ -91,7 +94,7 @@ export function formProblems(request: JoinRequest): Record<string, FormProblem> 
   });
   if (request.comment != null && (request.comment.length > MAX_COMMENT_LENGTH || NOT_ONE_LINE.test(request.comment))) {
     problems.comment = 'comment';
-  } else if (request.comment?.trimEnd().endsWith('\\')) {
+  } else if (request.comment && GOES_ON.test(request.comment)) {
     // The comment would take the line below it with it.
     problems.comment = 'commentEnd';
   }

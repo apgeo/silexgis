@@ -118,9 +118,12 @@ cave. If you lose one of these rights, the join closes as if it had never been.
 | The page says | What to do |
 |---|---|
 | SilexGIS stopped while it was reading this survey… | Often an ordinary restart. Press **Prepare again** |
-| SilexGIS stopped twice in a row while it was reading this survey, so it does not read it any more | **Remove** the join and have the survey looked at |
+| SilexGIS stopped twice in a row while it was reading this survey, so it does not read it any more | Change something in what you ask for and it is read once more, or **Remove** the join and have the survey looked at |
 | The repository's address or branch was changed since this was prepared | **Prepare again** |
 | The project or the survey has blocks inside blocks deeper than SilexGIS reads | Surveys nested more than 64 deep are not read |
+| Not enough free memory to read so much | Try again later, or tell whoever looks after the installation. A very large project needs about 1.4 GB of free memory |
+| A file is in an encoding that Therion does not read | Save the file as UTF-8 |
+| The survey or one of its drawings reads a file outside itself… or ends in a backslash | Put that line right and send the survey again. After a backslash at the end of a file, Therion would go on with the next file as if it were the same line |
 | The upload holds several Therion surveys | Send the one to be joined by itself |
 | Too many joins are open already | Remove one you no longer need. The installation sets how many one person, and one repository, may have |
 

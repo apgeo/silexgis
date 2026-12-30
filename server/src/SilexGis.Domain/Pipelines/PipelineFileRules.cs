@@ -587,7 +587,7 @@ public static class PipelineFileRules
                     problems.Add(new PipelineProblem(
                         PipelineFile.Schema,
                         FormattableString.Invariant(
-                            $"The distance scan '{PipelineFile.Quote(id)}' warns over must be from {PipelineScan.LeastWarnOverM} to {PipelineScan.MostWarnOverM} metres."),
+                            $"The distance scan '{PipelineFile.Quote(id)}' warns over must be from {PipelineScan.LeastWarnOverM} to {PipelineScan.MostWarnOverM} metres: only stations with scanned rock within {PipelineScan.MostWarnOverM} metres are measured."),
                         Pointer: JsonPointers.Append(at, "warn-over")));
                     continue;
                 }

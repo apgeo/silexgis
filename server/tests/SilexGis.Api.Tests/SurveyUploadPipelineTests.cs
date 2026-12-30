@@ -1322,6 +1322,28 @@ public sealed class SurveyUploadPipelineTests : IAsyncLifetime, IDisposable, ICl
         error.GetProperty("message").GetString()!.ShouldStartWith("pestera_inventata.th, line ");
         error.GetProperty("message").GetString()!.ShouldNotContain("/etc/hostname");
 
+        // Two files that are each harmless: the compiler reads on in the survey with the line the drawing breaks off in.
+        var split = System.Text.Encoding.UTF8.GetBytes(
+            System.Text.Encoding.UTF8.GetString(Fixture("pestera_inventata.th"))
+                .Replace("endsurvey", "  input rupt.th2\n  ut /etc/hostname\nendsurvey", StringComparison.Ordinal));
+        var broken = await SendAsync(client, $"Broken {suffix}", "pestera_inventata",
+            ("pestera_inventata.zip", InventedArchive()), ("pestera_inventata.th", split), ("rupt.th2", "encoding utf-8\ninp\\"u8.ToArray()));
+        await Should.ThrowAsync<InvalidOperationException>(RunPipelineAsync(host, broken));
+        var unfinished = (await client.GetFromJsonAsync<JsonElement>($"/api/v1/survey-uploads/{broken}")).GetProperty("error");
+        unfinished.GetProperty("code").GetString().ShouldBe(SurveyPipelineFailures.SourceInvalid);
+        unfinished.GetProperty("message").GetString()!.ShouldStartWith("rupt.th2, line 2: ");
+
+        // A file may be sent under any name; to be drawn as a picture it needs a plain one, and the person is told which.
+        const string named = "fundal $x.th2";
+        var drawing = System.Text.Encoding.UTF8.GetBytes($"encoding utf-8\nscrap s1 -sketch \"{named}\" 0 0\nendscrap\n");
+        var picture = await SendAsync(client, $"Picture {suffix}", "pestera_inventata",
+            ("pestera_inventata.zip", InventedArchive()), ("pestera_inventata.th", Fixture("pestera_inventata.th")),
+            ("schita.th2", drawing), (named, "encoding utf-8\n"u8.ToArray()));
+        await Should.ThrowAsync<InvalidOperationException>(RunPipelineAsync(host, picture));
+        var unnamed = (await client.GetFromJsonAsync<JsonElement>($"/api/v1/survey-uploads/{picture}")).GetProperty("error");
+        unnamed.GetProperty("code").GetString().ShouldBe(SurveyPipelineFailures.PictureName);
+        unnamed.GetProperty("message").GetString()!.ShouldStartWith($"schita.th2, line 2: the picture '{named}' has a sign");
+
         compiler.Calls.ShouldBe(0);
     }
 

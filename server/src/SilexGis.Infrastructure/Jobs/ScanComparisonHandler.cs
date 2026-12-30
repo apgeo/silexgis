@@ -47,7 +47,7 @@ public class ScanComparisonHandler(
 
     private static readonly SemaphoreSlim OneAtATime = new(1, 1);
 
-    public string Kind => ProcessingJobKinds.ScanComparison;
+    public virtual string Kind => ProcessingJobKinds.ScanComparison;
 
     // A second run does nothing twice: all it writes is one row, in one statement.
     public bool RetriesPassingFailures => true;
@@ -120,13 +120,13 @@ public class ScanComparisonHandler(
         }
         else
         {
-            await RefuseAsync(row.Id, ScanComparisonRefusals.NoSurvey, ct);
+            await RefuseAsync(row.Id, ScanComparisonRefusals.NoSurvey, null, ct);
             return;
         }
 
         if (frame is null)
         {
-            await RefuseAsync(row.Id, RefusalOf(obstacle), ct);
+            await RefuseAsync(row.Id, RefusalOf(obstacle), null, ct);
             return;
         }
 
@@ -136,9 +136,9 @@ public class ScanComparisonHandler(
             : await db.StoredFiles.AsNoTracking().Where(f => f.Id == outline.FileId).Select(f => f.StoragePath).FirstOrDefaultAsync(ct);
         if (outline is null || path is null || !File.Exists(fileStore.GetAbsolutePath(path)))
         {
-            // What keeps the survey of a build away is said first: having the scan prepared takes
-            // minutes and would not cure it.
-            await RefuseAsync(row.Id, await ReleaseRefusalAsync(row, ct) ?? ScanComparisonRefusals.OutlineMissing, ct);
+            // Before the survey is read: an unprepared scan is the usual state of one a repository has
+            // just named, and reading a whole model for each release would find nothing to do with it.
+            await RefuseAsync(row.Id, ScanComparisonRefusals.OutlineMissing, frame, ct);
             await DropAsync(outline, ct);
             return;
         }
@@ -165,7 +165,7 @@ public class ScanComparisonHandler(
 
         if (found.Figures is null)
         {
-            await RefuseAsync(row.Id, found.Refusal!, ct);
+            await RefuseAsync(row.Id, found.Refusal!, frame, ct);
             if (found.Refusal == ScanComparisonRefusals.OutlineInvalid)
             {
                 await DropAsync(outline, ct);
@@ -174,7 +174,7 @@ public class ScanComparisonHandler(
             return;
         }
 
-        var figures = JsonSerializer.Serialize(found.Figures, JsonSerializerOptions.Web);
+        var figures = JsonSerializer.Serialize(found.Figures with { PlacedOn = frame.Fitted.Count }, JsonSerializerOptions.Web);
         var stations = JsonSerializer.Serialize(found.Stations.Take(MaxStationsKept), JsonSerializerOptions.Web);
         var (placement, compared) = (ScanComparisons.PlacementHash(frame), surveyHash);
         var now = clock.GetUtcNow();
@@ -237,31 +237,12 @@ public class ScanComparisonHandler(
                     s.X + frame.TilesZero.X,
                     s.Y + frame.TilesZero.Y,
                     s.Z + frame.TilesZero.Z,
-                    frame.Fitted.TryGetValue(s.Name, out var residual) ? residual : null));
+                    frame.ResidualOf(s.Name, s.X, s.Y, s.Z)));
             }
         }
 
         var legs = read.Legs.Where(l => !l.Surface).Select(l => new ScanComparisonLeg(place[l.From], place[l.To])).ToList();
         return ScanComparison.Of(outline, stations, legs, ct);
-    }
-
-    /// <summary>Why the survey of a release cannot be compared with anything; null when it can, and for a line plot.</summary>
-    private async Task<string?> ReleaseRefusalAsync(ScanComparisonRow row, CancellationToken ct)
-    {
-        if (row is not { PipelineReleaseId: { } releaseId, TargetId: { } targetId })
-        {
-            return null;
-        }
-
-        await OneAtATime.WaitAsync(ct);
-        try
-        {
-            return (await releases.ReadAsync(releaseId, targetId, ct)).Refusal;
-        }
-        finally
-        {
-            OneAtATime.Release();
-        }
     }
 
     /// <summary>Forgets the outline this comparison could not use, so that asking again has another made.</summary>
@@ -285,8 +266,13 @@ public class ScanComparisonHandler(
     private IQueryable<ScanComparisonRow> Row(Guid id) => db.ScanComparisons.Where(c => c.Id == id);
 
     /// <summary>The two cannot be compared as they are now, so whatever was found before is of neither.</summary>
-    private async Task RefuseAsync(Guid id, string code, CancellationToken ct)
+    /// <param name="id">The comparison.</param>
+    /// <param name="code">Why.</param>
+    /// <param name="frame">Where the scan stood, so that the refusal is known to be old when it stands elsewhere; null when nowhere.</param>
+    /// <param name="ct">The caller's giving up.</param>
+    private async Task RefuseAsync(Guid id, string code, ScanSurveyFrame? frame, CancellationToken ct)
     {
+        var placement = frame is null ? null : ScanComparisons.PlacementHash(frame);
         var now = clock.GetUtcNow();
         await Row(id).ExecuteUpdateAsync(
             s => s.SetProperty(c => c.Status, ScanComparisonStatus.Refused)
@@ -294,7 +280,7 @@ public class ScanComparisonHandler(
                 .SetProperty(c => c.Figures, (string?)null)
                 .SetProperty(c => c.Stations, (string?)null)
                 .SetProperty(c => c.OutlineArtifactId, (Guid?)null)
-                .SetProperty(c => c.PlacementHash, (string?)null)
+                .SetProperty(c => c.PlacementHash, placement)
                 .SetProperty(c => c.LineHash, (string?)null)
                 .SetProperty(c => c.FinishedAt, now),
             ct);
@@ -306,4 +292,15 @@ public class ScanComparisonHandler(
             .Where(c => c.Status == ScanComparisonStatus.Pending || c.Status == ScanComparisonStatus.Running)
             .ExecuteUpdateAsync(
                 s => s.SetProperty(c => c.Status, ScanComparisonStatus.Failed).SetProperty(c => c.ErrorCode, FailedCode), ct);
+}
+
+/// <summary>
+/// The comparison of a new release's survey that nobody asked for: the same work under a kind that
+/// waits behind everybody's jobs.
+/// </summary>
+public sealed class ReleaseScanComparisonHandler(
+    SilexGisDbContext db, IFileStore fileStore, ReleaseSurveyReader releases, TimeProvider clock, ILogger<ScanComparisonHandler> logger)
+    : ScanComparisonHandler(db, fileStore, releases, clock, logger)
+{
+    public override string Kind => ProcessingJobKinds.ReleaseScanComparison;
 }

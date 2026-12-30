@@ -601,7 +601,7 @@ export const groups = {
     'PipelineReleaseTests', 'PipelineRetentionReleaseTests', 'PipelineLatestPerTargetTests', 'PipelineLatestRouteTests',
     'PipelineReleaseCompareTests', 'PipelineReleaseFiguresTests',
     // The scans a repository names, and how far the survey of a release is from them.
-    'PipelineScanTests', 'PipelineReleaseScanTests',
+    'PipelineScanTests', 'PipelineReleaseScanTests', 'PipelineScanMigrationTests',
     // The writers of a publication: the slot's model and document, a protected cave's document,
     // the survey version a publication makes, the cave record's figures, a model the reader could
     // not read, and the routes of slots and of what a slot's entity was published from.

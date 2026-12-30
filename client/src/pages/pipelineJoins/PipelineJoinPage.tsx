@@ -267,7 +267,7 @@ function JoinBody({ join }: { join: PipelineJoin }) {
         )}
         {draft.changedElsewhere && <Alert type="warning" showIcon title={t('pipelineJoin.changedElsewhere')} data-testid="join-changed-elsewhere" />}
 
-        {reading && !preparing && !givenUp && (
+        {reading && !preparing && (
           <>
             <Card
               size="small"

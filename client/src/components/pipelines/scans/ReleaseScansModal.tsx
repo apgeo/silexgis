@@ -5,14 +5,7 @@ import { useCompareReleaseScan, useReleaseScans, type PipelineReleaseScan } from
 import { formatFigure } from '../../../i18n/numberFormat.ts';
 import Button from '../../Button.tsx';
 import { scanComparisonProblemText, scanComparisonRequestErrorText } from '../../surveyUploads/scanComparisonProblems.ts';
-import { scanFigureTexts } from './scanWords.ts';
-
-const AGE_KEYS = {
-  scanReplaced: 'scene3d.pointCloud.comparison.age.scanReplaced',
-  scanMoved: 'scene3d.pointCloud.comparison.age.scanMoved',
-} as const;
-
-const OUTLINE_MISSING = 'scan_comparison.outline_missing';
+import { isPreparedSince, isUnprepared, SCAN_AGE_KEYS, scanFigureTexts } from './scanWords.ts';
 
 /**
  * How far the surveys of one release are from the scans its repository names, whether or not the
@@ -33,8 +26,8 @@ export default function ReleaseScansModal({ projectId, number, onClose }: { proj
       ) : (
         <Flex vertical gap={16}>
           <Typography.Text type="secondary">{t('pipelines.scans.intro')}</Typography.Text>
-          {lines.map((line) => (
-            <ReleaseScan key={`${line.targetId}/${line.name}/${line.fromFile}`} line={line} several={several} projectId={projectId} number={number} />
+          {lines.map((line, index) => (
+            <ReleaseScan key={`${line.targetId}/${line.name ?? index}/${line.fromFile}`} line={line} several={several} projectId={projectId} number={number} />
           ))}
         </Flex>
       )}
@@ -48,15 +41,19 @@ function ReleaseScan({ line, several, projectId, number }: { line: PipelineRelea
   const compare = useCompareReleaseScan(projectId, number);
   const { scan, figures } = line;
   const waiting = line.status === 'pending' || line.status === 'running';
-  const ended = line.status === 'refused' || line.status === 'failed';
-  const unprepared = line.status === 'refused' && line.errorCode === OUTLINE_MISSING;
+  const unmeasured = line.status == null || isPreparedSince(line);
+  const ended = !unmeasured && (line.status === 'refused' || line.status === 'failed');
+  const unprepared = isUnprepared(line);
+  const name = line.name ?? 'unnamed';
   return (
-    <Flex vertical gap={6} data-testid={`release-scan-${line.name}`} data-status={line.status ?? 'none'}>
+    <Flex vertical gap={6} data-testid={`release-scan-${name}`} data-status={line.status ?? 'none'}>
       <Flex gap={8} align="center" wrap>
-        <Typography.Text strong>{line.name}</Typography.Text>
+        <Typography.Text strong type={line.name == null ? 'secondary' : undefined}>
+          {line.name ?? t('pipelines.scans.unnamed')}
+        </Typography.Text>
         {several && <Tag>{line.targetId}</Tag>}
         {line.warned && (
-          <Tag color="warning" data-testid={`release-scan-warned-${line.name}`}>
+          <Tag color="warning" data-testid={`release-scan-warned-${name}`}>
             {t('pipelines.scans.over', { limit: formatFigure(line.warnOver, i18n.language, 2) })}
           </Tag>
         )}
@@ -78,14 +75,14 @@ function ReleaseScan({ line, several, projectId, number }: { line: PipelineRelea
               <Typography.Text type="secondary">{t('scene3d.pointCloud.comparison.preparing')}</Typography.Text>
             </Flex>
           )}
-          {line.status == null && <Typography.Text type="secondary">{t('pipelines.scans.notMeasured')}</Typography.Text>}
+          {unmeasured && <Typography.Text type="secondary">{t('pipelines.scans.notMeasured')}</Typography.Text>}
           {unprepared ? (
             <Alert
               type="info"
               showIcon
               title={t('pipelines.scans.notPrepared')}
               description={t(line.mayCompare ? 'pipelines.scans.prepareOnce' : 'pipelines.scans.askToPrepare')}
-              data-testid={`release-scan-unprepared-${line.name}`}
+              data-testid={`release-scan-unprepared-${name}`}
             />
           ) : (
             ended && (
@@ -94,13 +91,20 @@ function ReleaseScan({ line, several, projectId, number }: { line: PipelineRelea
                 showIcon
                 title={scanComparisonProblemText(line.errorCode ?? null, t)}
                 description={figures ? t('scene3d.pointCloud.comparison.failedKept') : undefined}
-                data-testid={`release-scan-problem-${line.name}`}
+                data-testid={`release-scan-problem-${name}`}
               />
             )
           )}
-          {figures && line.age !== 'current' && <Alert type="info" showIcon title={t(AGE_KEYS[line.age])} />}
+          {line.age !== 'current' && !unmeasured && (
+            <Alert
+              type="info"
+              showIcon
+              title={t(figures ? SCAN_AGE_KEYS[line.age] : 'pipelines.scans.refusedBefore')}
+              data-testid={`release-scan-outdated-${name}`}
+            />
+          )}
           {figures && (
-            <Flex vertical gap={2} data-testid={`release-scan-figures-${line.name}`}>
+            <Flex vertical gap={2} data-testid={`release-scan-figures-${name}`}>
               {scanFigureTexts(figures, t, i18n.language).map((text) => (
                 <Typography.Text key={text}>{text}</Typography.Text>
               ))}
@@ -117,9 +121,9 @@ function ReleaseScan({ line, several, projectId, number }: { line: PipelineRelea
                   { onError: (error) => void message.error(scanComparisonRequestErrorText(error, t)) },
                 )
               }
-              data-testid={`release-scan-compare-${line.name}`}
+              data-testid={`release-scan-compare-${name}`}
             >
-              {t(unprepared ? 'pipelines.scans.prepare' : line.status == null ? 'pipelines.scans.measure' : 'scene3d.pointCloud.comparison.again')}
+              {t(unprepared ? 'pipelines.scans.prepare' : unmeasured ? 'pipelines.scans.measure' : 'scene3d.pointCloud.comparison.again')}
             </Button>
           )}
         </>

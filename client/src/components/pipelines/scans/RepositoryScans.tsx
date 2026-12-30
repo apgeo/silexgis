@@ -30,8 +30,12 @@ export default function RepositoryScans({ projectId }: { projectId: string }) {
       <Typography.Text strong>{t('pipelines.scans.title')}</Typography.Text>
       <Typography.Text type="secondary">{t('pipelines.scans.intro')}</Typography.Text>
       {data.named.map((scan) => (
-        <Flex key={scan.id} gap={8} align="center" wrap data-testid={`pipeline-scan-${scan.name}`}>
-          <Typography.Text code>{scan.name}</Typography.Text>
+        <Flex key={scan.id} gap={8} align="center" wrap data-testid={`pipeline-scan-${scan.name ?? scan.id}`}>
+          {scan.name == null ? (
+            <Typography.Text type="secondary">{t('pipelines.scans.unnamed')}</Typography.Text>
+          ) : (
+            <Typography.Text code>{scan.name}</Typography.Text>
+          )}
           {several && <Tag>{scan.targetId}</Tag>}
           <Typography.Text type={scan.scan ? undefined : 'secondary'}>
             {scan.scan
@@ -151,8 +155,8 @@ function AddScanModal({ projectId, scans, onClose }: { projectId: string; scans:
               <Input />
             </Form.Item>
           )}
-          <Form.Item name="warnOver" label={t('pipelines.scans.warnOver')} extra={t('pipelines.scans.warnOverHint')}>
-            <InputNumber min={0.05} max={50} step={0.05} style={{ width: '100%' }} data-testid="pipeline-scan-warn-over" />
+          <Form.Item name="warnOver" label={t('pipelines.scans.warnOver')} extra={t('pipelines.scans.warnOverHint', { most: formatFigure(scans.mostWarnOver, i18n.language, 2) })}>
+            <InputNumber min={0.05} max={scans.mostWarnOver} step={0.05} style={{ width: '100%' }} data-testid="pipeline-scan-warn-over" />
           </Form.Item>
         </Form>
       )}

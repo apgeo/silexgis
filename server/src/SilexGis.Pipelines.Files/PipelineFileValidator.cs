@@ -429,7 +429,7 @@ public static class PipelineFileValidator
                 yield return $"{Capital(where)} must be from {Number(schema?["minLength"]) ?? "0"} to {Number(schema?["maxLength"]) ?? "any number of"} characters long.";
                 yield break;
             case "minimum" or "maximum":
-                yield return $"{Capital(where)} must be from {Number(schema?["minimum"]) ?? "any value"} to {Number(schema?["maximum"]) ?? "any value"}.";
+                yield return $"{Capital(where)} must be from {Bound(schema?["minimum"]) ?? "any value"} to {Bound(schema?["maximum"]) ?? "any value"}.";
                 yield break;
             case "minItems" or "maxItems":
                 yield return $"{Capital(where)} must have from {Number(schema?["minItems"]) ?? "0"} to {Number(schema?["maxItems"]) ?? "any number of"} items.";
@@ -803,6 +803,10 @@ public static class PipelineFileValidator
 
     private static string? Number(JsonNode? node) =>
         PipelineFile.WholeNumber(node) is { } number ? number.ToString(CultureInfo.InvariantCulture) : null;
+
+    /// <summary>A bound of a value, which may be a fraction where a length or a count never is.</summary>
+    private static string? Bound(JsonNode? node) =>
+        node is JsonValue value && value.TryGetValue<double>(out var number) ? number.ToString(CultureInfo.InvariantCulture) : null;
 
     private static string Last(string pointer) => JsonPointers.Last(pointer);
 

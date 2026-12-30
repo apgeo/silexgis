@@ -96,18 +96,82 @@ public static class ScanComparisons
     /// <summary>What identifies the survey a release holds of one target: a release is written once and never changes.</summary>
     public static string ReleaseHash(Guid releaseId, string targetId) => Hash([releaseId, targetId]);
 
+    /// <summary>The job's kinds: a comparison somebody asked for, and a new release's that nobody did.</summary>
+    private static readonly string[] Kinds = [ProcessingJobKinds.ScanComparison, ProcessingJobKinds.ReleaseScanComparison];
+
     /// <summary>The jobs of comparisons that wait in the queue or are running, by comparison.</summary>
     public static async Task<ILookup<Guid, ProcessingJobStatus>> JobsAsync(SilexGisDbContext db, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(db);
         var jobs = await db.ProcessingJobs.AsNoTracking()
-            .Where(j => j.Kind == ProcessingJobKinds.ScanComparison
+            .Where(j => Kinds.Contains(j.Kind)
                 && (j.Status == ProcessingJobStatus.Queued || j.Status == ProcessingJobStatus.Running))
             .ToListAsync(ct);
         return jobs
             .Select(j => (AbandonedJob.PayloadOf<ScanComparisonPayload>(j)?.ComparisonId, j.Status))
             .Where(j => j.ComparisonId is not null)
             .ToLookup(j => j.ComparisonId!.Value, j => j.Status);
+    }
+
+    /// <summary>
+    /// The jobs that wait behind everybody's for the comparisons of new releases, by comparison.
+    /// </summary>
+    private static async Task<ILookup<Guid, long>> BehindAsync(SilexGisDbContext db, CancellationToken ct)
+    {
+        var jobs = await db.ProcessingJobs.AsNoTracking()
+            .Where(j => j.Kind == ProcessingJobKinds.ReleaseScanComparison && j.Status == ProcessingJobStatus.Queued)
+            .ToListAsync(ct);
+        return jobs
+            .Select(j => (AbandonedJob.PayloadOf<ScanComparisonPayload>(j)?.ComparisonId, j.Id))
+            .Where(j => j.ComparisonId is not null)
+            .ToLookup(j => j.ComparisonId!.Value, j => j.Id);
+    }
+
+    /// <summary>
+    /// Has a comparison that waits behind everybody's jobs wait among them, now that somebody asked for
+    /// it. One that is running by now is left alone.
+    /// </summary>
+    public static async Task BringForwardAsync(SilexGisDbContext db, Guid comparisonId, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        var jobs = (await BehindAsync(db, ct))[comparisonId].ToList();
+        if (jobs.Count > 0)
+        {
+            await db.ProcessingJobs
+                .Where(j => jobs.Contains(j.Id) && j.Status == ProcessingJobStatus.Queued)
+                .ExecuteUpdateAsync(s => s.SetProperty(j => j.Kind, ProcessingJobKinds.ScanComparison), ct);
+        }
+    }
+
+    /// <summary>
+    /// Drops the comparisons of the link's releases before <paramref name="release"/> that nobody asked
+    /// for and that still wait, for <paramref name="targets"/>: the newer one is measured
+    /// instead, and whoever wants an older one's figures asks for them.
+    /// </summary>
+    public static async Task DropWaitingBeforeAsync(
+        SilexGisDbContext db, PipelineRelease release, IReadOnlyCollection<string> targets, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(release);
+        var behind = await BehindAsync(db, ct);
+        var ids = behind.Select(j => j.Key).ToList();
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        // The rows first, as whoever asks for one takes them: one asked for meanwhile stays, and its job.
+        var older = db.ScanComparisons.Where(c => ids.Contains(c.Id)
+            && targets.Contains(c.TargetId!)
+            && db.PipelineReleases.Any(r => r.Id == c.PipelineReleaseId
+                && r.PipelineProjectId == release.PipelineProjectId && r.Number < release.Number));
+        var dropping = await older.Select(c => c.Id).ToListAsync(ct);
+        await db.ScanComparisons
+            .Where(c => dropping.Contains(c.Id) && c.RequestedBy == null && c.Status == ScanComparisonStatus.Pending)
+            .ExecuteDeleteAsync(ct);
+        var kept = await db.ScanComparisons.Where(c => dropping.Contains(c.Id)).Select(c => c.Id).ToListAsync(ct);
+        var jobs = dropping.Except(kept).SelectMany(id => behind[id]).ToList();
+        await db.ProcessingJobs.Where(j => jobs.Contains(j.Id) && j.Status == ProcessingJobStatus.Queued).ExecuteDeleteAsync(ct);
     }
 
     /// <summary>
@@ -123,6 +187,7 @@ public static class ScanComparisons
             .Select(c => new
             {
                 c.Id,
+                Asked = c.PipelineReleaseId == null || c.RequestedBy != null,
                 Upload = db.SurveyUploads.FirstOrDefault(u =>
                     db.SurveyModels.Any(m => m.Id == c.ScanModelId && m.SurveyUploadId == u.Id)),
             })
@@ -136,7 +201,7 @@ public static class ScanComparisons
         var jobs = await JobsAsync(db, ct);
         foreach (var row in waiting.Where(r => !jobs.Contains(r.Id) && !(r.Upload is { } upload && IsBeingPrepared(upload))))
         {
-            Queue(db, row.Id);
+            Queue(db, row.Id, row.Asked);
         }
     }
 
@@ -162,14 +227,17 @@ public static class ScanComparisons
     }
 
     /// <summary>The job of one comparison, added to the caller's save.</summary>
-    public static void Queue(SilexGisDbContext db, Guid comparisonId)
+    /// <param name="db">The database.</param>
+    /// <param name="comparisonId">The comparison.</param>
+    /// <param name="asked">Whether somebody asked for it; one nobody did waits behind everybody's jobs.</param>
+    public static void Queue(SilexGisDbContext db, Guid comparisonId, bool asked)
     {
         ArgumentNullException.ThrowIfNull(db);
         db.ProcessingJobs.Add(new ProcessingJob
         {
             // No requester is named: the generic notice of a finished job would have nothing to say
             // about a comparison, and whoever asked is looking at the scan.
-            Kind = ProcessingJobKinds.ScanComparison,
+            Kind = asked ? ProcessingJobKinds.ScanComparison : ProcessingJobKinds.ReleaseScanComparison,
             Payload = JsonSerializer.Serialize(new ScanComparisonPayload(comparisonId), JsonSerializerOptions.Web),
         });
     }
@@ -185,7 +253,7 @@ public static class ScanComparisons
         var waiting = await db.ScanComparisons.AsNoTracking()
             .Where(c => c.Status == ScanComparisonStatus.Pending
                 && db.SurveyModels.Any(m => m.Id == c.ScanModelId && m.SurveyUploadId == uploadId))
-            .Select(c => c.Id)
+            .Select(c => new { c.Id, Asked = c.PipelineReleaseId == null || c.RequestedBy != null })
             .ToListAsync(ct);
         if (waiting.Count == 0)
         {
@@ -193,9 +261,9 @@ public static class ScanComparisons
         }
 
         var jobs = await JobsAsync(db, ct);
-        foreach (var id in waiting.Where(id => !jobs[id].Contains(ProcessingJobStatus.Queued)))
+        foreach (var row in waiting.Where(r => !jobs[r.Id].Contains(ProcessingJobStatus.Queued)))
         {
-            Queue(db, id);
+            Queue(db, row.Id, row.Asked);
         }
     }
 

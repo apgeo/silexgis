@@ -91,6 +91,21 @@ function tick(testId: string) {
   fireEvent.click(element.tagName === 'INPUT' ? element : within(element).getByRole('checkbox'));
 }
 
+/** Figures within what was asked for, of most of the survey. */
+const near: NonNullable<PipelineReleaseScan['figures']> = {
+  cellM: 0.1, stations: 40, covered: 31, nineOfTenM: 0.3, worstM: 0.4, worstStation: 'made.up.7', legs: 39, legsThrough: 0,
+  placedOnStations: 0, fittedStations: 0, heightShiftM: null,
+};
+
+const scanLine = (name: string): PipelineReleaseScan => ({
+  name, targetId: 'main', fromFile: true, warnOver: 0.5, warned: false, status: 'done', errorCode: null, figures: near, age: 'current',
+  mayCompare: false, finishedAt: null,
+  scan: {
+    caveFeatureId: 'c1', caveName: 'Invented cave', caveSurveyId: 's1', scanModelId: 'm1', title: 'Invented scan', scannedAt: null,
+    addedAt: '2026-06-01T00:00:00Z',
+  },
+});
+
 beforeEach(async () => {
   await i18n.changeLanguage('en');
   preview = { data: answer(), isPending: false, isError: false };
@@ -104,13 +119,44 @@ afterEach(cleanup);
 describe('the publish dialog', () => {
   it('says how far the survey is from a scan that warned, and lets the release be published all the same', () => {
     const line = (name: string, over: Partial<PipelineReleaseScan>) =>
-      ({ name, targetId: 'main', fromFile: true, warned: false, warnOver: 0.5, figures: { nineOfTenM: 0.82 }, ...over }) as PipelineReleaseScan;
-    scans = [line('old', { warned: true }), line('low', {}), line('other', { warned: true, targetId: 'second' })];
+      ({ ...scanLine(name), figures: { ...near, nineOfTenM: 0.82 }, ...over });
+    scans = [
+      line('old', { warned: true }),
+      line('old', { warned: true, fromFile: false }),
+      line('low', { figures: near }),
+      line('other', { warned: true, targetId: 'second' }),
+      line('free', { warnOver: null, status: 'refused', errorCode: 'scan_comparison.far_apart', figures: null }),
+    ];
     show();
-    expect(screen.getByTestId('publish-note-scan-old').textContent).toBe(
-      'Nine of ten stations are within 0.82 m of the scan “old”, and a warning was asked for over 0.5 m. You can publish all the same.',
+    expect(screen.getByTestId('publish-note-scan-file-main-old').textContent).toBe(
+      'Nine of ten stations are within 0.82 m of the scan “old” (31 of 40 stations have scanned rock near them), and a warning was asked for over 0.5 m. You can publish all the same.',
     );
-    expect(screen.queryByTestId('publish-note-scan-low')).toBeNull();
+    // The file's scan and one a person named may be called the same: a note each.
+    expect(screen.getByTestId('publish-note-scan-added-main-old')).toBeTruthy();
+    // Every target is published, so the second one's is said too; one within the limit and one without a limit are not.
+    expect(screen.getByTestId('publish-note-scan-file-second-other')).toBeTruthy();
+    expect(screen.getAllByTestId(/^publish-note-scan-/)).toHaveLength(3);
+    expect(confirm().disabled).toBe(false);
+  });
+
+  it.each<[string, Partial<PipelineReleaseScan>, string]>([
+    ['elsewhere', { status: 'refused', errorCode: 'scan_comparison.far_apart', figures: null }, 'They do not lie in the same place.'],
+    ['at another height', { status: 'refused', errorCode: 'scan_comparison.heights_apart', figures: null }, 'more than 50 m apart in height'],
+    ['shifted in height', { figures: { ...near, heightShiftM: 12 } }, 'Most stations lie about 12 m lower than the scan.'],
+    ['hardly covered', { figures: { ...near, covered: 3, nineOfTenM: null } }, 'Too few stations have scanned rock near them to say it of the survey (3 of 40 stations have scanned rock near them).'],
+    ['of a scan moved since', { age: 'scanMoved' }, 'Made before the scan was moved.'],
+    ['refused before the scan was placed', { status: 'refused', errorCode: 'scan_comparison.not_placed', figures: null, age: 'scanMoved' }, 'may no longer hold'],
+    ['not prepared', { status: 'refused', errorCode: 'scan_comparison.outline_missing', figures: null }, 'The scan is not prepared for comparing.'],
+    ['broken off', { status: 'failed', errorCode: 'scan_comparison.failed', figures: null }, 'The comparison could not be made.'],
+    ['waiting', { status: 'pending', figures: null }, 'It is being measured now.'],
+    ['never measured', { status: null, figures: null }, 'Not measured yet.'],
+    ['of no scan here', { scan: null, status: null, figures: null }, 'No such scan was found'],
+  ])('says that it is not known how far a survey is when a distance was asked for: %s', (_, over, reason) => {
+    scans = [{ ...scanLine('old'), ...over }];
+    show();
+    const note = screen.getByTestId('publish-note-scan-file-main-old').textContent;
+    expect(note).toContain("It is not known whether this release's survey is within 0.5 m of the scan “old”. You can publish all the same.");
+    expect(note).toContain(reason);
     expect(confirm().disabled).toBe(false);
   });
 

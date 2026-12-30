@@ -70,7 +70,7 @@ public sealed class PipelineJoinPrepareHandler(
         var work = folders.NewWork(join.Id);
         try
         {
-            var limits = JoinLimits.Default;
+            var limits = options.Value.Limits;
             var survey = await files.UploadAsync(upload.Id, limits, ct);
             var tar = Path.Combine(work, PipelineJoinFolders.BaseFile);
             var commit = await files.FetchAsync(project, work, tar, ct);
@@ -108,11 +108,13 @@ public sealed class PipelineJoinPrepareHandler(
             // Its encoding cannot be written; the check says so if the file has to be changed.
         }
 
+        JoinWords.Check([(tree, target.Thconfig), (survey.Tree, survey.Entry)], root, limits, ct);
         var added = JoinSide.Read(survey.Tree, survey.Entry, root, limits, ct);
-        if (JoinCopy.OutsideReference(
-                survey.Entry, added.Scan.Sources[survey.Entry].Text.Text, survey.Tree.Paths, JoinCopy.MissingSketches(added.Scan)) is not null)
+        if (JoinCopy.OutsideReference(added.Scan, added.Scan.Sources[survey.Entry].Text.Text, drawings: false, JoinCopy.MissingSketches(added.Scan))
+            is { Code: JoinCodes.OutsideReference } outside)
         {
-            throw new JoinRefusal(JoinCodes.OutsideReference, survey.Entry);
+            // A picture's name is left to the check, whose findings say which it is.
+            throw new JoinRefusal(outside.Code, outside.File);
         }
 
         if (added.Stations.Count == 0)

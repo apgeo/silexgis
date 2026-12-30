@@ -36,6 +36,12 @@ public static class JoinCodes
     /// <summary>A file's path or a station's full name is longer than is kept; it fails a reading, and stops a check it comes of.</summary>
     public const string NameTooLong = "join.name_too_long";
     public const string EntryMissing = "join.entry_missing";
+
+    /// <summary>A file is in an encoding the compiler does not read.</summary>
+    public const string EncodingUnknown = "join.encoding_unknown";
+
+    /// <summary>The application has not the memory for reading so much now.</summary>
+    public const string NotEnoughMemory = "join.not_enough_memory";
     public const string DefinitionUnreadable = "join.definition_unreadable";
     public const string TimedOut = "join.timed_out";
 
@@ -71,6 +77,7 @@ public static class JoinCodes
     public const string MapCircle = "join.map_circle";
     public const string Encoding = "join.encoding";
     public const string OutsideReference = "join.outside_reference";
+    public const string PictureName = "join.picture_name";
     public const string ChangesTooLarge = "join.changes_too_large";
     public const string RequestIncomplete = "join.request_incomplete";
 
@@ -91,7 +98,8 @@ public static class JoinCodes
     public static IReadOnlyList<string> Failures { get; } =
     [
         NoTherionSource, SeveralSources, SourceMissing, NoLongerAllowed, TooLarge, TooDeep, TooManyReads, TooManyStations,
-        LineTooLong, NoStations, NameTooLong, EntryMissing, DefinitionUnreadable, Circle, OutsideReference, TimedOut, Busy, Interrupted, InterruptedTwice, Unexpected,
+        LineTooLong, NoStations, NameTooLong, EntryMissing, EncodingUnknown, NotEnoughMemory, DefinitionUnreadable, Circle, OutsideReference, TimedOut, Busy,
+        Interrupted, InterruptedTwice, Unexpected,
     ];
 
     /// <summary>Every finding a check can make, with how much it stands in the way.</summary>
@@ -117,6 +125,7 @@ public static class JoinCodes
         [MapCircle] = JoinFindingLevel.Stops,
         [Encoding] = JoinFindingLevel.Stops,
         [OutsideReference] = JoinFindingLevel.Stops,
+        [PictureName] = JoinFindingLevel.Stops,
         [ChangesTooLarge] = JoinFindingLevel.Stops,
         [NameTooLong] = JoinFindingLevel.Stops,
         [RequestIncomplete] = JoinFindingLevel.Stops,

@@ -610,6 +610,9 @@ public sealed class TestDataGeneratorTests : IAsyncLifetime, IDisposable, IClass
         before.Count.ShouldBe(6);
         await RemoveAsync(first);
 
+        // A sign-in is good for fifteen minutes, and on a busy machine the three runs of this test take longer.
+        admin.Dispose();
+        admin = await AuthHelper.BearerClientAsync(factory, $"td-admin-{suffix}@t.local");
         var second = await StartAsync(Profile(seed: 303, count: 6));
         await RunJobAsync(ProcessingJobKinds.TestDataGenerate, second);
         (await GeneratedCavesAsync(second)).ShouldBe(before);

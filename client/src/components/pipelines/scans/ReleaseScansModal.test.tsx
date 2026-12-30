@@ -26,6 +26,7 @@ const figures: NonNullable<PipelineReleaseScan['figures']> = {
   worstStation: 'made.up.7',
   legs: 39,
   legsThrough: 2,
+  placedOnStations: 5,
   fittedStations: 3,
   heightShiftM: null,
 };
@@ -78,7 +79,7 @@ describe("a release's scans", () => {
     expect(said).toContain('Stations with scanned rock near them: 31 of 40.');
     expect(said).toContain('Nine of ten are within 0.82 m of scanned rock; the worst is 1.40 m, at made.up.7.');
     expect(said).toContain('Legs that pass through scanned rock: 2 of 39');
-    expect(said).toContain('Stations left out, because the scan was placed on them: 3.');
+    expect(said).toContain('Stations the scan was placed on: 5. Found in this survey by name and place, and left out of the figures: 3.');
     expect(screen.getByTestId('release-scan-warned-old').textContent).toBe('Over 0.5 m');
     expect(screen.queryByTestId('release-scan-compare-old')).toBeNull();
   });
@@ -107,6 +108,20 @@ describe("a release's scans", () => {
     expect(screen.getByRole('status')).toBeTruthy();
   });
 
+  it('says of a refusal that it may no longer hold once the scan was changed, and of a scan prepared since only that nobody measured', () => {
+    lines = [
+      line({ status: 'refused', errorCode: 'scan_comparison.not_placed', figures: null, warned: false, age: 'scanMoved' }),
+      line({ name: 'low', status: 'refused', errorCode: 'scan_comparison.outline_missing', figures: null, warned: false, age: 'scanReplaced' }),
+    ];
+    show();
+    expect(screen.getByTestId('release-scan-problem-old').textContent).toContain('The scan is not placed');
+    expect(screen.getByTestId('release-scan-outdated-old').textContent).toContain('may no longer hold');
+    expect(screen.getByTestId('release-scan-low').textContent).toContain('Not measured yet.');
+    expect(screen.queryByTestId('release-scan-problem-low')).toBeNull();
+    expect(screen.queryByTestId('release-scan-unprepared-low')).toBeNull();
+    expect(screen.getByTestId('release-scan-compare-low').textContent).toBe('Measure');
+  });
+
   it('says why a survey could not be measured', () => {
     lines = [line({ status: 'refused', errorCode: 'scan_comparison.survey_not_placed', figures: null, warned: false })];
     show();
@@ -117,5 +132,11 @@ describe("a release's scans", () => {
     lines = [line({ scan: null, status: null, figures: null, warned: false, mayCompare: false })];
     show();
     expect(screen.getByTestId('release-scan-old').textContent).toBe("oldNo such scan was found among this repository's caves.");
+    cleanup();
+
+    // Its name is not told to every reader either.
+    lines = [{ ...lines[0]!, name: null, fromFile: false }];
+    show();
+    expect(screen.getByTestId('release-scan-unnamed').textContent).toBe("A scanNo such scan was found among this repository's caves.");
   });
 });

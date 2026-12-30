@@ -125,7 +125,14 @@ public sealed class PipelineJoins(
             return JoinChange.NotReady;
         }
 
-        join.Request = request.ToJson();
+        var asked = request.ToJson();
+        if (asked != JoinRequest.Parse(join.Request)?.ToJson())
+        {
+            // What ended the readings before may have been what was asked for: this one gets its own two tries.
+            join.Interruptions = 0;
+        }
+
+        join.Request = asked;
         join.RequestVersion = request.Version;
         join.Revision++;
         join.State = PipelineJoinState.Checking;

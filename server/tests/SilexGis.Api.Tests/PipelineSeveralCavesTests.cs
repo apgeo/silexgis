@@ -139,11 +139,17 @@ public sealed class PipelineSeveralCavesTests(PostgresFixture postgres) : IAsync
                 PipelineProjectId = linkId, TargetId = Second, Kind = PipelineStationKind.Entrance, StationName = "ent.1", Present = true,
             };
             db.PipelineStationBindings.Add(station);
+
+            // Scans of the cave everybody here places: one named for a target of the build, one that can be.
+            var scan = await ScanRows.AddAsync(db, caveA, world["owner"].Id);
+            var other = await ScanRows.AddAsync(db, caveA, world["owner"].Id);
+            var named = new PipelineProjectScan { PipelineProjectId = linkId, Name = "named", CaveSurveyId = scan.SurveyId, TargetId = "main" };
+            db.PipelineProjectScans.Add(named);
             await db.SaveChangesAsync();
-            return (Evidence: found, StationId: station.Id);
+            return (Evidence: found, StationId: station.Id, Scans: new NamedScans(named.Id, scan.ModelId, other.SurveyId));
         });
 
-        var routes = RouteTable(linkId, caveB, built, placesBoth.Id, evidence.Evidence, evidence.StationId);
+        var routes = RouteTable(linkId, caveB, built, placesBoth.Id, evidence.Evidence, evidence.StationId, evidence.Scans);
         AssertTheTableCoversTheSlice(routes);
 
         var refused = new List<string>();
@@ -880,6 +886,9 @@ public sealed class PipelineSeveralCavesTests(PostgresFixture postgres) : IAsync
 
     // ---- the route table ----
 
+    /// <summary>The scans of the fixture: the row that names one, that one's version, and another nobody has named.</summary>
+    private sealed record NamedScans(Guid RowId, Guid ModelId, Guid FreeSurveyId);
+
     /// <summary>One request of the slice: its route as the application maps it, and the request made of it.</summary>
     private sealed record Route(string Method, string Pattern, string Url, object? Body = null);
 
@@ -888,7 +897,7 @@ public sealed class PipelineSeveralCavesTests(PostgresFixture postgres) : IAsync
     /// two caves and what it made. The order puts the routes that change something last.
     /// </summary>
     private static List<Route> RouteTable(
-        Guid linkId, Guid caveB, Built built, Guid someoneElse, DataOutTestData.Evidence evidence, Guid stationId)
+        Guid linkId, Guid caveB, Built built, Guid someoneElse, DataOutTestData.Evidence evidence, Guid stationId, NamedScans scans)
     {
         var p = $"/api/v1/pipeline-projects/{linkId}";
         var r = $"/api/v1/pipeline-runs/{built.Run.Id}";
@@ -945,9 +954,9 @@ public sealed class PipelineSeveralCavesTests(PostgresFixture postgres) : IAsync
             new("PUT", P + "/draft-settings", p + "/draft-settings", new { protectBranch = false }),
             new("PUT", P + "/commands", p + "/commands", new { allowed = false }),
             new("POST", PP + "/stages/{stage}/moves", p + "/stages/review/moves", new { release = 1 }),
-            new("POST", PP + "/scans", p + "/scans", new { name = "old", caveSurveyId = Guid.NewGuid(), targetId = "main" }),
-            new("DELETE", PP + "/scans/{id:guid}", $"{p}/scans/{Guid.NewGuid()}"),
-            new("POST", PP + "/releases/{number:int}/scans/{scanModelId:guid}/comparison", $"{p}/releases/1/scans/{Guid.NewGuid()}/comparison?target=main"),
+            new("POST", PP + "/scans", p + "/scans", new { name = "old", caveSurveyId = scans.FreeSurveyId, targetId = "main" }),
+            new("POST", PP + "/releases/{number:int}/scans/{scanModelId:guid}/comparison", $"{p}/releases/1/scans/{scans.ModelId}/comparison?target=main"),
+            new("DELETE", PP + "/scans/{id:guid}", $"{p}/scans/{scans.RowId}"),
             new("PUT", P + "/targets/{targetId}/cave", p + "/targets/main/cave", new { caveId = caveB }),
             new("DELETE", P + "/targets/{targetId}/cave", p + "/targets/" + Second + "/cave"),
             // The outside addresses the link may name, and allowing or withdrawing one.

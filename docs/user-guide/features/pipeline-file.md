@@ -78,6 +78,7 @@ its line and column: a misspelt key is never silently ignored.
 | `stages` | no | a list of up to 8 stages (see [Stages](#stages)) | Named places a person can move a release to between its build and what the cave shows. Given here, it replaces the template's. |
 | `after-build` | no | a list of up to 8 steps (see [After a build, after a publication](#after-a-build-after-a-publication)) | Outside addresses told after every build of the repository's own branch, succeeded, failed or stopped. Given here, it replaces the template's. |
 | `after-publish` | no | the same | Outside addresses told after every publication of a release. Given here, it replaces the template's. |
+| `scans` | no | a list of up to 8 scans (see [Compare each release with a laser scan](#compare-each-release-with-a-laser-scan)) | Laser scans of the cave each release is measured against. Given here, it replaces the template's. |
 
 ### A target
 
@@ -384,6 +385,40 @@ until somebody who may change the repository allows it, once for each of the two
 anything again or makes a new release. All of it is in
 [Telling other systems](repository-data-and-sharing.md#telling-other-systems).
 
+### Compare each release with a laser scan
+
+If the cave has a laser scan, each release can say how far its survey is from the scanned rock.
+
+1. On the cave's page, open the scan's card and choose **Copy the scan's id**.
+2. Add the scan to the pipeline file, or choose **Scans → Add a scan** on the repository's card:
+   ```yaml
+   scans:
+     - id: main-passage
+       scan: 00000000-0000-0000-0000-000000000000
+       target: cave
+       warn-over: 1.5
+   ```
+   `warn-over` is in metres, from 0.05 to 5, and may be left out. With it, a warning is shown when one station in ten or more is
+   further than this from scanned rock. More than 5 is refused: rock further than 5 m from a station does not count, so no figure
+   is ever over it. Where there is no figure — the scan and the survey lie apart, too few stations have rock near them, or nobody
+   measured yet — **Publish** says so.
+3. Build. Open **Releases → Scans** on the new release. The first time, choose **Prepare the scan** and wait some minutes; the
+   releases after it are measured by themselves.
+
+The figures are of the stations that have scanned rock within 5 m of them, and every page says how many of how many those are.
+Stations the scan was placed on are left out, since they are close to it by themselves; a station counts as one of them when it has
+the same name and lies within a metre of where it was then. The page says how many the scan was placed on and how many of them were
+found here: fewer found means that the others have another name in this survey, or are elsewhere, and are counted. A scan is not the
+truth either: a difference can come from the survey, from the scan or from how it was placed. It never stops a build or a
+publication.
+
+New releases are measured after everything somebody waits for, and when a newer release comes first, the older one is left
+unmeasured. Open **Scans** on that release and choose **Measure** to have it done now. **Compare** puts the figures of two releases
+side by side only when both are of the scan as it is now; otherwise measure the one it names again.
+
+*No such scan was found among this repository's caves* means that the id is wrong, that the scan is of a cave this repository does
+not feed, or that you may not see it. Naming a scan in the file gives nobody a right to see it.
+
 ### Names
 
 The `id` of a target, an output, a step or a stage starts with a lower-case letter and holds lower-case letters, digits and single
@@ -429,7 +464,7 @@ What is refused, and why:
 | The pipeline file does not match the pipeline file's format. | A wrong type, an unknown or missing key, a value out of range, a name that is not a [name](#names). The problem says which. |
 | The pipeline file is of a version this server does not read. | Only version 1 is read. |
 | The pipeline file describes a kind of project this server does not build. | Only `therion-project`. |
-| The pipeline file uses something that is not in this version of SilexGIS. | A key planned for later — `scans` at the top; `publish`, `from-thconfig`, `needs` on a target; `needs` on an output; `visibility` in `publish`; `encoding` in an `export` — and, with sentences of their own: the check `quality.survey-report`; a step other than `webhook` after a build or a publication (*"Watchers are always told; remove this step."* for `notify.watchers`); `bind` with `on` or `propose` (*"Binding without review is not in this version of SilexGIS."*); `bind` with `surveys` (*"Binding surveys is not in this version of SilexGIS."*). |
+| The pipeline file uses something that is not in this version of SilexGIS. | A key planned for later — `publish`, `from-thconfig`, `needs` on a target; `needs` on an output; `visibility` in `publish`; `encoding` in an `export` — and, with sentences of their own: the check `quality.survey-report`; a step other than `webhook` after a build or a publication (*"Watchers are always told; remove this step."* for `notify.watchers`); `bind` with `on` or `propose` (*"Binding without review is not in this version of SilexGIS."*); `bind` with `surveys` (*"Binding surveys is not in this version of SilexGIS."*). |
 | The pipeline file publishes an output as something it cannot be. | `survey-model` on anything but a model, `vector-layer` on anything but a KML or a shapefile, `data` on anything but an SQL export; `current`, `overlay` or `bind` with another `to`. |
 | The pipeline file takes a file its configuration's own exports write, but does not keep those exports (ownExports: true). | A `from-thconfig` output in a target without `ownExports: true`. |
 | The pipeline file asks two outputs of one target to be read as its survey's data. | Only one output of a target can be read as data. |

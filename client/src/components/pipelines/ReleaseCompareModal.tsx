@@ -45,7 +45,7 @@ export default function ReleaseCompareModal({ projectId, release, releases, onCl
   // Two answers and not one of the server's: each release's figures are given where it is opened.
   const { data: ours } = useReleaseScans(projectId, release.number);
   const { data: theirs } = useReleaseScans(projectId, other);
-  const scans = comparedScans(ours ?? [], theirs ?? []);
+  const scans = comparedScans(ours ?? [], theirs ?? [], t, i18n.language);
 
   const save = async (number: number, row: OutputRow) => {
     try {
@@ -154,9 +154,21 @@ export default function ReleaseCompareModal({ projectId, release, releases, onCl
               />
             )}
             {scans.map((scan) => (
-              <Typography.Text key={`${scan.targetId}/${scan.name}`} data-testid={`compare-scan-${scan.name}`}>
+              <Typography.Text key={scan.key} data-testid={`compare-scan-${scan.name}`}>
                 {t('pipelines.scans.compared')} ({scan.name}
-                {scans.length > 1 && `, ${scan.targetId}`}): {recordValue(scan.here, t, i18n.language)} · {recordValue(scan.there, t, i18n.language)}
+                {scans.length > 1 && `, ${scan.targetId}`}):{' '}
+                {scan.distances
+                  ? [scan.distances.here, scan.distances.there]
+                      .map((side) => `${recordValue(side.nineOfTenM, t, i18n.language)} (${side.of})`)
+                      .join(' · ')
+                  : t('pipelines.scans.comparedOutdated', {
+                      releases: [
+                        ...(scan.hereOutdated ? [release.number] : []),
+                        ...(scan.thereOutdated && other != null ? [other] : []),
+                      ]
+                        .map((number) => t('pipelines.releases.ofRun', { number }))
+                        .join(', '),
+                    })}
               </Typography.Text>
             ))}
           </>

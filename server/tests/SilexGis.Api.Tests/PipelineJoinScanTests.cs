@@ -289,6 +289,58 @@ public sealed class PipelineJoinScanTests : IDisposable
     }
 
     [Fact]
+    public void Words_are_counted_as_often_as_their_file_is_read_and_without_reading_it()
+    {
+        double Count(Dictionary<string, string> files) => JoinWords.Count(JoinSurveys.Tree(files), "main.th", root, JoinLimits.Default, CancellationToken.None).AsRead;
+
+        // Two words and an end of line; "a.th" holds four with its end, twice.
+        Count(new Dictionary<string, string> { ["main.th"] = "input a.th\ninput a\ninput a.th2\ninput b.th\n", ["a.th"] = "1 2 3\n", ["a.th2"] = "1 2 3 4\n" }).ShouldBe(12 + 8);
+        Count(new Dictionary<string, string> { ["main.th"] = "input a.th\n", ["a.th"] = "input main.th\n" }).ShouldBe(6);
+
+        // Every way a file is brought in counts, and every file a line names.
+        Count(new Dictionary<string, string> { ["main.th"] = "load a.th\nsource a.th a.th\n", ["a.th"] = "1 2 3\n" }).ShouldBe(7 + 12);
+
+        var doubled = Enumerable.Range(0, 40).ToDictionary(i => i == 0 ? "main.th" : $"f{i}.th", i => $"input f{i + 1}.th\ninput f{i + 1}.th\n");
+        doubled["f40.th"] = "survey last\nendsurvey\n";
+        Count(doubled).ShouldBeGreaterThan(1e12);
+        Should.Throw<JoinRefusal>(() => JoinWords.Check([(JoinSurveys.Tree(doubled), "main.th")], root, JoinLimits.Default, CancellationToken.None))
+            .Code.ShouldBe(JoinCodes.TooManyReads);
+
+        // What this process may take is known and something is left of it.
+        JoinWords.MemoryForAReading().ShouldBeGreaterThan(0);
+    }
+
+    [Theory]
+    [InlineData("utf-8", true)]
+    [InlineData("iso8859-2", true)]
+    [InlineData("cp1250", true)]
+    [InlineData("cp932", false)]
+    [InlineData("cp1200", false)]
+    public void A_file_is_read_only_in_an_encoding_the_compiler_has(string encoding, bool read)
+    {
+        var files = One($"encoding {encoding}\nsurvey a\nendsurvey\n");
+        if (read)
+        {
+            Read(files).Sources.Count.ShouldBe(1);
+        }
+        else
+        {
+            RefusedWith(files).ShouldBe(JoinCodes.EncodingUnknown);
+        }
+    }
+
+    [Fact]
+    public void A_file_of_two_bytes_a_letter_is_refused()
+    {
+        foreach (var encoding in new[] { Encoding.Unicode, Encoding.BigEndianUnicode })
+        {
+            byte[] bytes = [.. encoding.GetPreamble(), .. encoding.GetBytes("survey a\nendsurvey\n")];
+            Should.Throw<JoinRefusal>(() => JoinScan.Read(JoinTree.Of(new Dictionary<string, byte[]> { ["main.th"] = bytes }), "main.th", root, JoinLimits.Default, CancellationToken.None))
+                .Code.ShouldBe(JoinCodes.EncodingUnknown);
+        }
+    }
+
+    [Fact]
     public void The_lines_of_a_survey_are_measured_before_anything_looks_for_its_drawings_in_them()
     {
         var survey = JoinSurveys.Survey(JoinSurveys.New + "# map " + new string('a', JoinLimits.Default.LineCharacters) + "\n");

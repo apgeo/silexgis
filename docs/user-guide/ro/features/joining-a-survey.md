@@ -118,9 +118,12 @@ pierzi unul dintre aceste drepturi, racordarea se închide ca și cum nu ar fi e
 | Pagina spune | Ce faci |
 |---|---|
 | SilexGIS s-a oprit în timp ce citea această topografie… | De multe ori o repornire obișnuită. Apasă **Pregătește din nou** |
-| SilexGIS s-a oprit de două ori la rând în timp ce citea această topografie, așa că nu o mai citește | **Șterge** racordarea și cere cuiva să verifice topografia |
+| SilexGIS s-a oprit de două ori la rând în timp ce citea această topografie, așa că nu o mai citește | Schimbă ceva din ce ceri și o citește încă o dată sau **Șterge** racordarea și cere cuiva să verifice topografia |
 | Adresa sau ramura depozitului a fost schimbată de la pregătire | **Pregătește din nou** |
 | Proiectul sau topografia au blocuri în blocuri mai adânc decât citește SilexGIS | Topografiile imbricate pe mai mult de 64 de niveluri nu se citesc |
+| Nu este destulă memorie liberă ca să citească atât | Încearcă mai târziu sau spune-i celui care se ocupă de instalare. Un proiect foarte mare are nevoie de circa 1,4 GB de memorie liberă |
+| Un fișier are o codare pe care Therion nu o citește | Salvează fișierul ca UTF-8 |
+| Topografia sau unul dintre desenele ei citește un fișier din afara ei… sau se termină cu o bară inversă | Îndreaptă rândul și trimite topografia din nou. După o bară inversă la sfârșitul unui fișier, Therion ar continua cu fișierul următor ca și cum ar fi același rând |
 | Încărcarea are mai multe topografii Therion | Trimite-o singură pe cea care trebuie racordată |
 | Sunt deja prea multe racordări deschise | Șterge una de care nu mai ai nevoie. Instalarea stabilește câte poate avea o persoană și câte un depozit |
 

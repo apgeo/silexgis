@@ -225,7 +225,7 @@ test("a scan named by the pipeline file is listed on the card, and a release say
     figures: measured
       ? {
           cellM: 0.1, stations: 40, covered: 31, nineOfTenM: 0.82, worstM: 1.4, worstStation: 'made.up.7',
-          legs: 39, legsThrough: 2, fittedStations: 0, heightShiftM: null,
+          legs: 39, legsThrough: 2, placedOnStations: 0, fittedStations: 0, heightShiftM: null,
         }
       : null,
     age: 'current',
@@ -260,8 +260,9 @@ test("a scan named by the pipeline file is listed on the card, and a release say
   // Said before publishing, and it stops nothing: the release is published by the server.
   await drawer.getByTestId('release-publish-1').click();
   const publishing = page.getByTestId('publish-dialog');
-  await expect(publishing.getByTestId('publish-note-scan-old')).toContainText('within 0.82 m of the scan “old”', { timeout: 15_000 });
-  await expect(publishing.getByTestId('publish-note-scan-old')).toContainText('You can publish all the same.');
+  await expect(publishing.getByTestId('publish-note-scan-file-main-old')).toContainText('within 0.82 m of the scan “old”', { timeout: 15_000 });
+  await expect(publishing.getByTestId('publish-note-scan-file-main-old')).toContainText('31 of 40 stations have scanned rock near them');
+  await expect(publishing.getByTestId('publish-note-scan-file-main-old')).toContainText('You can publish all the same.');
   for (const power of await publishing.locator('input[type="checkbox"][data-testid^="publish-power-"]').all()) {
     await power.check();
   }

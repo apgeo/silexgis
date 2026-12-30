@@ -47,6 +47,7 @@ beforeEach(async () => {
     mayEdit: true,
     available: [scan],
     targets: ['main'],
+    mostWarnOver: 5,
   };
   add.mockReset().mockResolvedValue(data);
   remove.mockReset().mockResolvedValue(data);
@@ -79,6 +80,8 @@ describe("a repository's scans", () => {
   it('adds a chosen scan for the one target there is', async () => {
     show();
     await fill();
+    expect(screen.getByTestId('pipeline-scan-dialog').textContent).toContain('At most 5 m, the distance within which scanned rock counts.');
+    expect(screen.getByLabelText('Warn over (m)').getAttribute('aria-valuemax')).toBe('5');
     await waitFor(() => expect(add).toHaveBeenCalledWith({ caveSurveyId: 's1', name: 'entrance', targetId: 'main', warnOver: null }));
   });
 
@@ -102,6 +105,12 @@ describe("a repository's scans", () => {
     show();
     expect(screen.queryByTestId('pipeline-scan-add-p1')).toBeNull();
     expect(screen.queryByTestId('pipeline-scan-remove-low')).toBeNull();
+    cleanup();
+
+    // Of a scan the reader does not see they are not told what somebody called it.
+    data = { ...data, named: data.named.map((scan) => (scan.scan ? scan : { ...scan, name: null })) };
+    show();
+    expect(screen.getByTestId('pipeline-scan-b').textContent).toContain('A scan');
     cleanup();
     data = { ...data, named: [] };
     show();
