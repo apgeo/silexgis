@@ -20451,6 +20451,12 @@ export interface components {
             description: null | string;
             photos: components["schemas"]["PublicPhotoDto"][];
         };
+        PublicationTagDto: {
+            name: string;
+            /** Format: date-time */
+            writtenAt: null | string;
+            errorCode: null | string;
+        };
         PublicBuildShareArchiveDto: {
             url: string;
             /** Format: int64 */
@@ -21398,6 +21404,11 @@ export interface components {
             /** Format: uuid */
             cavingGroupId: null | string;
             visibility?: components["schemas"]["Visibility"];
+        };
+        SavePipelineOutputRequest: {
+            title?: null | string;
+            /** Format: uuid */
+            revisionOf?: null | string;
         };
         /** @enum {unknown} */
         ScanComparisonStatus: "pending" | "running" | "done" | "refused" | "failed";
