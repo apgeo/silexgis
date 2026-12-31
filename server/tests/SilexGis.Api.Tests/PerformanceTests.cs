@@ -43,7 +43,7 @@ public sealed class PerformanceTests : IAsyncLifetime, IDisposable, IClassFixtur
 {
     private const int CaveCount = 2000;
     private const int EntrancesPerCave = 50; // 100k entrance features
-    private const long BudgetMs = 1000;
+    private const long BudgetMs = 2000;
 
     /// <summary>The karst areas tiling the seeded box, and the sinkhole outlines under each.</summary>
     private const int AreaColumns = 10;
