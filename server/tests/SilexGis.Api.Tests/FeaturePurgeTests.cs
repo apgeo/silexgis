@@ -233,6 +233,80 @@ public sealed class FeaturePurgeTests : IAsyncLifetime, IDisposable, IClassFixtu
         (await RemainingAsync(cave, inside)).ShouldBe(0);
     }
 
+    /// <summary>
+    /// What a phone recorded, a linked survey repository and an upload being processed each keep
+    /// the cave they belong to, and each is ended by means of its own.
+    /// </summary>
+    [Theory]
+    [InlineData("recording")]
+    [InlineData("point")]
+    [InlineData("repository")]
+    [InlineData("upload")]
+    public async Task What_another_record_still_needs_is_kept_until_that_record_is_gone(string holder)
+    {
+        var cave = await AddCaveAsync($"held by a {holder}");
+        var elsewhere = await AddCaveAsync("not deleted");
+        await WithDbAsync(async db =>
+        {
+            switch (holder)
+            {
+                case "recording":
+                    db.TripRecordings.Add(Recording(cave));
+                    break;
+                case "point":
+                    var recording = Recording(elsewhere);
+                    recording.Points.Add(new TripRecordingPoint
+                    {
+                        Id = Guid.NewGuid(), PlaceFeatureId = cave, ScannedAt = clock.Now, DeletedAt = clock.Now,
+                    });
+                    db.TripRecordings.Add(recording);
+                    break;
+                case "repository":
+                    db.PipelineProjects.Add(new PipelineProject
+                    {
+                        CaveFeatureId = cave, Name = $"Invented repository {suffix}", Branch = "main",
+                        RepositoryUrl = $"https://example.invalid/{suffix}.git",
+                        CreatedBy = ownerId, OwnerUserId = ownerId,
+                    });
+                    break;
+                default:
+                    var survey = new CaveSurvey { CaveFeatureId = cave, Title = $"Invented survey {suffix}" };
+                    var batch = new UploadBatch { StartedByUserId = ownerId };
+                    db.AddRange(survey, batch);
+                    await db.SaveChangesAsync();
+                    db.SurveyUploads.Add(new SurveyUpload
+                    {
+                        CaveFeatureId = cave, CaveSurveyId = survey.Id, UploadBatchId = batch.Id,
+                        SurveyTitle = $"Invented upload {suffix}", RequestedBy = ownerId,
+                        VersionAt = clock.Now, ExpiresAt = clock.Now.AddDays(1),
+                        Status = SurveyUploadStatus.Running,
+                    });
+                    break;
+            }
+
+            return await db.SaveChangesAsync();
+        });
+        await DeleteAsync(cave, Due - TimeSpan.FromDays(1));
+
+        await RunPurgeAsync();
+        (await RemainingAsync(cave)).ShouldBe(1);
+        (await DeletedAsync(owner))[cave].ShouldBeNull("nothing removes it, so it has no date");
+
+        await WithDbAsync(db => holder switch
+        {
+            "recording" => db.TripRecordings.IgnoreQueryFilters()
+                .Where(r => r.CaveFeatureId == cave).ExecuteDeleteAsync(),
+            "point" => db.TripRecordingPoints.IgnoreQueryFilters()
+                .Where(p => p.PlaceFeatureId == cave).ExecuteDeleteAsync(),
+            "repository" => db.PipelineProjects.IgnoreQueryFilters()
+                .Where(p => p.CaveFeatureId == cave).ExecuteDeleteAsync(),
+            _ => db.SurveyUploads.IgnoreQueryFilters().Where(u => u.CaveFeatureId == cave)
+                .ExecuteUpdateAsync(set => set.SetProperty(u => u.Status, SurveyUploadStatus.Succeeded)),
+        });
+        await RunPurgeAsync();
+        (await RemainingAsync(cave)).ShouldBe(0);
+    }
+
     [Fact]
     public async Task A_second_container_that_stands_is_left_when_the_first_goes()
     {
@@ -528,6 +602,12 @@ public sealed class FeaturePurgeTests : IAsyncLifetime, IDisposable, IClassFixtu
         (await db.Features.IgnoreQueryFilters().Where(f => taken.Contains(f.Id) && f.DeletedAt != null)
             .ExecuteUpdateAsync(s => s.SetProperty(f => f.DeletedAt, at))).ShouldBe(taken.Count);
     }
+
+    private TripRecording Recording(Guid cave) => new()
+    {
+        Id = Guid.NewGuid(), CaveFeatureId = cave, Title = $"Invented recording {suffix}",
+        StartedAt = clock.Now, OwnerUserId = ownerId,
+    };
 
     private async Task<Guid> AddCaveAsync(string name, bool locationProtected = false)
     {
