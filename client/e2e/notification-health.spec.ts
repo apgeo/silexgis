@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { expect } from '@playwright/test';
 import { test } from './consoleGuard.ts';
-import { login } from './helpers.ts';
+import { login, openFromSideMenu } from './helpers.ts';
 
 // The page is registered in two places — the router and the sidebar's selected-key list — and a
 // page missing from either is one nobody finds, without anything failing. So this walks in
@@ -12,8 +12,7 @@ import { login } from './helpers.ts';
 test('the delivery health page renders for an administrator', async ({ page }) => {
   await login(page);
   // The page is filed in the rail's Administration group, which stays shut until somebody opens it.
-  await page.getByRole('menuitem', { name: /Administration$/ }).click();
-  await page.getByRole('menuitem', { name: 'Message delivery' }).click();
+  await openFromSideMenu(page, 'Administration', 'Message delivery');
   await expect(page).toHaveURL(/\/admin\/notification-health$/);
   await expect(page.getByRole('heading', { name: 'Message delivery' })).toBeVisible();
   await expect(page.getByText('Oldest still waiting')).toBeVisible({ timeout: 15_000 });

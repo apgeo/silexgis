@@ -24,6 +24,22 @@ export async function openedDialog(page: Page) {
   return dialog;
 }
 
+/** Waits until every popup and dialog of the page has finished opening. */
+async function overlaysOpened(page: Page) {
+  await expect(
+    page.locator(
+      [
+        '[class*="ant-zoom-appear"]',
+        '[class*="ant-zoom-enter"]',
+        '[class*="ant-zoom-big-appear"]',
+        '[class*="ant-zoom-big-enter"]',
+        '[class*="ant-zoom-big-fast-appear"]',
+        '[class*="ant-zoom-big-fast-enter"]',
+      ].join(', '),
+    ),
+  ).toHaveCount(0, { timeout: 15_000 });
+}
+
 /**
  * Presses the OK of a confirmation — a Popconfirm beside the button that asked, or a modal — once
  * every overlay on the page has finished opening.
@@ -50,19 +66,23 @@ export async function confirmOk(
     ...(options.exact ? { exact: true } : {}),
   });
   await expect(ok).toBeVisible({ timeout: 15_000 });
-  await expect(
-    page.locator(
-      [
-        '[class*="ant-zoom-appear"]',
-        '[class*="ant-zoom-enter"]',
-        '[class*="ant-zoom-big-appear"]',
-        '[class*="ant-zoom-big-enter"]',
-        '[class*="ant-zoom-big-fast-appear"]',
-        '[class*="ant-zoom-big-fast-enter"]',
-      ].join(', '),
-    ),
-  ).toHaveCount(0, { timeout: 15_000 });
+  await overlaysOpened(page);
   await ok.click();
+}
+
+/**
+ * Opens a page from one of the side menu's groups, once the group has finished opening.
+ *
+ * The narrow side menu opens a group as a popup beside itself, with the zoom a dialog has, and an
+ * entry pressed during it can lose its click in the same way: the popup closes, the page stays where
+ * it was and nothing says why. The entry is waited for first, so that the popup is on the page.
+ */
+export async function openFromSideMenu(page: Page, group: string, entry: string) {
+  await page.getByRole('menuitem', { name: new RegExp(`${group}$`) }).click();
+  const item = page.getByRole('menuitem', { name: entry });
+  await expect(item).toBeVisible();
+  await overlaysOpened(page);
+  await item.click();
 }
 
 /**

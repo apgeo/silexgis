@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { expect } from '@playwright/test';
 import { test } from './consoleGuard.ts';
-import { login } from './helpers.ts';
+import { login, openFromSideMenu } from './helpers.ts';
 
 // The builds and queue page, walked in through the rail: the page is registered in the router and
 // in the rail, and a page missing from either is one nobody finds without anything failing. The
@@ -10,8 +10,7 @@ import { login } from './helpers.ts';
 // still is. What each answer may name, and who may read it, are the server's tests.
 test('an administrator sees the queue, the compiler and the build store, and queues a clean-up', async ({ page }) => {
   await login(page);
-  await page.getByRole('menuitem', { name: /Administration$/ }).click();
-  await page.getByRole('menuitem', { name: 'Builds and queue' }).click();
+  await openFromSideMenu(page, 'Administration', 'Builds and queue');
   await expect(page).toHaveURL(/\/admin\/pipelines$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Builds and queue' })).toBeVisible();
 

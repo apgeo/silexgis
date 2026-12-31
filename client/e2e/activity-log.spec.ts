@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { expect } from '@playwright/test';
 import { test } from './consoleGuard.ts';
-import { gotoRoute, login } from './helpers.ts';
+import { gotoRoute, login, openFromSideMenu } from './helpers.ts';
 
 // The activity log from the screens that show it. A sign-in is the one act every installation
 // records under its default profile, and this test makes one itself, so it is what the pages are
@@ -11,16 +11,13 @@ import { gotoRoute, login } from './helpers.ts';
 test('an administrator finds a sign-in in the activity log, counted and listed, and in their own activity', async ({ page }) => {
   await login(page);
 
-  await page.getByRole('menuitem', { name: /Administration$/ }).click();
-  const entry = page.getByRole('menuitem', { name: 'Activity log' });
-  await expect(entry).toBeVisible();
-  await entry.click();
+  await openFromSideMenu(page, 'Administration', 'Activity log');
   await expect(page).toHaveURL(/\/admin\/activity$/, { timeout: 15_000 });
   await expect(page.getByRole('heading', { name: 'Activity log' })).toBeVisible();
   // The rail's administration menu opens as a pop-up beside the page and stays open while the
   // pointer is over it; moved onto the page it closes, and it no longer covers the controls.
   await page.getByRole('heading', { name: 'Activity log' }).hover();
-  await expect(entry).toBeHidden();
+  await expect(page.getByRole('menuitem', { name: 'Activity log' })).toBeHidden();
   await expect(page.locator('.ant-table-row').filter({ hasText: 'Signed in' }).first()).toBeVisible({ timeout: 30_000 });
 
   await page.getByTestId('activity-grouping').getByText('By kind').click();

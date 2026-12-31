@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { expect } from '@playwright/test';
 import { test } from './consoleGuard.ts';
-import { login } from './helpers.ts';
+import { login, openFromSideMenu } from './helpers.ts';
 
 /**
  * Reaching the Romanian cave catalogue from the rail, and being told plainly that this
@@ -26,8 +26,7 @@ test('the cave catalogue is offered in the rail and says when no key is configur
 
   // Through the rail, as a reader finds it: the entry is offered only to an account that may
   // create features, and an address typed by hand would pass with the entry gone.
-  await page.getByRole('menuitem', { name: /Cadastre$/ }).click();
-  await page.getByRole('menuitem', { name: 'Cave catalogue' }).click();
+  await openFromSideMenu(page, 'Cadastre', 'Cave catalogue');
   await expect(page).toHaveURL(/\/catalogue\/speologie$/);
 
   await expect(page.getByRole('heading', { name: 'Cave catalogue' })).toBeVisible();
