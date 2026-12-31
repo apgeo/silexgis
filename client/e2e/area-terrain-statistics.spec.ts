@@ -126,7 +126,8 @@ test('an area page names landform classes as the landform legend does and says w
     await answerWith(page, area.id, counted);
     await gotoRoute(page, `/features/${area.id}`);
     const card = page.getByTestId('area-terrain-statistics');
-    await expect(card).toBeVisible();
+    // The first opening of the page loads its code as well, which a busy machine takes seconds over.
+    await expect(card).toBeVisible({ timeout: 30_000 });
     await card.getByRole('tab', { name: 'Landform' }).click();
 
     const panel = card.getByRole('tabpanel', { name: 'Landform' });
