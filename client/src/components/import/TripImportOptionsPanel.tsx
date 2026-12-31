@@ -55,6 +55,11 @@ const LIST_FIELDS: readonly TripCsvField[] = ['caves', 'proposers', 'participant
 interface Props {
   options: TripImportOptions;
   onChange: (next: TripImportOptions) => void;
+  /**
+   * The only groups a trip may be filed under, for somebody who may record one only for a group:
+   * then one of them is always named. Left out, any group may be, and none has to.
+   */
+  ownClubs?: readonly { id: string; name: string }[];
   /** The sheet's own header line. Empty until the file has been read once. */
   header: readonly string[];
   /** What the reader settled the day/month order on, and how many rows ride on the choice. */
@@ -87,6 +92,7 @@ interface Props {
 export default function TripImportOptionsPanel({
   options,
   onChange,
+  ownClubs,
   header,
   dateOrderSource,
   effectiveDateOrder,
@@ -444,14 +450,18 @@ export default function TripImportOptionsPanel({
                 <Col xs={24} md={12}>
                   <Form.Item label={t('tripImport.cavingGroup')} style={{ marginBottom: 8 }}>
                     <Select
-                      allowClear
+                      allowClear={!ownClubs}
                       showSearch
                       optionFilterProp="label"
                       loading={cavingGroups.isLoading}
                       value={options.cavingGroupId ?? undefined}
                       onChange={(value?: string) => set('cavingGroupId', value ?? null)}
                       data-testid="trip-import-caving-group"
-                      options={clubOptions(cavingGroups.data, t)}
+                      options={
+                          ownClubs
+                            ? ownClubs.map((club) => ({ value: club.id, label: club.name }))
+                            : clubOptions(cavingGroups.data, t)
+                        }
                     />
                   </Form.Item>
                 </Col>

@@ -89,7 +89,7 @@ public static class SpeleolocImportEndpoints
 
         // Asked before the archive is fetched, as the trip sheet's header route asks it: a caller
         // who may not record trips is told that, rather than told about somebody's upload.
-        if (!CreateRules.MayCreate(ctx, AccessDomain.TripLogs))
+        if (!CreateRules.MayCreateSomewhere(ctx, AccessDomain.TripLogs))
         {
             return ApiProblems.Forbidden(CreateRules.ForbiddenCode);
         }
@@ -140,7 +140,7 @@ public static class SpeleolocImportEndpoints
             return TypedResults.Unauthorized();
         }
 
-        if (!CreateRules.MayCreate(ctx, AccessDomain.TripLogs))
+        if (!CreateRules.MayCreateSomewhere(ctx, AccessDomain.TripLogs))
         {
             return ApiProblems.Forbidden(CreateRules.ForbiddenCode);
         }

@@ -105,7 +105,7 @@ describe('the create door', () => {
     const { result } = renderHook(() => useCreateDoor('tripLogs'), { wrapper });
 
     await waitFor(() => expect(client.isFetching()).toBe(0));
-    expect(result.current).toEqual({ canCreate: false, unbound: false, cavingGroups: [] });
+    expect(result.current).toEqual({ canCreate: false, unbound: false, cavingGroups: [], pending: false });
   });
 
   it('is not opened by a right in another domain', async () => {
@@ -133,7 +133,7 @@ describe('the create door', () => {
     const { result } = renderHook(() => useCreateDoor('taxonomies'), { wrapper });
 
     await waitFor(() => expect(client.isFetching()).toBe(0));
-    expect(result.current).toEqual({ canCreate: false, unbound: false, cavingGroups: [] });
+    expect(result.current).toEqual({ canCreate: false, unbound: false, cavingGroups: [], pending: false });
   });
 
   it('is shut while the answer is on its way, and hands back one list rather than a new one each time', () => {

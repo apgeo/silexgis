@@ -37,15 +37,20 @@ function useInvalidateGeofiles() {
 export interface FileUpload {
   file: File;
   onProgress?: (progress: UploadProgress) => void;
+  /** The caving group what is uploaded is to belong to; needed from somebody who may upload only for one. */
+  cavingGroupId?: string;
 }
+
+const intoGroup = (path: string, cavingGroupId: string | undefined) =>
+  cavingGroupId ? `${path}?cavingGroupId=${encodeURIComponent(cavingGroupId)}` : path;
 
 export function useUploadGeofile() {
   const invalidate = useInvalidateGeofiles();
   return useMutation({
-    mutationFn: async ({ file, onProgress }: FileUpload): Promise<GeofileInfo> => {
+    mutationFn: async ({ file, onProgress, cavingGroupId }: FileUpload): Promise<GeofileInfo> => {
       const form = new FormData();
       form.append('file', file, file.name);
-      return uploadWithProgress<GeofileInfo>('/api/v1/geofiles', form, { onProgress });
+      return uploadWithProgress<GeofileInfo>(intoGroup('/api/v1/geofiles', cavingGroupId), form, { onProgress });
     },
     onSuccess: () => invalidate(),
   });
@@ -182,10 +187,10 @@ function useInvalidateRasterMaps() {
 export function useUploadRasterMap() {
   const invalidate = useInvalidateRasterMaps();
   return useMutation({
-    mutationFn: async ({ file, onProgress }: FileUpload): Promise<RasterMapInfo> => {
+    mutationFn: async ({ file, onProgress, cavingGroupId }: FileUpload): Promise<RasterMapInfo> => {
       const form = new FormData();
       form.append('file', file, file.name);
-      return uploadWithProgress<RasterMapInfo>('/api/v1/georeferenced-maps', form, { onProgress });
+      return uploadWithProgress<RasterMapInfo>(intoGroup('/api/v1/georeferenced-maps', cavingGroupId), form, { onProgress });
     },
     onSuccess: () => invalidate(),
   });

@@ -258,9 +258,12 @@ Somebody who holds the right to record trips in general sees none of this: their
 no group unless they plan it while in exactly one, as above.
 
 If you are offered no way to create a trip at all, you hold the right nowhere — ask whoever
-manages your group's rules, or an administrator. And the two import pages (*Import trips*,
-*Import a recording*) are **not** opened by a group's right: they need the right to record trips
-in general.
+manages your group's rules, or an administrator.
+
+**The two import pages** (*Import trips*, *Import a recording*) work the same way. If you may
+record trips only for one group, the page says that the trips the import creates will belong to
+it. If you may for several, it asks which one, and reads nothing until you choose. The uploaded
+sheet or archive belongs to the group too.
 
 ### The meeting point on the map
 

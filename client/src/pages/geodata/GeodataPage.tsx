@@ -32,6 +32,8 @@ import Button from '../../components/Button.tsx';
 import UploadDropzone from '../../components/geodata/UploadDropzone.tsx';
 import { geofileUploadLine } from '../../components/geodata/uploadFollowUp.ts';
 import CavingGroupPicker from '../../components/cavingGroups/CavingGroupPicker.tsx';
+import OwningClubChoice from '../../components/cavingGroups/OwningClubChoice.tsx';
+import { useOwningClub } from '../../components/cavingGroups/useOwningClub.ts';
 import { refusalText } from '../../components/geodata/refusalText.ts';
 import { isConcurrencyConflict } from '../../api/client.ts';
 import { useTranslation } from 'react-i18next';
@@ -39,6 +41,7 @@ import { useNavigate } from 'react-router-dom';
 import { downloadFile, geofileListExportUrl } from '../../api/download.ts';
 import {
   useCan,
+  useMe,
   useDeleteGeofile,
   useGeofileForEdit,
   useGeofiles,
@@ -130,8 +133,14 @@ export default function GeodataPage() {
   const [encodingOf, setEncodingOf] = useState<GeofileInfo | null>(null);
   const [form] = Form.useForm<EditFormValues>();
 
-  const canEdit = useCan('geofiles', 'write');
-  const canUpload = useCan('geofiles', 'create');
+  const canWrite = useCan('geofiles', 'write');
+  const { data: me } = useMe();
+  // The right over the kind, or the row being one's own: what somebody uploaded is theirs to
+  // correct and remove, and the server settles either way.
+  const canEdit = (row: { ownerUserId?: string | null }) =>
+    canWrite || (me !== undefined && row.ownerUserId === me.id);
+  // Somebody may upload only for their caving group; then the page says which one, or asks.
+  const club = useOwningClub('geofiles');
   // The review is offered to whoever could act on it. Reading a file and reviewing it are the
   // same permission; creating from it is the one that matters, and it is checked again on
   // confirmation — this only decides whether the button is worth showing.
@@ -239,14 +248,18 @@ export default function GeodataPage() {
 
   const vectorTab = (
     <>
-      {canUpload && (
-        <UploadDropzone
-          accept=".gpx,.kml,.kmz,.geojson,.json,.zip,.csv,.tsv,.txt,.wkt,.wkb"
-          prompt={t('geodata.uploadPrompt')}
-          hint={t('geodata.uploadHint')}
-          upload={(file, onProgress) => upload.mutateAsync({ file, onProgress })}
-          doneText={(created) => geofileUploadLine(t, created, data?.items)}
-        />
+      {club.canCreate && (
+        <>
+          <OwningClubChoice club={club} what="files" />
+          <UploadDropzone
+            accept=".gpx,.kml,.kmz,.geojson,.json,.zip,.csv,.tsv,.txt,.wkt,.wkb"
+            prompt={t('geodata.uploadPrompt')}
+            hint={t('geodata.uploadHint')}
+            disabled={club.waiting}
+            upload={(file, onProgress) => upload.mutateAsync({ file, onProgress, cavingGroupId: club.groupId })}
+            doneText={(created) => geofileUploadLine(t, created, data?.items)}
+          />
+        </>
       )}
 
       <WorldFilterBar
@@ -416,7 +429,7 @@ export default function GeodataPage() {
                 >
                   <Button size="small" icon={<DownloadOutlined />} aria-label={t('iconButtons.download')} />
                 </Dropdown>
-                {canEdit && (
+                {canEdit(record) && (
                   <>
                     <Tooltip title={t('geodata.edit')}>
                       <Button size="small" icon={<EditOutlined />} aria-label={t('geodata.edit')} onClick={() => onEditOpen(record)} />

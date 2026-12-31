@@ -140,8 +140,7 @@ public static partial class FileEndpoints
         UploadAllowanceService allowances,
         CancellationToken ct)
     {
-        if (!CreateRules.MayCreate(ctx, AccessDomain.Documents)
-            && CreateRules.CavingGroupsToCreateIn(ctx, AccessDomain.Documents).Count == 0)
+        if (!CreateRules.MayCreateSomewhere(ctx, AccessDomain.Documents))
         {
             return ApiProblems.Forbidden(CreateRules.ForbiddenCode);
         }

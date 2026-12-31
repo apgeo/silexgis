@@ -4,7 +4,7 @@ import { ArrowLeftOutlined, InboxOutlined } from '@ant-design/icons';
 import { Alert, App, Flex, Space, Spin, Tag, Typography, Upload } from 'antd';
 import Button from '../../components/Button.tsx';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ApiError } from '../../api/client.ts';
 import {
   useCavers,
@@ -22,6 +22,13 @@ import {
   type SpeleolocPointAction,
   type SpeleolocPointDecision,
 } from '../../api/hooks.ts';
+import OwningClubChoice from '../../components/cavingGroups/OwningClubChoice.tsx';
+import {
+  uploadedInto,
+  useOwningClub,
+  useOwningClubOfTrips,
+  type OwningClub,
+} from '../../components/cavingGroups/useOwningClub.ts';
 import SpeleolocImportOptionsPanel from '../../components/import/SpeleolocImportOptionsPanel.tsx';
 import SpeleolocImportResultModal from '../../components/import/SpeleolocImportResultModal.tsx';
 import SpeleolocImportSummary, {
@@ -104,7 +111,13 @@ export default function SpeleolocImportPage() {
   const recordings = useSpeleolocRecordings(fileId);
   const roster = useCavers();
 
-  const [options, setOptions] = useState<SpeleolocImportOptions>(BLANK_OPTIONS);
+  const [chosenOptions, setOptions] = useState<SpeleolocImportOptions>(BLANK_OPTIONS);
+  // Asked only while the import would make a trip: scans going onto a trip that exists create none.
+  const { club, options } = useOwningClubOfTrips(chosenOptions, setOptions, {
+    applies: chosenOptions.createTrip ?? false,
+    uploadedInto: uploadedInto(useLocation().state),
+  });
+  const uploadClub = useOwningClub('documents');
   const [decisions, setDecisions] = useState<Record<string, SpeleolocPointDecision>>({});
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
@@ -169,7 +182,7 @@ export default function SpeleolocImportPage() {
   const preview = useSpeleolocImportPreview(
     fileId,
     previewRequest,
-    sameFile(reviewing, fileId) && Boolean(options.tripUuid),
+    sameFile(reviewing, fileId) && Boolean(options.tripUuid) && !club.waiting,
   );
 
   // Autosave, debounced through the serialised value so that a reviewer setting aside twenty scans
@@ -184,7 +197,7 @@ export default function SpeleolocImportPage() {
   const snapshot = JSON.stringify({ options, decisions });
   const pending = useDebouncedValue(snapshot, 800);
   useEffect(() => {
-    if (!fileId || !sameFile(reviewing, fileId) || withheld) {
+    if (!fileId || !sameFile(reviewing, fileId) || withheld || club.waiting) {
       return;
     }
     // What settled has to be what is on screen. The debounced value trails the state on purpose,
@@ -197,7 +210,7 @@ export default function SpeleolocImportPage() {
     saveSession.mutate({ fileId, body: { options, decisions } });
     // saveSession is a stable mutation object; including it would resend on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pending, snapshot, fileId, reviewing, withheld]);
+  }, [pending, snapshot, fileId, reviewing, withheld, club.waiting]);
 
   /**
    * A change to the choices, with the one consequence they have for decisions already made.
@@ -306,9 +319,15 @@ export default function SpeleolocImportPage() {
 
   const uploadArchive = async (file: File, allowDuplicate: boolean) => {
     try {
-      const created = await upload.mutateAsync({ file, allowDuplicate });
+      const created = await upload.mutateAsync({ file, allowDuplicate, cavingGroupId: uploadClub.groupId });
       setDuplicateOf(null);
-      navigate(`/trip-logs/speleoloc-import/${created.id}`);
+      if (uploadClub.groupId) {
+        navigate(`/trip-logs/speleoloc-import/${created.id}`, {
+          state: { uploadedInto: uploadClub.groupId },
+        });
+      } else {
+        navigate(`/trip-logs/speleoloc-import/${created.id}`);
+      }
     } catch (error) {
       const documentId = duplicateDocumentId(error);
       if (documentId) {
@@ -321,7 +340,12 @@ export default function SpeleolocImportPage() {
 
   if (!fileId) {
     return (
-      <UploadArm duplicateOf={duplicateOf} onUpload={uploadArchive} pending={upload.isPending} />
+      <UploadArm
+        duplicateOf={duplicateOf}
+        onUpload={uploadArchive}
+        pending={upload.isPending}
+        club={uploadClub}
+      />
     );
   }
 
@@ -437,6 +461,7 @@ export default function SpeleolocImportPage() {
         duplicateOf={duplicateOf}
         onUpload={uploadArchive}
         pending={upload.isPending}
+        club={uploadClub}
         unreadable={{ fileName: session.data?.fileName ?? null }}
       />
     );
@@ -459,7 +484,7 @@ export default function SpeleolocImportPage() {
               appears, so a live button would offer to record the same scans a second time. */}
           <Button
             type="primary"
-            disabled={blockers.length > 0 || result !== null || saveSession.isError}
+            disabled={club.waiting || blockers.length > 0 || result !== null || saveSession.isError}
             loading={commit.isPending}
             onClick={() => void onCommit()}
             data-testid="speleoloc-import-commit"
@@ -515,6 +540,8 @@ export default function SpeleolocImportPage() {
         />
       )}
 
+      <OwningClubChoice club={club} what="trips" />
+
       {previewError && (
         <Alert
           type="error"
@@ -534,6 +561,7 @@ export default function SpeleolocImportPage() {
           <SpeleolocImportOptionsPanel
             options={options}
             onChange={changeOptions}
+            ownClubs={club.mustBind ? club.groups : undefined}
             recordings={recordings.data?.recordings ?? []}
             recordingsLoading={recordings.isFetching}
           />
@@ -598,11 +626,14 @@ function UploadArm({
   duplicateOf,
   onUpload,
   pending,
+  club,
   unreadable,
 }: {
   duplicateOf: string | null;
   onUpload: (file: File, allowDuplicate: boolean) => Promise<void>;
   pending: boolean;
+  /** Which caving group the file will belong to, for somebody who may upload only for one. */
+  club: OwningClub;
   /** Set when the file this page was opened on could not be read as an archive. */
   unreadable?: { fileName: string | null };
 }) {
@@ -686,7 +717,7 @@ function UploadArm({
                 </Button>
                 <Button
                   loading={pending}
-                  disabled={!held}
+                  disabled={!held || club.waiting}
                   onClick={() => held && void onUpload(held, true)}
                   data-testid="speleoloc-import-duplicate-again"
                 >
@@ -698,10 +729,12 @@ function UploadArm({
         />
       )}
 
+      <OwningClubChoice club={club} what="files" />
+
       <Upload.Dragger
         accept=".zip,.sqlite,.sqlite3,.db"
         showUploadList={false}
-        disabled={pending}
+        disabled={pending || club.waiting}
         customRequest={({ file, onSuccess, onError }) => {
           const chosen = file as File;
           setHeld(chosen);

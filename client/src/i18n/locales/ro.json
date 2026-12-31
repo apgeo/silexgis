@@ -15794,5 +15794,16 @@
         "no_position": "Un bazin poate fi desenat deasupra unui punct sau a unui contur, iar acest obiect nu este niciunul."
       }
     }
+  },
+  "owningClub": {
+    "only": {
+      "files": "Poți încărca pentru {{group}}; ce încarci aici îi va aparține.",
+      "trips": "Înregistrezi ture pentru {{group}}; turele create de acest import îi vor aparține."
+    },
+    "several": {
+      "files": "Poți încărca pentru grupurile tale de speologie, așa că alege-l pe cel căruia îi vor aparține fișierele.",
+      "trips": "Înregistrezi ture pentru grupurile tale de speologie, așa că alege-l pe cel căruia îi vor aparține aceste ture."
+    },
+    "meaning": "Cine din grup poate citi și corecta este hotărât de regulile grupului, oricare ar fi vizibilitatea."
   }
 }

@@ -5,7 +5,7 @@ import { Alert, App, Flex, Input, Space, Spin, Tag, Typography, Upload } from 'a
 import Button from '../../components/Button.tsx';
 import PageHeader from '../../components/PageHeader.tsx';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ApiError } from '../../api/client.ts';
 import {
   useCommitTripImport,
@@ -20,6 +20,13 @@ import {
   type TripImportOptions,
   type TripImportPreviewRequest,
 } from '../../api/hooks.ts';
+import OwningClubChoice from '../../components/cavingGroups/OwningClubChoice.tsx';
+import {
+  uploadedInto,
+  useOwningClub,
+  useOwningClubOfTrips,
+  type OwningClub,
+} from '../../components/cavingGroups/useOwningClub.ts';
 import ReviewSaveFailed from '../../components/import/ReviewSaveFailed.tsx';
 import TripImportOptionsPanel from '../../components/import/TripImportOptionsPanel.tsx';
 import TripImportProblemList from '../../components/import/TripImportProblemList.tsx';
@@ -85,7 +92,13 @@ export default function TripImportPage() {
   const commit = useCommitTripImport();
   const upload = useUploadFile();
 
-  const [options, setOptions] = useState<TripImportOptions>(BLANK_OPTIONS);
+  const [chosenOptions, setOptions] = useState<TripImportOptions>(BLANK_OPTIONS);
+  // Somebody may record trips only for their caving group. Then every request of the review names
+  // it, the reading of the sheet included, because the server refuses one that does not.
+  const { club, options } = useOwningClubOfTrips(chosenOptions, setOptions, {
+    uploadedInto: uploadedInto(useLocation().state),
+  });
+  const uploadClub = useOwningClub('documents');
   const [decisions, setDecisions] = useState<Record<string, TripImportDecision>>({});
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -109,7 +122,7 @@ export default function TripImportPage() {
     () => ({ options, page, pageSize, search: debouncedSearch || null }),
     [options, page, pageSize, debouncedSearch],
   );
-  const preview = useTripImportPreview(fileId, previewRequest, loaded.current);
+  const preview = useTripImportPreview(fileId, previewRequest, loaded.current && !club.waiting);
   // The header read straight from the stored file. It is what the mapping controls fall back on
   // when the preview has no answer — a parse that failed, a file too large, a refusal — which is
   // precisely the moment somebody needs to re-point a column and the preview cannot say what the
@@ -119,9 +132,12 @@ export default function TripImportPage() {
   // Autosave, debounced through the serialised value so that a reviewer setting aside twenty
   // rows sends one request rather than twenty. The saved decisions are also what the next
   // preview reads: a skip is not reflected in the counts until it has been written.
-  const pending = useDebouncedValue(JSON.stringify({ options, decisions }), 800);
+  const snapshot = JSON.stringify({ options, decisions });
+  const pending = useDebouncedValue(snapshot, 800);
   useEffect(() => {
-    if (!fileId || !loaded.current) {
+    // Nothing is saved while the group is still to be chosen, nor a value the screen has already
+    // left behind: the save that names no group would be refused, and another is on its way.
+    if (!fileId || !loaded.current || club.waiting || pending !== snapshot) {
       return;
     }
     const body = JSON.parse(pending) as {
@@ -131,7 +147,7 @@ export default function TripImportPage() {
     saveSession.mutate({ fileId, body });
     // saveSession is a stable mutation object; including it would resend on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pending, fileId]);
+  }, [pending, snapshot, fileId, club.waiting]);
 
   const setDecision = (line: number, decision: TripImportDecision | null) =>
     setDecisions((current) => {
@@ -189,9 +205,13 @@ export default function TripImportPage() {
 
   const uploadSheet = async (file: File, allowDuplicate: boolean) => {
     try {
-      const created = await upload.mutateAsync({ file, allowDuplicate });
+      const created = await upload.mutateAsync({ file, allowDuplicate, cavingGroupId: uploadClub.groupId });
       setDuplicateOf(null);
-      navigate(`/trip-logs/import/${created.id}`);
+      if (uploadClub.groupId) {
+        navigate(`/trip-logs/import/${created.id}`, { state: { uploadedInto: uploadClub.groupId } });
+      } else {
+        navigate(`/trip-logs/import/${created.id}`);
+      }
     } catch (error) {
       const documentId = duplicateDocumentId(error);
       if (documentId) {
@@ -203,7 +223,14 @@ export default function TripImportPage() {
   };
 
   if (!fileId) {
-    return <UploadArm duplicateOf={duplicateOf} onUpload={uploadSheet} pending={upload.isPending} />;
+    return (
+      <UploadArm
+        duplicateOf={duplicateOf}
+        onUpload={uploadSheet}
+        pending={upload.isPending}
+        club={uploadClub}
+      />
+    );
   }
 
   const previewError = preview.error;
@@ -291,7 +318,7 @@ export default function TripImportPage() {
         actions={
           <Button
             type="primary"
-            disabled={takenLines.length === 0 || result !== null || saveSession.isError}
+            disabled={club.waiting || takenLines.length === 0 || result !== null || saveSession.isError}
             loading={commit.isPending}
             onClick={() => void onCommit()}
             data-testid="trip-import-commit"
@@ -306,6 +333,8 @@ export default function TripImportPage() {
         saving={saveSession.isPending}
         onRetry={() => saveSession.variables && saveSession.mutate(saveSession.variables)}
       />
+
+      <OwningClubChoice club={club} what="trips" />
 
       {previewError && (
         <Alert
@@ -344,6 +373,7 @@ export default function TripImportPage() {
           <TripImportOptionsPanel
             options={options}
             onChange={setOptions}
+            ownClubs={club.mustBind ? club.groups : undefined}
             // The preview's header when there is one, the file's own when there is not. The
             // fallback is the whole reason the columns read exists: it answers from the stored
             // file, so a mapping can still be re-pointed after the parse it would fix has failed.
@@ -436,10 +466,13 @@ function UploadArm({
   duplicateOf,
   onUpload,
   pending,
+  club,
 }: {
   duplicateOf: string | null;
   onUpload: (file: File, allowDuplicate: boolean) => Promise<void>;
   pending: boolean;
+  /** Which caving group the file will belong to, for somebody who may upload only for one. */
+  club: OwningClub;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -482,7 +515,7 @@ function UploadArm({
                 </Button>
                 <Button
                   loading={pending}
-                  disabled={!held}
+                  disabled={!held || club.waiting}
                   onClick={() => held && void onUpload(held, true)}
                   data-testid="trip-import-duplicate-again"
                 >
@@ -494,10 +527,12 @@ function UploadArm({
         />
       )}
 
+      <OwningClubChoice club={club} what="files" />
+
       <Upload.Dragger
         accept=".csv,.tsv,.txt"
         showUploadList={false}
-        disabled={pending}
+        disabled={pending || club.waiting}
         customRequest={({ file, onSuccess, onError }) => {
           const chosen = file as File;
           setHeld(chosen);

@@ -127,7 +127,9 @@ public static class GeoreferencedMapEndpoints
             .WithSummary(
                 "Uploads a georeferenced raster (GeoTIFF) and queues COG normalization, or a map sheet as a "
                 + "portable document (.pdf) and queues drawing it: placed at once when the document carries its "
-                + "own georeferencing, otherwise left `unplaced` for a placement.");
+                + "own georeferencing, otherwise left `unplaced` for a placement. `cavingGroupId` is the caving "
+                + "group the map is to belong to; required of somebody whose right to upload comes only from "
+                + "their group.");
         maps.MapGet("/", ListAsync)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
@@ -149,6 +151,8 @@ public static class GeoreferencedMapEndpoints
 
     private static async Task<Results<Created<GeoreferencedMapDto>, UnauthorizedHttpResult, ProblemHttpResult>> UploadAsync(
         IFormFile file,
+        Guid? cavingGroupId,
+        SilexGisDbContext db,
         GeoreferencedMapSources sources,
         IFileStore fileStore,
         IFileAccessTokenService tokens,
@@ -163,9 +167,15 @@ public static class GeoreferencedMapEndpoints
             return TypedResults.Unauthorized();
         }
 
-        if (!CreateRules.MayCreate(ctx, AccessDomain.GeoreferencedMaps))
+        if (await BoundCreateGuard.RefusalAsync(
+                ctx,
+                db,
+                AccessDomain.GeoreferencedMaps,
+                cavingGroupId,
+                "georeferenced_map.caving_group_not_found",
+                ct) is { } refused)
         {
-            return ApiProblems.Forbidden(CreateRules.ForbiddenCode);
+            return refused;
         }
 
         var (checkedFile, problem) = await GeoreferencedMapUploads.CheckAsync(file, ct);
@@ -185,7 +195,8 @@ public static class GeoreferencedMapEndpoints
                 content,
                 Clipped(Path.GetFileNameWithoutExtension(file.FileName), MaxNameLength),
                 user.UserId,
-                checkedFile!.Extension == ".pdf" ? MapKind.CaveMap : MapKind.Other),
+                checkedFile!.Extension == ".pdf" ? MapKind.CaveMap : MapKind.Other,
+                CavingGroupId: cavingGroupId),
             ct);
 
         return TypedResults.Created($"/api/v1/georeferenced-maps/{map.Id}", map.ToDto(tokens));

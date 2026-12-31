@@ -29,12 +29,15 @@ import UploadDropzone from '../../components/geodata/UploadDropzone.tsx';
 import { rasterUploadLine } from '../../components/geodata/uploadFollowUp.ts';
 import { uploadErrorText } from '../../components/geodata/uploadErrorText.ts';
 import CavingGroupPicker from '../../components/cavingGroups/CavingGroupPicker.tsx';
+import OwningClubChoice from '../../components/cavingGroups/OwningClubChoice.tsx';
+import { useOwningClub } from '../../components/cavingGroups/useOwningClub.ts';
 import { refusalText } from '../../components/geodata/refusalText.ts';
 import { isConcurrencyConflict } from '../../api/client.ts';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, type NavigateOptions } from 'react-router-dom';
 import {
   useCan,
+  useMe,
   useDeleteRasterMap,
   useRasterMapForEdit,
   useRasterMaps,
@@ -139,8 +142,14 @@ export default function RasterMapsTab({ searchParams, onSearchParams }: Props) {
   // Watched rather than read on save, so the warning appears the moment a cave is picked.
   const linkedCave = Form.useWatch('caveFeatureId', form);
 
-  const canEdit = useCan('georeferencedMaps', 'write');
-  const canUpload = useCan('georeferencedMaps', 'create');
+  const canWrite = useCan('georeferencedMaps', 'write');
+  const { data: me } = useMe();
+  // The right over the kind, or the row being one's own: what somebody uploaded is theirs to
+  // correct and remove, and the server settles either way.
+  const canEdit = (row: { ownerUserId?: string | null }) =>
+    canWrite || (me !== undefined && row.ownerUserId === me.id);
+  // Somebody may upload only for their caving group; then the page says which one, or asks.
+  const club = useOwningClub('georeferencedMaps');
 
   const showOnMap = (raster: RasterMapInfo) => {
     setRasterVisible(raster.id, true);
@@ -247,14 +256,18 @@ export default function RasterMapsTab({ searchParams, onSearchParams }: Props) {
 
   return (
     <>
-      {canUpload && (
-        <UploadDropzone
-          accept=".tif,.tiff,.pdf,.png,.jpg,.jpeg"
-          prompt={t('geodata.rasterUploadPrompt')}
-          hint={t('geodata.rasterUploadHint')}
-          upload={(file, onProgress) => upload.mutateAsync({ file, onProgress })}
-          doneText={(created) => rasterUploadLine(t, created, data?.items)}
-        />
+      {club.canCreate && (
+        <>
+          <OwningClubChoice club={club} what="files" />
+          <UploadDropzone
+            accept=".tif,.tiff,.pdf,.png,.jpg,.jpeg"
+            prompt={t('geodata.rasterUploadPrompt')}
+            hint={t('geodata.rasterUploadHint')}
+            disabled={club.waiting}
+            upload={(file, onProgress) => upload.mutateAsync({ file, onProgress, cavingGroupId: club.groupId })}
+            doneText={(created) => rasterUploadLine(t, created, data?.items)}
+          />
+        </>
       )}
 
       <WorldFilterBar
@@ -341,7 +354,7 @@ export default function RasterMapsTab({ searchParams, onSearchParams }: Props) {
                     onClick={() => showOnMap(record)}
                   />
                 </Tooltip>
-                {canEdit && (
+                {canEdit(record) && (
                   <>
                     {isSheet(record) && (
                       <Tooltip

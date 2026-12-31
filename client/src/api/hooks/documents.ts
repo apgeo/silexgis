@@ -573,12 +573,17 @@ export function useFileDocument() {
 export function useUploadFile() {
   return useMutation({
     mutationFn: async (
-      { file, allowDuplicate = false }: { file: File; allowDuplicate?: boolean },
+      { file, allowDuplicate = false, cavingGroupId }: {
+        file: File;
+        allowDuplicate?: boolean;
+        /** The caving group the file is to belong to; needed from somebody who may upload only for one. */
+        cavingGroupId?: string;
+      },
     ): Promise<FileInfo> => {
       const form = new FormData();
       form.append('file', file, file.name);
       return unwrap(api.POST('/api/v1/files', {
-        params: { query: { allowDuplicate } },
+        params: { query: { allowDuplicate, cavingGroupId } },
         body: form as never,
         bodySerializer: (b: unknown) => b as FormData,
       }));

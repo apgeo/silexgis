@@ -4795,7 +4795,7 @@ export interface paths {
         /** Paged geofile list; visibility-filtered. `filter` (a filter document as a link token) or `savedFilterId` narrows it by the geofile world's conditions, applied after visibility and counted over the narrowed set. `ready=true` keeps only the imported files — the ones the map can draw — and counts only those. */
         get: operations["geofileList"];
         put?: never;
-        /** Uploads a vector file (multipart) and queues the server-side import. */
+        /** Uploads a vector file (multipart) and queues the server-side import. `cavingGroupId` is the caving group the file is to belong to; required of somebody whose right to upload comes only from their group. */
         post: operations["geofileUpload"];
         delete?: never;
         options?: never;
@@ -6939,7 +6939,7 @@ export interface paths {
         /** Paged catalog; visibility-filtered; protected-cave-linked maps omitted and not counted. `filter` (a filter document as a link token) or `savedFilterId` narrows it by the georeferenced map world's conditions, applied after visibility and counted over the narrowed set. `ready=true` keeps only the maps that are ready to draw, and counts only those. */
         get: operations["georeferencedMapList"];
         put?: never;
-        /** Uploads a georeferenced raster (GeoTIFF) and queues COG normalization, or a map sheet as a portable document (.pdf) and queues drawing it: placed at once when the document carries its own georeferencing, otherwise left `unplaced` for a placement. */
+        /** Uploads a georeferenced raster (GeoTIFF) and queues COG normalization, or a map sheet as a portable document (.pdf) and queues drawing it: placed at once when the document carries its own georeferencing, otherwise left `unplaced` for a placement. `cavingGroupId` is the caving group the map is to belong to; required of somebody whose right to upload comes only from their group. */
         post: operations["georeferencedMapUpload"];
         delete?: never;
         options?: never;
@@ -40444,7 +40444,9 @@ export interface operations {
     };
     geofileUpload: {
         parameters: {
-            query?: never;
+            query?: {
+                cavingGroupId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -46356,7 +46358,9 @@ export interface operations {
     };
     georeferencedMapUpload: {
         parameters: {
-            query?: never;
+            query?: {
+                cavingGroupId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;

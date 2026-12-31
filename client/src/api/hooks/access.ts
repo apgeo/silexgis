@@ -72,6 +72,8 @@ export interface CreateDoor {
   unbound: boolean;
   /** The caller's own caving groups a new row may be bound to, ordered by name. */
   cavingGroups: readonly CreatableCavingGroup[];
+  /** The answer is still on its way, so the rest of this says nothing yet. */
+  pending?: boolean;
 }
 
 // One array for every "none", so a component that depends on the list does not see a new one
@@ -95,10 +97,10 @@ const NO_CAVING_GROUPS: readonly CreatableCavingGroup[] = [];
  * answer is loading, so a door appears and never flashes away.
  */
 export function useCreateDoor(domain: AccessDomainName): CreateDoor {
-  const { data } = useCapabilities();
+  const { data, isPending } = useCapabilities();
   const unbound = hasAccessAction(data?.domains[domain], 'create');
   const cavingGroups = data?.createInCavingGroups[domain] ?? NO_CAVING_GROUPS;
-  return { canCreate: unbound || cavingGroups.length > 0, unbound, cavingGroups };
+  return { canCreate: unbound || cavingGroups.length > 0, unbound, cavingGroups, pending: isPending };
 }
 
 export type EffectiveAccess = components['schemas']['EffectiveAccessDto'];

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { App } from 'antd';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useSearchParams } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
@@ -46,14 +46,23 @@ const raster = (caveFeatureId: string | null): RasterMapInfo => ({
 
 let rows: RasterMapInfo[] = [];
 
+// Where the reader may upload, when a test sets it apart from the right over maps as such; and who they are.
+const door: { value: { canCreate: boolean; unbound: boolean; cavingGroups: { id: string; name: string }[] } | null } = {
+  value: null,
+};
+const me = { id: 'somebody-else' };
+const uploadSpy = vi.fn();
+
 // Which repository writes a thing, by `kind/id`, as the slot question answers it.
 const writtenBy: Record<string, { projectName: string; lastRelease: number | null }> = {};
 
 vi.mock('../../api/hooks.ts', () => ({
   usePipelineSlotByEntity: (kind: string, id: string) => ({ data: writtenBy[`${kind}/${id}`] ?? null }),
   useCan: () => can.value,
+  useCreateDoor: () => door.value ?? { canCreate: can.value, unbound: can.value, cavingGroups: [] },
+  useMe: () => ({ data: { id: me.id } }),
   useRasterMaps: (params: Record<string, unknown>) => (listCalls.push(params), { data: { items: rows, page: 1, pageSize: 20, totalItems: rows.length }, isFetching: false, isError: false }),
-  useUploadRasterMap: () => ({ mutateAsync: vi.fn() }),
+  useUploadRasterMap: () => ({ mutateAsync: uploadSpy }),
   useDeleteRasterMap: () => ({ mutateAsync: deleteSpy }),
   useUpdateRasterMap: () => ({ mutateAsync: updateSpy, isPending: false }),
   // The editor reads the map afresh when it opens; here that read answers with the row itself.
@@ -259,7 +268,15 @@ describe('RasterMapsTab — without the right to change maps', () => {
   afterEach(() => {
     cleanup();
     can.value = true;
+    door.value = null;
+    me.id = 'somebody-else';
+    uploadSpy.mockReset();
   });
+
+  const drop = (container: HTMLElement) =>
+    fireEvent.change(container.querySelector('input[type="file"]')!, {
+      target: { files: [new File(['x'], 'harta.pdf')] },
+    });
 
   function mount() {
     rows = [raster(null)];
@@ -287,6 +304,49 @@ describe('RasterMapsTab — without the right to change maps', () => {
     expect(container.querySelector('.anticon-edit')).toBeNull();
     expect(container.querySelector('.anticon-delete')).toBeNull();
     expect(container.querySelector('.ant-upload-drag')).toBeNull();
+  });
+
+  it('lets somebody correct a map of their own without the right over maps as such', () => {
+    can.value = false;
+    me.id = 'user-1';
+    expect(mount().querySelector('.anticon-edit')).not.toBeNull();
+  });
+
+  it('says which group a map will belong to, and sends it, when the right comes from one group', async () => {
+    can.value = false;
+    door.value = { canCreate: true, unbound: false, cavingGroups: [{ id: 'g-1', name: 'Clubul Unu' }] };
+    uploadSpy.mockResolvedValue(raster(null));
+    const container = mount();
+
+    expect(screen.getByTestId('owning-club').textContent).toContain('Clubul Unu');
+    expect(screen.queryByTestId('owning-club-choice')).toBeNull();
+    drop(container);
+    await waitFor(() => expect(uploadSpy).toHaveBeenCalled());
+    expect(uploadSpy.mock.lastCall![0]).toMatchObject({ cavingGroupId: 'g-1' });
+  });
+
+  it('takes no file until one of several groups is chosen', async () => {
+    can.value = false;
+    door.value = {
+      canCreate: true,
+      unbound: false,
+      cavingGroups: [{ id: 'g-1', name: 'Clubul Unu' }, { id: 'g-2', name: 'Clubul Doi' }],
+    };
+    uploadSpy.mockResolvedValue(raster(null));
+    const container = mount();
+
+    expect(container.querySelector('.ant-upload-drag')!.className).toContain('ant-upload-disabled');
+    fireEvent.mouseDown(within(screen.getByTestId('owning-club')).getByRole('combobox'));
+    fireEvent.click(await screen.findByTitle('Clubul Doi'));
+    expect(container.querySelector('.ant-upload-drag')!.className).not.toContain('ant-upload-disabled');
+    drop(container);
+    await waitFor(() => expect(uploadSpy).toHaveBeenCalled());
+    expect(uploadSpy.mock.lastCall![0]).toMatchObject({ cavingGroupId: 'g-2' });
+  });
+
+  it('asks nothing about a group of somebody who holds the right over maps', () => {
+    mount();
+    expect(screen.queryByTestId('owning-club')).toBeNull();
   });
 });
 

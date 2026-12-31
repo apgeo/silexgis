@@ -262,9 +262,12 @@ Cine are dreptul de a înregistra ture în general nu vede nimic din toate acest
 aparține niciunui grup, decât dacă o planifică fiind într-un singur grup, ca mai sus.
 
 Dacă nu ți se oferă nicio cale de a crea o tură, nu ai dreptul nicăieri — întreabă pe cine
-administrează regulile grupului, sau un administrator. Iar cele două pagini de import (*Importă
-ture*, *Importă o înregistrare*) **nu** se deschid prin dreptul unui grup: cer dreptul de a
-înregistra ture în general.
+administrează regulile grupului, sau un administrator.
+
+**Cele două pagini de import** (*Importă ture*, *Importă o înregistrare*) funcționează la fel.
+Dacă poți înregistra ture doar pentru un grup, pagina spune că turele create de import îi vor
+aparține. Dacă poți pentru mai multe, întreabă pentru care și nu citește nimic până nu alegi. Și
+tabelul sau arhiva încărcată aparține grupului.
 
 ### Punctul de întâlnire pe hartă
 

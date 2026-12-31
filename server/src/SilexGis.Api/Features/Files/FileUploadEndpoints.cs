@@ -168,32 +168,13 @@ public static partial class FileEndpoints
     /// store it lands in.
     /// <para>
     /// A club named on the upload is part of that question, exactly as it is for a feature or
-    /// a trip: it is what lets a ruleset granting a club's own content admit its members,
-    /// rather than requiring an installation-wide right to add anything at all. Binding is
-    /// guarded on its own terms — belonging to the club, or holding a rule that names its
-    /// documents — so naming a club cannot be a way into one.
+    /// a trip.
     /// </para>
     /// </remarks>
-    private static async Task<ProblemHttpResult?> GuardCreationAsync(
-        AccessContext ctx, SilexGisDbContext db, Guid? cavingGroupId, CancellationToken ct)
-    {
-        if (cavingGroupId is { } requestedGroupId)
-        {
-            if (!await db.CavingGroups.AsNoTracking().AnyAsync(g => g.Id == requestedGroupId, ct))
-            {
-                return ApiProblems.BadRequest("document.caving_group_not_found", "The caving group does not exist.");
-            }
-
-            if (!CavingGroupBindingRules.MayBind(ctx, AccessDomain.Documents, requestedGroupId))
-            {
-                return ApiProblems.Forbidden(CavingGroupBindingRules.ForbiddenCode);
-            }
-        }
-
-        return CreateRules.MayCreate(ctx, AccessDomain.Documents, cavingGroupId)
-            ? null
-            : ApiProblems.Forbidden(CreateRules.ForbiddenCode);
-    }
+    private static Task<ProblemHttpResult?> GuardCreationAsync(
+        AccessContext ctx, SilexGisDbContext db, Guid? cavingGroupId, CancellationToken ct) =>
+        BoundCreateGuard.RefusalAsync(
+            ctx, db, AccessDomain.Documents, cavingGroupId, "document.caving_group_not_found", ct);
 
     /// <summary>
     /// Whether the caller may count this file into the batch they named — which they may only

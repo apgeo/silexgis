@@ -18,6 +18,8 @@ import {
   type SpeleolocPointAction,
   type SpeleolocPointDecision,
 } from '../../api/hooks.ts';
+import OwningClubChoice from '../../components/cavingGroups/OwningClubChoice.tsx';
+import { useOwningClubOfTrips } from '../../components/cavingGroups/useOwningClub.ts';
 import SpeleolocImportOptionsPanel from '../../components/import/SpeleolocImportOptionsPanel.tsx';
 import SpeleolocImportResultModal from '../../components/import/SpeleolocImportResultModal.tsx';
 import SpeleolocImportSummary, {
@@ -65,9 +67,13 @@ export default function SpeleolocRecordingImportPage() {
   const commit = useCommitRecordingImport();
   const roster = useCavers();
 
-  const [options, setOptions] = useState<SpeleolocImportOptions>(() =>
+  const [chosenOptions, setOptions] = useState<SpeleolocImportOptions>(() =>
     blankOptions(recordingId ?? ''),
   );
+  // Asked only while the review would make a trip, of somebody who may record one only for a group.
+  const { club, options } = useOwningClubOfTrips(chosenOptions, setOptions, {
+    applies: chosenOptions.createTrip ?? false,
+  });
   const [decisions, setDecisions] = useState<Record<string, SpeleolocPointDecision>>({});
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
@@ -77,7 +83,7 @@ export default function SpeleolocRecordingImportPage() {
     () => ({ options, page, pageSize }),
     [options, page, pageSize],
   );
-  const preview = useRecordingImportPreview(recordingId, previewRequest);
+  const preview = useRecordingImportPreview(recordingId, previewRequest, !club.waiting);
 
   // A station name is a name in one model's vocabulary, so changing the model drops the names
   // chosen under the old one: the dry run would otherwise go on offering scans the confirmation
@@ -228,7 +234,7 @@ export default function SpeleolocRecordingImportPage() {
         actions={
           <Button
             type="primary"
-            disabled={refused || blockers.length > 0 || result !== null}
+            disabled={refused || club.waiting || blockers.length > 0 || result !== null}
             loading={commit.isPending}
             onClick={() => void onCommit()}
             data-testid="speleoloc-import-commit"
@@ -237,6 +243,8 @@ export default function SpeleolocRecordingImportPage() {
           </Button>
         }
       />
+
+      <OwningClubChoice club={club} what="trips" />
 
       {preview.isError && (
         <Alert
@@ -258,6 +266,7 @@ export default function SpeleolocRecordingImportPage() {
             <SpeleolocImportOptionsPanel
               options={options}
               onChange={changeOptions}
+              ownClubs={club.mustBind ? club.groups : undefined}
               recordings={[]}
               recordingsLoading={false}
               lockedRecording={

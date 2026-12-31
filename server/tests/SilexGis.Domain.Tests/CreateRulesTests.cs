@@ -163,6 +163,21 @@ public class CreateRulesTests
         CreateRules.CavingGroupsToCreateIn(administrator, AccessDomain.Terrain).ShouldBeEmpty();
     }
 
+    [Fact]
+    public void Creating_somewhere_is_the_right_over_the_domain_or_through_one_of_the_callers_clubs()
+    {
+        CreateRules.MayCreateSomewhere(null, AccessDomain.TripLogs).ShouldBeFalse();
+        CreateRules.MayCreateSomewhere(Member([FirstClub]), AccessDomain.TripLogs).ShouldBeFalse();
+
+        var byClub = Member([FirstClub], ClubRuleset(FirstClub));
+        CreateRules.MayCreate(byClub, AccessDomain.TripLogs).ShouldBeFalse("the fixture: by club only");
+        CreateRules.MayCreateSomewhere(byClub, AccessDomain.TripLogs).ShouldBeTrue();
+        CreateRules.MayCreateSomewhere(byClub, AccessDomain.Taxonomies).ShouldBeFalse();
+
+        var byDomain = Member([], Entry(AccessEffect.Allow, AccessAction.Create, AccessScopeKind.All));
+        CreateRules.MayCreateSomewhere(byDomain, AccessDomain.TripLogs).ShouldBeTrue();
+    }
+
     /// <summary>
     /// The property the list exists for, over every domain at once: a group is named exactly
     /// when a create bound to it would pass both questions the write asks. A list that named a

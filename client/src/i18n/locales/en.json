@@ -15794,5 +15794,16 @@
         "no_position": "A catchment can be drawn above a point or an outline, and this feature is neither."
       }
     }
+  },
+  "owningClub": {
+    "only": {
+      "files": "You may upload for {{group}}; what you upload here will belong to it.",
+      "trips": "You record trips for {{group}}; the trips this import creates will belong to it."
+    },
+    "several": {
+      "files": "You may upload for your caving groups, so choose the one your files will belong to.",
+      "trips": "You record trips for your caving groups, so choose the one these trips will belong to."
+    },
+    "meaning": "Who in the group may read and correct it is decided by the group's own rules, whatever its visibility says."
   }
 }

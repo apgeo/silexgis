@@ -26,6 +26,8 @@ interface UploadDropzoneProps<C extends { name: string }> {
   accept: string;
   prompt: string;
   hint: string;
+  /** Takes no file yet: something the upload needs has not been chosen. */
+  disabled?: boolean;
   /** Sends one file; resolves with what the server called it, or rejects with why it did not take it. */
   upload: (file: File, onProgress: (progress: UploadProgress) => void) => Promise<C>;
   /**
@@ -48,6 +50,7 @@ export default function UploadDropzone<C extends { name: string }>({
   accept,
   prompt,
   hint,
+  disabled = false,
   upload,
   doneText,
 }: UploadDropzoneProps<C>) {
@@ -75,6 +78,7 @@ export default function UploadDropzone<C extends { name: string }>({
     <div style={{ marginBottom: 16 }}>
       <Upload.Dragger
         multiple
+        disabled={disabled}
         accept={accept}
         showUploadList={false}
         // Every file is sent here, by hand, so its progress can be followed; nothing else uploads.

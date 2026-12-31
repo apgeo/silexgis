@@ -65,4 +65,17 @@ public static class CreateRules
                 && CavingGroupBindingRules.MayBind(ctx, domain, cavingGroupId)),
         ];
     }
+
+    /// <summary>
+    /// Whether the caller may create a row of this domain anywhere at all: over the domain as such,
+    /// or in one of their own caving groups.
+    /// </summary>
+    /// <remarks>
+    /// For the first step of a task that names its caving group later — opening the review of a
+    /// spreadsheet, sending the first bytes of a file. It turns away somebody who could never
+    /// finish, and it is never the decision itself: the step that creates knows the group and asks
+    /// <see cref="MayCreate(AccessContext?, AccessDomain, Guid?)"/> with it.
+    /// </remarks>
+    public static bool MayCreateSomewhere(AccessContext? ctx, AccessDomain domain) =>
+        MayCreate(ctx, domain) || CavingGroupsToCreateIn(ctx, domain).Count > 0;
 }
