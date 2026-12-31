@@ -387,7 +387,8 @@ public sealed class CaveDomainTests : IAsyncLifetime, IDisposable, IClassFixture
             Named("Guarded Cave"), "private", locationProtected: true,
             closestAddress: "Gate on the forestry road",
             landRegistryNumber: "CF 99887",
-            locationNotes: "Ask the warden"));
+            locationNotes: "Ask the warden",
+            altitude: 975m));
         var entrance = await CreateEntranceAsync(
             owner, caveId, exactLon, exactLat, isMain: true, altitude: 980m);
         var entranceId = entrance.GetProperty("id").GetGuid();
@@ -415,6 +416,8 @@ public sealed class CaveDomainTests : IAsyncLifetime, IDisposable, IClassFixture
         afterUpdate.GetProperty("closestAddress").GetString().ShouldBe("Gate on the forestry road");
         afterUpdate.GetProperty("landRegistryNumber").GetString().ShouldBe("CF 99887");
         afterUpdate.GetProperty("locationNotes").GetString().ShouldBe("Ask the warden");
+        // The grantee was shown no altitude, so their save carried none: it must not empty the stored one.
+        afterUpdate.GetProperty("altitude").GetDecimal().ShouldBe(975m);
         // The protection flag itself is preserved — clearing it would expose everything else.
         afterUpdate.GetProperty("locationProtected").GetBoolean().ShouldBeTrue();
 
@@ -569,7 +572,8 @@ public sealed class CaveDomainTests : IAsyncLifetime, IDisposable, IClassFixture
         bool locationProtected = false,
         string? closestAddress = null,
         string? landRegistryNumber = null,
-        string? locationNotes = null) => new
+        string? locationNotes = null,
+        decimal? altitude = null) => new
         {
             name,
             caveTypeId,
@@ -580,6 +584,7 @@ public sealed class CaveDomainTests : IAsyncLifetime, IDisposable, IClassFixture
             closestAddress,
             landRegistryNumber,
             locationNotes,
+            altitude,
             explorationStatus = "unknown",
             isShowCave = false,
         };

@@ -249,7 +249,10 @@ internal static class FeatureMapping
             f.UpdatedAt);
     }
 
-    /// <summary>Without exact view the precise-location text fields are redacted.</summary>
+    /// <summary>
+    /// Without exact view the precise-location text fields are redacted, and the altitude with
+    /// them: it is the height of the main entrance, which narrows a snapped point to a contour.
+    /// </summary>
     public static FeatureCaveDto ToCaveDto(this Cave c, bool exact) => new(
         c.OtherToponyms,
         c.IdentificationCode,
@@ -272,7 +275,7 @@ internal static class FeatureMapping
         c.PositiveDepth,
         c.NegativeDepth,
         c.PotentialDepth,
-        c.Altitude,
+        exact ? c.Altitude : null,
         c.Volume,
         c.Area,
         c.RamificationIndex,

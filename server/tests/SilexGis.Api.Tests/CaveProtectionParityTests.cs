@@ -35,6 +35,7 @@ public sealed class CaveProtectionParityTests : IAsyncLifetime, IDisposable, ICl
     private const double GuardedLat = 45.5322;
     private const double OpenLon = 25.4711;
     private const double OpenLat = 45.5422;
+    private const decimal CaveAltitude = 1487m;
     private const string Bbox = "25.40,45.50,25.50,45.60";
 
     private readonly SilexGisApiFactory factory;
@@ -73,7 +74,7 @@ public sealed class CaveProtectionParityTests : IAsyncLifetime, IDisposable, ICl
     [Fact]
     public async Task The_map_snaps_a_protected_caves_entrance_and_places_an_open_one_exactly()
     {
-        var (guarded, guardedEntrance, _, openEntrance) = await TwoCavesAsync();
+        var (guarded, guardedEntrance, open, openEntrance) = await TwoCavesAsync();
 
         var points = await GetAsync(reader, $"/api/v1/map/cave-entrances?bbox={Bbox}&zoom=14");
         var byId = points.GetProperty("features").EnumerateArray()
@@ -93,6 +94,9 @@ public sealed class CaveProtectionParityTests : IAsyncLifetime, IDisposable, ICl
         envelope.GetProperty("feature").GetProperty("approximateLocation").GetBoolean().ShouldBeTrue();
         AssertSnapped(envelope.GetProperty("feature").GetProperty("geometry").GetProperty("coordinates"));
         envelope.GetProperty("cave").GetProperty("closestAddress").ValueKind.ShouldBe(JsonValueKind.Null);
+        envelope.GetProperty("cave").GetProperty("altitude").ValueKind.ShouldBe(JsonValueKind.Null);
+        (await GetAsync(reader, $"/api/v1/features/{open}"))
+            .GetProperty("cave").GetProperty("altitude").GetDecimal().ShouldBe(CaveAltitude);
 
         var listed = (await GetAsync(reader, $"/api/v1/features?pageSize=100&search={marker}"))
             .GetProperty("items").EnumerateArray()
@@ -118,6 +122,7 @@ public sealed class CaveProtectionParityTests : IAsyncLifetime, IDisposable, ICl
         shared.GetProperty("feature").GetProperty("approximateLocation").GetBoolean().ShouldBeTrue();
         AssertSnapped(shared.GetProperty("feature").GetProperty("geometry").GetProperty("coordinates"));
         shared.GetProperty("cave").GetProperty("closestAddress").ValueKind.ShouldBe(JsonValueKind.Null);
+        shared.GetProperty("cave").GetProperty("altitude").ValueKind.ShouldBe(JsonValueKind.Null);
         body.ShouldNotContain(GuardedLon.ToString("0.0000"));
         body.ShouldNotContain(GuardedLat.ToString("0.0000"));
 
@@ -138,6 +143,7 @@ public sealed class CaveProtectionParityTests : IAsyncLifetime, IDisposable, ICl
         openShared.GetProperty("feature").GetProperty("approximateLocation").GetBoolean().ShouldBeFalse();
         openShared.GetProperty("feature").GetProperty("geometry").GetProperty("coordinates")[0]
             .GetDouble().ShouldBe(OpenLon, 1e-9);
+        openShared.GetProperty("cave").GetProperty("altitude").GetDecimal().ShouldBe(CaveAltitude);
     }
 
     [Fact]
@@ -220,6 +226,7 @@ public sealed class CaveProtectionParityTests : IAsyncLifetime, IDisposable, ICl
             explorationStatus = "unknown",
             isShowCave = false,
             closestAddress = "Drumul pădurii 3",
+            altitude = CaveAltitude,
         });
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
         return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
