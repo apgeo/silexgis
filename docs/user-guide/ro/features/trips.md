@@ -500,8 +500,9 @@ Trei lucruri de știut despre o tură restaurată:
 
 Cât timp se păstrează o tură ștearsă hotărăște cine administrează instalația — vezi
 `SILEXGIS__Trips__DeletedRetentionDays` în
-[ghidul de instalare](../../../INSTALL.md#configuration-reference). Implicit sunt 30 de zile; cu
-valoarea `0`, turele șterse se păstrează până când aceasta se schimbă.
+[ghidul de instalare](../../../INSTALL.md#configuration-reference). Implicit sunt 30 de zile. Poate
+fi oricât mai mult, un an de exemplu, sau pentru totdeauna: cu valoarea `0`, turele șterse nu se
+elimină niciodată și rămân restaurabile.
 
 ---
 

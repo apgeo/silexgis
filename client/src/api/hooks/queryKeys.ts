@@ -77,6 +77,7 @@ export const queryKeys = {
   nominatim: (q: string) => ['nominatim', q] as const,
   features: (params: FeatureListParams) => ['features', 'list', params] as const,
   feature: (id: string) => ['features', 'detail', id] as const,
+  featureConfig: ['features', 'config'] as const,
   deletedFeatures: (page: number) => ['features', 'deleted', page] as const,
   featureParents: (id: string) => ['features', id, 'parents'] as const,
   featureChildren: (id: string, params: FeatureChildrenParams) => ['features', id, 'children', params] as const,

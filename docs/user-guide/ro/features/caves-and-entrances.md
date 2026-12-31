@@ -241,6 +241,7 @@ pentru proprietar.
 | **Fel** | Peșteră, Intrare sau tipul obiectului |
 | **Șters** | Când |
 | **Șterse odată cu el** | Ce a plecat împreună — *1 intrare*, *2 intrări, 3 alte obiecte* |
+| **Eliminat definitiv** | *Neprogramată* sau, într-o instalație care le elimină, cât timp mai are — *în 12 zile*, *în mai puțin de o zi* |
 
 - **Un rând este o ștergere, nu un obiect.** O peșteră ștearsă cu două intrări este un singur rând
   care spune *2 intrări*; restaurarea le aduce înapoi pe toate trei. O intrare pe care ai
@@ -261,8 +262,21 @@ pentru proprietar.
   cea cu același nume: denumirile nu sunt unice.
 - O **drumuire** nu se restaurează separat. Revine odată cu peștera ei, dacă au fost șterse
   împreună.
-- Peșterile și obiectele șterse sunt **păstrate până le restaurează cineva**; nimic nu le elimină
-  după un număr de zile.
+- Peșterile și obiectele șterse sunt **păstrate pentru totdeauna, dacă cel care administrează
+  instalația nu hotărăște altfel**. El poate seta un număr de zile, după care o peșteră sau un
+  obiect șters nu mai apare în listă, nu mai poate fi restaurat și este eliminat definitiv — vezi
+  `SILEXGIS__Features__DeletedRetentionDays` în
+  [ghidul de instalare](../../../INSTALL.md#configuration-reference). Confirmarea dinaintea
+  ștergerii spune atunci după cât timp.
+- Când se întâmplă asta, peștera pleacă împreună cu tot ce a fost șters odată cu ea și cu modelele
+  ei 3D. **Fotografiile, documentele și fișierele de topografie rămân** în bibliotecă, iar o tură
+  care o numea rămâne fără ea. Ceva din interior șters mai târziu ține pe loc toată ștergerea până
+  îi expiră și lui timpul.
+- **Unele se păstrează oricum** și rămân *Neprogramată*: tot ce are locația protejată sau este
+  legat de ceva protejat, o peșteră pe care o regulă o refuză cuiva și o peșteră care mai are o
+  hartă sau o înregistrare de pe telefon ori un depozit de topografie legat. Poziția unei
+  fotografii, de exemplu, este ascunsă din cauza peșterii protejate de care ține și nu ar mai fi
+  dacă peștera ar dispărea.
 
 ---
 

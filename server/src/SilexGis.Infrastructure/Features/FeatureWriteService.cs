@@ -633,7 +633,8 @@ public sealed class FeatureWriteService(
 
     /// <summary>
     /// Restores the rows stamped by one soft deletion (children deleted earlier stay deleted),
-    /// and answers how many rows came back. Does nothing to a feature that is not deleted.
+    /// and answers how many rows came back. Does nothing to a feature that is not deleted, nor to
+    /// one that is gone for good.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -662,8 +663,8 @@ public sealed class FeatureWriteService(
         var target = await db.Features.IgnoreQueryFilters()
             .Where(f => f.Id == featureId)
             .Select(f => new { f.DeletedAt, f.Kind })
-            .FirstAsync(ct);
-        if (target.DeletedAt is not { } stamp)
+            .FirstOrDefaultAsync(ct);
+        if (target?.DeletedAt is not { } stamp)
         {
             return 0;
         }
@@ -743,6 +744,39 @@ public sealed class FeatureWriteService(
     }
 
     /// <summary>
+    /// Removes one deletion for good if everything in it was deleted at or before the cut-off and
+    /// nothing keeps it (<see cref="FeatureRetention.HeldAsync"/>), and answers whether it did.
+    /// The caller holds the transaction, saves and commits it, and rolls it back on a false.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The hierarchy lock first, before any row, as everything takes it that moves a feature,
+    /// protects one or restores one: from here to the end of the transaction nothing is put inside
+    /// this deletion, and nothing in it becomes protected.
+    /// </para>
+    /// <para>
+    /// Then the claim: a write that changes nothing, to every row the removal would take, under the
+    /// condition that made it due. The removal itself takes the whole containment subtree whatever
+    /// state it is in, so one row that is not claimed, standing or deleted since, keeps all of it.
+    /// </para>
+    /// </remarks>
+    public async Task<bool> PurgeDeletionAsync(Guid featureId, DateTimeOffset cutoff, CancellationToken ct = default)
+    {
+        await HoldHierarchyAsync(ct);
+        var subtree = await SubtreeIdsAsync(featureId, ct);
+        var claimed = await db.Features.IgnoreQueryFilters()
+            .Where(f => subtree.Contains(f.Id) && f.DeletedAt != null && f.DeletedAt <= cutoff)
+            .ExecuteUpdateAsync(s => s.SetProperty(f => f.DeletedAt, f => f.DeletedAt), ct);
+        if (claimed != subtree.Count || (await FeatureRetention.HeldAsync(db, subtree, ct)).Count > 0)
+        {
+            return false;
+        }
+
+        await PurgeAsync(featureId, ct);
+        return true;
+    }
+
+    /// <summary>
     /// Hard-deletes a subtree. An explicit, audited operation (the admin purge job path)
     /// — never a side effect: FK cascades clean subtype rows, edges, closure, links,
     /// shares, feature attachments/taggings and cave satellites. Saves once, for the access
@@ -762,6 +796,15 @@ public sealed class FeatureWriteService(
         // them, and anything else tied to them stays tied to a cave that no longer exists — shown to
         // full administrators alone — rather than untied and shown whole to its audience.
         await Geodata.CaveTies.RemoveWrittenForAsync(db, subtree, ct);
+
+        // The survey models go by foreign key, and what names one by kind and id does not.
+        var models = await db.SurveyModels.IgnoreQueryFilters()
+            .Where(m => subtree.Contains(m.CaveFeatureId)).Select(m => m.Id).ToListAsync(ct);
+        await PolymorphicRowCleanup.RemoveRowsPointingAtAsync(db, AttachedEntityType.SurveyModel, models, ct);
+        var memberships = await db.ResLinkMembers.IgnoreQueryFilters()
+            .Where(m => m.FeatureId != null && subtree.Contains(m.FeatureId.Value))
+            .Select(m => new { m.ResLinkId, m.IsMain })
+            .ToListAsync(ct);
         await db.SaveChangesAsync(ct);
 
         var purged = await db.Features.IgnoreQueryFilters()
@@ -779,6 +822,14 @@ public sealed class FeatureWriteService(
         await db.Features.IgnoreQueryFilters()
             .Where(f => subtree.Contains(f.Id))
             .ExecuteDeleteAsync(ct);
+
+        // The memberships went with the features. A relation left with one end is a thing no
+        // surface offers, so it ends here as it does when any other record is removed.
+        await PolymorphicRowCleanup.EndRelationsLeftBareAsync(
+            db,
+            [.. memberships.Select(m => m.ResLinkId).Distinct()],
+            [.. memberships.Where(m => m.IsMain).Select(m => m.ResLinkId).Distinct()],
+            ct);
 
         db.Set<AuditEntry>().AddRange(purged.Select(f => new AuditEntry
         {

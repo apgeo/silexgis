@@ -59,6 +59,7 @@ const SINKHOLE = {
 vi.mock('../../api/hooks.ts', () => ({
   useCan: (domain: string, action: string) => canSpy(domain, action),
   useCreateDoor: (domain: string) => doorSpy(domain),
+  useFeatureConfig: () => ({ data: { deletedRetentionDays: null } }),
   useDeleteFeature: () => ({ mutateAsync: deleteFeatureSpy }),
   useFeatureTypes: () => ({ data: [{ id: 7, code: 'sinkhole', name: 'Sinkhole' }] }),
   useFeatures: (params: unknown) => {

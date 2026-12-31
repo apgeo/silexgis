@@ -91,4 +91,37 @@ public class FeatureDeletionRulesTests
         FeatureDeletionRules.TakenWith(Cave, Second, rows).ShouldBe(new FeatureDeletionRules.Taken(1, 0));
         FeatureDeletionRules.TakenWith(Entrance, Second, rows).ShouldBe(new FeatureDeletionRules.Taken(0, 0));
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(int.MinValue)]
+    public void Zero_or_less_keeps_what_is_deleted_for_ever(int days)
+    {
+        var window = FeatureDeletionRules.Window(days);
+
+        window.ShouldBeNull();
+        FeatureDeletionRules.RemovedAt([First], window).ShouldBeNull();
+        FeatureDeletionRules.PurgeCutoff(First.AddYears(10), window).ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_deletion_goes_by_the_last_moment_anything_in_it_was_deleted()
+    {
+        var window = FeatureDeletionRules.Window(400);
+
+        FeatureDeletionRules.RemovedAt([First, Second, First], window).ShouldBe(Second.AddDays(400));
+        // What the list shows and what the pass measures against are one line.
+        FeatureDeletionRules.PurgeCutoff(Second.AddDays(400), window).ShouldBe(Second);
+    }
+
+    [Fact]
+    public void Something_standing_in_a_deletion_leaves_it_without_a_date()
+    {
+        var window = FeatureDeletionRules.Window(30);
+
+        FeatureDeletionRules.RemovedAt([First, null], window).ShouldBeNull();
+        FeatureDeletionRules.RemovedAt([null, First], window).ShouldBeNull();
+        FeatureDeletionRules.RemovedAt([], window).ShouldBeNull("nothing known of it is no reason to remove it");
+    }
 }

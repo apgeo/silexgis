@@ -35,6 +35,8 @@ const entrancesRead = vi.hoisted(() => ({ failed: false, refetch: vi.fn() }));
 let caveQuery: Record<string, unknown> = {};
 const deleteEntrance = vi.fn();
 const deleteCave = vi.fn();
+/** How long the installation keeps a deleted cave, or null for ever. */
+let keptForDays: number | null = null;
 // What the domain capability answers, which is what the page falls back on with no summary.
 let can = false;
 // What this cave's own summary answers about the caller, or nothing while it is still on its way.
@@ -76,6 +78,7 @@ vi.mock('../../api/hooks.ts', () => ({
   useFeatureTypes: () => ({ data: [] }),
   useRockTypes: () => ({ data: [] }),
   useEntranceTypes: () => ({ data: [{ id: 1, code: 'shaft', name: 'Shaft' }] }),
+  useFeatureConfig: () => ({ data: { deletedRetentionDays: keptForDays } }),
   useDeleteCave: () => ({ mutateAsync: deleteCave }),
   useDeleteEntrance: () => ({ mutateAsync: deleteEntrance }),
   useUpdateCave: () => ({ mutateAsync: vi.fn() }),
@@ -525,6 +528,21 @@ describe('CaveDetailPage delete confirmations', () => {
     expect(dialog.textContent).toContain(
       'Its entrances go with it. Nothing is removed: it can be restored, with them, from Deleted caves and features.',
     );
+    expect(dialog.textContent).not.toContain('removed for good');
+  });
+
+  it('says after how long a deleted cave may go, where the installation removes them', async () => {
+    entrances = [];
+    can = true;
+    keptForDays = 365;
+    try {
+      show();
+      fireEvent.click(screen.getByTestId('cave-delete'));
+      const dialog = await screen.findByRole('tooltip');
+      expect(dialog.textContent).toContain('After 365 days it may be removed for good.');
+    } finally {
+      keptForDays = null;
+    }
   });
 
   it('says before an entrance is deleted that it can be restored', async () => {

@@ -217,7 +217,7 @@ public class ChangeHistoryCoverageTests
             ["server/src/SilexGis.Infrastructure/Features/CenterlineLengthRepair.cs"] = (0, 1, "a maintenance command recomputing a length " + Derived),
             ["server/src/SilexGis.Infrastructure/Features/DiscoveryYearBackfill.cs"] = (0, 1, "a start-up pass recomputing the year read off a discovery text, which is in the history itself"),
             ["server/src/SilexGis.Infrastructure/Features/FeatureDerivedStateRepair.cs"] = (0, 1, "a maintenance command recomputing state " + Derived),
-            ["server/src/SilexGis.Infrastructure/Features/FeatureWriteService.cs"] = (4, 0, null),
+            ["server/src/SilexGis.Infrastructure/Features/FeatureWriteService.cs"] = (4, 1, "a row lock taken by writing a value onto itself; the removal that follows is recorded"),
             ["server/src/SilexGis.Infrastructure/Import/HeldFileImport.cs"] = (0, 1, "a running count on an import's own record; every line it counts is recorded"),
             ["server/src/SilexGis.Infrastructure/Import/ImportCommitService.cs"] = (4, 0, null),
             ["server/src/SilexGis.Infrastructure/Import/SpeleolocTripImportCommitService.cs"] = (1, 1, "an import's own record pointed at the trip it made, whose making is recorded"),

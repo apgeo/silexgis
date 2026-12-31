@@ -149,6 +149,19 @@ export function useDeletedFeatures(page = 1, enabled = true) {
 }
 
 /**
+ * What this installation does with a deleted cave, entrance or surface feature: how many days it
+ * can still be put back, or null when it is kept until somebody says otherwise. It changes only
+ * when an operator changes it, so it is held for a long while.
+ */
+export function useFeatureConfig() {
+  return useQuery({
+    queryKey: queryKeys.featureConfig,
+    queryFn: () => unwrap(api.GET('/api/v1/features/config')),
+    staleTime: 30 * 60_000,
+  });
+}
+
+/**
  * Puts a deleted cave, entrance or surface feature back, with everything deleted along with it.
  *
  * The answer is the feature as its own address now answers it, so it is taken as that reading.
