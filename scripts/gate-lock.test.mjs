@@ -39,6 +39,7 @@ import {
   secondSlotFile,
   readSlot,
   isShareable,
+  renameDespiteReaders,
 } from './gate-lock.mjs';
 
 const script = join(dirname(fileURLToPath(import.meta.url)), 'gate-lock.mjs');
@@ -175,6 +176,35 @@ describe('a lock an older copy of the tool took under the temporary directory', 
       release(dir);
     } finally {
       process.env.SILEXGIS_GATE_LEGACY_DIR = saved;
+    }
+  });
+});
+
+describe('a rename that meets a reader', () => {
+  const refusal = (code) => Object.assign(new Error(`${code}: operation not permitted, rename`), { code });
+
+  for (const code of ['EPERM', 'EACCES', 'EBUSY']) {
+    it(`is tried again on Windows after ${code}, and goes through once the file is let go`, () => {
+      const calls = [];
+      renameDespiteReaders('from', 'to', 'win32', (from, to) => {
+        calls.push([from, to]);
+        if (calls.length < 4) throw refusal(code);
+      });
+      assert.deepEqual(calls, Array(4).fill(['from', 'to']));
+    });
+  }
+
+  it('is not tried again where a refusal is final, nor for a file that is not there', () => {
+    for (const [platform, code] of [['linux', 'EPERM'], ['win32', 'ENOENT']]) {
+      let calls = 0;
+      assert.throws(
+        () => renameDespiteReaders('from', 'to', platform, () => {
+          calls += 1;
+          throw refusal(code);
+        }),
+        { code },
+      );
+      assert.equal(calls, 1, `${platform} ${code}`);
     }
   });
 });

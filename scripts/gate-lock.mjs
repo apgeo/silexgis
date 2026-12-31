@@ -143,6 +143,8 @@ const SlotCheckMs = Number(process.env.GATE_LOCK_SLOT_CHECK_MS || 1_000);
 const UnreadableStaleMs = 30_000;
 /** How long the guard may be held by a live process before it is taken over. */
 const GuardStaleMs = 60_000;
+/** How long a rename is tried again on Windows while another process has the file open. */
+const RenameRetryMs = 10_000;
 
 /**
  * What a run actually executed, read off the runner's own summary line.
@@ -328,6 +330,30 @@ function sleepSync(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
+/**
+ * Renames a file, trying again while Windows refuses because somebody is reading.
+ *
+ * Windows does not replace or move a file another process has open, and says so with EPERM, EACCES
+ * or EBUSY. Every waiter and every older copy of this tool reads gate.lock, for an instant at a
+ * time, so a hand-over can meet one of them — and a run whose tests had all passed then ended as
+ * failed. The next try finds the file closed. It gives up after ten seconds, far inside the time
+ * the guard may be held. Elsewhere a rename does not mind readers and a refusal is final, so it is
+ * passed on at once. The last two parameters are for the tests.
+ */
+export function renameDespiteReaders(from, to, platform = process.platform, rename = renameSync) {
+  const giveUpAt = Date.now() + RenameRetryMs;
+  for (;;) {
+    try {
+      rename(from, to);
+      return;
+    } catch (e) {
+      const beingRead = platform === 'win32' && ['EPERM', 'EACCES', 'EBUSY'].includes(e.code);
+      if (!beingRead || Date.now() >= giveUpAt) throw e;
+    }
+    sleepSync(5);
+  }
+}
+
 let guardDepth = 0;
 
 /**
@@ -439,7 +465,7 @@ function vacateFirst(dir, judged) {
   if (s2.state === 'live' && !sameHolder(s2.owner, parsed(judged))) {
     const draft = `${one}.${process.pid}.handover`;
     writeFileSync(draft, s2.text);
-    renameSync(draft, one);
+    renameDespiteReaders(draft, one);
     removeIfUnchanged(two, s2.text);
     return true;
   }
@@ -698,7 +724,7 @@ export function tryAcquire(dir, label, { cwd = process.cwd(), shareable = false 
 export function takeOverStale(file, judged) {
   const aside = `${file}.${process.pid}.stale`;
   try {
-    renameSync(file, aside);
+    renameDespiteReaders(file, aside);
   } catch (e) {
     if (e.code === 'ENOENT') return true; // somebody else removed it first: try to take it
     throw e;
