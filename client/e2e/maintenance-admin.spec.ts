@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { expect } from '@playwright/test';
 import { test } from './consoleGuard.ts';
-import { login } from './helpers.ts';
+import { login, openFromSideMenu } from './helpers.ts';
 
 // The maintenance sweeps, walked in through the rail: the page is registered in the router and in
 // the rail's selected-key list, and a page missing from either is one nobody finds without anything
@@ -11,8 +11,7 @@ import { login } from './helpers.ts';
 // to do. Which surveys a sweep takes, and that a second start is refused, are the server's tests.
 test('an administrator sees the maintenance sweeps and starts one', async ({ page }) => {
   await login(page);
-  await page.getByRole('menuitem', { name: /Administration$/ }).click();
-  await page.getByRole('menuitem', { name: 'Maintenance' }).click();
+  await openFromSideMenu(page, 'Administration', 'Maintenance');
   await expect(page).toHaveURL(/\/admin\/maintenance$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Maintenance' })).toBeVisible();
 

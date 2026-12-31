@@ -419,6 +419,10 @@ export const test = base.extend<{ consoleErrors: ConsoleErrorGuard }>({
       });
       watchForRunningTest = null;
 
+      // A handler that asks the server and changes its answer can still be waiting when a test ends.
+      // Left in place it fails then, and the failure is put on whatever test this worker runs next.
+      await Promise.all(context.pages().map((page) => page.unrouteAll({ behavior: 'ignoreErrors' })));
+
       // Not subject to the console gate's mode: this is not about what the application reported but
       // about one test reaching into every other test's screen, which no mode makes acceptable.
       // Checked last, so that the console's own report below is still made for the same test.

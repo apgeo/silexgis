@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { expect } from '@playwright/test';
 import { ownContext, test } from './consoleGuard.ts';
-import { login, confirmOk } from './helpers.ts';
+import { confirmOk, login, openFromSideMenu } from './helpers.ts';
 
 /**
  * The account register, driven end to end: an administrator opens an account for somebody, the
@@ -28,8 +28,7 @@ test('an administrator invites somebody, who sets a password and signs in, then 
   const password = `e2e-invite-pass-${stamp}`;
 
   await login(page);
-  await page.getByRole('menuitem', { name: /Administration$/ }).click();
-  await page.getByRole('menuitem', { name: 'Accounts' }).click();
+  await openFromSideMenu(page, 'Administration', 'Accounts');
   await expect(page.getByRole('heading', { name: 'Accounts' })).toBeVisible({ timeout: 15_000 });
 
   await page.getByRole('button', { name: 'Invite someone' }).click();

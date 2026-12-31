@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { expect } from '@playwright/test';
 import { test } from './consoleGuard.ts';
-import { login } from './helpers.ts';
+import { login, openFromSideMenu } from './helpers.ts';
 
 // The page is registered in the router and in the rail's selected-key list, and a page missing
 // from either is one nobody finds without anything failing — so this walks in through the rail.
@@ -15,8 +15,7 @@ test('an administrator reads the storage report and sees what could be deleted',
     'the report route answers 404 until the first report has been written, and a fresh stack has none',
   );
   await login(page);
-  await page.getByRole('menuitem', { name: /Administration$/ }).click();
-  await page.getByRole('menuitem', { name: 'Storage' }).click();
+  await openFromSideMenu(page, 'Administration', 'Storage');
   await expect(page).toHaveURL(/\/admin\/storage$/);
   await expect(page.getByRole('heading', { name: 'Storage' })).toBeVisible();
 

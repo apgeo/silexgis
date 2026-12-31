@@ -2,7 +2,7 @@
 import { expect, type Page } from '@playwright/test';
 import { test } from './consoleGuard.ts';
 import { asPerson, registerAccount, signedInElsewhere, tryAsPerson } from './arrange.ts';
-import { confirmOk, gotoRoute, login } from './helpers.ts';
+import { confirmOk, gotoRoute, login, openFromSideMenu } from './helpers.ts';
 
 // The build workers' page against the real server: an administrator issues a worker, sees its token
 // once, vouches for its set-up, lets it have protected caves, replaces its token and withdraws it; and
@@ -27,8 +27,7 @@ test('an administrator issues a build worker, sees its token once, trusts it wit
   test.setTimeout(180_000);
   const name = `e2e-machine-${Date.now().toString(36)}`;
   await login(page);
-  await page.getByRole('menuitem', { name: /Administration$/ }).click();
-  await page.getByRole('menuitem', { name: 'Build workers' }).click();
+  await openFromSideMenu(page, 'Administration', 'Build workers');
   await expect(page).toHaveURL(/\/admin\/pipeline-workers$/);
   // Moved off the rail, whose menu stays open over the page for as long as the pointer is on it.
   await page.getByRole('heading', { level: 1, name: 'Build workers' }).hover();

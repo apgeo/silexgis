@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { expect, type Page } from '@playwright/test';
 import { ownContext, test } from './consoleGuard.ts';
-import { confirmOk, gotoRoute, login, pickCaveType } from './helpers.ts';
+import { confirmOk, gotoRoute, login, openFromSideMenu, pickCaveType } from './helpers.ts';
 import { surveyRead, tryAsPerson } from './arrange.ts';
 import { apiJson, bearerToken } from './rastermapApi.ts';
 
@@ -163,8 +163,7 @@ test('an administrator replaces a published link and then unpublishes the trip, 
 
     // ---- The page, found where an administrator would look for it ----
     // The rail is on screen already: the cave's page is inside the application's frame.
-    await page.getByRole('menuitem', { name: /Administration$/ }).click();
-    await page.getByRole('menuitem', { name: 'Published trips' }).click();
+    await openFromSideMenu(page, 'Administration', 'Published trips');
     await expect(page).toHaveURL(/\/admin\/published-trips$/);
     await expect(page.getByRole('heading', { name: 'Published trips' })).toBeVisible();
 

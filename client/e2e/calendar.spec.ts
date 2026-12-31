@@ -4,7 +4,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 // errors, unhandled rejections and console errors across the whole browser context.
 import { test } from './consoleGuard.ts';
 import { asPerson, localDay, tripBody, tryAsPerson, versionOf } from './arrange.ts';
-import { chooseOption, gotoRoute, login, confirmOk } from './helpers.ts';
+import { chooseOption, confirmOk, gotoRoute, login, openFromSideMenu } from './helpers.ts';
 
 /**
  * The record of everything dated, driven the way somebody reads it.
@@ -67,8 +67,7 @@ test('the sidebar offers the calendar and lands on it', async ({ page }) => {
 
   // The calendar is filed in the rail's Activity group, which stays shut until somebody opens it
   // or arrives on a page inside it — and signing in arrives on the map, which is not.
-  await page.getByRole('menuitem', { name: /Activity$/ }).click();
-  await page.getByRole('menuitem', { name: 'Calendar' }).click();
+  await openFromSideMenu(page, 'Activity', 'Calendar');
   await page.waitForURL((url) => url.pathname === '/calendar', { timeout: 60_000 });
   await expect(page.getByRole('heading', { name: 'Calendar' })).toBeVisible();
 });
