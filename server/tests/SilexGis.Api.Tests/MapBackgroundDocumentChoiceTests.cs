@@ -95,12 +95,17 @@ public sealed class MapBackgroundDocumentChoiceTests : IAsyncLifetime, IDisposab
         // The administrator: every published background, each with the catalogue's answer and
         // no decision of this installation's yet.
         var listed = await BackgroundsAsync();
-        listed[Marked].ShouldBe(new Background(osm, true, true, "default", true));
+        listed[Marked].ShouldBe(new Background(osm, true, true, "default", true, false));
         listed[Unmarked].InDocuments.ShouldBeFalse();
         listed[Unmarked].Choice.ShouldBe("default");
         listed.Keys.ShouldContain(name => name.StartsWith("Google ", StringComparison.Ordinal));
         listed.Where(pair => pair.Key.StartsWith("Google ", StringComparison.Ordinal))
             .ShouldAllBe(pair => !pair.Value.InDocuments && !pair.Value.CatalogueDefault);
+
+        // The sources whose terms are restricted say so, so that the switch can be drawn with the
+        // warning beside it; no other does.
+        listed.Where(pair => pair.Value.RestrictedTerms).Select(pair => pair.Key).Order()
+            .ShouldBe(["Google Hybrid", "Google Road", "Google Satellite", "Google Terrain"]);
 
         // The list is the published backgrounds and nothing else: a source withheld for want of
         // its key is drawn by nothing, and so is not something to decide about.
@@ -329,7 +334,7 @@ public sealed class MapBackgroundDocumentChoiceTests : IAsyncLifetime, IDisposab
 
     // ---- fixtures
 
-    private sealed record Background(long Id, bool InDocuments, bool CatalogueDefault, string Choice, bool CanBeCopied);
+    private sealed record Background(long Id, bool InDocuments, bool CatalogueDefault, string Choice, bool CanBeCopied, bool RestrictedTerms = false);
 
     private static MapLayer Layer(string name, bool isBase, string? attribution, bool enabled) => new()
     {
@@ -396,7 +401,8 @@ public sealed class MapBackgroundDocumentChoiceTests : IAsyncLifetime, IDisposab
                 row.GetProperty("inDocuments").GetBoolean(),
                 row.GetProperty("catalogueDefault").GetBoolean(),
                 row.GetProperty("choice").GetString()!,
-                row.GetProperty("canBeCopied").GetBoolean()));
+                row.GetProperty("canBeCopied").GetBoolean(),
+                row.GetProperty("restrictedTerms").GetBoolean()));
     }
 
     /// <summary>What any signed-in reader is told: each published layer, and whether a document may copy it.</summary>

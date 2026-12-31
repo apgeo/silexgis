@@ -6560,7 +6560,8 @@
       "decidedHere": "Decided here",
       "useShipped": "Use the shipped answer",
       "noCredit": "No credit is recorded for this source, so it cannot be copied into a document.",
-      "needsCredit": "That source has no credit to write under the picture, so it cannot be copied into a document."
+      "needsCredit": "That source has no credit to write under the picture, so it cannot be copied into a document.",
+      "restrictedTerms": "This source's terms of use do not allow its map to be copied into documents. Switch it on only if you have the provider's permission."
     },
     "documentTypes": {
       "title": "Document kinds",

@@ -6560,7 +6560,8 @@
       "decidedHere": "Hotărât aici",
       "useShipped": "Folosește răspunsul livrat",
       "noCredit": "Pentru această sursă nu este consemnată nicio mențiune de drepturi, deci nu poate fi copiată într-un document.",
-      "needsCredit": "Sursa nu are o mențiune de drepturi de scris sub imagine, deci nu poate fi copiată într-un document."
+      "needsCredit": "Sursa nu are o mențiune de drepturi de scris sub imagine, deci nu poate fi copiată într-un document.",
+      "restrictedTerms": "Condițiile de utilizare ale acestei surse nu permit copierea hărții ei în documente. Pornește-o numai dacă ai permisiunea furnizorului."
     },
     "documentTypes": {
       "title": "Tipuri de documente",

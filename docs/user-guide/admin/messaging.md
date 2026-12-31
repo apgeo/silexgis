@@ -278,6 +278,8 @@ Every background this installation publishes is listed with **one switch**.
   putting it into a file that is then mailed and printed are different uses, and each provider
   decides the second separately. Switch a source on only after reading its terms; the group it is
   filed under is shown for that reason.
+- A source whose terms do not allow this carries a **warning** under its name. It can still be
+  switched on: do so only if you have the provider's permission.
 - A decision takes effect **at once** and is **kept across restarts and upgrades**. The shipped
   answer goes on applying to every background nobody has decided about.
 - A source with **no credit** cannot be switched on: there would be nothing to write under the

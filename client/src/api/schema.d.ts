@@ -17945,6 +17945,7 @@ export interface components {
             catalogueDefault: boolean;
             choice: components["schemas"]["MapLayerDocumentChoice"];
             canBeCopied: boolean;
+            restrictedTerms: boolean;
         };
         MapConfigDto: {
             /** Format: int32 */
