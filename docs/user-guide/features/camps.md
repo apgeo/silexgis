@@ -214,7 +214,8 @@ back. Nothing stops stays overlapping.
 
 A stay with no last day always means **still there** — it is never how one day is recorded.
 The roster and the camp's write-up both say it in words, print one date for a single day, and
-print both dates for a longer stay.
+print both dates for a longer stay. The write-up words it as *"from 2026-07-14, no last day
+recorded"*, because it is read long after the camp, when *still there* would no longer be true.
 
 **Naming somebody new.** A name you type instead of picking is *"saved as a name: it means
 whoever the list of cavers already holds under exactly this name, and adds them if nobody

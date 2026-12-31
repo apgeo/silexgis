@@ -561,7 +561,7 @@ internal static class ExpeditionReportDocument
         to is null
             ? string.Format(
                 CultureInfo.InvariantCulture,
-                wording.StillThere,
+                wording.NoLastDay,
                 from.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))
             : Dates(from, to);
 

@@ -227,7 +227,9 @@ nu împiedică șederile să se suprapună.
 
 O ședere fără ultima zi înseamnă întotdeauna **încă acolo** — nu este niciodată felul în care
 se consemnează o singură zi. Lista și raportul taberei o spun amândouă în cuvinte, arată o
-singură dată pentru o singură zi și ambele date pentru o ședere mai lungă.
+singură dată pentru o singură zi și ambele date pentru o ședere mai lungă. Raportul scrie *„din
+2026-07-14, ultima zi nu este înregistrată”*, pentru că este citit la mult timp după tabără, când
+*încă acolo* nu ar mai fi adevărat.
 
 **Numirea cuiva nou.** Un nume pe care îl scrii în loc să îl alegi *„se salvează ca nume:
 înseamnă persoana pe care lista de speologi o are deja exact sub acest nume, iar dacă nu este

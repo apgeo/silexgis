@@ -77,8 +77,11 @@ public sealed record WriteUpWording
 
     public required string West { get; init; }
 
-    /// <summary>A stay nobody has recorded the end of: {0} is its first day.</summary>
-    public required string StillThere { get; init; }
+    /// <summary>
+    /// A stay nobody has recorded the end of: {0} is its first day. Not "still there", which the
+    /// camp's page says: a page is read today, and a document is still read years after the camp.
+    /// </summary>
+    public required string NoLastDay { get; init; }
 
     /// <summary>One, a few and many of each thing counted; "{0}" is the number.</summary>
     private (string One, string Few, string Many) PeopleForms { get; init; }
@@ -161,7 +164,7 @@ public sealed record WriteUpWording
             + "only to readers who may see exactly where the caves are.",
         Shape = "{0} of {1} position(s), centred on {2}, {3}",
         West = "W",
-        StillThere = "from {0}, still there",
+        NoLastDay = "from {0}, no last day recorded",
         PeopleForms = ("1 person", "{0} people", "{0} people"),
         TripForms = ("1 trip", "{0} trips", "{0} trips"),
         DayForms = ("1 day", "{0} days", "{0} days"),
@@ -201,7 +204,7 @@ public sealed record WriteUpWording
             + "doar celor care pot vedea exact unde sunt peșterile.",
         Shape = "{0}, poziții: {1}, cu centrul la {2}, {3}",
         West = "V",
-        StillThere = "din {0}, încă acolo",
+        NoLastDay = "din {0}, ultima zi nu este înregistrată",
         PeopleForms = ("1 persoană", "{0} persoane", "{0} de persoane"),
         TripForms = ("1 tură", "{0} ture", "{0} de ture"),
         DayForms = ("1 zi", "{0} zile", "{0} de zile"),

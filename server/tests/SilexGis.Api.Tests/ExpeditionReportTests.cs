@@ -110,6 +110,38 @@ public sealed class ExpeditionReportTests : IAsyncLifetime, IDisposable, IClassF
     }
 
     /// <summary>
+    /// A stay nobody has recorded the end of. The camp's page calls it "still there", which is true
+    /// of the day it is read; a document is read years later, so it says what is recorded and what
+    /// is not — and never prints the first day alone, which would send the person home on it.
+    /// </summary>
+    [Fact]
+    public async Task A_stay_without_a_last_day_is_printed_as_one_with_no_last_day_recorded()
+    {
+        var campId = await CreateCampAsync(owner, Visibility.Authenticated);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            var caver = new Caver { Name = $"Ana Inventata {suffix}" };
+            db.Cavers.Add(caver);
+            db.ExpeditionRoster.Add(new ExpeditionRosterEntry
+            {
+                ExpeditionId = campId,
+                CaverId = caver.Id,
+                RoleId = await db.ExpeditionRosterRoles.OrderBy(r => r.Id).Select(r => r.Id).FirstAsync(),
+                FromDate = new DateOnly(2026, 7, 12),
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var english = await DocumentTextAsync(owner, campId, language: "en");
+        english.ShouldContain("from 2026-07-12, no last day recorded");
+        english.ShouldNotContain("still there");
+
+        (await DocumentTextAsync(owner, campId, language: "ro"))
+            .ShouldContain("din 2026-07-12, ultima zi nu este înregistrată");
+    }
+
+    /// <summary>
     /// The words a camp's write-up says by itself follow the language it is asked for in, and what
     /// it leaves out is left out in both: a trip its reader may not open is in neither copy, and
     /// the line saying whose reading the document states is there in both.
