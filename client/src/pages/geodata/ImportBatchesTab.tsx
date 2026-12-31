@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { UndoOutlined } from '@ant-design/icons';
 import { App, Drawer, Flex, Popconfirm, Table, Tag, Typography } from 'antd';
 import Button from '../../components/Button.tsx';
@@ -16,6 +16,7 @@ import {
   type ImportBatchItem,
   type ImportBatchUndoItem,
 } from '../../api/hooks.ts';
+import FeatureDeletionNotice from '../../components/features/FeatureDeletionNotice.tsx';
 import MyReviewUploads from '../../components/review/MyReviewUploads.tsx';
 import ReadFailedAlert from '../../components/ReadFailedAlert.tsx';
 import { formatDays } from '../../components/trips/tripRestoreWindow.ts';
@@ -95,10 +96,15 @@ export default function ImportBatchesTab() {
     }
   };
 
-  const restorable = (source: ImportBatch['source']): string =>
-    [t('vectorImport.revertFeaturesRestorable'), tripsRestorable(source)]
-      .filter((sentence) => sentence !== undefined)
-      .join(' ');
+  const restorable = (source: ImportBatch['source']): ReactNode => {
+    const trips = tripsRestorable(source);
+    return (
+      <>
+        <FeatureDeletionNotice>{t('vectorImport.revertFeaturesRestorable')}</FeatureDeletionNotice>
+        {trips !== undefined && <> {trips}</>}
+      </>
+    );
+  };
 
   /**
    * What to call a batch in the file column. A batch that never had a file must not claim its

@@ -177,6 +177,7 @@ public sealed class JobFailureRecordingTests : IAsyncLifetime, IDisposable, ICla
             ProcessingJobKinds.ActivityLogPrune,
             ProcessingJobKinds.CavingGroupAnnouncement,
             ProcessingJobKinds.DocumentPurge,
+            ProcessingJobKinds.FeaturePurge,
             ProcessingJobKinds.ImportCommit,
             ProcessingJobKinds.PhotoGeoBackfill,
             // Karstnet's check of a survey replaces its one row in a transaction, and only while the

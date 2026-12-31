@@ -42,6 +42,8 @@ vi.mock('../../api/hooks.ts', () => ({
   usePipelineSlotByEntity: () => ({ data: writtenBy }),
   useReplaceGeofileFile: () => ({ mutateAsync: replaceMutate, isPending: false }),
   useCan: () => true,
+  useCreateDoor: () => ({ canCreate: true, unbound: true, cavingGroups: [] }),
+  useMe: () => ({ data: { id: 'user-1' } }),
   useGeofiles: (params: { page?: number; pageSize?: number; search?: string }) => {
     listCalls.push(params);
     const page = params.page ?? 1;

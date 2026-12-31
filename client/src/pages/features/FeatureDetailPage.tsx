@@ -48,6 +48,7 @@ import ShareLinksModal from '../../components/shares/ShareLinksModal.tsx';
 import QrCodeSquare from '../../components/qr/QrCodeSquare.tsx';
 import { printedCode } from '../../components/qr/printedCode.ts';
 import TagChips from '../../components/tags/TagChips.tsx';
+import FeatureDeletionNotice from '../../components/features/FeatureDeletionNotice.tsx';
 import { fitGeoJsonGeometry } from '../../map/mapContext.ts';
 import { useWorkspaceStore } from '../../stores/workspaceStore.ts';
 import { surfaceFeaturesChanged } from '../../workspace/surfaceFeatureRefresh.ts';
@@ -286,7 +287,7 @@ export default function FeatureDetailPage() {
               {canDelete && (
                 <Popconfirm
                   title={t('features.deleteConfirm')}
-                  description={t('features.deleteRestorable')}
+                  description={<FeatureDeletionNotice>{t('features.deleteRestorable')}</FeatureDeletionNotice>}
                   onConfirm={() => void onDelete()}
                   okButtonProps={{ danger: true }}
                 >

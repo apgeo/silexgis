@@ -10,12 +10,14 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ApiError } from '../../api/client.ts';
 import {
   useDeletedFeatures,
+  useFeatureConfig,
   useFeatureTypes,
   useRestoreFeature,
   type DeletedFeature,
   type FeatureEnvelope,
 } from '../../api/hooks.ts';
 import { surfaceFeaturesChanged } from '../../workspace/surfaceFeatureRefresh.ts';
+import { daysLeft, formatDays } from '../../components/trips/tripRestoreWindow.ts';
 import HiddenTitle from '../../components/a11y/HiddenTitle.tsx';
 
 /**
@@ -40,8 +42,11 @@ export default function DeletedFeaturesPage() {
   const { message } = App.useApp();
   const [page, setPage] = useState(1);
   const { data, isFetching, isError } = useDeletedFeatures(page);
+  const { data: config } = useFeatureConfig();
   const { data: featureTypes } = useFeatureTypes();
   const restore = useRestoreFeature();
+  // Read once, so that the days left do not move under the reader while the page sits open.
+  const [now] = useState(() => new Date());
   const language = i18n.resolvedLanguage;
 
   const onRestore = async (feature: DeletedFeature) => {
@@ -65,6 +70,26 @@ export default function DeletedFeaturesPage() {
     return featureTypes?.find((x) => x.code === code)?.name ?? code ?? t('features.kinds.generic');
   };
 
+  const removedText = (feature: DeletedFeature): string => {
+    const left = daysLeft(feature.restorableUntil, now);
+    if (left === null) {
+      return t('features.deleted.kept');
+    }
+    return left === 0
+      ? t('features.deleted.removedToday')
+      : t('features.deleted.removedIn', { period: formatDays(left, language) });
+  };
+
+  // Nothing is said while the answer is on its way: this is the page where the number matters.
+  const windowText =
+    config === undefined
+      ? null
+      : config.deletedRetentionDays === null
+        ? t('features.deleted.introKept')
+        : t('features.deleted.introWindow', {
+            period: formatDays(config.deletedRetentionDays, language),
+          });
+
   return (
     <div style={{ padding: 24 }}>
       <Flex justify="space-between" align="center" style={{ marginBottom: 8 }} gap={8} wrap>
@@ -82,6 +107,7 @@ export default function DeletedFeaturesPage() {
       </Flex>
       <Typography.Paragraph type="secondary" style={{ maxWidth: 760 }}>
         {t('features.deleted.intro')}
+        {windowText && <> {windowText}</>}
       </Typography.Paragraph>
       <Table<DeletedFeature>
         scroll={{ x: 'max-content' }}
@@ -141,6 +167,14 @@ export default function DeletedFeaturesPage() {
             width: 220,
             render: (_, feature) => (
               <span data-testid="deleted-feature-took">{tookText(feature, t)}</span>
+            ),
+          },
+          {
+            title: t('features.deleted.columns.removed'),
+            key: 'removed',
+            width: 170,
+            render: (_, feature) => (
+              <span data-testid="deleted-feature-removed">{removedText(feature)}</span>
             ),
           },
           {
@@ -206,8 +240,8 @@ function pageOf(envelope: FeatureEnvelope): string {
 
 /**
  * The sentence for a restore that was refused. Each refusal the route names means something a
- * reader can act on — what contains it is deleted and has to come back first, somebody else
- * already restored it, it is not theirs — and anything else is the ordinary failed save.
+ * reader can act on — what contains it is deleted and has to come back first, its time ran out,
+ * somebody else already restored it, it is not theirs — and anything else is the ordinary failed save.
  */
 function restoreProblem(error: unknown, t: TFunction): string {
   if (!(error instanceof ApiError)) {
@@ -224,6 +258,9 @@ function restoreProblem(error: unknown, t: TFunction): string {
     return name
       ? t('features.deleted.containerDeletedNamed', { name })
       : t('features.deleted.containerDeleted');
+  }
+  if (error.code === 'feature.restore_window_passed') {
+    return t('features.deleted.windowPassed');
   }
   if (error.code === 'feature.not_deleted' || error.status === 404) {
     return t('features.deleted.gone');

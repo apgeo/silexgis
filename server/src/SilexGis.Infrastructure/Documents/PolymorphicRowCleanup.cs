@@ -94,8 +94,26 @@ public static class PolymorphicRowCleanup
             return;
         }
 
-        var linkIds = memberships.Select(m => m.ResLinkId).Distinct().ToList();
-        var mainOfIds = memberships.Where(m => m.IsMain).Select(m => m.ResLinkId).Distinct().ToList();
+        await db.ResLinkMembers
+            .Where(m => m.EntityType == entityType && m.EntityId != null && entityIds.Contains(m.EntityId.Value))
+            .ExecuteDeleteAsync(ct);
+        await EndRelationsLeftBareAsync(
+            db,
+            [.. memberships.Select(m => m.ResLinkId).Distinct()],
+            [.. memberships.Where(m => m.IsMain).Select(m => m.ResLinkId).Distinct()],
+            ct);
+    }
+
+    /// <summary>
+    /// Ends the relations that no longer relate anything once some of their members are gone: the
+    /// ones with fewer than two left, and the directed ones that lost their main member. For a
+    /// record whose memberships a foreign key took, which has to ask once they are gone.
+    /// </summary>
+    /// <param name="linkIds">Every relation a removed record was a member of.</param>
+    /// <param name="mainOfIds">Those it was the main member of.</param>
+    public static async Task EndRelationsLeftBareAsync(
+        SilexGisDbContext db, IReadOnlyCollection<Guid> linkIds, IReadOnlyCollection<Guid> mainOfIds, CancellationToken ct)
+    {
         var headlessIds = mainOfIds.Count == 0
             ? []
             : await db.ResLinks
@@ -104,9 +122,6 @@ public static class PolymorphicRowCleanup
                 .Select(l => l.Id)
                 .ToListAsync(ct);
 
-        await db.ResLinkMembers
-            .Where(m => m.EntityType == entityType && m.EntityId != null && entityIds.Contains(m.EntityId.Value))
-            .ExecuteDeleteAsync(ct);
         var endingLinkIds = await db.ResLinks
             .Where(l => headlessIds.Contains(l.Id)
                 || (linkIds.Contains(l.Id) && db.ResLinkMembers.Count(m => m.ResLinkId == l.Id) < 2))

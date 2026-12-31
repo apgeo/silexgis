@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { WarningOutlined } from '@ant-design/icons';
 import { App, Alert, Flex, Switch, Table, Tag, Typography } from 'antd';
 import Button from '../../components/Button.tsx';
 import { useTranslation } from 'react-i18next';
@@ -83,6 +84,18 @@ export default function MapBackgroundsForm() {
                 <Typography.Text type="secondary" className="hint-text">
                   {background.attribution ?? t('admin.mapBackgrounds.noCredit')}
                 </Typography.Text>
+                {/* A warning and not a lock: an installation may hold an agreement of its own with
+                    the provider, so the decision stays the administrator's — made with this read. */}
+                {background.restrictedTerms && (
+                  <Typography.Text
+                    type="warning"
+                    className="hint-text"
+                    style={{ maxWidth: 420, whiteSpace: 'normal' }}
+                    data-testid={`map-background-restricted-${background.id}`}
+                  >
+                    <WarningOutlined aria-hidden /> {t('admin.mapBackgrounds.restrictedTerms')}
+                  </Typography.Text>
+                )}
               </Flex>
             ),
           },

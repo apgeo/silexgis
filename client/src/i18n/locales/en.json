@@ -1195,25 +1195,33 @@
       "link": "Deleted caves and features",
       "title": "Deleted caves and features",
       "intro": "The deletions you may undo, most recent first. Deleting a cave takes its entrances with it, and deleting an area takes what it contains: each is one row here, and restoring it brings back everything that went with it. Something deleted before the cave or area containing it was is listed once that is back.",
+      "introWindow": "What is deleted is kept for {{period}} and then removed for good. A few are kept longer, everything whose location is protected among them, and have no date.",
+      "introKept": "This installation keeps what is deleted until an administrator decides otherwise.",
+      "removedAfter": "After {{period}} it may be removed for good.",
       "empty": "Nothing here. A cave, entrance or feature you delete is listed on this page.",
       "loadFailed": "The deleted caves and features could not be loaded.",
       "columns": {
         "name": "Name",
         "kind": "Kind",
         "deletedAt": "Deleted",
-        "took": "Deleted with it"
+        "took": "Deleted with it",
+        "removed": "Removed for good"
       },
       "tookEntranceOne": "1 entrance",
       "tookEntrances": "{{count}} entrances",
       "tookOtherOne": "1 other object",
       "tookOthers": "{{count}} other objects",
       "tookNothing": "—",
+      "removedIn": "in {{period}}",
+      "removedToday": "within a day",
+      "kept": "Not scheduled",
       "restore": "Restore",
       "restoreConfirm": "Restore this?",
       "restoreConfirmDetail": "It returns with everything that was deleted along with it, and opens once it is back.",
       "restored": "It is back.",
       "containerDeletedNamed": "It is inside {{name}}, which is deleted. Restore that first.",
       "containerDeleted": "It is inside something that is deleted, which has to be restored first.",
+      "windowPassed": "That was deleted too long ago to be restored.",
       "gone": "That is no longer among the deleted ones.",
       "forbidden": "You may not restore that."
     },
@@ -3564,7 +3572,7 @@
       "coverage": "Trips covered",
       "covered": "{{trips}} of {{total}}",
       "behind": "Not every trip",
-      "behindHint": "Not every trip in this camp carries its sharing. Some joined after it was last applied; others were skipped because whoever applied it could not manage their permissions. Apply the sharing again to cover the ones you may.",
+      "behindHint": "The sharing does not reach every trip in this camp:",
       "addTitle": "Share with somebody else",
       "apply": "Apply sharing",
       "applyHint": "Writes these rules onto every trip in the camp whose permissions you may manage, and lists the ones it skipped. Rules already applied are kept; nothing is removed.",
@@ -3584,7 +3592,13 @@
         "beyondHolding": "you asked to pass on more than you hold on this trip yourself"
       },
       "skippedNotNamed": "Skipped trips that you may not read, and that are therefore not named here: {{count}}. Their owners must let you manage their permissions.",
-      "skippedHint": "Nothing was written onto a skipped trip. Apply the sharing again once that has changed, and it will be picked up."
+      "skippedHint": "Nothing was written onto a skipped trip. Apply the sharing again once that has changed, and it will be picked up.",
+      "uncoveredReason": {
+        "none": "apply the sharing again to cover it",
+        "notAdministered": "its owner must let you manage its permissions",
+        "beyondHolding": "the sharing passes on more than you hold on this trip yourself"
+      },
+      "uncoveredNotNamed": "Trips it does not reach that you may not read, and that are therefore not named here: {{count}}."
     },
     "report": {
       "open": "Report",
@@ -6560,7 +6574,8 @@
       "decidedHere": "Decided here",
       "useShipped": "Use the shipped answer",
       "noCredit": "No credit is recorded for this source, so it cannot be copied into a document.",
-      "needsCredit": "That source has no credit to write under the picture, so it cannot be copied into a document."
+      "needsCredit": "That source has no credit to write under the picture, so it cannot be copied into a document.",
+      "restrictedTerms": "This source's terms of use do not allow its map to be copied into documents. Switch it on only if you have the provider's permission."
     },
     "documentTypes": {
       "title": "Document kinds",
@@ -15787,5 +15802,16 @@
         "no_position": "A catchment can be drawn above a point or an outline, and this feature is neither."
       }
     }
+  },
+  "owningClub": {
+    "only": {
+      "files": "You may upload for {{group}}; what you upload here will belong to it.",
+      "trips": "You record trips for {{group}}; the trips this import creates will belong to it."
+    },
+    "several": {
+      "files": "You may upload for your caving groups, so choose the one your files will belong to.",
+      "trips": "You record trips for your caving groups, so choose the one these trips will belong to."
+    },
+    "meaning": "Who in the group may read and correct it is decided by the group's own rules, whatever its visibility says."
   }
 }

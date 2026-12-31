@@ -29,6 +29,12 @@ and then what the server did with it — or **why it was refused**, in words: th
 reason, a lost connection, or a file larger than a proxy in front of the server lets through. The
 row stays until you dismiss it; **Clear finished** clears the finished ones at once.
 
+**If you may upload only for your caving group**, the page says so above the drop zone, on both
+tabs: what you upload will belong to that group. With several groups it asks which one, and takes
+no file until you choose. Who in the group may read and correct the file is decided by the group's
+own rules, whatever its visibility says. What you uploaded yourself you may always correct and
+delete.
+
 The import runs in the background. Status: *Queued → Importing… → Imported* (or *Failed*).
 
 Each geofile becomes a **layer** you can switch on in the map's layer tree, with its own

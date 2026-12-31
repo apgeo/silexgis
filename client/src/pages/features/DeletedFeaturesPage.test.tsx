@@ -8,13 +8,15 @@ import { ApiError } from '../../api/client.ts';
 import type { DeletedFeature } from '../../api/hooks.ts';
 import { onSurfaceFeaturesChanged } from '../../workspace/surfaceFeatureRefresh.ts';
 
-const { listSpy, restoreSpy } = vi.hoisted(() => ({
+const { listSpy, restoreSpy, configSpy } = vi.hoisted(() => ({
+  configSpy: vi.fn(),
   listSpy: vi.fn(),
   restoreSpy: vi.fn(),
 }));
 
 vi.mock('../../api/hooks.ts', () => ({
   useDeletedFeatures: (page: number) => listSpy(page),
+  useFeatureConfig: () => configSpy(),
   useFeatureTypes: () => ({ data: [{ id: 7, code: 'sinkhole', name: 'Sinkhole' }] }),
   useRestoreFeature: () => ({ mutateAsync: restoreSpy, isPending: false, variables: undefined }),
 }));
@@ -35,6 +37,7 @@ function deleted(overrides: Partial<DeletedFeature> = {}): DeletedFeature {
     entranceCount: 1,
     otherCount: 0,
     parents: [],
+    restorableUntil: null,
     ...overrides,
   };
 }
@@ -72,6 +75,7 @@ afterEach(cleanup);
 beforeEach(() => {
   listSpy.mockReset();
   restoreSpy.mockReset().mockResolvedValue({ kind: 'cave', feature: { id: CAVE } });
+  configSpy.mockReturnValue({ data: { deletedRetentionDays: null } });
   answer([deleted()]);
 });
 
@@ -83,6 +87,31 @@ describe('deleted caves and features', () => {
     expect(within(table).getByText('Coiba Mare')).toBeTruthy();
     expect(within(table).getByText('Cave')).toBeTruthy();
     expect(within(table).getByTestId('deleted-feature-took').textContent).toBe('1 entrance');
+  });
+
+  it('says that nothing goes where nothing is set to go', () => {
+    show();
+
+    expect(screen.getByText(/keeps what is deleted until an administrator decides otherwise/)).toBeTruthy();
+    expect(screen.getByTestId('deleted-feature-removed').textContent).toBe('Not scheduled');
+  });
+
+  it('says how long the installation keeps them and how long each has left', () => {
+    configSpy.mockReturnValue({ data: { deletedRetentionDays: 365 } });
+    const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+    answer([
+      deleted({ restorableUntil: inDays(12.5) }),
+      deleted({ id: SINKHOLE, restorableUntil: inDays(0.5) }),
+      deleted({ id: ENTRANCE }),
+    ]);
+    show();
+
+    expect(screen.getByText(/kept for 365 days and then removed for good/)).toBeTruthy();
+    expect(screen.getAllByTestId('deleted-feature-removed').map((cell) => cell.textContent)).toEqual([
+      'in 12 days',
+      'within a day',
+      'Not scheduled',
+    ]);
   });
 
   /**
@@ -178,6 +207,7 @@ describe('deleted caves and features', () => {
       new ApiError(409, 'feature.restore_container_deleted', undefined, { restoreFirst: null }),
       'It is inside something that is deleted, which has to be restored first.',
     ],
+    [new ApiError(409, 'feature.restore_window_passed'), 'That was deleted too long ago to be restored.'],
     [new ApiError(409, 'feature.not_deleted'), 'That is no longer among the deleted ones.'],
     [new ApiError(404, 'feature.not_found'), 'That is no longer among the deleted ones.'],
     [new ApiError(403, 'acl.forbidden'), 'You may not restore that.'],

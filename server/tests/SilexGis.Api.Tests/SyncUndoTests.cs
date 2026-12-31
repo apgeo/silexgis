@@ -25,6 +25,7 @@ namespace SilexGis.Api.Tests;
 public sealed class SyncUndoTests : IAsyncLifetime, IDisposable, IClassFixture<PostgresFixture>
 {
     private readonly SilexGisApiFactory factory;
+    private readonly string connectionString;
     private HttpClient owner = null!;
     private HttpClient reader = null!;
     private HttpClient anonymous = null!;
@@ -33,8 +34,11 @@ public sealed class SyncUndoTests : IAsyncLifetime, IDisposable, IClassFixture<P
     private long entranceTypeId;
     private string marker = null!;
 
-    public SyncUndoTests(PostgresFixture postgres) =>
-        factory = new SilexGisApiFactory(postgres.ConnectionString);
+    public SyncUndoTests(PostgresFixture postgres)
+    {
+        connectionString = postgres.ConnectionString;
+        factory = new SilexGisApiFactory(connectionString);
+    }
 
     public async ValueTask InitializeAsync()
     {
@@ -128,6 +132,37 @@ public sealed class SyncUndoTests : IAsyncLifetime, IDisposable, IClassFixture<P
         features.ShouldContainKey(removed);
         after.GetProperty("tombstones").EnumerateArray()
             .Select(t => t.GetProperty("id").GetGuid()).ShouldContain(made);
+    }
+
+    /// <summary>
+    /// An installation that removes deleted features after a while no longer offers one past that
+    /// moment, and an undo does not get round it. A host that keeps them undoes the same upload.
+    /// </summary>
+    [Fact]
+    public async Task A_deletion_past_the_installation_s_window_is_not_undone()
+    {
+        var cave = await CreateCaveAsync($"Window cave {marker}");
+        var removed = await CreatePlaceAsync(cave, $"Removed {marker}", 25.60, 45.60);
+        var set = await CreateSetAsync(owner, [cave]);
+        var answer = await UploadAsync(owner, set, Guid.CreateVersion7(), Removal(removed, await RevisionAsync(removed)));
+        var batchId = answer.GetProperty("importBatchId").GetGuid();
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var longAgo = DateTimeOffset.UtcNow.AddDays(-31);
+            (await scope.ServiceProvider.GetRequiredService<SilexGisDbContext>().Features.IgnoreQueryFilters()
+                .Where(f => f.Id == removed && f.DeletedAt != null)
+                .ExecuteUpdateAsync(s => s.SetProperty(f => f.DeletedAt, longAgo))).ShouldBe(1);
+        }
+
+        using var removing = new SilexGisApiFactory(
+            connectionString, new Dictionary<string, string?> { ["Features:DeletedRetentionDays"] = "30" });
+        using var there = await AuthHelper.BearerClientAsync(removing, $"su-own-{marker}@t.local");
+        var refused = Lines(await (await RevertAsync(there, batchId, new { force = true })).Content.ReadFromJsonAsync<JsonElement>())[removed];
+        refused.GetProperty("outcome").GetString().ShouldBe("not_undone");
+        refused.GetProperty("reason").GetString().ShouldBe("purged");
+
+        var undone = Lines(await (await RevertAsync(owner, batchId, new { })).Content.ReadFromJsonAsync<JsonElement>())[removed];
+        undone.GetProperty("outcome").GetString().ShouldBe("undone");
     }
 
     [Fact]

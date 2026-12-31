@@ -4086,8 +4086,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The deletions of caves, entrances and surface features the caller may undo, most recent first: one row per deletion, with what went with it. Carries no position. */
+        /** The deletions of caves, entrances and surface features the caller may undo, most recent first: one row per deletion, with what went with it and when it goes for good. One past that moment is not listed. Carries no position. */
         get: operations["featureDeletionList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/features/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What this installation does with a deleted cave, entrance or surface feature: how many days it stays restorable, or nothing when it is kept until somebody says otherwise. */
+        get: operations["featureDeletionConfig"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4105,7 +4122,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Puts a deleted cave, entrance or surface feature back with everything that was deleted along with it (the right to read it and to delete it), and answers the feature with its version. Refused while something containing it is deleted. */
+        /** Puts a deleted cave, entrance or surface feature back with everything that was deleted along with it (the right to read it and to delete it), and answers the feature with its version. Refused while something containing it is deleted, and once the installation's window for putting it back has passed. */
         post: operations["featureDeletionRestore"];
         delete?: never;
         options?: never;
@@ -4795,7 +4812,7 @@ export interface paths {
         /** Paged geofile list; visibility-filtered. `filter` (a filter document as a link token) or `savedFilterId` narrows it by the geofile world's conditions, applied after visibility and counted over the narrowed set. `ready=true` keeps only the imported files — the ones the map can draw — and counts only those. */
         get: operations["geofileList"];
         put?: never;
-        /** Uploads a vector file (multipart) and queues the server-side import. */
+        /** Uploads a vector file (multipart) and queues the server-side import. `cavingGroupId` is the caving group the file is to belong to; required of somebody whose right to upload comes only from their group. */
         post: operations["geofileUpload"];
         delete?: never;
         options?: never;
@@ -6939,7 +6956,7 @@ export interface paths {
         /** Paged catalog; visibility-filtered; protected-cave-linked maps omitted and not counted. `filter` (a filter document as a link token) or `savedFilterId` narrows it by the georeferenced map world's conditions, applied after visibility and counted over the narrowed set. `ready=true` keeps only the maps that are ready to draw, and counts only those. */
         get: operations["georeferencedMapList"];
         put?: never;
-        /** Uploads a georeferenced raster (GeoTIFF) and queues COG normalization, or a map sheet as a portable document (.pdf) and queues drawing it: placed at once when the document carries its own georeferencing, otherwise left `unplaced` for a placement. */
+        /** Uploads a georeferenced raster (GeoTIFF) and queues COG normalization, or a map sheet as a portable document (.pdf) and queues drawing it: placed at once when the document carries its own georeferencing, otherwise left `unplaced` for a placement. `cavingGroupId` is the caving group the map is to belong to; required of somebody whose right to upload comes only from their group. */
         post: operations["georeferencedMapUpload"];
         delete?: never;
         options?: never;
@@ -9041,7 +9058,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What this camp's sharing grants, and how many of its trips carry it. */
+        /** What this camp's sharing grants, how many of its trips carry it, and which do not: by name where the caller may read the trip, and as a count otherwise. */
         get: operations["expeditionSharingRead"];
         put?: never;
         /** Shares this camp: one rule onto every trip it gathers that the caller may administer, bounded at each trip by what the caller holds there, and says which trips it skipped. Adds and restates; never removes. */
@@ -14861,6 +14878,8 @@ export interface components {
             /** Format: int32 */
             otherCount: number;
             parents: components["schemas"]["FeatureBreadcrumbDto"][];
+            /** Format: date-time */
+            restorableUntil: null | string;
         };
         DeletedPhotoDto: {
             /** Format: uuid */
@@ -15588,6 +15607,9 @@ export interface components {
             /** Format: int32 */
             memberTrips: number;
             rules: components["schemas"]["ExpeditionSharedRuleDto"][];
+            uncoveredTrips: components["schemas"]["ExpeditionUncoveredTripDto"][];
+            /** Format: int32 */
+            uncoveredTripsNotNamed: number;
         };
         ExpeditionSharingOutcomeDto: {
             sharing: components["schemas"]["ExpeditionSharingDto"];
@@ -15659,6 +15681,12 @@ export interface components {
         ExpeditionTripRequest: {
             /** Format: uuid */
             tripLogId: string;
+        };
+        ExpeditionUncoveredTripDto: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            reason: null | components["schemas"]["CascadeSkipReason"];
         };
         ExpeditionWriteRequest: {
             name: string;
@@ -15770,6 +15798,10 @@ export interface components {
         FeatureCollection: {
             type: string;
             features: components["schemas"]["GeoFeature"][];
+        };
+        FeatureConfigDto: {
+            /** Format: int32 */
+            deletedRetentionDays: null | number;
         };
         FeatureCreateRequest: {
             kind: components["schemas"]["FeatureKind"];
@@ -17945,6 +17977,7 @@ export interface components {
             catalogueDefault: boolean;
             choice: components["schemas"]["MapLayerDocumentChoice"];
             canBeCopied: boolean;
+            restrictedTerms: boolean;
         };
         MapConfigDto: {
             /** Format: int32 */
@@ -38400,6 +38433,35 @@ export interface operations {
             };
         };
     };
+    featureDeletionConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeatureConfigDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     featureDeletionRestore: {
         parameters: {
             query?: never;
@@ -40436,7 +40498,9 @@ export interface operations {
     };
     geofileUpload: {
         parameters: {
-            query?: never;
+            query?: {
+                cavingGroupId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -46348,7 +46412,9 @@ export interface operations {
     };
     georeferencedMapUpload: {
         parameters: {
-            query?: never;
+            query?: {
+                cavingGroupId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;

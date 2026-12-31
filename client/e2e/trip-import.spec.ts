@@ -107,7 +107,14 @@ test.describe('trip import', () => {
     await expect(leftOff).toHaveCount(0);
     await expect(warning).toContainText('2 cannot be created');
 
+    // The batch is found again below by its own id: another spec may confirm an import of its own
+    // meanwhile, and "the newest batch" would then be somebody else's.
+    const committed = page.waitForResponse(
+      (response) => /\/trip-imports\/[0-9a-f-]+\/commit$/.test(new URL(response.url()).pathname),
+      { timeout: 60_000 },
+    );
     await page.getByTestId('trip-import-commit').click();
+    const { batchId } = (await (await committed).json()) as { batchId: string };
     await expect(page.getByText('The import is done')).toBeVisible({ timeout: 60_000 });
     await expect(page.getByTestId('trip-import-result')).toContainText('Trips created');
     await expect(page.getByTestId('trip-import-result-failures')).toHaveCount(0);
@@ -126,8 +133,7 @@ test.describe('trip import', () => {
     await page.goto('/geodata?tab=batches');
     const batch = page
       .getByTestId('import-batches')
-      .getByRole('row', { name: /From a trip spreadsheet/ })
-      .first();
+      .locator(`tr[data-row-key="${batchId}"]`);
     await expect(batch).toBeVisible({ timeout: 20_000 });
 
     // What the batch says it created, line by line. This drawer was written for batches of caves

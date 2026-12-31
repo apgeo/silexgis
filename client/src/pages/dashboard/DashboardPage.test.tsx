@@ -53,7 +53,7 @@ const canCreate = vi.fn(() => true);
  * admits somebody who may record trips only for their caving group. Follows the one switch
  * above unless a test says otherwise.
  */
-const tripDoor = vi.fn(() => ({ canCreate: canCreate(), unbound: canCreate(), cavingGroups: [] as { id: string; name: string }[] }));
+const tripDoor = vi.fn((_domain?: string) => ({ canCreate: canCreate(), unbound: canCreate(), cavingGroups: [] as { id: string; name: string }[] }));
 const refetch = vi.fn();
 const summaryQuery = vi.fn(
   (): { data: typeof summary | undefined; isLoading: boolean; isError: boolean; refetch: typeof refetch } => ({
@@ -83,7 +83,7 @@ vi.mock('../../api/hooks.ts', () => ({
   // One switch for all three quick-action domains: these tests exercise the card as a
   // whole, not the per-domain split.
   useCan: () => canCreate(),
-  useCreateDoor: () => tripDoor(),
+  useCreateDoor: (domain: string) => tripDoor(domain),
   useMe: () => ({ data: { id: 'u1' } }),
   // Imported by the feature-navigation helper the activity feed uses; only entrance or
   // centerline rows would actually call it.
@@ -270,10 +270,10 @@ describe('DashboardPage', () => {
     // its members record the club's trips. The trip list would offer them its create control,
     // so the board offers the action that leads there, opening the form on arrival.
     canCreate.mockReturnValue(false);
-    tripDoor.mockImplementation(() => ({
-      canCreate: true,
+    tripDoor.mockImplementation((domain) => ({
+      canCreate: domain === 'tripLogs',
       unbound: false,
-      cavingGroups: [{ id: 'g-1', name: 'Silex' }],
+      cavingGroups: domain === 'tripLogs' ? [{ id: 'g-1', name: 'Silex' }] : [],
     }));
     renderPage();
 

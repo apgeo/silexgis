@@ -262,9 +262,12 @@ Cine are dreptul de a înregistra ture în general nu vede nimic din toate acest
 aparține niciunui grup, decât dacă o planifică fiind într-un singur grup, ca mai sus.
 
 Dacă nu ți se oferă nicio cale de a crea o tură, nu ai dreptul nicăieri — întreabă pe cine
-administrează regulile grupului, sau un administrator. Iar cele două pagini de import (*Importă
-ture*, *Importă o înregistrare*) **nu** se deschid prin dreptul unui grup: cer dreptul de a
-înregistra ture în general.
+administrează regulile grupului, sau un administrator.
+
+**Cele două pagini de import** (*Importă ture*, *Importă o înregistrare*) funcționează la fel.
+Dacă poți înregistra ture doar pentru un grup, pagina spune că turele create de import îi vor
+aparține. Dacă poți pentru mai multe, întreabă pentru care și nu citește nimic până nu alegi. Și
+tabelul sau arhiva încărcată aparține grupului.
 
 ### Punctul de întâlnire pe hartă
 
@@ -500,8 +503,9 @@ Trei lucruri de știut despre o tură restaurată:
 
 Cât timp se păstrează o tură ștearsă hotărăște cine administrează instalația — vezi
 `SILEXGIS__Trips__DeletedRetentionDays` în
-[ghidul de instalare](../../../INSTALL.md#configuration-reference). Implicit sunt 30 de zile; cu
-valoarea `0`, turele șterse se păstrează până când aceasta se schimbă.
+[ghidul de instalare](../../../INSTALL.md#configuration-reference). Implicit sunt 30 de zile. Poate
+fi oricât mai mult, un an de exemplu, sau pentru totdeauna: cu valoarea `0`, turele șterse nu se
+elimină niciodată și rămân restaurabile.
 
 ---
 

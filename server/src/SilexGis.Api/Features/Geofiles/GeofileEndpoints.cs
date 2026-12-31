@@ -28,7 +28,10 @@ public static class GeofileEndpoints
         geofiles.MapPost("/", UploadAsync)
             .DisableAntiforgery() // bearer-token API; no cookie-form surface to forge
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(VectorUploadLimits.MaxRequestBytes))
-            .WithSummary("Uploads a vector file (multipart) and queues the server-side import.");
+            .WithSummary(
+                "Uploads a vector file (multipart) and queues the server-side import. `cavingGroupId` is the "
+                + "caving group the file is to belong to; required of somebody whose right to upload comes only "
+                + "from their group.");
         geofiles.MapGet("/", ListAsync)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
@@ -71,6 +74,8 @@ public static class GeofileEndpoints
 
     private static async Task<Results<Created<GeofileDto>, UnauthorizedHttpResult, ProblemHttpResult>> UploadAsync(
         IFormFile file,
+        Guid? cavingGroupId,
+        SilexGisDbContext db,
         GeofileSources sources,
         IFileStore fileStore,
         IUserContextAccessor userAccessor,
@@ -84,9 +89,10 @@ public static class GeofileEndpoints
             return TypedResults.Unauthorized();
         }
 
-        if (!CreateRules.MayCreate(ctx, AccessDomain.Geofiles))
+        if (await BoundCreateGuard.RefusalAsync(
+                ctx, db, AccessDomain.Geofiles, cavingGroupId, "geofile.caving_group_not_found", ct) is { } refused)
         {
-            return ApiProblems.Forbidden(CreateRules.ForbiddenCode);
+            return refused;
         }
 
         if (CheckFile(file) is { } problem)
@@ -100,7 +106,8 @@ public static class GeofileEndpoints
         // what the column holds rather than refused.
         var name = Clipped(Path.GetFileNameWithoutExtension(file.FileName), MaxNameLength);
         var geofile = await sources.CreateAsync(
-            new NewGeofile(stored, name, sources.FormatOf(stored)!.Value, user.UserId), ct);
+            new NewGeofile(
+                stored, name, sources.FormatOf(stored)!.Value, user.UserId, CavingGroupId: cavingGroupId), ct);
 
         return TypedResults.Created($"/api/v1/geofiles/{geofile.Id}", geofile.ToDto());
     }

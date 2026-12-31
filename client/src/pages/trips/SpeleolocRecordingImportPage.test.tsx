@@ -45,6 +45,7 @@ vi.mock('../../api/hooks.ts', () => ({
   useCommitRecordingImport: () => ({ mutateAsync: commitMutate, isPending: false }),
   useCavers: () => ({ data: [], isFetching: false }),
   useCavingGroups: () => ({ data: [], isLoading: false }),
+  useCreateDoor: () => ({ canCreate: true, unbound: true, cavingGroups: [] }),
   useSurveyModel: () => ({ data: undefined }),
   useSurveyModels: () => ({ data: [], isFetching: false }),
   useFilterVocabulary: () => ({ data: { worlds: [] } }),

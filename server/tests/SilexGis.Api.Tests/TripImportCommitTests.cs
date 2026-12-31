@@ -1525,6 +1525,96 @@ public sealed class TripImportCommitTests : IAsyncLifetime, IDisposable, IClassF
         return JsonDocument.Parse(body).RootElement.Clone();
     }
 
+    /// <summary>
+    /// The whole of an import by somebody whose right to record trips comes only from their caving
+    /// group: the sheet is uploaded into the group, and the trips belong to it. A review that names
+    /// no group is refused at the reading of the sheet, not after an afternoon spent on it.
+    /// </summary>
+    [Fact]
+    public async Task A_member_whose_right_comes_from_their_group_imports_a_sheet_into_that_group()
+    {
+        Guid club;
+        using (var admin = await AuthHelper.BearerClientAsync(factory, await AdminEmailAsync()))
+        {
+            var made = await admin.PostAsync("/api/v1/caving-groups", Body(new { name = $"Import club {tag}" }));
+            made.StatusCode.ShouldBe(HttpStatusCode.Created, await BodyAsync(made));
+            club = JsonDocument.Parse(await BodyAsync(made)).RootElement.GetProperty("id").GetGuid();
+            var enrolled = await admin.PostAsync($"/api/v1/caving-groups/{club}/members", Body(new
+            {
+                caverId = await RosterHelper.CaverIdForAsync(factory, viewerId),
+                role = "member",
+            }));
+            enrolled.StatusCode.ShouldBe(HttpStatusCode.OK, await BodyAsync(enrolled));
+        }
+
+        async Task<HttpResponseMessage> SheetAsync(string query)
+        {
+            var content = new ByteArrayContent(Encoding.UTF8.GetBytes(Sheet));
+            content.Headers.ContentType = new("text/csv");
+            using var form = new MultipartFormDataContent { { content, "file", "club.csv" } };
+            return await viewer.PostAsync($"/api/v1/files/?allowDuplicate=true{query}", form);
+        }
+
+        (await SheetAsync("")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        var uploaded = await SheetAsync($"&cavingGroupId={club}");
+        uploaded.StatusCode.ShouldBe(HttpStatusCode.Created, await BodyAsync(uploaded));
+        var fileId = JsonDocument.Parse(await BodyAsync(uploaded)).RootElement.GetProperty("id").GetGuid();
+
+        (await viewer.GetAsync($"/api/v1/trip-imports/{fileId}/session")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await viewer.GetAsync($"/api/v1/trip-imports/{fileId}/columns")).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        object OptionsFor(Guid? group) => new
+        {
+            delimiter = ",",
+            multiValueSeparators = ";,",
+            slashSeparatedFields = Array.Empty<string>(),
+            dateOrder = "dayFirst",
+            columns = new Dictionary<string, string>(),
+            visibility = "private",
+            cavingGroupId = group,
+            createMissingCaves = false,
+            createMissingAreas = false,
+            createMissingCavers = false,
+            createMissingTripTypes = false,
+        };
+
+        var unbound = await viewer.PostAsync(
+            $"/api/v1/trip-imports/{fileId}/preview", Body(new { options = OptionsFor(null), page = 1, pageSize = 25 }));
+        unbound.StatusCode.ShouldBe(HttpStatusCode.Forbidden, await BodyAsync(unbound));
+        CodeOf(await BodyAsync(unbound)).ShouldBe(CreateRules.ForbiddenCode);
+
+        var read = await viewer.PostAsync(
+            $"/api/v1/trip-imports/{fileId}/preview", Body(new { options = OptionsFor(club), page = 1, pageSize = 25 }));
+        read.StatusCode.ShouldBe(HttpStatusCode.OK, await BodyAsync(read));
+
+        var saved = await viewer.PutAsync(
+            $"/api/v1/trip-imports/{fileId}/session",
+            Body(new { options = OptionsFor(club), decisions = new Dictionary<string, object>() }));
+        saved.IsSuccessStatusCode.ShouldBeTrue(await BodyAsync(saved));
+
+        (await viewer.PostAsync(
+            $"/api/v1/trip-imports/{fileId}/commit", Body(new { options = OptionsFor(null), lines = new[] { 2, 3 } })))
+            .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+
+        var committed = await viewer.PostAsync(
+            $"/api/v1/trip-imports/{fileId}/commit", Body(new { options = OptionsFor(club), lines = new[] { 2, 3 } }));
+        committed.StatusCode.ShouldBe(HttpStatusCode.OK, await BodyAsync(committed));
+        JsonDocument.Parse(await BodyAsync(committed)).RootElement
+            .GetProperty("createdTripCount").GetInt32().ShouldBe(2);
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        (await db.TripLogs.CountAsync(t => t.OwnerUserId == viewerId && t.CavingGroupId == club)).ShouldBe(2);
+        (await db.TripLogs.CountAsync(t => t.OwnerUserId == viewerId && t.CavingGroupId == null)).ShouldBe(0);
+    }
+
+    private async Task<string> AdminEmailAsync()
+    {
+        var email = $"ti-club-admin-{Guid.NewGuid():N}@t.local";
+        _ = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Admin, email);
+        return email;
+    }
+
     private async Task<Guid> UploadAsync(string fileName, string text)
     {
         var content = new ByteArrayContent(Encoding.UTF8.GetBytes(text));

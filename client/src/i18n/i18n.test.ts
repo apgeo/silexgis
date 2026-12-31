@@ -9,6 +9,7 @@ import type {
   AccessScopeKind,
   ActivityState,
   ClosestApproach,
+  ExpeditionUncoveredTrip,
   NotificationCategoryName,
   NotificationChannelName,
   NotificationChoice,
@@ -213,6 +214,12 @@ const accessDomains: Record<AccessDomainName, true> = {
  * every language with nothing failing. The type closes it in both directions: a new category
  * fails to compile here until it is named, and a name that is no longer a category fails too.
  */
+const uncoveredReasons: Record<NonNullable<ExpeditionUncoveredTrip['reason']> | 'none', true> = {
+  none: true,
+  notAdministered: true,
+  beyondHolding: true,
+};
+
 const notificationCategories: Record<NotificationCategoryName, true> = {
   cavingGroupMembership: true,
   permissionGranted: true,
@@ -1360,6 +1367,18 @@ describe('i18n locales', () => {
     const expected = [...SEEDED_CONTINUATION_STATE_CODES].sort();
     for (const locale of [en, ro]) {
       expect(Object.keys(locale.expeditions.leadStates).sort()).toEqual(expected);
+    }
+  });
+
+  // Why a camp's sharing does not reach a trip, and what an upload or an import will file under a
+  // caving group: closed answers of this application, each reached by a key built from the word.
+  it('every reason a camp\'s sharing misses a trip, and every thing filed under a group, has wording in both locales', () => {
+    for (const locale of [en, ro]) {
+      expect(Object.keys(locale.expeditions.sharing.uncoveredReason).sort()).toEqual(
+        Object.keys(uncoveredReasons).sort(),
+      );
+      expect(Object.keys(locale.owningClub.only).sort()).toEqual(['files', 'trips']);
+      expect(Object.keys(locale.owningClub.several).sort()).toEqual(['files', 'trips']);
     }
   });
 

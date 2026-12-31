@@ -69,7 +69,7 @@ public static class TripImportEndpoints
             return TypedResults.Unauthorized();
         }
 
-        if (!CreateRules.MayCreate(ctx, AccessDomain.TripLogs))
+        if (!CreateRules.MayCreateSomewhere(ctx, AccessDomain.TripLogs))
         {
             return ApiProblems.Forbidden(CreateRules.ForbiddenCode);
         }
@@ -173,7 +173,7 @@ public static class TripImportEndpoints
             return TypedResults.Unauthorized();
         }
 
-        if (!CreateRules.MayCreate(ctx, AccessDomain.TripLogs))
+        if (!CreateRules.MayCreateSomewhere(ctx, AccessDomain.TripLogs))
         {
             return ApiProblems.Forbidden(CreateRules.ForbiddenCode);
         }

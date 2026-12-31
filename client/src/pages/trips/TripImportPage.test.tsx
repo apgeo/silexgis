@@ -19,6 +19,14 @@ const saveSessionState: { isError: boolean; isPending: boolean; variables?: unkn
 const navigate = vi.fn();
 const uploadMutate = vi.fn();
 
+type Door = { canCreate: boolean; unbound: boolean; cavingGroups: { id: string; name: string }[]; pending?: boolean };
+const ANYWHERE: Door = { canCreate: true, unbound: true, cavingGroups: [] };
+const TWO_CLUBS = [{ id: 'g-1', name: 'Clubul Unu' }, { id: 'g-2', name: 'Clubul Doi' }];
+/** Where the reviewer may record trips and file documents. */
+let door: Door = ANYWHERE;
+/** What the last dry run was asked with, and whether it was asked at all. */
+let previewAsked: { cavingGroupId: string | null; enabled: boolean } | undefined;
+
 let params: { fileId?: string } = { fileId: 'file-1' };
 let document_: { id: string; title: string; currentFileId: string } | undefined;
 
@@ -171,11 +179,15 @@ const preview: TripImportPreview = {
 vi.mock('../../api/hooks.ts', () => ({
   useTripImportSession: () => ({ data: session, isError: false }),
   useSaveTripImportSession: () => ({ mutate: saveSessionMutate, ...saveSessionState }),
-  useTripImportPreview: () => ({ data: preview, isFetching: false, error: previewState.error }),
+  useTripImportPreview: (_id: string, body: { options: { cavingGroupId?: string | null } }, enabled: boolean) => {
+    previewAsked = { cavingGroupId: body.options.cavingGroupId ?? null, enabled };
+    return { data: preview, isFetching: false, error: previewState.error };
+  },
   useCommitTripImport: () => ({ mutateAsync: commitMutate, isPending: false }),
   useUploadFile: () => ({ mutateAsync: uploadMutate, isPending: false }),
   useDocument: () => ({ data: document_ }),
   useCavingGroups: () => ({ data: [], isLoading: false }),
+  useCreateDoor: () => door,
   useTripImportColumns: () => ({ data: undefined }),
   useTripTypes: () => ({
     data: [
@@ -214,8 +226,54 @@ beforeEach(() => {
   saveSessionState.isPending = false;
   saveSessionState.variables = undefined;
   previewState.error = null;
+  door = ANYWHERE;
   navigate.mockReset();
   uploadMutate.mockReset();
+});
+
+describe('TripImportPage — for somebody who may record trips only for their caving group', () => {
+  it('names the only group there is in everything the review asks', async () => {
+    door = { canCreate: true, unbound: false, cavingGroups: [TWO_CLUBS[0]] };
+    show();
+
+    await waitFor(() => expect(previewAsked).toEqual({ cavingGroupId: 'g-1', enabled: true }));
+    expect(screen.getByTestId('owning-club').textContent).toContain('Clubul Unu');
+    await waitFor(() => expect(saveSessionMutate).toHaveBeenCalled(), { timeout: 3000 });
+    expect(saveSessionMutate.mock.lastCall![0].body.options.cavingGroupId).toBe('g-1');
+  });
+
+  it('asks first when there are several, and reads and saves nothing until one is chosen', async () => {
+    door = { canCreate: true, unbound: false, cavingGroups: TWO_CLUBS };
+    show();
+
+    await screen.findByTestId('owning-club-choice');
+    expect(previewAsked?.enabled).toBe(false);
+    expect(screen.getByTestId('trip-import-commit')).toBeDisabled();
+    // Longer than the autosave waits: a save that names no group would be refused.
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    expect(saveSessionMutate).not.toHaveBeenCalled();
+
+    fireEvent.mouseDown(within(screen.getByTestId('owning-club')).getByRole('combobox'));
+    fireEvent.click(await screen.findByTitle('Clubul Doi'));
+    await waitFor(() => expect(previewAsked).toEqual({ cavingGroupId: 'g-2', enabled: true }));
+    await waitFor(() => expect(saveSessionMutate).toHaveBeenCalled(), { timeout: 3000 });
+    expect(saveSessionMutate.mock.calls.map(([sent]) => sent.body.options.cavingGroupId)).toEqual(['g-2']);
+  });
+
+  it('uploads the sheet into the group and hands the choice on to the review', async () => {
+    params = {};
+    door = { canCreate: true, unbound: false, cavingGroups: [TWO_CLUBS[0]] };
+    uploadMutate.mockResolvedValue({ id: 'file-9' });
+    const { container } = show();
+
+    fireEvent.change(container.querySelector('input[type="file"]')!, {
+      target: { files: [new File(['a'], 'ture.csv', { type: 'text/csv' })] },
+    });
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith('/trip-logs/import/file-9', { state: { uploadedInto: 'g-1' } }),
+    );
+    expect(uploadMutate.mock.lastCall![0]).toMatchObject({ cavingGroupId: 'g-1' });
+  });
 });
 
 describe('TripImportPage', () => {

@@ -41,6 +41,8 @@ vi.mock('../../api/hooks.ts', () => {
   return {
     usePipelineSlotByEntity: () => ({ data: null }),
     useCan: () => true,
+    useCreateDoor: () => ({ canCreate: true, unbound: true, cavingGroups: [] }),
+    useMe: () => ({ data: { id: 'user-1' } }),
     useGeofiles: listed(listCalls.files),
     useUploadGeofile: mutation,
     useUpdateGeofile: mutation,

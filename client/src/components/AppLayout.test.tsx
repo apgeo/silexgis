@@ -379,24 +379,27 @@ describe('AppLayout nav gating', () => {
     expect(screen.queryByText('Feature sets')).toBeNull();
   });
 
-  it('keeps both trip imports off the rail for somebody who may record trips only for their caving group', () => {
-    // The trip pages offer this account their create control, because a trip of theirs that
-    // belongs to the club is accepted. The imports are a different matter and stay gated on the
-    // right held over trips as such: each review opens by asking for it with no group named,
-    // before a sheet or an archive is read, so the entry would lead to a refusal on arrival.
+  it('offers both trip imports to somebody who may record trips only for their caving group', () => {
+    // The trips they import belong to the group, and the import pages say which one or ask.
     capabilities = { tripLogs: 'none' };
     createInCavingGroups = { tripLogs: [{ id: 'g-1', name: 'Silex' }] };
     renderShell();
     expandRail();
     openGroup('Activity');
+    expect(screen.getByText('Import trips')).toBeInTheDocument();
+    expect(screen.getByText('Import a recording')).toBeInTheDocument();
 
-    // The control: the group is open and the trip list is in it.
+    // Somebody who may record trips nowhere is offered neither, beside a trip list that is there.
+    cleanup();
+    createInCavingGroups = {};
+    renderShell();
+    expandRail();
+    openGroup('Activity');
     expect(screen.getByText('Trip logs')).toBeInTheDocument();
     expect(screen.queryByText('Import trips')).toBeNull();
     expect(screen.queryByText('Import a recording')).toBeNull();
 
-    // And the holder of the right, so a gate that had stopped offering the entries to anybody
-    // does not read as a passing assertion.
+    // And the holder of the right over trips as such.
     cleanup();
     capabilities = { tripLogs: 'read, create' };
     createInCavingGroups = {};

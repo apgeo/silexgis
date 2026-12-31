@@ -214,7 +214,8 @@ back. Nothing stops stays overlapping.
 
 A stay with no last day always means **still there** — it is never how one day is recorded.
 The roster and the camp's write-up both say it in words, print one date for a single day, and
-print both dates for a longer stay.
+print both dates for a longer stay. The write-up words it as *"from 2026-07-14, no last day
+recorded"*, because it is read long after the camp, when *still there* would no longer be true.
 
 **Naming somebody new.** A name you type instead of picking is *"saved as a name: it means
 whoever the list of cavers already holds under exactly this name, and adds them if nobody
@@ -320,9 +321,11 @@ Nothing is written onto a skipped trip. Once its owner has let you manage its pe
 **Apply again** picks it up. If no trip at all could be shared, nothing is shared and you are
 told so.
 
-The dialog also shows how many of the camp's trips each sharing covers. Fewer than all means
-trips joined after it was last applied, or were skipped: apply it again to cover the ones you
-may, or withdraw it to take back from every trip what the camp wrote — and only that.
+The dialog also shows how many of the camp's trips each sharing covers. While it does not reach
+them all, **every time you open the dialog** it lists the trips it does not reach, by name and with
+the reason; the trips you may not read are again only counted. *"Apply the sharing again to cover
+it"* means nothing stands in the way — usually a trip that joined later. Apply it again to cover
+the ones you may, or withdraw it to take back from every trip what the camp wrote — and only that.
 
 ---
 

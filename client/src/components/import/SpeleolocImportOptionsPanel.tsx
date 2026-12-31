@@ -41,6 +41,11 @@ const CAVE_SCOPES: readonly SelectorScope[] = [
 interface Props {
   options: SpeleolocImportOptions;
   onChange: (next: SpeleolocImportOptions) => void;
+  /**
+   * The only groups a trip may be filed under, for somebody who may record one only for a group:
+   * then one of them is always named. Left out, any group may be, and none has to.
+   */
+  ownClubs?: readonly { id: string; name: string }[];
   /** What the archive holds. Empty until it has been read once, or when it could not be read. */
   recordings: readonly SpeleolocRecording[];
   recordingsLoading: boolean;
@@ -75,6 +80,7 @@ interface Props {
 export default function SpeleolocImportOptionsPanel({
   options,
   onChange,
+  ownClubs,
   recordings,
   recordingsLoading,
   lockedRecording,
@@ -244,14 +250,18 @@ export default function SpeleolocImportOptionsPanel({
                     <Col xs={24} md={12}>
                       <Form.Item label={t('speleolocImport.cavingGroup')} style={{ marginBottom: 8 }}>
                         <Select
-                          allowClear
+                          allowClear={!ownClubs}
                           showSearch
                           optionFilterProp="label"
                           loading={cavingGroups.isLoading}
                           value={options.cavingGroupId ?? undefined}
                           onChange={(value?: string) => set('cavingGroupId', value ?? null)}
                           data-testid="speleoloc-import-caving-group"
-                          options={clubOptions(cavingGroups.data, t)}
+                          options={
+                          ownClubs
+                            ? ownClubs.map((club) => ({ value: club.id, label: club.name }))
+                            : clubOptions(cavingGroups.data, t)
+                        }
                         />
                       </Form.Item>
                     </Col>

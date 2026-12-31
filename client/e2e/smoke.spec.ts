@@ -497,8 +497,10 @@ test('geofile upload, background import, map layer, export and delete', async ({
   // Upload a GPX through the drag&drop zone; the import runs as a background job
   // and the table polls until it settles. Newest first — .first() keeps the flow
   // robust to leftovers from aborted earlier runs (mirrors the raster test).
+  // The drop zone's own field, told by what it takes: a file another spec holds for review has a
+  // field of its own in its row, for a corrected copy.
   await page.goto('/geodata');
-  await page.locator('input[type=file]').setInputFiles('e2e/fixtures/e2e-track.gpx');
+  await page.locator('input[type=file][accept^=".gpx,.kml"]').setInputFiles('e2e/fixtures/e2e-track.gpx');
   const row = page.getByRole('row', { name: /e2e-track/ }).first();
   await expect(row).toBeVisible({ timeout: 15_000 });
   await expect(row.getByText('Imported')).toBeVisible({ timeout: 30_000 });

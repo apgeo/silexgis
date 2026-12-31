@@ -19,6 +19,13 @@ const saveSessionState: { isError: boolean; isPending: boolean; variables?: unkn
 const navigate = vi.fn();
 const uploadMutate = vi.fn();
 
+type Door = { canCreate: boolean; unbound: boolean; cavingGroups: { id: string; name: string }[] };
+const ANYWHERE: Door = { canCreate: true, unbound: true, cavingGroups: [] };
+/** Where the reviewer may record trips and file documents. */
+let door: Door = ANYWHERE;
+/** What the last dry run was asked with, and whether it was asked at all. */
+let previewAsked: { cavingGroupId: string | null; enabled: boolean } | undefined;
+
 let params: { fileId?: string } = { fileId: 'file-1' };
 let document_: { id: string; title: string; currentFileId: string } | undefined;
 
@@ -178,7 +185,10 @@ let session: SpeleolocImportSession = {
 vi.mock('../../api/hooks.ts', () => ({
   useSpeleolocImportSession: () => ({ data: session, isError: false, error: null }),
   useSaveSpeleolocImportSession: () => ({ mutate: saveSessionMutate, ...saveSessionState }),
-  useSpeleolocImportPreview: () => ({ data: preview, isFetching: false, error: previewState.error }),
+  useSpeleolocImportPreview: (_id: string, body: { options: { cavingGroupId?: string | null } }, enabled: boolean) => {
+    previewAsked = { cavingGroupId: body.options.cavingGroupId ?? null, enabled };
+    return { data: preview, isFetching: false, error: previewState.error };
+  },
   useCommitSpeleolocImport: () => ({ mutateAsync: commitMutate, isPending: false }),
   useSpeleolocRecordings: (fileId: string | undefined) =>
     fileId && pendingFiles.has(fileId)
@@ -197,6 +207,7 @@ vi.mock('../../api/hooks.ts', () => ({
   useDocument: () => ({ data: document_ }),
   useCavers: () => ({ data: cavers, isFetching: false }),
   useCavingGroups: () => ({ data: [], isLoading: false }),
+  useCreateDoor: () => door,
   useSurveyModel: () => ({ data: { id: MODEL, caveId: CAVE, name: 'ridicare inventata' } }),
   useSurveyModels: () => ({
     data: [
@@ -261,6 +272,7 @@ afterEach(cleanup);
 beforeEach(() => {
   params = { fileId: 'file-1' };
   document_ = undefined;
+  door = ANYWHERE;
   preview = BASE_PREVIEW;
   archiveRecordings = ONE_RECORDING;
   unreadableFiles.clear();
@@ -280,6 +292,32 @@ beforeEach(() => {
   previewState.error = null;
   navigate.mockReset();
   uploadMutate.mockReset();
+});
+
+describe('SpeleolocImportPage — for somebody who may record trips only for their caving groups', () => {
+  const clubs = [{ id: 'g-1', name: 'Clubul Unu' }, { id: 'g-2', name: 'Clubul Doi' }];
+
+  it('asks for the group only when the import makes a trip', () => {
+    door = { canCreate: true, unbound: false, cavingGroups: clubs };
+    show();
+    expect(screen.queryByTestId('owning-club')).toBeNull();
+    expect(previewAsked).toEqual({ cavingGroupId: null, enabled: true });
+    cleanup();
+
+    session = { ...session, options: { ...READY_OPTIONS, tripLogId: null, createTrip: true } };
+    show();
+    expect(screen.getByTestId('owning-club-choice')).toBeTruthy();
+    expect(previewAsked?.enabled).toBe(false);
+    expect(screen.getByTestId('speleoloc-import-commit')).toBeDisabled();
+  });
+
+  it('names the only group there is by itself', () => {
+    door = { canCreate: true, unbound: false, cavingGroups: [clubs[0]] };
+    session = { ...session, options: { ...READY_OPTIONS, tripLogId: null, createTrip: true } };
+    show();
+    expect(screen.getByTestId('owning-club').textContent).toContain('Clubul Unu');
+    expect(previewAsked).toEqual({ cavingGroupId: 'g-1', enabled: true });
+  });
 });
 
 describe('SpeleolocImportPage', () => {

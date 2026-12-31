@@ -439,3 +439,91 @@ test('a plan opened from the trip list by somebody who holds the right over trip
     await admin.context.close();
   }
 });
+
+test('a member whose only right is their club\'s imports a sheet of trips and uploads a map file, and both belong to the club', async ({
+  page,
+  browser,
+  request,
+}) => {
+  test.slow();
+  const stamp = Date.now();
+  const groupName = `E2E Import Club ${stamp}`;
+  const title = `E2E Imported Outing ${stamp}`;
+  const layerName = `e2e-club-track-${stamp}`;
+  const member = await registerAccount(request, 'importer');
+  const admin = await signedInElsewhere(browser);
+  let groupId: string | undefined;
+  let tripId: string | undefined;
+  let layerId: string | undefined;
+
+  try {
+    groupId = await groupWith(admin.page, (await caverOf(admin.page, member)).id, groupName);
+
+    await login(page, member.email, member.password);
+    const rights = await createRightsOf(page);
+    expect(rights.overTrips, 'a self-registered member holds no create over trips as such').toBe(false);
+    expect(rights.inGroups).toEqual([{ id: groupId, name: groupName }]);
+
+    // The upload says where the sheet will go before it is chosen, and the review it opens says
+    // the same of the trips.
+    await gotoRoute(page, '/trip-logs/import');
+    await expect(page.getByTestId('owning-club')).toContainText(groupName, { timeout: 15_000 });
+    await page.setInputFiles('input[type="file"]', {
+      name: `e2e-club-trips-${stamp}.csv`,
+      mimeType: 'text/csv',
+      buffer: Buffer.from(`Nr crt.,Data inceput,Titlu\r\n1,17/04/2024,${title}\r\n`, 'utf8'),
+    });
+    await page.waitForURL(/\/trip-logs\/import\/[0-9a-f-]{36}$/, { timeout: 30_000 });
+    await expect(page.getByTestId('owning-club')).toContainText(
+      `You record trips for ${groupName}; the trips this import creates will belong to it.`,
+    );
+    await expect(page.getByText(title, { exact: true })).toBeVisible({ timeout: 30_000 });
+    await page.getByTestId('trip-import-commit').click();
+    await expect(page.getByTestId('trip-import-result')).toContainText('Trips created', { timeout: 60_000 });
+
+    const trips = await asPerson<{ items: { id: string; cavingGroupId: string | null }[] }>(
+      page,
+      'GET',
+      `/api/v1/trip-logs/?search=${encodeURIComponent(title)}`,
+    );
+    expect(trips.items).toHaveLength(1);
+    tripId = trips.items[0].id;
+    expect(trips.items[0].cavingGroupId).toBe(groupId);
+
+    // A map file the same way: the page names the club, and what is uploaded belongs to it.
+    await gotoRoute(page, '/geodata');
+    await expect(page.getByTestId('owning-club')).toContainText(groupName, { timeout: 15_000 });
+    const uploaded = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/geofiles',
+    );
+    await page.setInputFiles('input[type="file"]', {
+      name: `${layerName}.gpx`,
+      mimeType: 'application/gpx+xml',
+      buffer: Buffer.from(
+        '<gpx version="1.1" creator="e2e" xmlns="http://www.topografix.com/GPX/1/1">'
+          + '<wpt lat="45.1" lon="22.1"><name>invented</name></wpt></gpx>',
+        'utf8',
+      ),
+    });
+    const response = await uploaded;
+    expect(response.status(), await response.text()).toBe(201);
+    const layer = (await response.json()) as { id: string; cavingGroupId: string | null };
+    layerId = layer.id;
+    expect(layer.cavingGroupId).toBe(groupId);
+    // Their own, so theirs to correct: the row carries its edit control.
+    const row = page.getByRole('row', { name: new RegExp(layerName) });
+    await expect(row.getByRole('button', { name: 'Edit geofile' })).toBeVisible({ timeout: 30_000 });
+  } finally {
+    if (layerId) {
+      await tryAsPerson(admin.page, 'DELETE', `/api/v1/geofiles/${layerId}`);
+    }
+    if (tripId) {
+      await tryAsPerson(admin.page, 'DELETE', `/api/v1/trip-logs/${tripId}`);
+    }
+    if (groupId) {
+      await tryAsPerson(admin.page, 'DELETE', `/api/v1/caving-groups/${groupId}`);
+    }
+    await admin.context.close();
+  }
+});

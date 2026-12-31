@@ -81,7 +81,8 @@ interface Props {
  * What was skipped is said, because a sharing that silently reached nine trips of ten would be
  * read as reaching ten. The server names the skipped trips the organiser may read and only
  * counts the ones they may not — a camp can gather a trip its organiser cannot open — and this
- * dialog shows exactly that and nothing it worked out for itself.
+ * dialog shows exactly that and nothing it worked out for itself. The same is said again of the
+ * trips not covered now, each time the dialog is opened.
  */
 export default function ExpeditionSharingModal({ expeditionId, open, onClose }: Props) {
   const { t } = useTranslation();
@@ -101,8 +102,8 @@ export default function ExpeditionSharingModal({ expeditionId, open, onClose }: 
   const { data: users } = useUserSearch(debouncedUserQuery);
 
   // What the last apply or re-apply in this dialog did — which trips it skipped. Held here and
-  // not in the cache: it is the answer to an act, not a state of the camp, and reading the camp's
-  // sharing again does not give it back.
+  // not in the cache: it is the answer to an act. The trips the sharing does not reach as things
+  // stand come with the camp's sharing itself, and are what the dialog shows once this is gone.
   const [outcome, setOutcome] = useState<ExpeditionSharingOutcome | null>(null);
 
   const memberTrips = sharing?.memberTrips ?? 0;
@@ -231,10 +232,12 @@ export default function ExpeditionSharingModal({ expeditionId, open, onClose }: 
   };
 
   const busy = apply.isPending || reapply.isPending || withdraw.isPending;
-  // Fewer trips carrying a rule than the camp has means trips the sharing does not reach —
-  // joined since it was last applied, or skipped when it was — the one state this dialog exists
-  // to make visible.
-  const behind = rules.some((rule) => rule.trips < memberTrips);
+  // The trips the sharing does not reach — joined since it was last applied, or skipped when it
+  // was — which is the one state this dialog exists to make visible. The server names the ones
+  // this reader may open and counts the rest.
+  const uncoveredTrips = sharing?.uncoveredTrips ?? [];
+  const uncoveredNotNamed = sharing?.uncoveredTripsNotNamed ?? 0;
+  const uncovered = uncoveredTrips.length + uncoveredNotNamed;
   const skipped = outcome ? skippedCount(outcome) : 0;
 
   return (
@@ -255,12 +258,38 @@ export default function ExpeditionSharingModal({ expeditionId, open, onClose }: 
             {t('expeditions.sharing.memberTrips', { count: memberTrips })}
           </Typography.Paragraph>
 
-          {behind && skipped === 0 && (
+          {/* Which trips the sharing does not reach, whenever the dialog is opened and not only in
+              the minute after an act. Beside the answer to an act that skipped trips it would
+              name the same trips twice, so it waits until that answer is closed. */}
+          {uncovered > 0 && skipped === 0 && (
             <Alert
               type="warning"
               showIcon
               style={{ marginBottom: 12 }}
               title={t('expeditions.sharing.behindHint')}
+              description={
+                <>
+                  {uncoveredTrips.length > 0 && (
+                    <ul style={{ margin: 0, paddingInlineStart: 20 }}>
+                      {uncoveredTrips.map((trip) => (
+                        <li key={trip.id} data-testid="expedition-sharing-uncovered-trip">
+                          <Link to={`/trip-logs/${trip.id}`}>{trip.title}</Link>
+                          {' — '}
+                          {t(`expeditions.sharing.uncoveredReason.${trip.reason ?? 'none'}`)}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {uncoveredNotNamed > 0 && (
+                    <Typography.Paragraph
+                      style={{ marginTop: 8, marginBottom: 0 }}
+                      data-testid="expedition-sharing-uncovered-unnamed"
+                    >
+                      {t('expeditions.sharing.uncoveredNotNamed', { count: uncoveredNotNamed })}
+                    </Typography.Paragraph>
+                  )}
+                </>
+              }
               data-testid="expedition-sharing-behind"
             />
           )}

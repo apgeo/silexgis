@@ -289,6 +289,8 @@ Fiecare fundal pe care îl publică această instalare apare cu **un comutator**
   punerea ei într-un fișier care apoi este trimis și tipărit sunt utilizări diferite, iar fiecare
   furnizor o hotărăște separat pe a doua. Pornește o sursă doar după ce i-ai citit termenii; de
   aceea este arătat grupul în care este așezată.
+- O sursă ale cărei termeni nu permit acest lucru poartă o **avertizare** sub nume. Poate fi totuși
+  pornită: fă-o doar dacă ai permisiunea furnizorului.
 - O hotărâre are efect **imediat** și se **păstrează la reporniri și actualizări**. Răspunsul
   livrat se aplică în continuare fiecărui fundal despre care nu a hotărât nimeni.
 - O sursă **fără mențiune de drepturi** nu poate fi pornită: nu ar fi nimic de scris sub imagine.

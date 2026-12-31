@@ -99,7 +99,7 @@ export default function DashboardPage() {
   // wider than holding the right over trips as such: a member who may record trips only for
   // their caving group is served by the same form, which binds the trip to the group.
   const { canCreate: canCreateTrips } = useCreateDoor('tripLogs');
-  const canImportGeofiles = useCan('geofiles', 'create');
+  const { canCreate: canImportGeofiles } = useCreateDoor('geofiles');
   const canCreate = canCreateFeatures || canCreateTrips || canImportGeofiles;
   const landingPage = useUiPrefsStore((s) => s.landingPage);
   const setLandingPage = useUiPrefsStore((s) => s.setLandingPage);

@@ -184,17 +184,8 @@ public static class ExpeditionAccessCascade
 
         // Every member trip, with no visibility filter: one the granter cannot read has to be
         // counted among the skipped rather than left out of the answer, and of such a trip it
-        // is the count alone that leaves this method. Ordered, so the trips an answer names
-        // come in the order the camp's own page lists them rather than in whatever order the
-        // table gave them up.
-        var memberIds = await db.ExpeditionTrips.AsNoTracking()
-            .Where(m => m.ExpeditionId == expeditionId)
-            .Select(m => m.TripLogId)
-            .ToListAsync(ct);
-        var trips = await db.TripLogs.AsNoTracking()
-            .Where(t => memberIds.Contains(t.Id))
-            .OrderBy(t => t.TripDate).ThenBy(t => t.Id)
-            .ToListAsync(ct);
+        // is the count alone that leaves this method.
+        var trips = await MemberTripsAsync(db, expeditionId, ct);
         if (trips.Count == 0)
         {
             return Refused(ApiProblems.Conflict(
@@ -219,22 +210,8 @@ public static class ExpeditionAccessCascade
         {
             // What this trip would have written onto it: the rules it does not carry yet, and
             // the ones it carries with other actions.
-            var writes = new List<(ExpeditionShareEntryWrite Write, AccessEntry? Mine)>();
-            foreach (var write in entries)
-            {
-                var mine = alreadyMine.Find(e => e.ScopeId == trip.Id
-                    && e.SubjectKind == write.SubjectKind
-                    && e.SubjectId == write.SubjectId
-                    && e.Effect == write.Effect);
-                if (mine is not null && mine.Actions == write.Actions)
-                {
-                    unchanged++;
-                }
-                else
-                {
-                    writes.Add((write, mine));
-                }
-            }
+            var writes = Missing(trip.Id, entries, alreadyMine);
+            unchanged += entries.Count - writes.Count;
 
             // A trip that already carries all of it is covered, whoever is asking: nothing is
             // written, so there is no authority to ask for, and calling it skipped would have
@@ -291,6 +268,94 @@ public static class ExpeditionAccessCascade
         return new ExpeditionCascadeOutcome(
             null, trips.Count, shared, staged.Count, restated.Count, unchanged,
             disclosed.Named, disclosed.NotNamed);
+    }
+
+    /// <summary>
+    /// The camp's trips that do not carry all of its sharing as it stands, and what stands in the
+    /// way of each for this caller — the standing answer to "which trips did it not reach", which
+    /// outlives the act that skipped them.
+    /// </summary>
+    /// <remarks>
+    /// Judged as an apply made now would judge it, so a trip without a reason is one that applying
+    /// again covers: it joined since, or its owner has delegated meanwhile. A trip is named only to
+    /// a caller who may read it, by the same rule an apply names its skipped trips by; the rest are
+    /// a number.
+    /// </remarks>
+    public static async Task<(IReadOnlyList<ExpeditionUncoveredTripDto> Named, int NotNamed)> UncoveredAsync(
+        SilexGisDbContext db,
+        IAccessService access,
+        AccessContext ctx,
+        Guid expeditionId,
+        IReadOnlyList<ExpeditionShareEntryWrite> entries,
+        CancellationToken ct)
+    {
+        if (entries.Count == 0)
+        {
+            return ([], 0);
+        }
+
+        var trips = await MemberTripsAsync(db, expeditionId, ct);
+        var written = await db.AccessEntries.AsNoTracking()
+            .Where(e => e.GrantedViaExpeditionId == expeditionId)
+            .ToListAsync(ct);
+
+        var uncovered = new List<(ExpeditionUncoveredTripDto Row, bool CallerMayRead)>();
+        foreach (var trip in trips)
+        {
+            var missing = Missing(trip.Id, entries, written);
+            if (missing.Count == 0)
+            {
+                continue;
+            }
+
+            var reason = await RefusalOfAsync(
+                db, access, ctx, expeditionId, trip, missing.ConvertAll(x => x.Write), ct);
+            var mayRead = (await access.DecideAsync(ctx, AccessAction.Read, trip, ct)).Allowed;
+            uncovered.Add((new ExpeditionUncoveredTripDto(trip.Id, trip.Title, reason), mayRead));
+        }
+
+        var disclosed = AccessCascadeRules.Disclose(uncovered);
+        return (disclosed.Named, disclosed.NotNamed);
+    }
+
+    /// <summary>
+    /// The camp's trips, in the order the camp's own page lists them. With no visibility filter:
+    /// what may be said of one the caller cannot read is decided where the answer is built.
+    /// </summary>
+    private static async Task<List<TripLog>> MemberTripsAsync(
+        SilexGisDbContext db, Guid expeditionId, CancellationToken ct)
+    {
+        var memberIds = await db.ExpeditionTrips.AsNoTracking()
+            .Where(m => m.ExpeditionId == expeditionId)
+            .Select(m => m.TripLogId)
+            .ToListAsync(ct);
+        return await db.TripLogs.AsNoTracking()
+            .Where(t => memberIds.Contains(t.Id))
+            .OrderBy(t => t.TripDate).ThenBy(t => t.Id)
+            .ToListAsync(ct);
+    }
+
+    /// <summary>
+    /// The rules a trip does not carry exactly as asked, each with the row this camp wrote there
+    /// earlier when it differs only in its actions.
+    /// </summary>
+    private static List<(ExpeditionShareEntryWrite Write, AccessEntry? Mine)> Missing(
+        Guid tripId, IReadOnlyList<ExpeditionShareEntryWrite> entries, List<AccessEntry> written)
+    {
+        var missing = new List<(ExpeditionShareEntryWrite Write, AccessEntry? Mine)>();
+        foreach (var write in entries)
+        {
+            var mine = written.Find(e => e.ScopeId == tripId
+                && e.SubjectKind == write.SubjectKind
+                && e.SubjectId == write.SubjectId
+                && e.Effect == write.Effect);
+            if (mine is null || mine.Actions != write.Actions)
+            {
+                missing.Add((write, mine));
+            }
+        }
+
+        return missing;
     }
 
     /// <summary>

@@ -27,6 +27,11 @@ namespace SilexGis.Api.Features.MapLayers;
 /// Whether the source could carry the mark at all. False for one with no credit to write under
 /// a picture, which can be switched off and never on.
 /// </param>
+/// <param name="RestrictedTerms">
+/// Whether the catalogue files the source among those whose terms do not permit the way this
+/// application fetches them. Switching it on is still the administrator's to decide — they may
+/// hold an agreement of their own — but it is decided with that said beside the switch.
+/// </param>
 public sealed record MapBackgroundDto(
     long Id,
     string Name,
@@ -35,7 +40,8 @@ public sealed record MapBackgroundDto(
     bool InDocuments,
     bool CatalogueDefault,
     MapLayerDocumentChoice Choice,
-    bool CanBeCopied);
+    bool CanBeCopied,
+    bool RestrictedTerms);
 
 /// <summary>An administrator's answer about one background.</summary>
 /// <remarks>
@@ -224,5 +230,6 @@ public static class MapLayerDocumentEndpoints
         Effective(layer),
         layer.InDocuments,
         MapLayerDocumentRules.ChoiceOf(layer.InDocumentsChoice),
-        MapLayerDocumentRules.ObstacleTo(layer.IsBase, layer.Attribution, layer.LayerKind) is null);
+        MapLayerDocumentRules.ObstacleTo(layer.IsBase, layer.Attribution, layer.LayerKind) is null,
+        MapLayerCatalog.HasRestrictedTerms(layer.GroupName));
 }

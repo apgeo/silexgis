@@ -1195,25 +1195,33 @@
       "link": "Peșteri și obiecte șterse",
       "title": "Peșteri și obiecte șterse",
       "intro": "Ștergerile pe care le poți anula, cele mai recente primele. Ștergerea unei peșteri îi ia și intrările, iar ștergerea unei zone ia tot ce conține: fiecare este un singur rând aici, iar restaurarea aduce înapoi tot ce a plecat odată cu ea. Ce a fost șters înaintea peșterii sau a zonei care îl conține apare în listă după ce aceasta revine.",
+      "introWindow": "Ce este șters se păstrează {{period}} și apoi este eliminat definitiv. Câteva se păstrează mai mult, între ele tot ce are locația protejată, și nu au o dată.",
+      "introKept": "Această instalație păstrează ce este șters până când un administrator hotărăște altfel.",
+      "removedAfter": "Eliminarea definitivă poate urma după {{period}}.",
       "empty": "Nimic aici. O peșteră, o intrare sau un obiect pe care îl ștergi apare pe această pagină.",
       "loadFailed": "Peșterile și obiectele șterse nu au putut fi încărcate.",
       "columns": {
         "name": "Denumire",
         "kind": "Fel",
         "deletedAt": "Șters",
-        "took": "Șterse odată cu el"
+        "took": "Șterse odată cu el",
+        "removed": "Eliminat definitiv"
       },
       "tookEntranceOne": "1 intrare",
       "tookEntrances": "{{count}} intrări",
       "tookOtherOne": "1 alt obiect",
       "tookOthers": "{{count}} alte obiecte",
       "tookNothing": "—",
+      "removedIn": "în {{period}}",
+      "removedToday": "în mai puțin de o zi",
+      "kept": "Neprogramată",
       "restore": "Restaurează",
       "restoreConfirm": "Restaurezi?",
       "restoreConfirmDetail": "Revine cu tot ce a fost șters odată cu el și se deschide după ce a revenit.",
       "restored": "A revenit.",
       "containerDeletedNamed": "Se află în {{name}}, care este șters. Restaurează-l mai întâi pe acela.",
       "containerDeleted": "Se află în ceva șters, care trebuie restaurat mai întâi.",
+      "windowPassed": "A fost șters de prea mult timp pentru a mai putea fi restaurat.",
       "gone": "Nu mai este printre cele șterse.",
       "forbidden": "Nu ai dreptul să îl restaurezi."
     },
@@ -3564,7 +3572,7 @@
       "coverage": "Ture acoperite",
       "covered": "{{trips}} din {{total}}",
       "behind": "Nu toate turele",
-      "behindHint": "Nu toate turele din această tabără îi poartă partajarea. Unele s-au alăturat după ce a fost aplicată ultima dată; altele au fost sărite pentru că cel care a aplicat-o nu le putea gestiona permisiunile. Aplică din nou partajarea pentru a le acoperi pe cele pe care le poți.",
+      "behindHint": "Partajarea nu ajunge la toate turele din această tabără:",
       "addTitle": "Partajează cu altcineva",
       "apply": "Aplică partajarea",
       "applyHint": "Scrie aceste reguli pe fiecare tură din tabără ale cărei permisiuni le poți gestiona și le enumeră pe cele sărite. Regulile deja aplicate se păstrează; nimic nu este eliminat.",
@@ -3584,7 +3592,13 @@
         "beyondHolding": "ai cerut să dai mai mult decât ai tu pe această tură"
       },
       "skippedNotNamed": "Ture sărite pe care nu le poți citi și care, de aceea, nu sunt numite aici: {{count}}. Proprietarii lor trebuie să te lase să le gestionezi permisiunile.",
-      "skippedHint": "Pe o tură sărită nu s-a scris nimic. Aplică din nou partajarea după ce situația s-a schimbat, iar tura va fi preluată."
+      "skippedHint": "Pe o tură sărită nu s-a scris nimic. Aplică din nou partajarea după ce situația s-a schimbat, iar tura va fi preluată.",
+      "uncoveredReason": {
+        "none": "aplică din nou partajarea pentru a o acoperi",
+        "notAdministered": "proprietarul ei trebuie să te lase să îi gestionezi permisiunile",
+        "beyondHolding": "partajarea dă mai mult decât ai tu pe această tură"
+      },
+      "uncoveredNotNamed": "Ture la care nu ajunge și pe care nu le poți citi, de aceea nu sunt numite aici: {{count}}."
     },
     "report": {
       "open": "Raport",
@@ -6560,7 +6574,8 @@
       "decidedHere": "Hotărât aici",
       "useShipped": "Folosește răspunsul livrat",
       "noCredit": "Pentru această sursă nu este consemnată nicio mențiune de drepturi, deci nu poate fi copiată într-un document.",
-      "needsCredit": "Sursa nu are o mențiune de drepturi de scris sub imagine, deci nu poate fi copiată într-un document."
+      "needsCredit": "Sursa nu are o mențiune de drepturi de scris sub imagine, deci nu poate fi copiată într-un document.",
+      "restrictedTerms": "Condițiile de utilizare ale acestei surse nu permit copierea hărții ei în documente. Pornește-o numai dacă ai permisiunea furnizorului."
     },
     "documentTypes": {
       "title": "Tipuri de documente",
@@ -15787,5 +15802,16 @@
         "no_position": "Un bazin poate fi desenat deasupra unui punct sau a unui contur, iar acest obiect nu este niciunul."
       }
     }
+  },
+  "owningClub": {
+    "only": {
+      "files": "Poți încărca pentru {{group}}; ce încarci aici îi va aparține.",
+      "trips": "Înregistrezi ture pentru {{group}}; turele create de acest import îi vor aparține."
+    },
+    "several": {
+      "files": "Poți încărca pentru grupurile tale de speologie, așa că alege-l pe cel căruia îi vor aparține fișierele.",
+      "trips": "Înregistrezi ture pentru grupurile tale de speologie, așa că alege-l pe cel căruia îi vor aparține aceste ture."
+    },
+    "meaning": "Cine din grup poate citi și corecta este hotărât de regulile grupului, oricare ar fi vizibilitatea."
   }
 }

@@ -26,6 +26,7 @@ function background(overrides: Partial<MapBackground> = {}): MapBackground {
     catalogueDefault: true,
     choice: 'default',
     canBeCopied: true,
+    restrictedTerms: false,
     ...overrides,
   };
 }
@@ -67,6 +68,19 @@ describe('which map backgrounds a document may copy', () => {
     ).toBeTruthy();
     expect(within(row('Open Streets')).getByRole('switch').getAttribute('aria-checked')).toBe('true');
     expect(within(row('Sky Imagery')).getByRole('switch').getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('warns beside a source whose terms are restricted, and still lets it be switched on', async () => {
+    answer([background(), background({ id: 7, name: 'Closed Roads', inDocuments: false, restrictedTerms: true })]);
+    show();
+
+    expect(within(row('Closed Roads')).getByTestId('map-background-restricted-7').textContent).toContain(
+      'terms of use do not allow',
+    );
+    expect(screen.queryByTestId('map-background-restricted-1')).toBeNull();
+
+    fireEvent.click(within(row('Closed Roads')).getByRole('switch'));
+    await waitFor(() => expect(chooseSpy).toHaveBeenCalledWith({ id: 7, choice: 'on' }));
   });
 
   it('switches a background on and off, one decision each', async () => {

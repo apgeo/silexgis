@@ -30,6 +30,12 @@ server, o legătură pierdută sau un fișier mai mare decât lasă să treacă 
 serverului. Rândul rămâne până când îl închizi; **Șterge cele terminate** le șterge dintr-odată pe
 cele terminate.
 
+**Dacă poți încărca doar pentru grupul tău de speologie**, pagina o spune deasupra zonei de
+încărcare, pe ambele file: ce încarci va aparține acelui grup. Dacă sunt mai multe grupuri,
+întreabă pentru care și nu primește niciun fișier până nu alegi. Cine din grup poate citi și
+corecta fișierul este hotărât de regulile grupului, oricare ar fi vizibilitatea. Ce ai încărcat tu
+poți corecta și șterge oricând.
+
 Importul rulează în fundal. Stare: *În așteptare → Se importă… → Importat* (sau *Eșuat*).
 
 Fiecare fișier devine un **strat** pe care îl poți aprinde în arborele de straturi al hărții,

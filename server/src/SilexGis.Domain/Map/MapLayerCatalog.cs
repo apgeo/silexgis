@@ -113,6 +113,10 @@ public static class MapLayerCatalog
     /// </summary>
     public const string RestrictedTermsGroup = "Restricted terms of use";
 
+    /// <summary>Whether an entry is filed under <see cref="RestrictedTermsGroup"/>.</summary>
+    public static bool HasRestrictedTerms(string? group) =>
+        string.Equals(group, RestrictedTermsGroup, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>The most bands a cloud-optimised GeoTIFF entry may draw: red, green, blue and transparency.</summary>
     public const int MaxCogBands = 4;
 
@@ -266,7 +270,7 @@ public static class MapLayerCatalog
             var group = Trimmed(element.Attribute("group"));
             var onSharedLinks = Bool(
                 element.Attribute("sharedLinks"),
-                !string.Equals(group, RestrictedTermsGroup, StringComparison.OrdinalIgnoreCase));
+                !HasRestrictedTerms(group));
 
             layers.Add(new MapLayerEntry(
                 name.Trim(),

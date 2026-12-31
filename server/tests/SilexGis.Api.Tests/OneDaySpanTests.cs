@@ -243,7 +243,7 @@ public sealed class OneDaySpanTests : IAsyncLifetime, IDisposable, IClassFixture
     // ---- the documents -----------------------------------------------------------------------
 
     [Fact]
-    public async Task A_camp_s_write_up_tells_one_day_from_still_there_and_prints_a_one_day_trip_as_its_day()
+    public async Task A_camp_s_write_up_tells_one_day_from_an_open_stay_and_prints_a_one_day_trip_as_its_day()
     {
         var camp = await CampAsync("Written-up camp", "2064-07-01", "2064-07-14");
         var trip = await TripAsync("Day shaft", "2064-07-04", "2064-07-04", onIt: false);
@@ -268,9 +268,9 @@ public sealed class OneDaySpanTests : IAsyncLifetime, IDisposable, IClassFixture
         // A stay that ran on: both of its days.
         text.ShouldContain("2064-07-02 – 2064-07-09");
 
-        // Somebody who has not left is said in words. Printed as the bare day they arrived, the
+        // A stay with no last day is said in words. Printed as the bare day they arrived, the
         // document would file that they went home that evening.
-        text.ShouldContain("from 2064-07-03, still there");
+        text.ShouldContain("from 2064-07-03, no last day recorded");
 
         // The trip was typed as the same day twice and is one line under one date.
         text.ShouldContain("Day shaft");

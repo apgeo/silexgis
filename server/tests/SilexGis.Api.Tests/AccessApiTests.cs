@@ -731,73 +731,93 @@ public sealed class AccessApiTests : IAsyncLifetime, IDisposable, IClassFixture<
     }
 
     /// <summary>
-    /// Why the two trip-import entries stay behind the map's <c>create</c> and are not opened by
-    /// the list. Both reviews begin with a read that asks for the right with no group named —
-    /// before a sheet or an archive is so much as fetched — so a member whose right is by club
-    /// only is refused at their first request, whatever group the import would have filed its
-    /// trips under. Offering them the entry would offer an afternoon's review nobody may start.
+    /// Both import reviews begin with a read that names no group — before a sheet or an archive is
+    /// so much as fetched — so it asks whether the caller may record trips anywhere. A member whose
+    /// right is by club only passes it, and is held to the club by what follows; an account that
+    /// may record trips nowhere is still refused here.
     /// </summary>
     [Fact]
-    public async Task A_member_whose_right_is_by_club_only_is_refused_at_the_first_read_of_both_import_reviews()
+    public async Task A_member_whose_right_is_by_club_only_passes_the_first_read_of_both_import_reviews()
     {
-        var club = await CreateClubAsync($"Importing Club {suffix}");
-        await EnrolAsync(club.Id, viewerId);
-        (await CreateInAsync(viewer, "tripLogs")).ShouldBe([club.Id]);
-
         // No such upload exists, and it does not matter: the right is asked before the file is.
         var nothing = Guid.NewGuid();
-        foreach (var path in new[]
-                 {
-                     $"/api/v1/trip-imports/{nothing}/session",
-                     $"/api/v1/trip-imports/{nothing}/columns",
-                     $"/api/v1/speleoloc-imports/{nothing}/session",
-                     $"/api/v1/speleoloc-imports/{nothing}/recordings",
-                 })
+        string[] paths =
+        [
+            $"/api/v1/trip-imports/{nothing}/session",
+            $"/api/v1/trip-imports/{nothing}/columns",
+            $"/api/v1/speleoloc-imports/{nothing}/session",
+            $"/api/v1/speleoloc-imports/{nothing}/recordings",
+        ];
+        foreach (var path in paths)
         {
             var refused = await viewer.GetAsync(path);
             refused.StatusCode.ShouldBe(HttpStatusCode.Forbidden, path);
             (await refused.Content.ReadAsStringAsync()).ShouldContain(CreateRules.ForbiddenCode);
+        }
 
-            // Somebody holding the right over the domain gets past that question, to the one
-            // about the file — which is what shows the refusal above was the right and not the id.
-            (await editor.GetAsync(path)).StatusCode.ShouldBe(HttpStatusCode.NotFound, path);
+        var club = await CreateClubAsync($"Importing Club {suffix}");
+        await EnrolAsync(club.Id, viewerId);
+        (await CreateInAsync(viewer, "tripLogs")).ShouldBe([club.Id]);
+
+        foreach (var path in paths)
+        {
+            // Past the question about the right, to the one about the file.
+            (await viewer.GetAsync(path)).StatusCode.ShouldBe(HttpStatusCode.NotFound, path);
         }
     }
 
     /// <summary>
-    /// A KNOWN GAP, pinned as it stands — so that closing it is a deliberate change this test
-    /// greets, and so that nobody draws a door from the list for these two domains before it is.
-    /// <para>
-    /// The list is the access rules' answer for a row bound to a group, and a club's starter
-    /// ruleset grants its members Create over the club's vector files and raster maps like
-    /// everything else. But those two are created by uploading a file, and neither upload takes
-    /// a group: each asks for the right with none named, and binds the row afterwards through an
-    /// edit. So for them the list names a club in which no route can yet create — the club's
-    /// grant is real and nothing can spend it. Trips, the one domain an interface reads the list
-    /// for, take the group at creation and are covered above.
-    /// </para>
+    /// A club's starter ruleset grants its members Create over the club's vector files and raster
+    /// maps, and both are created by uploading a file — so the upload names the club, and what
+    /// arrives belongs to it from the first moment. Naming none is still refused to somebody whose
+    /// right comes only through the club, and so is naming somebody else's.
     /// </summary>
     [Fact]
-    public async Task Known_gap_the_list_names_a_club_for_vector_files_and_raster_maps_whose_uploads_take_no_group()
+    public async Task A_member_whose_right_is_by_club_only_uploads_map_files_into_that_club_and_nowhere_else()
     {
         var club = await CreateClubAsync($"Geodata Club {suffix}");
         await EnrolAsync(club.Id, viewerId);
+        var other = await CreateClubAsync($"Somebody Else's Club {suffix}");
 
         (await CreateInAsync(viewer, "geofiles")).ShouldBe([club.Id]);
         (await CreateInAsync(viewer, "georeferencedMaps")).ShouldBe([club.Id]);
 
-        foreach (var (path, fileName) in new[]
+        const string Gpx = "<gpx version=\"1.1\" creator=\"t\" xmlns=\"http://www.topografix.com/GPX/1/1\">"
+            + "<wpt lat=\"45.1\" lon=\"22.1\"><name>invented</name></wpt></gpx>";
+        foreach (var (path, fileName, bytes, unknownCode) in new (string, string, byte[], string)[]
                  {
-                     ("/api/v1/geofiles", "club-track.gpx"),
-                     ("/api/v1/georeferenced-maps", "club-map.tif"),
+                     ("/api/v1/geofiles", "club-track.gpx", System.Text.Encoding.UTF8.GetBytes(Gpx),
+                         "geofile.caving_group_not_found"),
+                     ("/api/v1/georeferenced-maps", "club-map.png", PictureBombs.BlankPng(8, 8),
+                         "georeferenced_map.caving_group_not_found"),
                  })
         {
-            var content = new ByteArrayContent([0x00]);
-            content.Headers.ContentType = new("application/octet-stream");
-            using var form = new MultipartFormDataContent { { content, "file", fileName } };
-            var refused = await viewer.PostAsync(path, form);
-            refused.StatusCode.ShouldBe(HttpStatusCode.Forbidden, path);
-            (await refused.Content.ReadAsStringAsync()).ShouldContain(CreateRules.ForbiddenCode);
+            async Task<(HttpStatusCode Status, string Body)> UploadAsync(string query)
+            {
+                var content = new ByteArrayContent(bytes);
+                content.Headers.ContentType = new("application/octet-stream");
+                using var form = new MultipartFormDataContent { { content, "file", fileName } };
+                var response = await viewer.PostAsync(path + query, form);
+                return (response.StatusCode, await response.Content.ReadAsStringAsync());
+            }
+
+            var unnamed = await UploadAsync("");
+            unnamed.Status.ShouldBe(HttpStatusCode.Forbidden, path);
+            unnamed.Body.ShouldContain(CreateRules.ForbiddenCode);
+
+            var elsewhere = await UploadAsync($"?cavingGroupId={other.Id}");
+            elsewhere.Status.ShouldBe(HttpStatusCode.Forbidden, path);
+            elsewhere.Body.ShouldContain(CavingGroupBindingRules.ForbiddenCode);
+
+            var unknown = await UploadAsync($"?cavingGroupId={Guid.NewGuid()}");
+            unknown.Status.ShouldBe(HttpStatusCode.BadRequest, path);
+            unknown.Body.ShouldContain(unknownCode);
+
+            var created = await UploadAsync($"?cavingGroupId={club.Id}");
+            created.Status.ShouldBe(HttpStatusCode.Created, created.Body);
+            var row = JsonDocument.Parse(created.Body).RootElement;
+            row.GetProperty("cavingGroupId").GetGuid().ShouldBe(club.Id);
+            row.GetProperty("ownerUserId").GetGuid().ShouldBe(viewerId);
         }
     }
 
