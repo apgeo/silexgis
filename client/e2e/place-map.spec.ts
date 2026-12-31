@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { asPerson } from './arrange.ts';
 import { test } from './consoleGuard.ts';
-import { gotoRoute, login, pickCaveType } from './helpers.ts';
+import { gotoRoute, login, pickCaveType, confirmOk } from './helpers.ts';
 import { uniquePng } from './png.ts';
 import { bearerToken } from './rastermapApi.ts';
 
@@ -268,7 +268,7 @@ test("the places a phone pinned on a survey's declared map are drawn on its map 
   const chooser = page.waitForEvent('filechooser');
   await uploadModal.locator('.ant-upload-drag').click();
   await (await chooser).setFiles('e2e/fixtures/P8_Master.3d');
-  await uploadModal.getByRole('button', { name: 'Upload model' }).click();
+  await confirmOk(page, { scope: uploadModal, name: 'Upload model' });
   await expect(page.getByText('Survex .3d')).toBeVisible({ timeout: 30_000 });
 
   // The phone's map of that cave, its picture then declared the survey's plan.

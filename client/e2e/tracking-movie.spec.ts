@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { surveyRead } from './arrange.ts';
 import { test } from './consoleGuard.ts';
-import { gotoRoute, login, pickCaveType } from './helpers.ts';
+import { gotoRoute, login, pickCaveType, confirmOk } from './helpers.ts';
 import { apiJson, bearerToken } from './rastermapApi.ts';
 import { settledPicture } from './settled.ts';
 
@@ -214,7 +214,7 @@ test('a movie of two tracked trips is made from a trip, judged by the browser, a
   const chooser = page.waitForEvent('filechooser');
   await uploadModal.locator('.ant-upload-drag').click();
   await (await chooser).setFiles('e2e/fixtures/P8_Master.3d');
-  await uploadModal.getByRole('button', { name: 'Upload model' }).click();
+  await confirmOk(page, { scope: uploadModal, name: 'Upload model' });
   await expect(page.getByText('Survex .3d')).toBeVisible({ timeout: 30_000 });
 
   const auth = await bearerToken(page);

@@ -7,7 +7,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { surveyRead, tryAsPerson } from './arrange.ts';
 import { coveredControls } from './caveviewLabelSizeFlow.ts';
 import { test } from './consoleGuard.ts';
-import { login, pickCaveType } from './helpers.ts';
+import { login, pickCaveType, confirmOk } from './helpers.ts';
 import { tintedPng } from './png.ts';
 import { apiJson, bearerToken } from './rastermapApi.ts';
 
@@ -219,7 +219,7 @@ test('a photograph hung on a moment of a trip is in the movie of it, for as long
   const hanging = page.getByRole('dialog', { name: 'Photographs of this moment' });
   await expect(hanging).toBeVisible();
   await hanging.getByTestId(`trip-tracking-pictures-pick-${photo.documentId}`).check();
-  await hanging.getByRole('button', { name: 'Attach photographs (1)' }).click();
+  await confirmOk(page, { scope: hanging, name: 'Attach photographs (1)' });
   await expect(page.getByText('Attached: 1. Not attached: 0.')).toBeVisible({ timeout: 15_000 });
   await expect(hanging).toBeHidden();
   await setWatch({ state: 'closed' });

@@ -4,7 +4,7 @@ import { expect } from '@playwright/test';
 // errors, unhandled rejections and console errors across the whole browser context.
 import { test } from './consoleGuard.ts';
 import { asPerson } from './arrange.ts';
-import { gotoRoute, login } from './helpers.ts';
+import { gotoRoute, login, confirmOk } from './helpers.ts';
 
 interface Overview {
   /** How much there is of each kind of content, by the kind's name. */
@@ -63,7 +63,7 @@ test.describe('the test-data generator page', () => {
     // The counts are the installation's at the moment of asking; other specs share the database, so
     // only the sentence is checked, not the numbers read before.
     await expect(dialog).toContainText(/already holds content that no test-data run created: caves: [\d,]+.*trips: [\d,]+.*documents[^:]*: [\d,]+/);
-    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await confirmOk(page, { scope: dialog, name: 'Cancel' });
     await expect(dialog).toBeHidden();
 
     const after = await asPerson<Overview>(page, 'GET', '/api/v1/admin/test-data');

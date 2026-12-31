@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, type Page } from '@playwright/test';
 import { test } from './consoleGuard.ts';
-import { gotoRoute, login, pickCaveType } from './helpers.ts';
+import { gotoRoute, login, pickCaveType, confirmOk } from './helpers.ts';
 
 const fixtures = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
 
@@ -94,7 +94,7 @@ test('a cave with no elevation data over it is told so, not drawn at sea level',
   await page.getByRole('button', { name: 'Upload model' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.locator('input[type="file"]').setInputFiles(path.join(fixtures, 'P8_Master.3d'));
-  await dialog.getByRole('button', { name: 'Upload model' }).click();
+  await confirmOk(page, { scope: dialog, name: 'Upload model' });
   await expect(
     page.getByRole('table').filter({ hasText: 'Survex .3d' }).getByText('Ready'),
   ).toBeVisible({ timeout: 60_000 });

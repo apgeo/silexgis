@@ -4,7 +4,7 @@ import { expect, type Page } from '@playwright/test';
 import { CHOICE_KEY } from '../src/i18n/languageStorage.ts';
 import { surveyRead, tryAsPerson } from './arrange.ts';
 import { ownContext, test } from './consoleGuard.ts';
-import { login, pickCaveType } from './helpers.ts';
+import { login, pickCaveType, confirmOk } from './helpers.ts';
 import { apiJson, bearerToken } from './rastermapApi.ts';
 import {
   AT_FIRST_MOMENT,
@@ -153,7 +153,7 @@ test('a visitor picks a past trip of this cave, plays it, and finds the way back
   const chooser = page.waitForEvent('filechooser');
   await uploadModal.locator('.ant-upload-drag').click();
   await (await chooser).setFiles('e2e/fixtures/P8_Master.3d');
-  await uploadModal.getByRole('button', { name: 'Upload model' }).click();
+  await confirmOk(page, { scope: uploadModal, name: 'Upload model' });
   await expect(page.getByText('Survex .3d')).toBeVisible({ timeout: 30_000 });
 
   const auth = await bearerToken(page);

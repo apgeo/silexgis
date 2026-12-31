@@ -2,7 +2,7 @@
 import { expect } from '@playwright/test';
 import { surveyRead, tripBody } from './arrange.ts';
 import { test } from './consoleGuard.ts';
-import { gotoRoute, login, pickCaveType } from './helpers.ts';
+import { gotoRoute, login, pickCaveType, confirmOk } from './helpers.ts';
 import { apiJson, bearerToken } from './rastermapApi.ts';
 
 /**
@@ -60,7 +60,7 @@ test('roster times are taken from the log after a look, and a person held by a t
   const chooser = page.waitForEvent('filechooser');
   await uploadModal.locator('.ant-upload-drag').click();
   await (await chooser).setFiles('e2e/fixtures/P8_Master.3d');
-  await uploadModal.getByRole('button', { name: 'Upload model' }).click();
+  await confirmOk(page, { scope: uploadModal, name: 'Upload model' });
   await expect(page.getByText('Survex .3d')).toBeVisible({ timeout: 30_000 });
 
   const token = await bearerToken(page);
