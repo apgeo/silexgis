@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { expect, type Page, type TestInfo } from '@playwright/test';
 import { asPerson } from './arrange.ts';
 import { test } from './consoleGuard.ts';
-import { gotoRoute, login } from './helpers.ts';
+import { gotoRoute, login, confirmOk } from './helpers.ts';
 
 /**
  * What a person makes of a repository's survey data beyond binding it: a trip from its sessions,
@@ -201,7 +201,7 @@ test('a trip is made from the sessions of one day', async ({ page }, testInfo) =
   const together = page.getByRole('dialog', { name: 'A new trip from the survey' });
   await expect(together.getByRole('checkbox', { name: /Upper series/ })).toBeChecked();
   await expect(together.getByRole('checkbox', { name: /Lower series/ })).toBeChecked();
-  await together.getByRole('button', { name: 'Fill in the trip' }).click();
+  await confirmOk(page, { scope: together, name: 'Fill in the trip' });
 
   const note = page.getByTestId('new-trip-from-survey');
   await expect(note).toContainText('Filled in from 2 survey sessions', { timeout: 15_000 });
@@ -287,7 +287,7 @@ test('a way on drawn on a map is added as a lead at its nearest station', async 
   const dialog = page.getByRole('dialog').filter({ hasText: 'It will be placed at station upper.7' });
   await expect(dialog.getByLabel('Name')).toHaveValue('Invented low crawl');
   expect(acts).toHaveLength(0);
-  await dialog.getByRole('button', { name: 'Add and bind' }).click();
+  await confirmOk(page, { scope: dialog, name: 'Add and bind' });
 
   await expect(dialog).toBeHidden();
   expect(acts).toEqual([

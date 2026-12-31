@@ -101,7 +101,7 @@ test('a list is written with its lines, reworded and lengthened, and deleted', a
   const permissions = page.getByRole('dialog').filter({ hasText: 'Permissions' });
   await expect(permissions).toBeVisible();
   expect((await rulesRead).ok()).toBeTruthy();
-  await permissions.getByRole('button', { name: 'Cancel' }).click();
+  await confirmOk(page, { scope: permissions, name: 'Cancel' });
   await expect(permissions).toBeHidden();
 
   // Reworded and lengthened. The lines come back into the form as they were written, in order.

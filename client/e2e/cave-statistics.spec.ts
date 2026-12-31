@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, type Page } from '@playwright/test';
 import { test } from './consoleGuard.ts';
-import { gotoRoute, login, pickCaveType } from './helpers.ts';
+import { gotoRoute, login, pickCaveType, confirmOk } from './helpers.ts';
 
 const fixtures = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
 
@@ -52,7 +52,7 @@ test('a cave measured from its compiled survey shows its passage rose and its fi
   await page.getByRole('button', { name: 'Upload model' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.locator('input[type="file"]').setInputFiles(path.join(fixtures, 'P8_Master.3d'));
-  await dialog.getByRole('button', { name: 'Upload model' }).click();
+  await confirmOk(page, { scope: dialog, name: 'Upload model' });
 
   // The reading has to have finished before there are any legs to measure: the statistics are
   // computed from the parsed shots, not from the uploaded bytes.

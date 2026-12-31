@@ -336,7 +336,7 @@ test('an album link opens the album to a visitor with no account, until it is re
     await expect(shown).toBeVisible({ timeout: 15_000 });
     const address = await shown.locator('input').inputValue();
     expect(address).toMatch(/\/shared\/albums\/[^/]+$/);
-    await shown.getByRole('button', { name: 'OK' }).click();
+    await confirmOk(page, { scope: shown, name: 'OK' });
 
     // Opened as somebody with no account: the album, and only its picture.
     const outsider = await visitor.newPage();

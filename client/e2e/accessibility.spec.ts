@@ -148,6 +148,7 @@ test('the shortcut list also opens from a visible control on the map', async ({ 
   await page.keyboard.press('Enter');
   const help = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
   await expect(help).toBeVisible();
+  await expect(help).not.toHaveClass(/ant-zoom-(appear|enter)/, { timeout: 15_000 });
   await help.getByRole('button', { name: 'Close', exact: true }).last().click();
   await expect(help).toBeHidden();
   await expect(opener).toBeFocused();

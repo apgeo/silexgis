@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, type Page } from '@playwright/test';
 import { test } from './consoleGuard.ts';
-import { gotoRoute, login, pickCaveType } from './helpers.ts';
+import { gotoRoute, login, pickCaveType, confirmOk } from './helpers.ts';
 
 const fixtures = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
 
@@ -47,7 +47,7 @@ test('a surveyed cave shows its passage sizes and the rules behind its suggested
   await page.getByRole('button', { name: 'Upload model' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.locator('input[type="file"]').setInputFiles(path.join(fixtures, 'P8_Master.3d'));
-  await dialog.getByRole('button', { name: 'Upload model' }).click();
+  await confirmOk(page, { scope: dialog, name: 'Upload model' });
 
   // The reading has to have finished before there is anything to measure: the sizes come from the
   // wall distances the parser stored, not from the uploaded bytes.

@@ -58,7 +58,7 @@ test('a feature whose type needs a parent is not submitted without one', async (
 
   const modal = page.getByRole('dialog');
   await expect(modal.getByText('New feature')).toBeVisible({ timeout: 15_000 });
-  await modal.getByRole('button', { name: 'OK' }).click();
+  await confirmOk(page, { scope: modal, name: 'OK' });
 
   await expect(modal.locator('.ant-form-item-explain-error')).toBeVisible();
   await expect(modal.getByText('New feature')).toBeVisible();

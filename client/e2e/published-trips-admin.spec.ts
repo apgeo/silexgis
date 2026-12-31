@@ -94,7 +94,7 @@ test('an administrator replaces a published link and then unpublishes the trip, 
     const chooser = page.waitForEvent('filechooser');
     await uploadModal.locator('.ant-upload-drag').click();
     await (await chooser).setFiles('e2e/fixtures/P8_Master.3d');
-    await uploadModal.getByRole('button', { name: 'Upload model' }).click();
+    await confirmOk(page, { scope: uploadModal, name: 'Upload model' });
     await expect(page.getByText('Survex .3d')).toBeVisible({ timeout: 30_000 });
 
     const auth = await bearerToken(page);
@@ -270,7 +270,7 @@ test('an administrator replaces a published link and then unpublishes the trip, 
       const replaceDialog = page.getByRole('dialog', { name: 'Replace this link?' });
       await expect(replaceDialog).toContainText(tripTitle);
       await expect(replaceDialog).toContainText('The old address stops answering at once');
-      await replaceDialog.getByRole('button', { name: 'Replace link' }).click();
+      await confirmOk(page, { scope: replaceDialog, name: 'Replace link' });
 
       const freshField = page.getByTestId('published-trips-replaced-link');
       await expect(freshField).toBeVisible({ timeout: 20_000 });
@@ -319,7 +319,7 @@ test('an administrator replaces a published link and then unpublishes the trip, 
       // The consequence nobody guesses is on the confirmation, with the fact that it is final.
       await expect(unpublishDialog).toContainText("leaves its cave's public list of past trips");
       await expect(unpublishDialog).toContainText('This cannot be undone.');
-      await unpublishDialog.getByRole('button', { name: 'Unpublish this trip' }).click();
+      await confirmOk(page, { scope: unpublishDialog, name: 'Unpublish this trip' });
       // One link was still standing, and one is what the act reports having taken back.
       await expect(page.getByText('Links taken back: 1')).toBeVisible({ timeout: 20_000 });
       await expect(standingRows).toHaveCount(0);

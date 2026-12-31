@@ -33,7 +33,7 @@ test('a compiled survey is read in the background and the list follows it there'
   await page.getByRole('button', { name: 'Upload model' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.locator('input[type="file"]').setInputFiles(path.join(fixtures, 'P8_Master.3d'));
-  await dialog.getByRole('button', { name: 'Upload model' }).click();
+  await confirmOk(page, { scope: dialog, name: 'Upload model' });
 
   // The row exists as soon as the upload is accepted, and it says what the plot is.
   const models = page.getByRole('table').filter({ hasText: 'Survex .3d' });
