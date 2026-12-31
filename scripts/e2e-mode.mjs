@@ -16,9 +16,6 @@
 //     desktop page is proved on the desktop project first.
 //   - the specs that draw a 3D scene are left out. There is no graphics card here, every scene is
 //     rendered in software, and several at once starve each other.
-//   - the spec that holds the trip listing's counts to one another is left out, because the
-//     server takes them in separate queries and side by side with everything else a trip is
-//     written between two of them often enough to show.
 //
 // It is for the look taken while a piece of work is in progress. A pass in this form is not the
 // browser suite's verdict, and the runner's last line says what did not run. A failure seen only
@@ -61,21 +58,8 @@ const DRAWS_A_3D_SCENE = [
   'tracking-movie-pictures.spec.ts',
 ];
 
-/**
- * The spec that holds the counts of one answer of the trip listing to one another: unnarrowed,
- * the two halves of "Showing N of M" are one number, and the options of the state control add up
- * to the second. Every count it follows from one moment to the next is of trips it wrote itself,
- * which no other test moves. These two are inside a single answer — but the server takes each
- * count in a query of its own, and a trip made or deleted between two of them leaves that answer
- * a trip apart from itself. One file after another that needs a write within a few milliseconds;
- * with the tests of every file side by side the writes are many and the queries further apart,
- * so this form does not ask. It comes back the day one answer is counted over one view of the
- * table.
- */
-const COUNTS_WHAT_EVERY_TEST_MAY_CHANGE = ['trip-list.spec.ts'];
-
 /** Everything the fast form leaves out of the desktop project, by file name. */
-export const LEFT_OUT_OF_FAST = [...DRAWS_A_3D_SCENE, ...COUNTS_WHAT_EVERY_TEST_MAY_CHANGE];
+export const LEFT_OUT_OF_FAST = DRAWS_A_3D_SCENE;
 
 /** Playwright options that take their value as the next argument; the value is not a spec. */
 const TAKES_A_VALUE = new Set([

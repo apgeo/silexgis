@@ -72,6 +72,7 @@ public static partial class TripLogEndpoints
         }
 
         var (p, size) = Paging.Normalize(page, pageSize);
+        await using var snapshot = await ReadSnapshot.BeginAsync(db, ct);
         var listing = await TripLogListing.ResolveAsync(db, protection, ctx, filter, ct);
         if (listing.Blocked)
         {
@@ -147,6 +148,7 @@ public static partial class TripLogEndpoints
             return problem!;
         }
 
+        await using var snapshot = await ReadSnapshot.BeginAsync(db, ct);
         var listing = await TripLogListing.ResolveAsync(db, protection, ctx, filter, ct);
         if (listing.Blocked)
         {
@@ -313,6 +315,7 @@ public static partial class TripLogEndpoints
             return problem!;
         }
 
+        await using var snapshot = await ReadSnapshot.BeginAsync(db, ct);
         var listing = await TripLogListing.ResolveAsync(db, protection, ctx, filter, ct);
         if (listing.Blocked)
         {
