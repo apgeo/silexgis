@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { expect, type Page } from '@playwright/test';
 import { asPerson } from './arrange.ts';
 import { test } from './consoleGuard.ts';
-import { login, pickCaveType } from './helpers.ts';
+import { login, pickCaveType, confirmOk } from './helpers.ts';
 
 async function createCave(page: Page, name: string) {
   await page.goto('/caves/new');
@@ -96,7 +96,7 @@ test('a built release is published from the repository card, and the card says w
   await card.getByTestId(`pipeline-give-publish-${projectId}`).click();
   const permissions = page.getByRole('dialog').filter({ hasText: 'Permissions' });
   await expect(permissions.getByTestId('permissions-publish-help')).toBeVisible({ timeout: 15_000 });
-  await permissions.getByRole('button', { name: 'Cancel' }).click();
+  await confirmOk(page, { scope: permissions, name: 'Cancel' });
   await expect(permissions).toBeHidden();
 
   // Given to themselves by a rule carrying Share, as an administrator may.
@@ -137,7 +137,7 @@ test('a built release is published from the repository card, and the card says w
   await expect(mode).toBeVisible();
   await mode.getByRole('radio', { name: /After an approved change/ }).check();
   await expect(mode.getByText('No change can be approved in SilexGIS yet')).toBeVisible();
-  await mode.getByRole('button', { name: 'Save' }).click();
+  await confirmOk(page, { scope: mode, name: 'Save' });
   await expect(mode).toBeHidden();
   await page.reload();
   await expect(card.getByTestId(`pipeline-mode-${projectId}`)).toContainText('Publishing: after an approved change, as', { timeout: 15_000 });

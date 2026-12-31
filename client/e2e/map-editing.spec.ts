@@ -211,7 +211,7 @@ async function pinnedShortcutsAndChromeToggle(page: Page, account: Account) {
   await page.locator('.map-canvas').click({ position: { x: 400, y: 240 } });
   const modal = page.getByRole('dialog');
   await expect(modal.getByText('New feature')).toBeVisible();
-  await modal.getByRole('button', { name: 'Cancel' }).click();
+  await confirmOk(page, { scope: modal, name: 'Cancel' });
 
   // Hiding the chrome hides the on-canvas toolbars but keeps the unsaved-edits pill.
   await page.getByTestId('map-chrome-toggle').click();

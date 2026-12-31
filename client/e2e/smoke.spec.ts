@@ -155,7 +155,7 @@ test('3D survey model: upload, embedded viewer and cross-window 3D panel', async
   const fileChooserPromise = page.waitForEvent('filechooser');
   await uploadDialog.locator('.ant-upload-drag').click();
   await (await fileChooserPromise).setFiles('e2e/fixtures/P8_Master.3d');
-  await uploadDialog.getByRole('button', { name: 'Upload model' }).click();
+  await confirmOk(page, { scope: uploadDialog, name: 'Upload model' });
   await expect(page.getByText('Survex .3d')).toBeVisible({ timeout: 15_000 });
 
   // The embedded viewer parses the survey: the canvas mounts and the spinner clears
@@ -258,7 +258,7 @@ test('saved views: save, share anonymously, delete', async ({ page, browser, con
   await expect(shareDialog.getByRole('img', { name: `The link to the view ${viewName} as a QR code` })).toBeVisible({
     timeout: 15_000,
   });
-  await shareDialog.getByRole('button', { name: 'Copy address' }).click();
+  await confirmOk(page, { scope: shareDialog, name: 'Copy address' });
   await expect(page.getByText('Share link copied.')).toBeVisible({ timeout: 15_000 });
   const sharedUrl = await page.evaluate(() => navigator.clipboard.readText());
   expect(sharedUrl).toContain('/shared/view/');

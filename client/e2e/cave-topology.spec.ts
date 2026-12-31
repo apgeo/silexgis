@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, type Page } from '@playwright/test';
 import { test } from './consoleGuard.ts';
-import { gotoRoute, login, pickCaveType } from './helpers.ts';
+import { gotoRoute, login, pickCaveType, confirmOk } from './helpers.ts';
 import { tryAsPerson } from './arrange.ts';
 import { caveWithSurvey } from './caveviewLabelSizeFlow.ts';
 import { bearerToken } from './rastermapApi.ts';
@@ -48,7 +48,7 @@ test('a cave measured from its survey shows the shape of its passage network, in
   await page.getByRole('button', { name: 'Upload model' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.locator('input[type="file"]').setInputFiles(path.join(fixtures, 'P8_Master.3d'));
-  await dialog.getByRole('button', { name: 'Upload model' }).click();
+  await confirmOk(page, { scope: dialog, name: 'Upload model' });
 
   // The figures are measured when the file is read and stored beside it, so there is nothing to
   // show until that reading has finished.
@@ -107,7 +107,7 @@ test('an analysis of the network is asked for on the page, waits for the worker,
   await page.getByRole('button', { name: 'Upload model' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.locator('input[type="file"]').setInputFiles(path.join(fixtures, 'P8_Master.3d'));
-  await dialog.getByRole('button', { name: 'Upload model' }).click();
+  await confirmOk(page, { scope: dialog, name: 'Upload model' });
   await expect(page.getByRole('table').filter({ hasText: 'Survex .3d' }).getByText('Ready')).toBeVisible({
     timeout: 60_000,
   });

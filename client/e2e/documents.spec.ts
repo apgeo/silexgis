@@ -79,7 +79,8 @@ async function uploadFixture(page: Page, path: string, fileName: string): Promis
  */
 async function acceptDuplicate(page: Page) {
   const warning = page.getByRole('dialog').filter({ hasText: 'Already in the archive' });
-  await warning.getByRole('button', { name: 'Store anyway' }).click({ timeout: 45_000 });
+  await expect(warning).toBeVisible({ timeout: 45_000 });
+  await confirmOk(page, { scope: warning, name: 'Store anyway' });
 }
 
 /** Whether an answer is about what is attached to something: the list of it, or one more. */

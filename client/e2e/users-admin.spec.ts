@@ -42,7 +42,7 @@ test('an administrator invites somebody, who sets a password and signs in, then 
   await expect(handOver).toBeVisible({ timeout: 15_000 });
   const link = (await handOver.getByTestId('hand-over-link').textContent())?.trim() ?? '';
   expect(link).toContain('/reset-password?');
-  await handOver.getByRole('button', { name: 'I have copied it' }).click();
+  await confirmOk(page, { scope: handOver, name: 'I have copied it' });
   await expect(handOver).toBeHidden();
 
   // The invitee, in a browser of their own. The address the server wrote names whatever public

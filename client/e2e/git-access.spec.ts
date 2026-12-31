@@ -3,7 +3,7 @@ import { expect } from '@playwright/test';
 import { registerAccount } from './arrange.ts';
 import { test } from './consoleGuard.ts';
 import { gitUrl, noGitServerBecause } from './gitServer.ts';
-import { gotoRoute, login } from './helpers.ts';
+import { gotoRoute, login, confirmOk } from './helpers.ts';
 
 test.skip(noGitServerBecause !== null, noGitServerBecause ?? '');
 
@@ -48,7 +48,7 @@ test('a git account and a token are made, used and revoked from the settings pag
   await dialog.getByTestId('git-token-done').click();
   const leave = page.getByRole('dialog').filter({ hasText: 'Close without copying?' });
   await expect(leave).toBeVisible();
-  await leave.getByRole('button', { name: 'Close' }).click();
+  await confirmOk(page, { scope: leave, name: 'Close' });
   await expect(dialog).toBeHidden();
 
   const row = page.getByTestId('git-token-row').filter({ hasText: 'laptop' });

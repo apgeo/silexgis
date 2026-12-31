@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { expect, type Request, type Route } from '@playwright/test';
 import { asPerson } from './arrange.ts';
 import { test } from './consoleGuard.ts';
-import { gotoRoute, login } from './helpers.ts';
+import { gotoRoute, login, confirmOk } from './helpers.ts';
 
 /**
  * A git repository of an invented Therion project, made on this machine for the spec. Kept here
@@ -212,7 +212,7 @@ test("a repository's survey data is bound through its four tabs", async ({ page 
   await panel.getByRole('button', { name: 'Find the trip…' }).click();
   const trips = page.getByRole('dialog', { name: 'The trip this session was surveyed on' });
   await expect(trips.getByText('No trip that lists this cave on that day.')).toBeVisible();
-  await trips.getByRole('button', { name: 'Close' }).click();
+  await confirmOk(page, { scope: trips, name: 'Close' });
 
   // Entrances: what is near in a distance and a name, never a position; bound to it.
   await panel.getByRole('tab', { name: 'Entrances' }).click();

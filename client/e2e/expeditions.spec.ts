@@ -257,7 +257,7 @@ test('a camp is made from the list, renamed, announced, opened for its permissio
   await pressMore(page, 'expedition-more', 'expedition-permissions');
   const permissions = page.getByRole('dialog', { name: 'Permissions' });
   await expect(permissions).toBeVisible({ timeout: 15_000 });
-  await permissions.getByRole('button', { name: 'Close' }).click();
+  await confirmOk(page, { scope: permissions, name: 'Close' });
   await expect(permissions).toBeHidden();
 
   // The pictures tab asks the gallery the camp question. A camp made a moment ago has none, and
@@ -458,7 +458,7 @@ test('a stay names somebody new, appears on the roster, and puts them in the dir
   await expect(editing).toBeVisible({ timeout: 15_000 });
   await expect(editing.getByTestId('expedition-stay-still-there')).not.toBeChecked();
   await editing.getByTestId('expedition-stay-still-there').check();
-  await editing.getByRole('button', { name: 'OK' }).click();
+  await confirmOk(page, { scope: editing, name: 'OK' });
   expect((await corrected).status()).toBe(200);
   await expect(editing).toBeHidden({ timeout: 15_000 });
   await expect(stays.first()).toContainText('still there', { timeout: 15_000 });
