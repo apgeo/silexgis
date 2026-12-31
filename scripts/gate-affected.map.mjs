@@ -163,7 +163,7 @@ export const groups = {
     'SurveyModelTests',
     // A deleted cave, entrance or surface feature can be put back: what one deletion took,
     // who may undo it, and what the answer says about where a protected cave is.
-    'FeatureRestoreTests',
+    'FeaturePurgeTests', 'FeatureRestoreTests',
     // The registry's list narrowed by a filter document, and its exports narrowed the same way.
     'CaveRegistryFilterTests',
     // The registry cut to the map's window lists a cave by any entrance the reader is shown.
@@ -197,7 +197,7 @@ export const groups = {
     // Structural readings under an area on a stereonet.
     'StructuralStereonetTests',
     // The restore routes and the rule they keep live in the feature slice itself.
-    'FeatureRestoreTests',
+    'FeaturePurgeTests', 'FeatureRestoreTests',
     'SelectionMaxConfigurationTests',
     // The operator's count and repair of stored ancestry, and the centreline length count and repair.
     'FeatureDerivedStateRepairTests',
@@ -1189,12 +1189,13 @@ export const crossCutting = {
     'ExpeditionLeadsTests', 'ExpeditionMapTests', 'ExpeditionReportTests',
     'ExpeditionSurfaceLogTests', 'FeatureDerivedStateRepairTests', 'FeatureFilterCompilerTests',
     'FeatureHierarchyTests', 'FeatureLinkTests', 'FeatureListFilterTests',
-    'FeaturePassagesTests', 'FeatureRestoreTests', 'FeatureShareTests', 'FeatureTests',
-    'FileAccessBatchParityTests', 'FileAttachmentTests', 'FileImportReviewHoldTests',
-    'FilterEndpointTests', 'FilterKindPositionTests', 'FilterParityTests',
-    'FilterSpatialConditionTests', 'FilterWorldConformanceTests', 'FilterWorldListParityTests',
-    'FlybyBlenderBundleApiTests', 'GeofileCaveLinkTests', 'GeofileReplaceTests', 'GeofileTests',
-    'GeophysicalSurveyTests', 'GeoreferencedMapCaveLinkTests', 'GeoreferencedMapSheetTests',
+    'FeaturePassagesTests', 'FeaturePurgeTests', 'FeatureRestoreTests', 'FeatureShareTests',
+    'FeatureTests', 'FileAccessBatchParityTests', 'FileAttachmentTests',
+    'FileImportReviewHoldTests', 'FilterEndpointTests', 'FilterKindPositionTests',
+    'FilterParityTests', 'FilterSpatialConditionTests', 'FilterWorldConformanceTests',
+    'FilterWorldListParityTests', 'FlybyBlenderBundleApiTests', 'GeofileCaveLinkTests',
+    'GeofileReplaceTests', 'GeofileTests', 'GeophysicalSurveyTests',
+    'GeoreferencedMapCaveLinkTests', 'GeoreferencedMapSheetTests',
     'GeoreferencedMapSourceTests', 'GeoreferencedMapStationPointTests', 'GeoreferencedMapTests',
     'GitServerAccessSyncTests', 'GraphDisclosureTests', 'GraphParityTests',
     'GraphRelationParityTests', 'HiddenRowCapTests', 'HistoryCaveDisclosureTests',

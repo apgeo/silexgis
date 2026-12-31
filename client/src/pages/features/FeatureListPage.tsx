@@ -42,6 +42,7 @@ import { mapAddressForList } from '../../filters/tableMapHandoff.ts';
 import { isFilterRefusal } from '../../filters/refusal.ts';
 import { RowLink } from '../../components/RowOpeners.tsx';
 import HiddenTitle from '../../components/a11y/HiddenTitle.tsx';
+import FeatureDeletionNotice from '../../components/features/FeatureDeletionNotice.tsx';
 
 const exportFormats = ['csv', 'geojson', 'gpx', 'kml', 'shapefile'] as const;
 const featureKinds: FeatureKind[] = ['generic', 'cave', 'caveEntrance', 'centerline'];
@@ -435,7 +436,7 @@ export default function FeatureListPage() {
                 {canEdit && (
                   <Popconfirm
                     title={t('features.deleteConfirm')}
-                    description={t('features.deleteRestorable')}
+                    description={<FeatureDeletionNotice>{t('features.deleteRestorable')}</FeatureDeletionNotice>}
                     onConfirm={() => void onDelete(record.id)}
                     okButtonProps={{ danger: true }}
                   >

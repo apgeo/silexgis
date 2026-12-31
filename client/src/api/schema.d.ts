@@ -4086,8 +4086,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The deletions of caves, entrances and surface features the caller may undo, most recent first: one row per deletion, with what went with it. Carries no position. */
+        /** The deletions of caves, entrances and surface features the caller may undo, most recent first: one row per deletion, with what went with it and when it goes for good. One past that moment is not listed. Carries no position. */
         get: operations["featureDeletionList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/features/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What this installation does with a deleted cave, entrance or surface feature: how many days it stays restorable, or nothing when it is kept until somebody says otherwise. */
+        get: operations["featureDeletionConfig"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4105,7 +4122,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Puts a deleted cave, entrance or surface feature back with everything that was deleted along with it (the right to read it and to delete it), and answers the feature with its version. Refused while something containing it is deleted. */
+        /** Puts a deleted cave, entrance or surface feature back with everything that was deleted along with it (the right to read it and to delete it), and answers the feature with its version. Refused while something containing it is deleted, and once the installation's window for putting it back has passed. */
         post: operations["featureDeletionRestore"];
         delete?: never;
         options?: never;
@@ -14861,6 +14878,8 @@ export interface components {
             /** Format: int32 */
             otherCount: number;
             parents: components["schemas"]["FeatureBreadcrumbDto"][];
+            /** Format: date-time */
+            restorableUntil: null | string;
         };
         DeletedPhotoDto: {
             /** Format: uuid */
@@ -15779,6 +15798,10 @@ export interface components {
         FeatureCollection: {
             type: string;
             features: components["schemas"]["GeoFeature"][];
+        };
+        FeatureConfigDto: {
+            /** Format: int32 */
+            deletedRetentionDays: null | number;
         };
         FeatureCreateRequest: {
             kind: components["schemas"]["FeatureKind"];
@@ -38395,6 +38418,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PagedResultOfDeletedFeatureDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    featureDeletionConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeatureConfigDto"];
                 };
             };
             /** @description Unauthorized */

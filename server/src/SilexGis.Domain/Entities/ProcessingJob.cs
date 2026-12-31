@@ -227,6 +227,12 @@ public static class ProcessingJobKinds
     public const string TripPurge = "trip-purge";
 
     /// <summary>
+    /// Remove caves, entrances and surface features that were deleted longer ago than the
+    /// installation keeps them restorable. Scheduled, and only where such a window is set.
+    /// </summary>
+    public const string FeaturePurge = "feature-purge";
+
+    /// <summary>
     /// Make trip reports out of the phone recordings one upload wrote or changed. Queued in the
     /// upload's own save, once per upload, so it only ever reads what the upload committed.
     /// </summary>
@@ -552,7 +558,7 @@ public static class ProcessingJobKinds
     [
         PhotoGeoBackfill, SurveyReadingBackfill, SurveyLegDatesBackfill, TextExtraction, TextExtractionBackfill,
         DocumentConversion, DocumentConversionBackfill, AccessHistoryPrune, FeatureIntegrityVerify,
-        UploadSessionSweep, DocumentPurge, TripPurge, TerrainUploadSweep, SurveyUploadSweep,
+        UploadSessionSweep, DocumentPurge, TripPurge, FeaturePurge, TerrainUploadSweep, SurveyUploadSweep,
         StorageCheck, StorageReport, ActivityLogPrune, PipelineRetention,
         KarstReferenceBackfill, KarstReferenceReading, ReleaseScanComparison,
     ];

@@ -490,8 +490,9 @@ Three things worth knowing about a restored trip:
 
 How long a deleted trip is kept is set by whoever runs the installation — see
 `SILEXGIS__Trips__DeletedRetentionDays` in the
-[installation guide](../../INSTALL.md#configuration-reference). The default is 30 days; set to
-`0`, deleted trips are kept until that is changed.
+[installation guide](../../INSTALL.md#configuration-reference). The default is 30 days. It can be
+any longer time, a year for instance, or for ever: set to `0`, deleted trips are never removed and
+stay restorable.
 
 ---
 

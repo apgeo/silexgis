@@ -89,6 +89,7 @@ import SurveyModelSection from './SurveyModelSection.tsx';
 import SurveySourceSection from './SurveySourceSection.tsx';
 import SurveyQualityPanel from './SurveyQualityPanel.tsx';
 import HiddenTitle from '../../components/a11y/HiddenTitle.tsx';
+import FeatureDeletionNotice from '../../components/features/FeatureDeletionNotice.tsx';
 
 export default function CaveDetailPage() {
   const { t } = useTranslation();
@@ -329,7 +330,7 @@ export default function CaveDetailPage() {
             {canDelete && (
               <Popconfirm
                 title={t('caves.deleteConfirm')}
-                description={t('caves.deleteRestorable')}
+                description={<FeatureDeletionNotice>{t('caves.deleteRestorable')}</FeatureDeletionNotice>}
                 onConfirm={() => void onDeleteCave()}
               >
                 <Button danger icon={<DeleteOutlined />} data-testid="cave-delete">
@@ -544,7 +545,7 @@ export default function CaveDetailPage() {
                         {e.canDelete && (
                           <Popconfirm
                             title={t('entrances.deleteConfirm')}
-                            description={t('entrances.deleteRestorable')}
+                            description={<FeatureDeletionNotice>{t('entrances.deleteRestorable')}</FeatureDeletionNotice>}
                             onConfirm={() => void onDeleteEntrance(e)}
                           >
                             <Button

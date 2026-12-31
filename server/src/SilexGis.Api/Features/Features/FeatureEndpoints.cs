@@ -54,12 +54,18 @@ public static class FeatureEndpoints
         features.MapGet("/deleted", FeatureDeletionEndpoints.ListAsync)
             .WithSummary(
                 "The deletions of caves, entrances and surface features the caller may undo, most "
-                + "recent first: one row per deletion, with what went with it. Carries no position.");
+                + "recent first: one row per deletion, with what went with it and when it goes for good. "
+                + "One past that moment is not listed. Carries no position.");
+        features.MapGet("/config", FeatureDeletionEndpoints.ConfigAsync)
+            .WithSummary(
+                "What this installation does with a deleted cave, entrance or surface feature: how "
+                + "many days it stays restorable, or nothing when it is kept until somebody says otherwise.");
         features.MapPost("/{id:guid}/restore", FeatureDeletionEndpoints.RestoreAsync)
             .WithSummary(
                 "Puts a deleted cave, entrance or surface feature back with everything that was "
                 + "deleted along with it (the right to read it and to delete it), and answers the "
-                + "feature with its version. Refused while something containing it is deleted.");
+                + "feature with its version. Refused while something containing it is deleted, and "
+                + "once the installation's window for putting it back has passed.");
 
         return api;
     }

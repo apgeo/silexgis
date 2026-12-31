@@ -9,6 +9,7 @@ using SilexGis.Domain.Entities;
 using SilexGis.Domain.Features;
 using SilexGis.Domain.Permissions;
 using SilexGis.Infrastructure.Features;
+using SilexGis.Infrastructure.Jobs;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 
@@ -22,6 +23,10 @@ namespace SilexGis.Api.Features.Features;
 /// Where it sat, outermost first, as far as this reader may be told: two entrances of the same
 /// name are told apart by their caves.
 /// </param>
+/// <param name="RestorableUntil">
+/// When it goes for good, or null when nothing removes it: this installation keeps what is
+/// deleted, or this one is kept whatever the window.
+/// </param>
 public sealed record DeletedFeatureDto(
     Guid Id,
     FeatureKind Kind,
@@ -30,7 +35,15 @@ public sealed record DeletedFeatureDto(
     DateTimeOffset DeletedAt,
     int EntranceCount,
     int OtherCount,
-    IReadOnlyList<FeatureBreadcrumbDto> Parents);
+    IReadOnlyList<FeatureBreadcrumbDto> Parents,
+    DateTimeOffset? RestorableUntil);
+
+/// <summary>What this installation does with a deleted cave, entrance or surface feature.</summary>
+/// <param name="DeletedRetentionDays">
+/// How many days one can still be put back, or null when they are kept until somebody says
+/// otherwise. Asked before the delete, so the confirmation can say what is about to happen.
+/// </param>
+public sealed record FeatureConfigDto(int? DeletedRetentionDays);
 
 /// <summary>The deleted feature that has to be restored before the one asked about can be.</summary>
 public sealed record DeletedContainerDto(Guid Id, FeatureKind Kind, string? Name);
@@ -69,10 +82,29 @@ internal static class FeatureDeletionEndpoints
     private static readonly FeatureKind[] RestorableKinds =
         [.. Enum.GetValues<FeatureKind>().Where(FeatureDeletionRules.IsRestorableKind)];
 
+    /// <summary>
+    /// What a delete is about to do here, for any signed-in caller: it describes the installation,
+    /// not a feature, so there is nothing in it to withhold from one of them.
+    /// </summary>
+    public static async Task<Results<Ok<FeatureConfigDto>, UnauthorizedHttpResult>> ConfigAsync(
+        IAccessContextAccessor accessAccessor,
+        IOptions<FeatureRetentionOptions> options,
+        CancellationToken ct)
+    {
+        if (await accessAccessor.GetAsync(ct) is null)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        return TypedResults.Ok(new FeatureConfigDto(
+            options.Value.Window is null ? null : options.Value.DeletedRetentionDays));
+    }
+
     public static async Task<Results<Ok<PagedResult<DeletedFeatureDto>>, UnauthorizedHttpResult>> ListAsync(
         SilexGisDbContext db,
         IAccessService access,
         IAccessContextAccessor accessAccessor,
+        FeatureRetention retention,
         int? page,
         int? pageSize,
         CancellationToken ct)
@@ -121,9 +153,13 @@ internal static class FeatureDeletionEndpoints
         // total below counts what this caller may put back rather than what exists.
         var allowed = await FeatureRestoreRights.MayRestoreAsync(db, access, ctx, [.. candidates.Select(r => r.ToFeature())], ct);
 
+        // One whose moment has passed is no longer offered, whether or not the pass that removes it
+        // has reached it: the restore would refuse it.
+        var removedAt = await retention.RemovedAtAsync(allowed, ct);
+
         var (p, size) = Paging.Normalize(page, pageSize);
         var mine = candidates
-            .Where(r => allowed.Contains(r.Id))
+            .Where(r => allowed.Contains(r.Id) && !retention.IsPast(removedAt[r.Id]))
             .OrderByDescending(r => r.DeletedAt)
             .ThenByDescending(r => r.Id)
             .ToList();
@@ -167,7 +203,8 @@ internal static class FeatureDeletionEndpoints
                         row.DeletedAt,
                         with.Entrances,
                         with.Others,
-                        [.. (chains.GetValueOrDefault(row.Id) ?? []).Select(s => new FeatureBreadcrumbDto(s.Id, s.Name))]);
+                        [.. (chains.GetValueOrDefault(row.Id) ?? []).Select(s => new FeatureBreadcrumbDto(s.Id, s.Name))],
+                        removedAt[row.Id]);
                 }),
             ],
             p,
@@ -184,8 +221,9 @@ internal static class FeatureDeletionEndpoints
     /// <b>The ladder.</b> A feature this caller could not read answers as one that does not
     /// exist, deleted or not; one they could read but not delete is a refusal; one that is not
     /// deleted is a conflict, and so is one inside something that is itself deleted — that answer
-    /// names what to restore first, when the caller may be told. A survey line is not restored on
-    /// its own, and one the caller may not place does not exist for them here either.
+    /// names what to restore first, when the caller may be told. One past the installation's window
+    /// is a conflict as well. A survey line is not restored on its own, and one the caller may not
+    /// place does not exist for them here either.
     /// </para>
     /// <para>
     /// <b>No precondition header.</b> Nobody holds a version of a deleted feature — there was no
@@ -205,6 +243,7 @@ internal static class FeatureDeletionEndpoints
         IAccessService access,
         IAccessContextAccessor accessAccessor,
         FeatureProtection protection,
+        FeatureRetention retention,
         IOptions<AccessOptions> accessOptions,
         CancellationToken ct)
     {
@@ -248,12 +287,23 @@ internal static class FeatureDeletionEndpoints
             return inTheWay;
         }
 
+        if (await retention.HasPassedAsync(feature.Id, ct))
+        {
+            return ApiProblems.Conflict(
+                FeatureDeletionRules.RestoreWindowPassedCode,
+                "This feature was deleted too long ago to be restored here.");
+        }
+
         // One transaction over the write and the look that follows it. The restore lands at
         // once and its audit rows and the cave's entrance count ride the save; and a container
         // deleted between the check above and the write would otherwise leave this feature
         // standing inside it, so the question is asked again once the write is in.
         await using (var transaction = await db.Database.BeginTransactionAsync(ct))
         {
+            // Before any row, as the pass that removes deleted features takes it: of the two, one
+            // waits for the other instead of each holding a row the other needs. Removed in the
+            // meantime, the feature is not found below.
+            await writer.HoldHierarchyAsync(ct);
             try
             {
                 await writer.RestoreAsync(feature.Id, ct);

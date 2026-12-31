@@ -106,7 +106,8 @@ public sealed partial class DeviceSyncUndoService(
     IAccessService access,
     IChangeContext changes,
     DocumentWriteService documents,
-    TripLogWriteService trips)
+    TripLogWriteService trips,
+    FeatureRetention retention)
 {
     public const string ItemsUnknownCode = "import_batch.items_unknown";
 
@@ -427,6 +428,13 @@ public sealed partial class DeviceSyncUndoService(
         if (deletedAgain && !force)
         {
             return NotUndone(item, rowId, SyncUndoChanges.Deleted, SyncUndoReasons.Superseded);
+        }
+
+        // Its time to be put back is over, as the list of deleted features already says: the pass
+        // that removes it may be reaching it now.
+        if (await retention.HasPassedAsync(rowId, ct))
+        {
+            return NotUndone(item, rowId, SyncUndoChanges.Deleted, SyncUndoReasons.Purged);
         }
 
         try

@@ -238,6 +238,7 @@ deletions **you may undo**, most recent first.
 | **Kind** | Cave, Entrance, or the feature's type |
 | **Deleted** | When |
 | **Deleted with it** | What went along — *1 entrance*, *2 entrances, 3 other objects* |
+| **Removed for good** | *Not scheduled*, or how long it has left on an installation that removes them — *in 12 days*, *within a day* |
 
 - **One row is one deletion, not one object.** A cave deleted with two entrances is one row that
   says *2 entrances*; restoring it brings all three back. An entrance you had deleted *before*
@@ -258,8 +259,21 @@ deletions **you may undo**, most recent first.
   are not unique.
 - A **survey line** is not restored on its own. It returns with its cave when the two were
   deleted together.
-- Deleted caves and features are **kept until somebody restores them**; nothing removes them
-  after a number of days.
+- Deleted caves and features are **kept for ever, unless the person who runs the installation says
+  otherwise**. They may set a number of days, after which a deleted cave or feature is no longer
+  listed, cannot be restored and is removed for good — see
+  `SILEXGIS__Features__DeletedRetentionDays` in the
+  [installation guide](../../INSTALL.md#configuration-reference). The confirmation before a delete
+  then says after how long.
+- When that happens the cave goes with everything deleted along with it and its 3D survey models.
+  **Photographs, documents and survey files stay** in the library, and a trip that named it stays
+  without it. Something inside that was deleted later holds the whole deletion back until its own
+  time runs out.
+- **Some are kept all the same** and stay *Not scheduled*: anything whose location is protected or
+  that is linked to something protected, a cave that a rule denies to somebody, and a cave that
+  still has a phone's map sheet or recording or a linked survey repository. The position of a
+  photograph, for one, is withheld because of the protected cave it belongs to, and would no
+  longer be if the cave were gone.
 
 ---
 

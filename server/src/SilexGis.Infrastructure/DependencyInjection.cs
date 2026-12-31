@@ -731,6 +731,10 @@ public static class DependencyInjection
         services.Configure<TripRetentionOptions>(
             configuration.GetSection(TripRetentionOptions.SectionName));
         services.AddScoped<IProcessingJobHandler, TripPurgeHandler>();
+        services.Configure<FeatureRetentionOptions>(
+            configuration.GetSection(FeatureRetentionOptions.SectionName));
+        services.AddScoped<Features.FeatureRetention>();
+        services.AddScoped<IProcessingJobHandler, FeaturePurgeHandler>();
         services.AddScoped<IProcessingJobHandler, TripRecordingConvertHandler>();
 
         // The administrators' test-data generator: both halves of its switch, the run and its removal.
@@ -743,6 +747,7 @@ public static class DependencyInjection
         services.AddScoped<IProcessingJobHandler, TestDataGenerateHandler>();
         services.AddScoped<IProcessingJobHandler, TestDataRemoveHandler>();
         services.AddHostedService<TripPurgeScheduler>();
+        services.AddHostedService<FeaturePurgeScheduler>();
         return services;
     }
 }

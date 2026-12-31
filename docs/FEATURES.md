@@ -403,7 +403,8 @@ feature and walkthroughs of whole jobs.
   may delete something may restore it. The list holds no positions at all, and a restored cave
   opens showing only the position its reader could see before. Something deleted before the cave
   or area containing it was is restored after that is back; undoing an import deletes its caves
-  and features the same way, so each can be restored on its own.
+  and features the same way, so each can be restored on its own. They wait there for ever unless
+  the installation sets a number of days, and what protects a location is kept even then.
 - **What it all adds up to** — a person, a cave and a club each get their totals: trips, hours
   underground, metres surveyed, first visits, how many people, how many trips had an incident. Every
   one of them is counted **over the trips you may read**, and the screen says so, because two people
