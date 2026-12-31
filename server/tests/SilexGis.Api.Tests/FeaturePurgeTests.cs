@@ -356,7 +356,8 @@ public sealed class FeaturePurgeTests : IAsyncLifetime, IDisposable, IClassFixtu
 
     /// <summary>
     /// One that will not go costs the others nothing, and nothing of its removal is left staged for
-    /// the save the worker makes on its own context afterwards: its rule is still there.
+    /// the save the worker makes on its own context afterwards: what hangs on it is still there, and
+    /// no history says that it went.
     /// </summary>
     [Fact]
     public async Task One_that_cannot_be_removed_does_not_stop_the_pass_or_leave_anything_staged()
@@ -364,8 +365,22 @@ public sealed class FeaturePurgeTests : IAsyncLifetime, IDisposable, IClassFixtu
         var stuck = await AddCaveAsync("stuck");
         var rule = await RuleAsync(stuck, AccessEffect.Allow);
         var behind = await AddCaveAsync("behind");
+        var neighbour = await AddCaveAsync("neighbour");
+        await WithDbAsync(async db =>
+        {
+            db.FeatureLinks.Add(new FeatureLink
+            {
+                FromId = stuck, ToId = neighbour, LinkKindId = await db.LinkKinds.Select(k => k.Id).FirstAsync(),
+            });
+            return await db.SaveChangesAsync();
+        });
+
+        // What goes with a feature, the link here, is counted on the feature's own history.
+        var key = stuck.ToString();
+        Task<int> HistoryAsync() => WithDbAsync(db => db.AuditEntries.CountAsync(a => a.EntityId == key));
         await DeleteAsync(stuck, Due - TimeSpan.FromDays(2));
         await DeleteAsync(behind, Due - TimeSpan.FromDays(1));
+        var before = await HistoryAsync();
         await WithDbAsync(db => db.Database.ExecuteSqlRawAsync(
             """
             CREATE FUNCTION refuse_stuck_feature() RETURNS trigger LANGUAGE plpgsql AS
@@ -382,6 +397,7 @@ public sealed class FeaturePurgeTests : IAsyncLifetime, IDisposable, IClassFixtu
             (await RemainingAsync(stuck)).ShouldBe(1);
             (await RemainingAsync(behind)).ShouldBe(0);
             (await WithDbAsync(db => db.AccessEntries.CountAsync(e => e.Id == rule))).ShouldBe(1);
+            (await HistoryAsync()).ShouldBe(before);
         }
         finally
         {
@@ -391,6 +407,7 @@ public sealed class FeaturePurgeTests : IAsyncLifetime, IDisposable, IClassFixtu
 
         await RunPurgeAsync();
         (await RemainingAsync(stuck)).ShouldBe(0);
+        (await HistoryAsync()).ShouldBeGreaterThan(before, "and it is recorded when it does go");
     }
 
     [Fact]
