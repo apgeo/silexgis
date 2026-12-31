@@ -121,7 +121,7 @@ public sealed class ExpeditionReportTests : IAsyncLifetime, IDisposable, IClassF
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
-            var caver = new Caver { Name = $"Ana Inventata {suffix}" };
+            var caver = new Caver { FullName = $"Ana Inventata {suffix}" };
             db.Cavers.Add(caver);
             db.ExpeditionRoster.Add(new ExpeditionRosterEntry
             {
