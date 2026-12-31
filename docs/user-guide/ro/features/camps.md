@@ -340,9 +340,11 @@ Pe o tură sărită nu se scrie nimic. După ce proprietarul ei te-a lăsat să 
 permisiunile, **Aplică din nou** o preia. Dacă nicio tură nu a putut fi partajată, nu se
 partajează nimic și ți se spune acest lucru.
 
-Dialogul arată și câte dintre turele taberei acoperă fiecare partajare. Mai puține decât toate
-înseamnă că unele ture s-au alăturat după ultima aplicare sau au fost sărite: aplică din nou
-pentru a le acoperi pe cele pe care le poți sau retrage partajarea pentru a lua înapoi de
+Dialogul arată și câte dintre turele taberei acoperă fiecare partajare. Cât timp nu ajunge la
+toate, **de fiecare dată când deschizi dialogul** sunt enumerate turele la care nu ajunge, pe nume
+și cu motivul; cele pe care nu le poți citi sunt din nou doar numărate. *„Aplică din nou partajarea
+pentru a o acoperi”* înseamnă că nu stă nimic în cale — de obicei o tură adăugată mai târziu.
+Aplică din nou pentru a le acoperi pe cele pe care le poți sau retrage partajarea pentru a lua înapoi de
 pe toate turele ce a scris tabăra — și numai atât.
 
 ---

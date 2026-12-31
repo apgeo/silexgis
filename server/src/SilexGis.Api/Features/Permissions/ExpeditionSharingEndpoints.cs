@@ -26,8 +26,27 @@ public sealed record ExpeditionSharedRuleDto(
     AccessAction Actions,
     int Trips);
 
+/// <summary>A member trip that does not carry all of the camp's sharing, which this caller may read.</summary>
+/// <param name="Reason">
+/// What would keep it out if this caller applied the sharing again now; null when nothing would,
+/// so that applying again covers it.
+/// </param>
+public sealed record ExpeditionUncoveredTripDto(Guid Id, string Title, CascadeSkipReason? Reason);
+
 /// <summary>What a camp's sharing comes to: its rules, and how many trips it has to reach.</summary>
-public sealed record ExpeditionSharingDto(int MemberTrips, IReadOnlyList<ExpeditionSharedRuleDto> Rules);
+/// <param name="UncoveredTrips">
+/// The trips it does not reach as things stand that this caller may read, in the order the camp
+/// lists its trips. Empty while the camp shares nothing.
+/// </param>
+/// <param name="UncoveredTripsNotNamed">
+/// How many further trips it does not reach: ones this caller may not read, so a number and
+/// nothing else.
+/// </param>
+public sealed record ExpeditionSharingDto(
+    int MemberTrips,
+    IReadOnlyList<ExpeditionSharedRuleDto> Rules,
+    IReadOnlyList<ExpeditionUncoveredTripDto> UncoveredTrips,
+    int UncoveredTripsNotNamed);
 
 /// <summary>A member trip the sharing did not reach, named because this caller may read it.</summary>
 /// <param name="Reason">
@@ -89,7 +108,8 @@ public static class ExpeditionSharingEndpoints
         var sharing = api.MapGroup("/expeditions/{id:guid}/sharing").WithTags("Permissions");
 
         sharing.MapGet("/", ReadAsync)
-            .WithSummary("What this camp's sharing grants, and how many of its trips carry it.");
+            .WithSummary("What this camp's sharing grants, how many of its trips carry it, and which do not: by name "
+                + "where the caller may read the trip, and as a count otherwise.");
         sharing.MapPost("/", ApplyAsync).WithValidation<ExpeditionShareRequest>()
             .WithSummary(
                 "Shares this camp: one rule onto every trip it gathers that the caller may "
@@ -129,7 +149,7 @@ public static class ExpeditionSharingEndpoints
             return problem;
         }
 
-        return TypedResults.Ok(await SharingAsync(db, user, expedition!.Id, ct));
+        return TypedResults.Ok(await SharingAsync(db, access, ctx, user, expedition!.Id, ct));
     }
 
     private static async Task<Results<Ok<ExpeditionSharingOutcomeDto>, UnauthorizedHttpResult, ProblemHttpResult>> ApplyAsync(
@@ -162,7 +182,7 @@ public static class ExpeditionSharingEndpoints
         }
 
         await SaveAsAppliedAsync(db, currentUser, expedition!.Id, "applied", outcome, request.Entries, ct);
-        return TypedResults.Ok(Answer(outcome, await SharingAsync(db, user, expedition.Id, ct)));
+        return TypedResults.Ok(Answer(outcome, await SharingAsync(db, access, ctx, user, expedition.Id, ct)));
     }
 
     /// <summary>
@@ -212,7 +232,7 @@ public static class ExpeditionSharingEndpoints
         }
 
         await SaveAsAppliedAsync(db, currentUser, expedition!.Id, "re-applied", outcome, entries, ct);
-        return TypedResults.Ok(Answer(outcome, await SharingAsync(db, user, expedition.Id, ct)));
+        return TypedResults.Ok(Answer(outcome, await SharingAsync(db, access, ctx, user, expedition.Id, ct)));
     }
 
     private static async Task<Results<NoContent, UnauthorizedHttpResult, ProblemHttpResult>> WithdrawAsync(
@@ -333,7 +353,12 @@ public static class ExpeditionSharingEndpoints
     }
 
     private static async Task<ExpeditionSharingDto> SharingAsync(
-        SilexGisDbContext db, UserContext user, Guid expeditionId, CancellationToken ct)
+        SilexGisDbContext db,
+        IAccessService access,
+        AccessContext ctx,
+        UserContext user,
+        Guid expeditionId,
+        CancellationToken ct)
     {
         var rows = await db.AccessEntries.AsNoTracking()
             .Where(e => e.GrantedViaExpeditionId == expeditionId && e.SubjectKind != null)
@@ -372,7 +397,9 @@ public static class ExpeditionSharingEndpoints
             .OrderBy(r => r.SubjectKind).ThenBy(r => r.SubjectName ?? string.Empty, StringComparer.Ordinal)
             .ToList();
 
-        return new ExpeditionSharingDto(memberTrips.Count, rules);
+        var (uncovered, notNamed) = await ExpeditionAccessCascade.UncoveredAsync(
+            db, access, ctx, expeditionId, await SharedRulesAsync(db, expeditionId, ct), ct);
+        return new ExpeditionSharingDto(memberTrips.Count, rules, uncovered, notNamed);
     }
 
     /// <summary>

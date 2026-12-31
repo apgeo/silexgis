@@ -9041,7 +9041,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What this camp's sharing grants, and how many of its trips carry it. */
+        /** What this camp's sharing grants, how many of its trips carry it, and which do not: by name where the caller may read the trip, and as a count otherwise. */
         get: operations["expeditionSharingRead"];
         put?: never;
         /** Shares this camp: one rule onto every trip it gathers that the caller may administer, bounded at each trip by what the caller holds there, and says which trips it skipped. Adds and restates; never removes. */
@@ -15588,6 +15588,9 @@ export interface components {
             /** Format: int32 */
             memberTrips: number;
             rules: components["schemas"]["ExpeditionSharedRuleDto"][];
+            uncoveredTrips: components["schemas"]["ExpeditionUncoveredTripDto"][];
+            /** Format: int32 */
+            uncoveredTripsNotNamed: number;
         };
         ExpeditionSharingOutcomeDto: {
             sharing: components["schemas"]["ExpeditionSharingDto"];
@@ -15659,6 +15662,12 @@ export interface components {
         ExpeditionTripRequest: {
             /** Format: uuid */
             tripLogId: string;
+        };
+        ExpeditionUncoveredTripDto: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            reason: null | components["schemas"]["CascadeSkipReason"];
         };
         ExpeditionWriteRequest: {
             name: string;

@@ -259,6 +259,14 @@ public sealed class ExpeditionSharingCascadeTests : IAsyncLifetime, IDisposable,
         read.MemberTrips.ShouldBe(4);
         read.Rules.Single().Trips.ShouldBe(2);
 
+        // Opened again on another day, the camp's sharing still says which trips it did not reach:
+        // by name the one the organiser may read, as a number the one they may not.
+        read.UncoveredTrips.ShouldBe([new UncoveredTrip(lent, LentTitle, "notAdministered")]);
+        read.UncoveredTripsNotNamed.ShouldBe(1);
+        var reread = await organiser.GetStringAsync($"/api/v1/expeditions/{camp}/sharing");
+        reread.ShouldNotContain(HiddenTitle, Case.Insensitive);
+        reread.ShouldNotContain(hidden.ToString(), Case.Insensitive);
+
         // The trail says how many were skipped and names none of them: it is read by everybody
         // who may read the camp.
         var act = (await TrailOfAsync(camp)).Last(a => a.EntityType == nameof(Expedition)
@@ -288,7 +296,10 @@ public sealed class ExpeditionSharingCascadeTests : IAsyncLifetime, IDisposable,
         onLent.Count.ShouldBe(2, "the delegation, and the camp's rule beside it");
         onLent.Single(r => r.GrantedViaExpeditionId == camp).SubjectId.ShouldBe(readerId);
         (await RulesOnAsync(first)).Count.ShouldBe(1, "and nothing was written twice");
-        (await ReadSharingAsync(camp)).Rules.Single().Trips.ShouldBe(3);
+        var covered = await ReadSharingAsync(camp);
+        covered.Rules.Single().Trips.ShouldBe(3);
+        covered.UncoveredTrips.ShouldBeEmpty("the lent trip was picked up");
+        covered.UncoveredTripsNotNamed.ShouldBe(1);
 
         // ---- withdrawn: what this camp wrote, and nothing else ----
         var withdrawn = await organiser.DeleteAsync($"/api/v1/expeditions/{camp}/sharing");
@@ -299,7 +310,10 @@ public sealed class ExpeditionSharingCascadeTests : IAsyncLifetime, IDisposable,
         var left = (await RulesOnAsync(lent)).ShouldHaveSingleItem();
         left.GrantedViaExpeditionId.ShouldBeNull("the delegation was never the camp's to take back");
         (await RulesOnAsync(hidden)).ShouldHaveSingleItem().Effect.ShouldBe(AccessEffect.Deny);
-        (await ReadSharingAsync(camp)).Rules.ShouldBeEmpty();
+        var nothing = await ReadSharingAsync(camp);
+        nothing.Rules.ShouldBeEmpty();
+        nothing.UncoveredTrips.ShouldBeEmpty("a camp that shares nothing leaves no trip out of it");
+        nothing.UncoveredTripsNotNamed.ShouldBe(0);
     }
 
     /// <summary>
@@ -335,6 +349,9 @@ public sealed class ExpeditionSharingCascadeTests : IAsyncLifetime, IDisposable,
         var skipped = applied.Skipped.ShouldHaveSingleItem();
         skipped.TripId.ShouldBe(lent);
         skipped.Reason.ShouldBe(CascadeSkipReason.BeyondHolding);
+
+        (await ReadSharingAsync(camp)).UncoveredTrips.ShouldBe(
+            [new UncoveredTrip(lent, "Lent with its rules delegated", "beyondHolding")]);
     }
 
     /// <summary>
@@ -456,6 +473,9 @@ public sealed class ExpeditionSharingCascadeTests : IAsyncLifetime, IDisposable,
         var sharing = await ReadSharingAsync(camp);
         sharing.MemberTrips.ShouldBe(2);
         sharing.Rules.Single().Trips.ShouldBe(1, "one of the two trips carries the rule");
+        sharing.UncoveredTrips.ShouldBe(
+            [new UncoveredTrip(late, "The trip that joined afterwards", null)],
+            "named, and with nothing in the way: applying again covers it");
 
         var reapplied = await organiser.PostAsync($"/api/v1/expeditions/{camp}/sharing/re-apply", null);
         reapplied.StatusCode.ShouldBe(HttpStatusCode.OK, await reapplied.Content.ReadAsStringAsync());
@@ -1018,7 +1038,13 @@ public sealed class ExpeditionSharingCascadeTests : IAsyncLifetime, IDisposable,
     /// <summary>What the camp says it shares: the subject and how many of its trips carry it.</summary>
     private sealed record SharingRule(Guid SubjectId, int Trips);
 
-    private sealed record SharingRead(int MemberTrips, IReadOnlyList<SharingRule> Rules);
+    private sealed record UncoveredTrip(Guid Id, string Title, string? Reason);
+
+    private sealed record SharingRead(
+        int MemberTrips,
+        IReadOnlyList<SharingRule> Rules,
+        IReadOnlyList<UncoveredTrip> UncoveredTrips,
+        int UncoveredTripsNotNamed);
 
     private async Task<SharingRead> ReadSharingAsync(Guid campId)
     {

@@ -168,6 +168,8 @@ export type ExpeditionShareEntry = components['schemas']['ExpeditionShareEntryWr
  */
 export type ExpeditionSharingOutcome = components['schemas']['ExpeditionSharingOutcomeDto'];
 export type ExpeditionSkippedTrip = components['schemas']['ExpeditionSkippedTripDto'];
+/** A trip the camp's sharing does not reach as things stand, which this reader may open. */
+export type ExpeditionUncoveredTrip = components['schemas']['ExpeditionUncoveredTripDto'];
 
 /**
  * What a camp's sharing grants, and how many of its trips carry it.

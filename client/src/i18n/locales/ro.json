@@ -3564,7 +3564,7 @@
       "coverage": "Ture acoperite",
       "covered": "{{trips}} din {{total}}",
       "behind": "Nu toate turele",
-      "behindHint": "Nu toate turele din această tabără îi poartă partajarea. Unele s-au alăturat după ce a fost aplicată ultima dată; altele au fost sărite pentru că cel care a aplicat-o nu le putea gestiona permisiunile. Aplică din nou partajarea pentru a le acoperi pe cele pe care le poți.",
+      "behindHint": "Partajarea nu ajunge la toate turele din această tabără:",
       "addTitle": "Partajează cu altcineva",
       "apply": "Aplică partajarea",
       "applyHint": "Scrie aceste reguli pe fiecare tură din tabără ale cărei permisiuni le poți gestiona și le enumeră pe cele sărite. Regulile deja aplicate se păstrează; nimic nu este eliminat.",
@@ -3584,7 +3584,13 @@
         "beyondHolding": "ai cerut să dai mai mult decât ai tu pe această tură"
       },
       "skippedNotNamed": "Ture sărite pe care nu le poți citi și care, de aceea, nu sunt numite aici: {{count}}. Proprietarii lor trebuie să te lase să le gestionezi permisiunile.",
-      "skippedHint": "Pe o tură sărită nu s-a scris nimic. Aplică din nou partajarea după ce situația s-a schimbat, iar tura va fi preluată."
+      "skippedHint": "Pe o tură sărită nu s-a scris nimic. Aplică din nou partajarea după ce situația s-a schimbat, iar tura va fi preluată.",
+      "uncoveredReason": {
+        "none": "aplică din nou partajarea pentru a o acoperi",
+        "notAdministered": "proprietarul ei trebuie să te lase să îi gestionezi permisiunile",
+        "beyondHolding": "partajarea dă mai mult decât ai tu pe această tură"
+      },
+      "uncoveredNotNamed": "Ture la care nu ajunge și pe care nu le poți citi, de aceea nu sunt numite aici: {{count}}."
     },
     "report": {
       "open": "Raport",

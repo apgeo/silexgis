@@ -3564,7 +3564,7 @@
       "coverage": "Trips covered",
       "covered": "{{trips}} of {{total}}",
       "behind": "Not every trip",
-      "behindHint": "Not every trip in this camp carries its sharing. Some joined after it was last applied; others were skipped because whoever applied it could not manage their permissions. Apply the sharing again to cover the ones you may.",
+      "behindHint": "The sharing does not reach every trip in this camp:",
       "addTitle": "Share with somebody else",
       "apply": "Apply sharing",
       "applyHint": "Writes these rules onto every trip in the camp whose permissions you may manage, and lists the ones it skipped. Rules already applied are kept; nothing is removed.",
@@ -3584,7 +3584,13 @@
         "beyondHolding": "you asked to pass on more than you hold on this trip yourself"
       },
       "skippedNotNamed": "Skipped trips that you may not read, and that are therefore not named here: {{count}}. Their owners must let you manage their permissions.",
-      "skippedHint": "Nothing was written onto a skipped trip. Apply the sharing again once that has changed, and it will be picked up."
+      "skippedHint": "Nothing was written onto a skipped trip. Apply the sharing again once that has changed, and it will be picked up.",
+      "uncoveredReason": {
+        "none": "apply the sharing again to cover it",
+        "notAdministered": "its owner must let you manage its permissions",
+        "beyondHolding": "the sharing passes on more than you hold on this trip yourself"
+      },
+      "uncoveredNotNamed": "Trips it does not reach that you may not read, and that are therefore not named here: {{count}}."
     },
     "report": {
       "open": "Report",

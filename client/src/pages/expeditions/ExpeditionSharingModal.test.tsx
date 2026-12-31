@@ -10,7 +10,9 @@ import type { ExpeditionSharing, ExpeditionSharingOutcome } from '../../api/hook
 const applyMutate = vi.fn();
 const reapplyMutate = vi.fn();
 const withdrawMutate = vi.fn();
-let sharing: ExpeditionSharing = { memberTrips: 0, rules: [] };
+/** A camp's sharing that reaches every trip there is, unless the test says otherwise. */
+const NONE_LEFT_OUT = { uncoveredTrips: [], uncoveredTripsNotNamed: 0 };
+let sharing: ExpeditionSharing = { memberTrips: 0, rules: [], ...NONE_LEFT_OUT };
 let refused = false;
 
 vi.mock('../../api/hooks.ts', async (importOriginal) => {
@@ -53,7 +55,7 @@ async function stagePartnerClub() {
 
 describe('ExpeditionSharingModal', () => {
   beforeEach(() => {
-    sharing = { memberTrips: 0, rules: [] };
+    sharing = { memberTrips: 0, rules: [], ...NONE_LEFT_OUT };
     applyMutate.mockReset().mockResolvedValue(everyTrip(0));
     reapplyMutate.mockReset().mockResolvedValue(everyTrip(0));
     withdrawMutate.mockReset().mockResolvedValue(undefined);
@@ -62,7 +64,7 @@ describe('ExpeditionSharingModal', () => {
   afterEach(cleanup);
 
   it('says the camp is shared with nobody, and offers nothing to apply again or withdraw', () => {
-    sharing = { memberTrips: 3, rules: [] };
+    sharing = { memberTrips: 3, rules: [], ...NONE_LEFT_OUT };
     show();
 
     expect(screen.getByTestId('expedition-sharing-trips').textContent).toContain('3');
@@ -76,10 +78,18 @@ describe('ExpeditionSharingModal', () => {
     // visible: trips joined since the sharing was applied, and they are not covered.
     sharing = {
       memberTrips: 4,
+      ...NONE_LEFT_OUT,
       rules: [
         { subjectKind: 'cavingGroup', subjectId: 'club-1', subjectName: 'Partner Club', effect: 'allow', actions: 'read', trips: 4 },
         { subjectKind: 'user', subjectId: 'user-9', subjectName: 'Ana', effect: 'allow', actions: 'read, write', trips: 2 },
       ],
+      // Named, with what stands in the way, for the trips this reader may open; a number for the
+      // one they may not.
+      uncoveredTrips: [
+        { id: 'trip-late', title: 'Joined afterwards', reason: null },
+        { id: 'trip-lent', title: 'Lent by another club', reason: 'notAdministered' },
+      ],
+      uncoveredTripsNotNamed: 1,
     };
     show();
 
@@ -89,11 +99,18 @@ describe('ExpeditionSharingModal', () => {
     expect(coverage[1].textContent).toContain('2 of 4');
     expect(coverage[1].textContent).toContain('Not every trip');
     expect(screen.getByTestId('expedition-sharing-behind')).toBeTruthy();
+    const uncovered = screen.getAllByTestId('expedition-sharing-uncovered-trip');
+    expect(uncovered.map((line) => line.textContent)).toEqual([
+      'Joined afterwards — apply the sharing again to cover it',
+      'Lent by another club — its owner must let you manage its permissions',
+    ]);
+    expect(within(uncovered[0]).getByRole('link').getAttribute('href')).toBe('/trip-logs/trip-late');
+    expect(screen.getByTestId('expedition-sharing-uncovered-unnamed').textContent).toContain('1');
     expect(screen.getByTestId('expedition-sharing-reapply')).not.toBeDisabled();
   });
 
   it('applies a composed rule onto every trip, reading by default', async () => {
-    sharing = { memberTrips: 2, rules: [] };
+    sharing = { memberTrips: 2, rules: [], ...NONE_LEFT_OUT };
     show();
     await stagePartnerClub();
 
@@ -112,7 +129,7 @@ describe('ExpeditionSharingModal', () => {
   });
 
   it('says nothing was shared when no trip took it, with how many there were and never which', async () => {
-    sharing = { memberTrips: 2, rules: [] };
+    sharing = { memberTrips: 2, rules: [], ...NONE_LEFT_OUT };
     applyMutate.mockRejectedValue(
       new ApiError(403, 'access_cascade.incomplete', 'refused', { refusedTripCount: 2 }),
     );
@@ -128,7 +145,7 @@ describe('ExpeditionSharingModal', () => {
     // The camp the change is for: two of the organiser's own trips, one lent by somebody who
     // has not delegated, one lent with its rules delegated but not the right being passed on,
     // and one the organiser cannot read at all — which the answer carries as a number.
-    sharing = { memberTrips: 5, rules: [] };
+    sharing = { memberTrips: 5, rules: [], ...NONE_LEFT_OUT };
     applyMutate.mockResolvedValue({
       sharing,
       sharedTrips: 2,
@@ -163,7 +180,7 @@ describe('ExpeditionSharingModal', () => {
   });
 
   it('says the camp is shared, and lists nothing, when every trip took it', async () => {
-    sharing = { memberTrips: 2, rules: [] };
+    sharing = { memberTrips: 2, rules: [], ...NONE_LEFT_OUT };
     applyMutate.mockResolvedValue(everyTrip(2));
     show();
     await stagePartnerClub();
@@ -176,6 +193,7 @@ describe('ExpeditionSharingModal', () => {
   it('drops the list of skipped trips when applying again picks them all up', async () => {
     sharing = {
       memberTrips: 2,
+      ...NONE_LEFT_OUT,
       rules: [
         { subjectKind: 'cavingGroup', subjectId: 'club-1', subjectName: 'Partner Club', effect: 'allow', actions: 'read', trips: 1 },
       ],
@@ -201,6 +219,7 @@ describe('ExpeditionSharingModal', () => {
   it('re-applies and withdraws through their own acts', async () => {
     sharing = {
       memberTrips: 2,
+      ...NONE_LEFT_OUT,
       rules: [
         { subjectKind: 'cavingGroup', subjectId: 'club-1', subjectName: 'Partner Club', effect: 'allow', actions: 'read', trips: 1 },
       ],
@@ -218,6 +237,7 @@ describe('ExpeditionSharingModal', () => {
   it('says why withdrawing was refused when a deny withholds rights the caller does not hold', async () => {
     sharing = {
       memberTrips: 2,
+      ...NONE_LEFT_OUT,
       rules: [
         { subjectKind: 'cavingGroup', subjectId: 'club-1', subjectName: 'Partner Club', effect: 'deny', actions: 'read', trips: 2 },
       ],
