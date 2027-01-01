@@ -1458,10 +1458,14 @@ public static class TripTrackingPublicationEndpoints
         var documentIds = members
             .Where(m => m.EntityType == AttachedEntityType.Document && m.EntityId != null)
             .Select(m => m.EntityId!.Value).Distinct().ToList();
+
+        // A picture may itself draw a cave its link does not name — a plan a linked repository
+        // publishes may show the caves beside its own — so the picture is asked as well as the link.
+        var hidden = await HiddenAsync(db, protection, documentIds, ct);
         var published = documentIds.Count == 0
             ? []
             : await (from details in db.PhotoDetails.AsNoTracking()
-                     where documentIds.Contains(details.DocumentId) && details.InPublicGallery
+                     where documentIds.Contains(details.DocumentId) && !hidden.Contains(details.DocumentId) && details.InPublicGallery
                      join document in db.Documents.AsNoTracking() on details.DocumentId equals document.Id
                      join version in db.DocumentVersions.AsNoTracking() on document.Id equals version.DocumentId
                      where version.IsCurrent
@@ -1728,9 +1732,12 @@ public static class TripTrackingPublicationEndpoints
         // the same join the published pictures use, because a replaced scan is published as its
         // replacement, and a document whose current file is not an image is a tab that cannot
         // draw and is left out rather than published broken.
+        // A sheet that may draw a cave whose location is protected is left out with its stations,
+        // whatever its link names: a plan of this open cave may show a protected neighbour.
         var documentIds = candidates.Select(c => c.DocumentId).Distinct().ToList();
+        var hidden = await HiddenAsync(db, protection, documentIds, ct);
         var images = await (from document in db.Documents.AsNoTracking()
-                            where documentIds.Contains(document.Id)
+                            where documentIds.Contains(document.Id) && !hidden.Contains(document.Id)
                             join version in db.DocumentVersions.AsNoTracking() on document.Id equals version.DocumentId
                             where version.IsCurrent
                             join file in db.StoredFiles.AsNoTracking() on version.Id equals file.DocumentVersionId
@@ -1818,6 +1825,14 @@ public static class TripTrackingPublicationEndpoints
                     .Select(entry => new PublicTripMapPointDto(entry.Key.Station, entry.Value.X, entry.Value.Y))]))
             .ToList();
     }
+
+    /// <summary>Of these documents, those no page for readers without an account shows, by the caves they may draw.</summary>
+    private static async Task<Guid[]> HiddenAsync(
+        SilexGisDbContext db, FeatureProtection protection, List<Guid> documentIds, CancellationToken ct) =>
+        documentIds.Count == 0
+            ? []
+            : await WithheldDrawings.HiddenFromPublicAsync(
+                db, protection, db.Documents.Where(d => documentIds.Contains(d.Id)).Select(d => d.Id), ct);
 
     /// <summary>The envelope's spelling of a seeded map-of code — the code read out, nothing more.</summary>
     private static PublicTripMapViewKind ViewKindOf(string code) =>

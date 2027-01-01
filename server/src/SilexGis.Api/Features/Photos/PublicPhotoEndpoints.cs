@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using SilexGis.Api.Common;
 using SilexGis.Domain.Entities;
 using SilexGis.Infrastructure.Documents;
+using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Api.Features.Photos;
@@ -58,6 +59,11 @@ public sealed record PublicAlbumDto(
 /// are minted for renderings only, which the delivery route honours whatever a caller does with
 /// the URL afterwards.
 /// </para>
+/// <para>
+/// A picture that may draw a cave whose location is protected is on neither, whoever marked it or
+/// put it in the album: a plan a linked repository publishes may show the caves beside its own, and
+/// its file does not say so. It is left out before anything is counted.
+/// </para>
 /// </remarks>
 public static class PublicPhotoEndpoints
 {
@@ -85,6 +91,7 @@ public static class PublicPhotoEndpoints
     /// </summary>
     private static async Task<Ok<PagedResult<PublicPhotoDto>>> GalleryAsync(
         SilexGisDbContext db,
+        FeatureProtection protection,
         IFileAccessTokenService tokens,
         CancellationToken ct,
         int? page = null,
@@ -94,9 +101,11 @@ public static class PublicPhotoEndpoints
         // documents' own bands here as well would mean an administrator publishing something
         // and it silently not appearing, which is the kind of gap that gets worked around by
         // making the picture public — a worse outcome than the one being avoided.
+        var hidden = await WithheldDrawings.HiddenFromPublicAsync(
+            db, protection, db.PhotoDetails.Where(d => d.InPublicGallery).Select(d => d.DocumentId), ct);
         var published = from details in db.PhotoDetails.AsNoTracking()
                         join document in db.Documents.AsNoTracking() on details.DocumentId equals document.Id
-                        where details.InPublicGallery
+                        where details.InPublicGallery && !hidden.Contains(document.Id)
                         orderby document.CreatedAt descending, document.Id descending
                         select new { Document = document, Details = details };
 
@@ -120,6 +129,7 @@ public static class PublicPhotoEndpoints
     private static async Task<Results<Ok<PublicAlbumDto>, ProblemHttpResult>> SharedAlbumAsync(
         string token,
         SilexGisDbContext db,
+        FeatureProtection protection,
         IFileAccessTokenService tokens,
         CancellationToken ct)
     {
@@ -145,9 +155,11 @@ public static class PublicPhotoEndpoints
             return ApiProblems.NotFound(AlbumEndpoints.NotFoundCode);
         }
 
+        var hidden = await WithheldDrawings.HiddenFromPublicAsync(
+            db, protection, db.AlbumItems.Where(i => i.AlbumId == album.Id).Select(i => i.DocumentId), ct);
         var documents = await (from item in db.AlbumItems.AsNoTracking()
                                join document in db.Documents.AsNoTracking() on item.DocumentId equals document.Id
-                               where item.AlbumId == album.Id
+                               where item.AlbumId == album.Id && !hidden.Contains(document.Id)
                                orderby item.SortOrder, item.Id
                                select document)
             .Take(MaxPublic)
