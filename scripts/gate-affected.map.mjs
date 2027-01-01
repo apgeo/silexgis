@@ -89,6 +89,8 @@ export const groups = {
     'TextExtractionPipelineTests', 'TextExtractorTests', 'ServerDirectoryContainmentTests',
     // The documents of a cave withheld from a person it is denied to, replaced write-ups included.
     'CaveDenyDocumentReachTests', 'CaveDenyActionTests', 'CaveDenyRuleFormsTests',
+    // A published plan, and the document behind a map sheet, that may draw a cave its reader may not place.
+    'ProtectedCaveDrawingTests',
     // What becomes of a generated write-up when the record it was written for goes is decided
     // beside the documents, for trips and camps alike, and these two are what ask it.
     'ExpeditionDeleteCleanupTests', 'TripPurgeTests',
@@ -241,6 +243,8 @@ export const groups = {
     // replaced in place; a release's KML written into the cave's layer.
     'GeofileCaveLinkTests', 'GeofileReplaceTests', 'PipelineSlotLayerTests', 'ProtectedCaveLayerTests',
     'PublishedLayerCavesMigrationTests', 'ShapefileArchiveTests',
+    // The one rule of every drawing of caves, asked of the plans and sheets that share it.
+    'ProtectedCaveDrawingTests', 'PublishedDrawingCavesMigrationTests',
     // The sheets' twin of the layer rule shares its home, the exact-view question and the purge.
     'GeoreferencedMapCaveLinkTests'],
   georeferencedMaps: [
@@ -248,6 +252,8 @@ export const groups = {
     'FilterWorldConformanceTests', 'FilterWorldListParityTests',
     // A sheet's file replaced in place, and a release's plan written into the cave's sheet.
     'GeoreferencedMapSourceTests', 'PipelineSlotSheetTests',
+    // A sheet that may draw a protected neighbour, and the document behind it.
+    'ProtectedCaveDrawingTests', 'PublishedDrawingCavesMigrationTests',
     // A sheet tied to a protected cave withheld on every path that reaches a sheet by its id.
     'GeoreferencedMapCaveLinkTests',
   ],
@@ -646,6 +652,8 @@ export const groups = {
     // A release's plan written into the cave's map sheet, and its KML into the cave's layer.
     'PipelineSlotSheetTests', 'PipelineSlotLayerTests', 'ProtectedCaveLayerTests',
     'PublishedLayerCavesMigrationTests',
+    // A published plan or sheet that may draw a protected neighbour.
+    'ProtectedCaveDrawingTests', 'PublishedDrawingCavesMigrationTests',
     // A build's and a publication's events: who is told, the addresses administrators keep, and
     // the link's choice of them in its settings and in its repository's file.
     'PipelineEventWriterTests', 'PipelineLinkWiringTests', 'PipelineWebhookAdminTests',
@@ -1227,22 +1235,22 @@ export const crossCutting = {
     'PipelineTrialBuildTests', 'PipelineWebhookProtectionTests', 'PipelineWorkerApiTests',
     'PipelineWorkerTrustTests', 'PipelineWorkersOffParityTests', 'PlacePointProtectionTests',
     'PlacePointWriteTests', 'PlaceStationProtectionTests', 'PlaceStationTests',
-    'PolygonMorphometryTests', 'ProcessingProfileUseTests', 'ProtectedCaveLayerTests',
-    'ProtectedCaveSlotDocumentTests', 'ProtectedCenterlineLinkTests', 'ProtectionDepthTests',
-    'PublicTripCachingTests', 'PublicTripDepthPlacesTests', 'PublicTripDiagnosticsTests',
-    'PublicTripMomentPicturesTests', 'PublicTripPlannedReturnTests',
-    'PublishedLinkWithdrawalTests', 'PublishedLinksAdminTests', 'PublishedNamesNowhereTests',
-    'PublishedSurveyBoundsTests', 'RegistryStatisticsTests', 'RegistrySurveyMeasureTests',
-    'RegistryTimelineTests', 'RelativeAltitudeTests', 'RemoteWorkerEngineTests',
-    'RequestValidationGapTests', 'ResLinkApiTests', 'ResLinkProtectionFloorTests',
-    'ResLinkTargetPictureTests', 'SearchEndpointTests', 'SharedViewDataTests',
-    'SpeleoLocDevSeedTests', 'SpeleolocTripImportTests', 'SpeologieCatalogueTests',
-    'StagedImportTests', 'StepRouterWorkerTests', 'StorageAlertTests', 'StorageReportTests',
-    'StorageRoomTests', 'StoredHeightsTests', 'StructuralMeasurementTests',
-    'StructuralStereonetTests', 'StructureComparisonTests', 'SurveyCompilationTests',
-    'SurveyGraphTests', 'SurveyModelComparisonTests', 'SurveyModelPlacementTests',
-    'SurveyModelReadingTests', 'SurveyModelSurveyLineTests', 'SurveyModelTests',
-    'SurveyModelTileTests', 'SurveyModelTrackedTripCountsTests',
+    'PolygonMorphometryTests', 'ProcessingProfileUseTests', 'ProtectedCaveDrawingTests',
+    'ProtectedCaveLayerTests', 'ProtectedCaveSlotDocumentTests', 'ProtectedCenterlineLinkTests',
+    'ProtectionDepthTests', 'PublicTripCachingTests', 'PublicTripDepthPlacesTests',
+    'PublicTripDiagnosticsTests', 'PublicTripMomentPicturesTests',
+    'PublicTripPlannedReturnTests', 'PublishedLinkWithdrawalTests', 'PublishedLinksAdminTests',
+    'PublishedNamesNowhereTests', 'PublishedSurveyBoundsTests', 'RegistryStatisticsTests',
+    'RegistrySurveyMeasureTests', 'RegistryTimelineTests', 'RelativeAltitudeTests',
+    'RemoteWorkerEngineTests', 'RequestValidationGapTests', 'ResLinkApiTests',
+    'ResLinkProtectionFloorTests', 'ResLinkTargetPictureTests', 'SearchEndpointTests',
+    'SharedViewDataTests', 'SpeleoLocDevSeedTests', 'SpeleolocTripImportTests',
+    'SpeologieCatalogueTests', 'StagedImportTests', 'StepRouterWorkerTests',
+    'StorageAlertTests', 'StorageReportTests', 'StorageRoomTests', 'StoredHeightsTests',
+    'StructuralMeasurementTests', 'StructuralStereonetTests', 'StructureComparisonTests',
+    'SurveyCompilationTests', 'SurveyGraphTests', 'SurveyModelComparisonTests',
+    'SurveyModelPlacementTests', 'SurveyModelReadingTests', 'SurveyModelSurveyLineTests',
+    'SurveyModelTests', 'SurveyModelTileTests', 'SurveyModelTrackedTripCountsTests',
     'SurveyModelTrackedTripReplayTests', 'SurveyModelTrackedTripsTests',
     'SurveySegmentSubstrateTests', 'SurveySourceTests', 'SurveyUploadDocumentReachTests',
     'SurveyUploadExternalStepTests', 'SurveyUploadMandeyeTests',

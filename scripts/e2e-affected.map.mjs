@@ -260,6 +260,7 @@ export const specs = {
     'pipeline-file.spec.ts',
     'cave-repository-trial.spec.ts', 'cave-repository-publish.spec.ts', 'cave-repository-releases.spec.ts',
     'cave-repository-save-output.spec.ts', 'cave-repository-protected-layer.spec.ts',
+    'cave-repository-protected-drawing.spec.ts',
     'cave-repository-slots.spec.ts', 'cave-watch.spec.ts', 'pipeline-data.spec.ts', 'pipeline-share.spec.ts',
     'pipeline-survey-acts.spec.ts',
     // A survey joined to a repository's project: the lists, the models, the trial, the files.
