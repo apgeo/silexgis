@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using SilexGis.Domain;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
+using SilexGis.Infrastructure.Geodata;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Infrastructure.Documents;
@@ -78,7 +79,9 @@ public static class FileAccessRules
     /// linked repository's build may draw every cave the build covered, so it reaches only a caller
     /// who may read each of them and place it as well: a cave opened to a club does not show that club a
     /// private one beside it. One in the bin is read by nobody meanwhile and asks only for the placing,
-    /// and one purged for good is placed by nobody. It is decided at every
+    /// and one purged for good is placed by nobody. One a linked repository publishes asks of the caves beside
+    /// the one it hangs on what such a document asks anywhere else, which is <see cref="DrawnCaves"/>'s to say: a
+    /// private cave that is not protected does not close it. It is decided at every
     /// read, so protecting a cave or making it private later withholds what was hung on it earlier,
     /// whatever audience the document itself was given. (Protecting a cave also narrows that audience to the uploader,
     /// one way — see <see cref="SurveyUploadDocuments.NarrowOnProtectionAsync"/>.)
@@ -114,8 +117,8 @@ public static class FileAccessRules
                 join version in db.DocumentVersions.AsNoTracking() on file.DocumentVersionId equals version.Id
                 join document in db.Documents.AsNoTracking().IgnoreQueryFilters().DrawingASurvey(db)
                     on version.DocumentId equals document.Id
-                select new { file.Id, document.BuildCaves })
-            .ToDictionaryAsync(f => f.Id, f => f.BuildCaves ?? [], ct);
+                select new { file.Id, DocumentId = document.Id, document.WrittenByRepository, document.BuildCaves })
+            .ToDictionaryAsync(f => f.Id, ct);
         if (surveyFiles.Count == 0)
         {
             return [];
@@ -123,11 +126,22 @@ public static class FileAccessRules
 
         var surveyLinks = links.Where(l => surveyFiles.ContainsKey(l.FileId)).ToList();
         var protection = ProtectionOf(db);
-        var placeable = await protection
-            .ExactViewIdsAsync(ctx, [.. surveyLinks.Select(l => l.FeatureId).Concat(surveyFiles.Values.SelectMany(c => c)).Distinct()], ct);
-        var unreadable = await protection.UnreadableIdsAsync(ctx, [.. surveyFiles.Values.SelectMany(c => c)], ct);
-        return [.. surveyLinks.Where(l => !placeable.Contains(l.FeatureId)
-            || !surveyFiles[l.FileId].All(c => placeable.Contains(c) && !unreadable.Contains(c)))];
+        var published = surveyFiles.Values.Where(f => f.WrittenByRepository)
+            .Select(f => new Drawing(f.DocumentId, null, f.BuildCaves, DrawingKind.Document))
+            .ToList();
+        var open = published.Count == 0 ? [] : (await DrawnCaves.JudgeAsync(db, protection, ctx, published, ct)).Open;
+        Guid[] saved = [.. surveyFiles.Values.Where(f => !f.WrittenByRepository).SelectMany(f => f.BuildCaves ?? []).Distinct()];
+        var placeable = await protection.ExactViewIdsAsync(ctx, [.. surveyLinks.Select(l => l.FeatureId).Concat(saved).Distinct()], ct);
+        var unreadable = await protection.UnreadableIdsAsync(ctx, saved, ct);
+        return [.. surveyLinks.Where(l => !placeable.Contains(l.FeatureId) || !Reaches(l.FileId))];
+
+        bool Reaches(Guid fileId)
+        {
+            var file = surveyFiles[fileId];
+            return file.WrittenByRepository
+                ? open.Contains(file.DocumentId)
+                : (file.BuildCaves ?? []).All(c => placeable.Contains(c) && !unreadable.Contains(c));
+        }
     }
 
     /// <summary>
