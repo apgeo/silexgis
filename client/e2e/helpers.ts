@@ -86,6 +86,23 @@ export async function openFromSideMenu(page: Page, group: string, entry: string)
 }
 
 /**
+ * Opens the menu behind a button and presses one of its entries, once the menu has finished opening.
+ *
+ * A menu slides open by growing from no height, and its entries move while it does. A press made then
+ * can go down on the entry and come up beside it: the entry has the focus, the menu stays open, and
+ * nothing was chosen.
+ */
+export async function chooseFromMenu(page: Page, button: Locator, entry: string) {
+  await button.click();
+  const item = page.getByRole('menuitem', { name: entry });
+  await expect(item).toBeVisible();
+  await expect(page.locator('.ant-dropdown[class*="-enter"], .ant-dropdown[class*="-appear"]')).toHaveCount(0, {
+    timeout: 15_000,
+  });
+  await item.click();
+}
+
+/**
  * Opens a folded section of a page by its heading and waits until it has finished unfolding.
  *
  * A section unfolds by growing from no height with its contents clipped. Bringing a control inside

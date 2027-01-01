@@ -2,7 +2,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { ownContext, test } from './consoleGuard.ts';
 import { asPerson, editorOfItsOwn, tryAsPerson } from './arrange.ts';
-import { deleteFeature, login, paletteEntry, confirmOk, confirmDelete, pressMore } from './helpers.ts';
+import { chooseFromMenu, deleteFeature, login, paletteEntry, confirmOk, confirmDelete, pressMore } from './helpers.ts';
 import { bearerToken, uploadMapPng } from './rastermapApi.ts';
 
 /**
@@ -202,8 +202,7 @@ async function expandDockLinks(dock: Locator) {
 
 /** Removes a link through the row menu the reader would use, addressing the row by its content. */
 async function deleteLinkRow(page: Page, rowText: string | RegExp) {
-  await linkRow(linksCard(page), rowText).getByRole('button', { name: 'Link actions' }).click();
-  await page.getByRole('menuitem', { name: 'Delete link' }).click();
+  await chooseFromMenu(page, linkRow(linksCard(page), rowText).getByRole('button', { name: 'Link actions' }), 'Delete link');
   await page.getByRole('dialog').getByRole('button', { name: 'Delete link' }).click();
   await accepted(page, 'Deleted.');
 }
@@ -255,8 +254,7 @@ test('a link is recorded from a feature page and reached again by its own addres
   await expect(card.getByText(anchorName)).toHaveCount(0);
 
   // Follow the row's own menu to the link's page, and keep the address it lands on.
-  await card.getByRole('button', { name: 'Link actions' }).click();
-  await page.getByRole('menuitem', { name: 'Open link page' }).click();
+  await chooseFromMenu(page, card.getByRole('button', { name: 'Link actions' }), 'Open link page');
   await page.waitForURL(/\/links\/[0-9A-Za-z]{8}$/);
   const permalink = page.url();
 
@@ -283,8 +281,7 @@ test('a link is recorded from a feature page and reached again by its own addres
   // The same offer from the row's own menu, which is the other place it is asked for: a
   // reader who never opened the link's page still has to be able to hand the address on.
   await page.goto(featureUrl);
-  await linksCard(page).getByRole('button', { name: 'Link actions' }).click();
-  await page.getByRole('menuitem', { name: 'Copy link address' }).click();
+  await chooseFromMenu(page, linksCard(page).getByRole('button', { name: 'Link actions' }), 'Copy link address');
   await expect(page.getByText('Link address copied')).toBeVisible({ timeout: 15_000 });
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(permalink);
 
@@ -447,8 +444,7 @@ test('a one-way link made around a new point can later be made to read both ways
 
   // Open the link's own page through the row menu, and check the marker stayed on the
   // entity the reader started from rather than on the point that was made for it.
-  await linkRow(linksCard(page), pointName).getByRole('button', { name: 'Link actions' }).click();
-  await page.getByRole('menuitem', { name: 'Open link page' }).click();
+  await chooseFromMenu(page, linkRow(linksCard(page), pointName).getByRole('button', { name: 'Link actions' }), 'Open link page');
   await page.waitForURL(/\/links\/[0-9A-Za-z]{8}$/);
   const anchorCard = page.locator('.ant-card', { has: page.getByText(anchorName) }).last();
   await expect(anchorCard.getByText('Main member')).toBeVisible({ timeout: 15_000 });
@@ -533,8 +529,7 @@ test('the map dock links the entrance that was clicked, not the cave it belongs 
 
   // Decisive: the link's own page names the entrance as a member. Had the dock linked the
   // cave, the cave would be standing here and this name would appear nowhere.
-  await row.getByRole('button', { name: 'Link actions' }).click();
-  await page.getByRole('menuitem', { name: 'Open link page' }).click();
+  await chooseFromMenu(page, row.getByRole('button', { name: 'Link actions' }), 'Open link page');
   await page.waitForURL(/\/links\/[0-9A-Za-z]{8}$/);
   // Visible ones only: the map's dock stays in the page out of sight, and with its history
   // section open — an arrangement another spec can have left on the account — it names the
@@ -780,8 +775,7 @@ test('an administrator may edit a link somebody else recorded', async ({ page, b
     await pickExistingItem(authorPage, dialog, 'Falia Demo', 'Falia');
     await dialog.getByRole('button', { name: 'OK' }).click();
     await accepted(authorPage, 'Saved.');
-    await linksCard(authorPage).getByRole('button', { name: 'Link actions' }).click();
-    await authorPage.getByRole('menuitem', { name: 'Open link page' }).click();
+    await chooseFromMenu(authorPage, linksCard(authorPage).getByRole('button', { name: 'Link actions' }), 'Open link page');
     await authorPage.waitForURL(/\/links\/[0-9A-Za-z]{8}$/);
     const permalink = authorPage.url();
     await authorContext.close();
