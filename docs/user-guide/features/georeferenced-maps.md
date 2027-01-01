@@ -81,7 +81,8 @@ After saving, the editor waits for the placed map to be ready and offers to show
 
 **A sheet linked to a cave tells where that cave is.** The editor warns that sharing the sheet's
 original document shares the cave's location. Until you do, that document is kept from people who may not
-see exactly where the cave is, as the sheet is.
+see exactly where the cave is, as the sheet is. That stays so after you delete the sheet: if the document
+should no longer be tied to the cave, clear the sheet's cave before you delete it.
 
 Each raster map carries:
 

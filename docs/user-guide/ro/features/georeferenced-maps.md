@@ -85,7 +85,8 @@ După salvare, editorul așteaptă ca harta poziționată să fie gata și se of
 
 **O planșă legată de o peșteră spune unde este acea peșteră.** Editorul avertizează că, dacă
 partajezi documentul original al planșei, partajezi și locul peșterii. Până atunci, documentul nu ajunge la cei
-care nu au voie să vadă exact unde este peștera, la fel ca planșa.
+care nu au voie să vadă exact unde este peștera, la fel ca planșa. Așa rămâne și după ce ștergi planșa: dacă
+documentul nu mai trebuie legat de peșteră, golește câmpul peșterii planșei înainte să o ștergi.
 
 Fiecare hartă raster poartă:
 

@@ -186,26 +186,39 @@ the layer is not made.
 **Who sees the layer.** It starts with the audience of the cave it is made for. If the location of any cave of the
 repository is [protected](../admin/location-protection.md), the layer is seen only by people allowed to see exactly where
 every cave of the repository is, because one export can draw all of them; for everybody else it does not exist, whatever
-audience you give it. The page says so before you publish. The rule is asked each time the layer is read, so it follows a
-cave you protect, or add to the repository, later. A layer keeps the caves of every version published into it, and of
-every cave that was added to the repository while the layer was there: to let more people see it after a protected cave has
-left the repository, delete the layer and publish again. The file behind the layer follows the same rule, also for the
-person who published it first.
+audience you give it. A cave that is not protected, but that fewer people may read than the cave the layer is made for,
+counts in the same way: the layer is seen only by people who may read every cave of the repository. The page says so before
+you publish. The rule is asked each time the layer is read, so it follows a cave you protect, or add to the repository,
+later. The file behind the layer follows the same rule, also for the person who published it first.
+
+A layer keeps the caves of every version published into it, and every cave that was added to the repository while the layer
+was there. So a cave that has left the repository still counts, and giving the layer a wider audience does not change that.
+To let more people see it, delete the layer and publish a release **built after the cave left**: an older release still
+counts that cave. If SilexGIS keeps the repository itself, a full administrator first takes the cave out of the set the
+repository is held to.
 
 ### Who sees a published plan or map sheet
 
 A document or a map sheet a repository publishes starts with the audience of the cave it is made for, and a document is
 listed on that cave's page (the plan of a cave that is protected itself is not: people allowed to see where the cave is get
-it from the repository's card). One drawing can show every cave of the repository, so the rule is the one of layers: if the
-location of any cave of the repository is [protected](../admin/location-protection.md), the document and the sheet are seen
-only by people allowed to see exactly where every cave of the repository is. For everybody else they do not exist — on the
-cave's page, in a list, on the map, in a search or on a phone — also for the person who published them first. The page says
-so before you publish, and again in what the publication did. The rule is asked each time, so it follows a cave you protect,
-or add to the repository, later; when no cave of the repository is protected, nothing changes for anybody.
+it from the repository's card). One drawing can show every cave of the repository, so if the location of any of them is
+[protected](../admin/location-protection.md), the document and the sheet are seen only by people allowed to see exactly where
+every protected cave of the repository is. For everybody else they do not exist — on the cave's page, in a list, on the map,
+in a search or on a phone — also for the person who published them first. Nor are they shown to people without an account: a
+published trip's page, a shared album and the public gallery leave them out. The page says so before you publish, and again
+in what the publication did. The rule is asked each time, so it follows a cave you protect, or add to the repository, later;
+when no cave of the repository is protected, nothing changes for anybody. Unlike for a layer, a cave that is not protected
+closes nothing, even if fewer people may read it.
 
-They keep the caves of every version published into them, as a layer does: to let more people see the plan after a protected
-cave has left the repository, delete the document or the sheet and publish again. A document you **save** out of a build
-yourself is yours, and you decide who reads it.
+They keep the caves of every version published into them, as a layer does, and the way to let more people see them after a
+protected cave has left the repository is the same: delete the document or the sheet and publish a release **built after the
+cave left** — in a repository SilexGIS keeps itself, after a full administrator has taken the cave out of its set. Giving the
+document a wider audience does not open it. A document you **save** out of a build yourself is yours, and you decide who
+reads it; the pages for people without an account leave it out all the same while it may show a protected cave.
+
+The survey version a publication adds to the cave holds the compiler's log and the compiled configuration, which can name
+the stations and the fixed points of every cave of the repository. If another cave of the repository is protected, they are
+not added to the version; you find the log with the build.
 
 ### The template `silexgis/default@1`
 

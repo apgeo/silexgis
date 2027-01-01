@@ -83,6 +83,8 @@ decision* from who may read it inside the application.
 **A shared album** is one album handed out by its own link, again shown once.
 
 Both show **renderings only** — never the original file, never its camera metadata.
+A picture that may show a cave with a [protected location](../admin/location-protection.md) — a plan a
+linked repository publishes, for example — is left out of both, and of a published trip's page.
 
 If nothing has been published: *"Nothing has been published yet."*
 

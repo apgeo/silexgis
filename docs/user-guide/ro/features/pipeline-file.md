@@ -187,27 +187,42 @@ fișier `.prj`, iar stratul nu se face.
 **Cine vede stratul.** La început îl văd cei care văd peștera pentru care este făcut. Dacă localizarea vreunei peșteri a
 depozitului este [protejată](../admin/location-protection.md), stratul îl văd doar cei care au voie să vadă exact unde se
 află fiecare peșteră a depozitului, pentru că un singur export le poate desena pe toate; pentru toți ceilalți nu există,
-oricui i l-ai deschide. Pagina îți spune asta înainte să publici. Regula se verifică la fiecare citire a stratului, deci
-ține cont și de o peșteră pe care o protejezi sau o adaugi la depozit mai târziu. Un strat păstrează peșterile tuturor
-versiunilor publicate în el și pe cele adăugate la depozit cât timp stratul a existat: ca să îl vadă mai mulți oameni după
-ce o peșteră protejată nu mai ține de depozit, șterge stratul și publică din nou. Fișierul din spatele stratului urmează
-aceeași regulă, și pentru cel care l-a publicat primul.
+oricui i l-ai deschide. O peșteră care nu este protejată, dar pe care o pot citi mai puțini oameni decât peștera pentru
+care este făcut stratul, contează la fel: stratul îl văd doar cei care pot citi fiecare peșteră a depozitului. Pagina îți
+spune asta înainte să publici. Regula se verifică la fiecare citire a stratului, deci ține cont și de o peșteră pe care o
+protejezi sau o adaugi la depozit mai târziu. Fișierul din spatele stratului urmează aceeași regulă, chiar și pentru cel
+care l-a publicat primul.
+
+Un strat păstrează peșterile tuturor versiunilor publicate în el și pe cele adăugate la depozit cât timp stratul a existat.
+Așadar, o peșteră care nu mai ține de depozit contează în continuare, iar dacă deschizi stratul mai multor oameni, asta nu
+se schimbă. Ca să îl vadă mai mulți, șterge stratul și publică o ediție **construită după ce peștera a ieșit din
+depozit**: una mai veche încă numără peștera. Dacă depozitul este ținut chiar de SilexGIS, un administrator deplin scoate
+mai întâi peștera din setul depozitului.
 
 ### Cine vede un plan sau o planșă publicată
 
 Un document sau o planșă publicată de un depozit le văd la început cei care văd peștera pentru care sunt făcute, iar
 documentul apare pe pagina acelei peșteri (planul unei peșteri care este ea însăși protejată nu apare: cei care au voie să
-vadă unde se află îl iau de pe cardul depozitului). Un singur desen poate arăta toate peșterile depozitului, așa că regula este cea a
-straturilor: dacă localizarea vreunei peșteri a depozitului este [protejată](../admin/location-protection.md), documentul și
-planșa le văd doar cei care au voie să vadă exact unde se află fiecare peșteră a depozitului. Pentru toți ceilalți nu există
-— nici pe pagina peșterii, nici în liste, nici pe hartă, nici în căutări, nici pe telefon — și pentru cel care le-a publicat
-primul. Pagina îți spune asta înainte să publici și încă o dată în rezultatul publicării. Regula se verifică la fiecare
-citire, deci ține cont și de o peșteră pe care o protejezi sau o adaugi la depozit mai târziu; când nicio peșteră a
-depozitului nu este protejată, nu se schimbă nimic pentru nimeni.
+vadă unde se află îl iau de pe cardul depozitului). Un singur desen poate arăta toate peșterile depozitului, așa că, dacă
+localizarea vreuneia dintre ele este [protejată](../admin/location-protection.md), documentul și planșa le văd doar cei care
+au voie să vadă exact unde se află fiecare peșteră protejată a depozitului. Pentru toți ceilalți nu există — nici pe pagina
+peșterii, nici în liste, nici pe hartă, nici în căutări, nici pe telefon —, nici pentru cel care le-a publicat primul. Nu
+ajung nici la cei fără cont: pagina unei ture publicate, un album partajat și galeria publică le lasă deoparte. Pagina îți
+spune asta înainte să publici și încă o dată în rezultatul publicării. Regula se verifică la fiecare citire, deci ține cont
+și de o peșteră pe care o protejezi sau o adaugi la depozit mai târziu; când nicio peșteră a depozitului nu este protejată,
+nu se schimbă nimic pentru nimeni. Spre deosebire de un strat, o peșteră care nu este protejată nu închide nimic, chiar
+dacă o pot citi mai puțini oameni.
 
-Ele păstrează peșterile tuturor versiunilor publicate în ele, ca un strat: ca să vadă planul mai mulți oameni după ce o
-peșteră protejată nu mai ține de depozit, șterge documentul sau planșa și publică din nou. Un document pe care îl **salvezi**
-tu dintr-o construire este al tău, iar tu hotărăști cine îl citește.
+Ele păstrează peșterile tuturor versiunilor publicate în ele, ca un strat, iar calea prin care le văd mai mulți oameni după
+ce o peșteră protejată nu mai ține de depozit este aceeași: șterge documentul sau planșa și publică o ediție **construită
+după ce peștera a ieșit din depozit** — la un depozit ținut chiar de SilexGIS, după ce un administrator deplin a scos
+peștera din setul lui. Dacă deschizi documentul mai multor oameni, tot nu îl văd. Un document pe care îl **salvezi** tu
+dintr-o construire este al tău, iar tu hotărăști cine îl citește; paginile pentru cei fără cont îl lasă totuși deoparte cât
+timp poate arăta o peșteră protejată.
+
+Versiunea de topografie pe care o publicare o adaugă la peșteră ține jurnalul compilatorului și configurația compilată, care
+pot numi stațiile și punctele fixe ale tuturor peșterilor depozitului. Dacă o altă peșteră a depozitului este protejată, ele
+nu sunt adăugate la versiune; jurnalul îl găsești la construire.
 
 ### Șablonul `silexgis/default@1`
 

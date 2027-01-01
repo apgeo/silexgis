@@ -84,6 +84,8 @@ poate citi fotografia în interiorul aplicației.
 **Un album partajat** este un singur album dat printr-un link propriu, tot afișat o singură dată.
 
 Amândouă arată **doar randări** — niciodată fișierul original, niciodată metadatele lui de aparat.
+O imagine care poate arăta o peșteră cu [localizarea protejată](../admin/location-protection.md) — de
+exemplu, un plan publicat de un depozit legat — este lăsată deoparte din amândouă și de pe pagina unei ture publicate.
 
 Dacă nu s-a publicat nimic: *„Nu s-a publicat încă nimic."*
 
