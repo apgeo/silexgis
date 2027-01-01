@@ -2278,6 +2278,7 @@ public sealed class TripTrackingPublicationTests : IAsyncLifetime, IDisposable, 
     [InlineData(DrawnBy.PublishedSheet)]
     [InlineData(DrawnBy.DeletedSheet)]
     [InlineData(DrawnBy.PhoneMap)]
+    [InlineData(DrawnBy.SurveyUpload)]
     public async Task A_map_or_photograph_that_may_draw_a_guarded_cave_is_left_out(DrawnBy how)
     {
         var trip = await TrackedTripAsync("Drawn neighbour", locationProtected: false);

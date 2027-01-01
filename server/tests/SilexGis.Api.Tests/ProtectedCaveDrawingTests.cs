@@ -15,11 +15,13 @@ using SilexGis.Domain.Entities;
 using SilexGis.Domain.Filters;
 using SilexGis.Domain.Messaging;
 using SilexGis.Domain.Pipelines.Publishing;
+using SilexGis.Infrastructure.Documents;
 using SilexGis.Infrastructure.Features;
 using SilexGis.Infrastructure.Filters;
 using SilexGis.Infrastructure.Geodata;
 using SilexGis.Infrastructure.Jobs;
 using SilexGis.Infrastructure.Notifications;
+using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines;
 using SilexGis.Infrastructure.Pipelines.Publishing;
@@ -315,6 +317,59 @@ public sealed class ProtectedCaveDrawingTests(PostgresFixture postgres) : IAsync
         await ProtectAsync(hiddenCave, true);
         await ShownToThemAloneAsync(kind, id);
         (await AskedAsync("editor", $"/api/v1/documents/{document}")).ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    /// <summary>
+    /// A plan its owner keeps to themselves still reaches whoever reads the cave it hangs on, let in by a rule
+    /// or as a member of its club, though they may not read a private cave beside it. Protected, that one closes
+    /// it to them; and a drawing somebody saved out of a build asks of every cave, protected or not.
+    /// </summary>
+    [Fact]
+    public async Task A_private_cave_beside_it_does_not_keep_the_plan_from_those_its_own_cave_lets_in()
+    {
+        await world.DbAsync(db => db.Features.Where(f => f.Id == openCave).ExecuteUpdateAsync(s => s.SetProperty(f => f.Visibility, Visibility.CavingGroup)));
+        await world.GrantOnCaveAsync(openCave, (world["outsider"].Id, "read", "allow"), (world["publisher"].Id, Places, "allow"));
+        await MakePrivateAsync(hiddenCave);
+        var plan = await HiddenThingAsync(Plan);
+        await world.DbAsync(db => db.Documents.Where(d => d.Id == plan)
+            .ExecuteUpdateAsync(s => s.SetProperty(d => d.Visibility, Visibility.Private).SetProperty(d => d.CavingGroupId, (Guid?)null)));
+        var (_, file) = await KeptAsync(Plan, plan);
+
+        async Task ReachesAsync(string account, bool reached)
+        {
+            (await AskedAsync(account, $"/api/v1/caves/{openCave}")).ShouldBe(HttpStatusCode.OK, "the fixture");
+            (await AskedAsync(account, $"/api/v1/caves/{hiddenCave}")).ShouldBe(HttpStatusCode.NotFound, "the fixture");
+            var expected = reached ? HttpStatusCode.OK : HttpStatusCode.NotFound;
+            (await StatusAsync(account, Plan, plan)).ShouldBe(expected, account);
+            (await AskedAsync(account, $"/api/v1/files/{file}")).ShouldBe(expected, account);
+            (await world[account].Client.GetStringAsync(OnTheCave)).Contains(Hidden, StringComparison.Ordinal).ShouldBe(reached, account);
+            await world.DbAsync(async db =>
+            {
+                var caller = await RosterHelper.AccessContextOfAsync(db, world[account].Id);
+                (await FileAccessRules.ReadableFileIdsAsync(db, caller, [file], CancellationToken.None)).Contains(file).ShouldBe(reached, account);
+                (await DocumentAccessRules.ReachedByAttachmentAsync(db, caller, [plan], CancellationToken.None)).Contains(plan).ShouldBe(reached, account);
+            });
+        }
+
+        foreach (var account in new[] { "outsider", "member" })
+        {
+            await ReachesAsync(account, true);
+        }
+
+        (await StatusAsync("placer", Plan, plan)).ShouldBe(HttpStatusCode.NotFound, "reads the neighbour and not the cave it hangs on");
+
+        await ProtectAsync(hiddenCave, true);
+        foreach (var account in new[] { "outsider", "member" })
+        {
+            await ReachesAsync(account, false);
+        }
+
+        await ProtectAsync(hiddenCave, false);
+        await world.DbAsync(db => db.Documents.Where(d => d.Id == plan).ExecuteUpdateAsync(s => s.SetProperty(d => d.WrittenByRepository, false)));
+        foreach (var account in new[] { "outsider", "member" })
+        {
+            await ReachesAsync(account, false);
+        }
     }
 
     /// <summary>The cave a sheet is tied to is its own: nobody is shown the sheet who may not read that one, protected or not.</summary>
@@ -685,6 +740,138 @@ public sealed class ProtectedCaveDrawingTests(PostgresFixture postgres) : IAsync
         (await AskedAsync("editor", $"/api/v1/documents/{document}")).ShouldBe(HttpStatusCode.NotFound);
     }
 
+    /// <summary>
+    /// A sheet deleted between any two reads of one request: its document is withheld all the same, from the
+    /// reader and from a page for visitors, found either through the sheet or by what the sheet left on it.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_sheet_deleted_in_the_middle_of_a_read_does_not_open_its_document(bool publicPage)
+    {
+        var sheet = (await GeoreferencedMapTestClient.UploadAsync(world["publisher"].Client, $"{Hidden}.pdf", Pdf("by hand"))).GetProperty("id").GetGuid();
+        var (document, file) = await KeptInAsync(sheet);
+        await RemoveSheetAsync(sheet);
+
+        var moments = 0;
+        for (var more = true; more; moments++)
+        {
+            await world.DbAsync(async db =>
+            {
+                await db.Documents.Where(d => d.Id == document).ExecuteUpdateAsync(s => s
+                    .SetProperty(d => d.BuildCaves, (Guid[]?)null).SetProperty(d => d.LayerCaves, (Guid[]?)null).SetProperty(d => d.WrittenByRepository, false));
+                await DrawnCaveRows.AddAsync(db, DrawnBy.SheetTiedByHand, document, file, hiddenCave);
+            });
+            var again = await world.DbAsync(db => db.GeoreferencedMaps.Where(m => m.FileId == file).Select(m => m.Id).SingleAsync());
+            await using var scope = world.Factory.Services.CreateAsyncScope();
+            var protection = scope.ServiceProvider.GetRequiredService<FeatureProtection>();
+            var caller = await RosterHelper.AccessContextOfAsync(scope.ServiceProvider.GetRequiredService<SilexGisDbContext>(), world["editor"].Id);
+            var deletion = new BeforeCommand(moments + 1, () => RemoveSheetAsync(again));
+            await using var reading = deletion.Over(scope.ServiceProvider.GetRequiredService<DbContextOptions<SilexGisDbContext>>());
+
+            IEnumerable<Guid> withheld = publicPage
+                ? await WithheldDrawings.HiddenFromPublicAsync(
+                    reading, protection, reading.Documents.Where(d => d.Id == document).Select(d => d.Id), CancellationToken.None)
+                : (await WithheldDrawings.ResolveAsync(reading, protection, caller, CancellationToken.None)).Uploaded;
+
+            withheld.ShouldContain(document, $"deleted before read {moments + 1}");
+            more = deletion.Happened;
+            if (!more)
+            {
+                await RemoveSheetAsync(again);
+            }
+        }
+
+        moments.ShouldBeGreaterThan(4, "the deletion was tried between the reads");
+    }
+
+    /// <summary>
+    /// A sheet deleted while its link is taken away, or while a cave is added to the link: the answer says that
+    /// something changed, nothing is done, and asked again it is done.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_sheet_deleted_while_its_link_changes_is_a_conflict_and_no_failure(bool unlinking)
+    {
+        linkId = (await world.LinkAsync(openCave, world.Repository().Url, definition: PipelineSeveralCavesTests.TwoTargets())).GetProperty("id").GetGuid();
+        await world.GrantOnLinkAsync(linkId, (world["publisher"].Id, "read, share"));
+        await ReleaseAsync(linkId, Sheet, Hidden, [openCave]);
+        await PublishAsync(linkId, 1);
+        var sheet = await ThingAsync(linkId);
+        await world.GrantOnCaveAsync(hiddenCave, (world["publisher"].Id, Places, "allow"));
+        var address = $"/api/v1/pipeline-projects/{linkId}";
+        if (unlinking)
+        {
+            await BindAsync();
+            address += "?deleteKept=true";
+        }
+
+        Task<HttpResponseMessage> AskAsync() => unlinking
+            ? world["owner"].Client.DeleteAsync(address)
+            : world["owner"].Client.PutAsJsonAsync($"{address}/targets/second/cave", new { caveId = hiddenCave });
+
+        HttpResponseMessage answer;
+        await using (var scope = world.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            await using var removal = await db.Database.BeginTransactionAsync();
+            (await db.GeoreferencedMaps.Where(m => m.Id == sheet).ExecuteDeleteAsync()).ShouldBe(1);
+            var asked = AskAsync();
+            await LockWaits.UntilParkedAsync(db, 1, asked, "the change of the link", behindThisSession: true);
+            await removal.CommitAsync();
+            answer = await asked;
+        }
+
+        answer.StatusCode.ShouldBe(HttpStatusCode.Conflict, await answer.Content.ReadAsStringAsync());
+        (await PipelineRightsWorld.CodeAsync(answer)).ShouldBe(PublishCodes.ChangedMeanwhile);
+        (await world.DbAsync(db => db.PipelineProjects.AnyAsync(p => p.Id == linkId))).ShouldBeTrue();
+        (await world.DbAsync(db => db.PipelineProjectTargets.AnyAsync(t => t.PipelineProjectId == linkId))).ShouldBe(unlinking, "nothing of it was done");
+
+        answer = await AskAsync();
+
+        answer.IsSuccessStatusCode.ShouldBeTrue(await answer.Content.ReadAsStringAsync());
+        (await world.DbAsync(db => db.PipelineProjects.AnyAsync(p => p.Id == linkId))).ShouldBe(!unlinking);
+        (await world.DbAsync(db => db.PipelineProjectTargets.AnyAsync(t => t.PipelineProjectId == linkId && t.CaveFeatureId == hiddenCave))).ShouldBe(!unlinking);
+    }
+
+    /// <summary>A sheet deleted between any two reads of keeping the caves of what a link wrote is no failure: there is nothing left to keep.</summary>
+    [Fact]
+    public async Task A_sheet_deleted_while_its_caves_are_kept_is_no_failure()
+    {
+        await ReleaseAsync(linkId, Sheet, Hidden, [openCave]);
+        await PublishAsync(linkId, 1);
+        var sheet = await ThingAsync(linkId);
+        var (document, file) = await KeptInAsync(sheet);
+        await RemoveSheetAsync(sheet);
+
+        var moments = 0;
+        for (var more = true; more; moments++)
+        {
+            var again = await world.DbAsync(async db =>
+            {
+                await DrawnCaveRows.AddAsync(db, DrawnBy.PublishedSheet, document, file, openCave);
+                var id = await db.GeoreferencedMaps.Where(m => m.FileId == file).Select(m => m.Id).SingleAsync();
+                (await db.PipelineSlots.Where(s => s.PipelineProjectId == linkId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.GeoreferencedMapId, id))).ShouldBe(1);
+                return id;
+            });
+            await using var scope = world.Factory.Services.CreateAsyncScope();
+            var deletion = new BeforeCommand(moments + 1, () => RemoveSheetAsync(again));
+            await using var keeping = deletion.Over(scope.ServiceProvider.GetRequiredService<DbContextOptions<SilexGisDbContext>>());
+
+            await SlotCaves.KeepAsync(keeping, [linkId], CancellationToken.None);
+
+            more = deletion.Happened;
+            if (!more)
+            {
+                await RemoveSheetAsync(again);
+            }
+        }
+
+        moments.ShouldBeGreaterThan(4, "the deletion was tried between the reads");
+    }
+
     /// <summary>A person a cave is denied to does not get at what hangs on a sheet that draws it, whichever cave the sheet is tied to.</summary>
     [Fact]
     public async Task What_hangs_on_the_sheet_is_kept_from_whom_a_cave_it_draws_is_denied_to()
@@ -968,6 +1155,10 @@ public sealed class ProtectedCaveDrawingTests(PostgresFixture postgres) : IAsync
     }
 
     // ---- set-up and reading -------------------------------------------------------------------------
+
+    /// <summary>Deletes a sheet as its route and a purge do.</summary>
+    private Task RemoveSheetAsync(Guid sheet) => world.DbAsync(async db =>
+        await LayerRemoval.RemoveMapAsync(db, await db.GeoreferencedMaps.SingleAsync(m => m.Id == sheet), CancellationToken.None));
 
     /// <summary>A protected cave of no club: the members of a cave's own club may place it.</summary>
     private Task<Guid> ProtectedCaveAsync() => world.CreateCaveAsync(locationProtected: true, inClub: false);

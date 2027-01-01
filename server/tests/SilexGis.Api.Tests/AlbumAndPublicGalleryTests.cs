@@ -428,6 +428,7 @@ public sealed class AlbumAndPublicGalleryTests : IAsyncLifetime, IDisposable, IC
     [InlineData(DrawnBy.PublishedSheet)]
     [InlineData(DrawnBy.DeletedSheet)]
     [InlineData(DrawnBy.PhoneMap)]
+    [InlineData(DrawnBy.SurveyUpload)]
     public async Task A_picture_that_may_draw_a_protected_cave_is_on_no_public_page(DrawnBy how)
     {
         var (plain, drawing) = (await UploadPhotoAsync(owner, "plain.png"), await UploadPhotoAsync(owner, "drawing.png"));
