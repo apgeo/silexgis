@@ -288,21 +288,30 @@ export function useSurveyModels(caveId: string | undefined) {
 
   // Reading a line plot records the survey as the cave's own centerline, and it is a background
   // job that does it — nothing the browser did. So the only sign a page watching this list gets
-  // is the moment the outstanding work stops being outstanding, and that moment is here: this is
-  // the one query that keeps asking. Without this the centerline table beside it stays as it was
+  // is a survey standing in it with its reading done that did not stand so before, and this is the
+  // one query that keeps asking. Without this the centerline table beside it stays as it was
   // found, empty, until somebody reloads the page and wonders why the reload was needed.
   //
-  // Keyed on the transition rather than the state, so a page that arrives after everything has
-  // settled — the ordinary visit to a cave whose survey was read weeks ago — asks for nothing.
-  const outstanding = (query.data ?? []).some(surveyModelWorkOutstanding);
-  const wasOutstanding = useRef(outstanding);
+  // Told by what is done rather than by work seen to end: a small survey is read before the list is
+  // first asked for after its upload, and is never seen waiting. The time of its last change goes
+  // with it, for a second reading as quick as that.
+  //
+  // What the page first finds is only remembered, so the ordinary visit to a cave whose survey was
+  // read weeks ago asks for nothing.
+  const models = query.data;
+  const seen = useRef<{ caveId: string; done: ReadonlySet<string> } | null>(null);
   useEffect(() => {
-    if (wasOutstanding.current && !outstanding && caveId) {
+    if (!caveId || !models) return;
+    const done = new Set(
+      models.filter((m) => !surveyModelWorkOutstanding(m)).map((m) => `${m.id} ${m.updatedAt}`),
+    );
+    const before = seen.current;
+    seen.current = { caveId, done };
+    if (before?.caveId === caveId && [...done].some((reading) => !before.done.has(reading))) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.centerlines(caveId) });
       invalidateCaveSurveyFigures(queryClient, caveId);
     }
-    wasOutstanding.current = outstanding;
-  }, [outstanding, caveId, queryClient]);
+  }, [models, caveId, queryClient]);
 
   return query;
 }
