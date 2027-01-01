@@ -30,6 +30,24 @@ public static class SurveyUploadDocuments
     }
 
     /// <summary>
+    /// Of some documents, those a survey upload stored, each with the cave it was uploaded for: the cave it
+    /// draws, wherever it hangs. Nothing for one saved out of a build, which keeps its caves itself.
+    /// </summary>
+    internal static async Task<List<(Guid DocumentId, Guid CaveFeatureId)>> UploadedForAsync(
+        SilexGisDbContext db, IQueryable<Guid> documentIds, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(documentIds);
+        var uploaded = await (
+                from document in db.Documents.AsNoTracking().IgnoreQueryFilters()
+                where documentIds.Contains(document.Id)
+                join upload in db.SurveyUploads.AsNoTracking() on document.UploadBatchId equals (Guid?)upload.UploadBatchId
+                select new { document.Id, upload.CaveFeatureId })
+            .ToListAsync(ct);
+        return [.. uploaded.Select(u => (u.Id, u.CaveFeatureId))];
+    }
+
+    /// <summary>
     /// Narrows the survey documents hung on features that have just become location-protected, and
     /// those saved out of a build that covered one of them wherever they hang, to their owner alone:
     /// private and bound to no caving group, the audience one made of a protected cave is given in the

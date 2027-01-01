@@ -2,6 +2,7 @@
 using Microsoft.EntityFrameworkCore;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
+using SilexGis.Infrastructure.Documents;
 using SilexGis.Infrastructure.Geodata;
 using SilexGis.Infrastructure.Persistence;
 
@@ -46,23 +47,22 @@ public static class WithheldDrawings
         // installations, and for most readers, nothing is.
         var layers = await GeofileReads.DrawingsAsync(db, ct);
         var maps = await GeoreferencedMapReads.DrawingsAsync(db, ct);
-        var documents = (await db.Documents.AsNoTracking().IgnoreQueryFilters()
-                .Where(d => d.WrittenByRepository || d.LayerCaves != null)
-                .Select(d => new { d.Id, d.OwnerUserId, d.WrittenByRepository, d.BuildCaves, d.LayerCaves })
-                .ToListAsync(ct))
-            .ToDictionary(d => d.Id);
-        var drawings = layers.Concat(maps)
-            .Concat(documents.Values.SelectMany(d => OfDocument(d.Id, d.WrittenByRepository ? d.BuildCaves : null, d.LayerCaves)))
-            .ToList();
-        if (drawings.Count == 0)
-        {
-            return DrawingDocuments.None;
-        }
+        var open = (await DrawnCaves.JudgeAsync(db, protection, caller, [.. layers, .. maps], ct)).Open;
+        var kept = await GeofileReads.DocumentsAsync(db, Closed(layers), ct);
+        kept.AddRange(await GeoreferencedMapReads.DocumentsAsync(db, Closed(maps), ct));
 
-        var open = (await DrawnCaves.JudgeAsync(db, protection, caller, drawings, ct)).Open;
-        var withheld = (await GeofileReads.DocumentsAsync(db, Closed(layers), ct))
-            .Concat(await GeoreferencedMapReads.DocumentsAsync(db, Closed(maps), ct))
-            .Concat(documents.Values.Where(d => !open.Contains(d.Id)).Select(d => new DrawingDocument(d.Id, d.OwnerUserId, d.WrittenByRepository || d.BuildCaves != null)))
+        // What the documents say themselves is read last. Deleting a layer or a sheet writes its caves on the
+        // document it leaves in the same transaction, so one deleted at any moment of these reads is found
+        // either in its own row or here; read first, it could be missing from both, and its document open.
+        var documents = await db.Documents.AsNoTracking().IgnoreQueryFilters()
+            .Where(d => d.WrittenByRepository || d.LayerCaves != null)
+            .Select(d => new { d.Id, d.OwnerUserId, d.WrittenByRepository, d.BuildCaves, d.LayerCaves })
+            .ToListAsync(ct);
+        var openDocuments = (await DrawnCaves.JudgeAsync(
+            db, protection, caller, [.. documents.SelectMany(d => OfDocument(d.Id, d.WrittenByRepository ? d.BuildCaves : null, d.LayerCaves))], ct)).Open;
+
+        var withheld = kept
+            .Concat(documents.Where(d => !openDocuments.Contains(d.Id)).Select(d => new DrawingDocument(d.Id, d.OwnerUserId, d.WrittenByRepository || d.BuildCaves != null)))
             .Where(d => d.Published || d.OwnerUserId != caller.UserId)
             .ToLookup(d => d.Published, d => d.DocumentId);
         return new DrawingDocuments(withheld[false].ToHashSet(), withheld[true].ToHashSet());
@@ -82,7 +82,8 @@ public static class WithheldDrawings
     /// </para>
     /// <para>
     /// The caves of a document are those it, or a map sheet it keeps a file of, is judged by anywhere else, the
-    /// cave a picture map is of, and, for a drawing saved out of a build, every cave of that build. A layer's
+    /// cave a picture map is of or a survey upload was made for, and, for a drawing saved out of a build, every
+    /// cave of that build. A layer's
     /// file is no picture and is not looked for. A document of no cave is never here, an ordinary photograph
     /// among them. Each of the caves has to be there and unprotected, which a cave in the bin or purged is not.
     /// </para>
@@ -96,20 +97,24 @@ public static class WithheldDrawings
     {
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(documentIds);
-        var documents = await db.Documents.AsNoTracking().IgnoreQueryFilters()
-            .Where(d => (d.BuildCaves != null || d.LayerCaves != null) && documentIds.Contains(d.Id))
-            .Select(d => new { d.Id, d.BuildCaves, d.LayerCaves })
-            .ToListAsync(ct);
-        List<(Guid DocumentId, Drawing Drawing)> drawn =
-        [
-            .. documents.SelectMany(d => OfDocument(d.Id, d.BuildCaves, d.LayerCaves)).Select(d => (d.Id, d)),
-            .. await GeoreferencedMapReads.DrawnInAsync(db, documentIds, ct),
-            .. (await db.RasterMaps.AsNoTracking().IgnoreQueryFilters()
-                    .Where(m => documentIds.Contains(m.DocumentId))
-                    .Select(m => new { m.DocumentId, m.CaveFeatureId })
-                    .ToListAsync(ct))
-                .Select(m => (m.DocumentId, new Drawing(m.DocumentId, m.CaveFeatureId, null, DrawingKind.Document))),
-        ];
+        List<(Guid DocumentId, Drawing Drawing)> drawn = await GeoreferencedMapReads.DrawnInAsync(db, documentIds, ct);
+
+        // A picture map in the bin counts as well: hiding too much is the safe side of a public page.
+        drawn.AddRange((await db.RasterMaps.AsNoTracking().IgnoreQueryFilters()
+                .Where(m => documentIds.Contains(m.DocumentId))
+                .Select(m => new { m.DocumentId, m.CaveFeatureId })
+                .ToListAsync(ct))
+            .Select(m => (m.DocumentId, new Drawing(m.DocumentId, m.CaveFeatureId, null, DrawingKind.Document))));
+        drawn.AddRange((await SurveyUploadDocuments.UploadedForAsync(db, documentIds, ct))
+            .Select(u => (u.DocumentId, new Drawing(u.DocumentId, u.CaveFeatureId, null, DrawingKind.Document))));
+
+        // Last, for the same reason as above: a sheet deleted meanwhile has left its caves here.
+        drawn.AddRange((await db.Documents.AsNoTracking().IgnoreQueryFilters()
+                .Where(d => (d.BuildCaves != null || d.LayerCaves != null) && documentIds.Contains(d.Id))
+                .Select(d => new { d.Id, d.BuildCaves, d.LayerCaves })
+                .ToListAsync(ct))
+            .SelectMany(d => OfDocument(d.Id, d.BuildCaves, d.LayerCaves))
+            .Select(d => (d.Id, d)));
         if (drawn.Count == 0)
         {
             return [];
