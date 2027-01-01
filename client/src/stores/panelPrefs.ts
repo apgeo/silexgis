@@ -47,7 +47,11 @@ export interface PanelPrefs {
 export interface PanelLayout {
   id: string;
   name: string;
-  panels: Partial<Record<PanelScope, PanelPrefs>>;
+  /**
+   * Absent when no panel had been moved: the account's document drops empty parts, so an
+   * arrangement saved with none comes back without this member.
+   */
+  panels?: Partial<Record<PanelScope, PanelPrefs>>;
   /** Whether the on-canvas chrome was hidden, since that is part of how a screen was arranged. */
   mapChromeHidden?: boolean;
   /**

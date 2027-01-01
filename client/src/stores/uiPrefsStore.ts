@@ -481,7 +481,8 @@ export const useUiPrefsStore = create<UiPrefsState>()(
           // are: it says nothing about them, and has nothing to put back.
           const workspace = sanitizeSavedWorkspace(layout.workspace);
           return {
-            panels: structuredClone(layout.panels),
+            // Never undefined: the screens that draw a panel read this object on every render.
+            panels: structuredClone(layout.panels ?? {}),
             mapChromeHidden: layout.mapChromeHidden ?? state.mapChromeHidden,
             ...(workspace ? { docks: workspace.docks, workspace: workspace.arrangement } : {}),
           };

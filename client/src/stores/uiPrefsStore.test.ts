@@ -7,7 +7,14 @@ import {
   accountPrefDefaults,
   useUiPrefsStore,
 } from './uiPrefsStore.ts';
-import { pickAccountPrefs, readAccountPrefs, sanitizeAccountPrefs } from './accountPrefs.ts';
+import {
+  accountPrefsIn,
+  mergeAccountPrefs,
+  pickAccountPrefs,
+  readAccountPrefs,
+  sanitizeAccountPrefs,
+  storeValuesFor,
+} from './accountPrefs.ts';
 
 afterEach(() => {
   useUiPrefsStore.setState({
@@ -388,7 +395,7 @@ describe('uiPrefsStore panel arrangements', () => {
 
     const layouts = useUiPrefsStore.getState().layouts.filter((l) => l.name === 'Surveying');
     expect(layouts).toHaveLength(1);
-    expect(layouts[0].panels.main).toMatchObject({ width: 55 });
+    expect(layouts[0].panels?.main).toMatchObject({ width: 55 });
   });
 
   it('restores an arrangement wholesale rather than merging it over the current one', () => {
@@ -416,6 +423,27 @@ describe('uiPrefsStore panel arrangements', () => {
     useUiPrefsStore.getState().applyAccountPrefs(sanitizeAccountPrefs(readAccountPrefs(stored)), stored);
     const id = useUiPrefsStore.getState().layouts.find((l) => l.name === 'Untouched')!.id;
     useUiPrefsStore.getState().applyLayout(id);
+
+    expect(useUiPrefsStore.getState().panels).toEqual({});
+  });
+
+  it('restores such an arrangement once the save of it has been answered, in the same visit', () => {
+    // The answer to the save is taken in the form preferences are compared in, which has no empty
+    // parts either. The server keeps the document with its members in an order of its own, so the
+    // layout counts as different from the one held here and replaces it.
+    useUiPrefsStore.getState().saveLayout('Untouched', false);
+    const sent = pickAccountPrefs(useUiPrefsStore.getState());
+    const answer = {
+      layouts: (sent.layouts as Record<string, unknown>[]).map((l) => Object.fromEntries(Object.entries(l).reverse())),
+    };
+    const account = accountPrefsIn(answer);
+    const state = useUiPrefsStore.getState();
+    state.applyAccountPrefs(storeValuesFor(mergeAccountPrefs(sent, pickAccountPrefs(state), account), state), account);
+    const held = useUiPrefsStore.getState().layouts.find((l) => l.name === 'Untouched')!;
+    expect(held.panels).toBeUndefined();
+
+    useUiPrefsStore.getState().setPanelPrefs('main', { width: 55 });
+    useUiPrefsStore.getState().applyLayout(held.id);
 
     expect(useUiPrefsStore.getState().panels).toEqual({});
   });
