@@ -98,6 +98,18 @@ export function powerTexts(power: PublishPowerAsked, t: Translate): { label: str
   }
 }
 
+/** Who will see a document, a map sheet or a layer that may draw a cave whose location is protected. */
+function onlyForPlacersText(role: string, t: Translate): string {
+  switch (role) {
+    case 'document':
+      return t('pipelines.publish.onlyForPlacersDocument');
+    case 'map-sheet':
+      return t('pipelines.publish.onlyForPlacersSheet');
+    default:
+      return t('pipelines.publish.onlyForPlacers');
+  }
+}
+
 /**
  * The lines under one output of a preview or a result: why it is withheld, that it was changed by
  * hand, and what tending its thing did. A withheld output always says why — nothing is hidden.
@@ -123,7 +135,7 @@ export function actionNotes(action: PublishAction, t: Translate): string[] {
     if (notes.adoptedFromVersion) lines.push(t('pipelines.publish.adoptsUnnamed'));
   }
   if (action.notOnCaveDocuments) lines.push(t('pipelines.publish.notOnCaveDocuments'));
-  if (action.onlyForPlacers) lines.push(t('pipelines.publish.onlyForPlacers'));
+  if (action.onlyForPlacers) lines.push(onlyForPlacersText(action.role, t));
   if (action.readingFailed) lines.push(t('pipelines.publish.readingFailed'));
   if (action.stationLinksLost) lines.push(t('pipelines.publish.stationLinksLost', { count: action.stationLinksLost }));
   return lines;

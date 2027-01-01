@@ -223,6 +223,22 @@ describe('the publish dialog', () => {
     expect(screen.getByTestId('publish-action-main-outline').textContent).not.toContain('will see this layer');
   });
 
+  it.each([
+    ['document', 'this document, on the cave\'s page too, whatever audience you give it later'],
+    ['map-sheet', 'this map sheet, whatever audience you give it later'],
+  ])('says before publishing who will see a %s that may draw a protected cave, and offers it', (role, what) => {
+    preview.data = answer({ actions: [action({ outputId: 'plan-pdf', role, outcome: 'create', entityId: null, onlyForPlacers: true })] });
+    show();
+    expect(screen.getByTestId('publish-action-main-plan-pdf').textContent).toContain(
+      `Only people allowed to see exactly where every cave of this repository is will see ${what}. For everybody else it does not exist.`,
+    );
+    expect(confirm().disabled).toBe(false);
+    cleanup();
+    preview.data = answer({ actions: [action({ outputId: 'plan-pdf', role, outcome: 'create', entityId: null })] });
+    show();
+    expect(screen.getByTestId('publish-action-main-plan-pdf').textContent).not.toContain('Only people allowed to see exactly');
+  });
+
   it('shows a refusal and offers no Publish', () => {
     preview.data = answer({ refusal: 'pipeline_publish.in_progress' });
     show();

@@ -87,6 +87,18 @@ describe('the publishing mode dialog', () => {
     );
   });
 
+  it('says who sees a map sheet of a repository with a protected cave, once automatic publishing may add one', async () => {
+    show();
+    choose('publish-mode-afterApproval');
+    const powers = await screen.findByTestId('publish-mode-powers');
+    expect(screen.queryByTestId('publish-mode-sheet-note')).toBeNull();
+    fireEvent.click(within(powers).getByText(i18n.t('pipelines.powers.new-map-sheet')));
+    expect((await screen.findByTestId('publish-mode-sheet-note')).textContent).toBe(
+      'If a cave of the repository has a protected location, the map sheet is seen only by people allowed to see exactly where every cave of the repository is.',
+    );
+    expect(screen.queryByTestId('publish-mode-layer-note')).toBeNull();
+  });
+
   it('holds every build back until its warning is ticked', async () => {
     show(project(), true);
     choose('publish-mode-everyBuild');

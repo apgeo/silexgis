@@ -10270,7 +10270,9 @@
       "rollbackAction": "Revino…",
       "column": "Publicat",
       "notOnCaveDocuments": "Nu a fost adăugat la documentele peșterii, pentru că locația peșterii este protejată. Cei care au voie să vadă unde se află peștera îl iau de pe cardul depozitului.",
-      "onlyForPlacers": "Stratul îl vor vedea doar cei care au voie să vadă exact unde se află fiecare peșteră a acestui depozit, oricui l-ai deschide mai târziu. Pentru toți ceilalți nu există."
+      "onlyForPlacers": "Stratul îl vor vedea doar cei care au voie să vadă exact unde se află fiecare peșteră a acestui depozit, oricui l-ai deschide mai târziu. Pentru toți ceilalți nu există.",
+      "onlyForPlacersDocument": "Documentul îl vor vedea doar cei care au voie să vadă exact unde se află fiecare peșteră a acestui depozit, și pe pagina peșterii, oricui l-ai deschide mai târziu. Pentru toți ceilalți nu există.",
+      "onlyForPlacersSheet": "Planșa o vor vedea doar cei care au voie să vadă exact unde se află fiecare peșteră a acestui depozit, oricui ai deschide-o mai târziu. Pentru toți ceilalți nu există."
     },
     "mode": {
       "title": "Publicare",
@@ -10284,6 +10286,7 @@
       "paused": "Publicarea automată este în pauză: {{reason}}",
       "standingLimits": "După prima publicare, publicarea automată nu adaugă nimic nou și nu preia nimic stabilit de altcineva — acestea așteaptă o persoană.",
       "layerOfProtectedCave": "Dacă o peșteră a depozitului are localizarea protejată, stratul îl văd doar cei care au voie să vadă exact unde se află fiecare peșteră a depozitului.",
+      "sheetOfProtectedCave": "Dacă o peșteră a depozitului are localizarea protejată, planșa o văd doar cei care au voie să vadă exact unde se află fiecare peșteră a depozitului.",
       "willSwitchOff": "Publicarea automată rulează cu contul {{name}}. Salvarea acestei modificări o va opri.",
       "willTakeOver": "Publicarea automată rulează cu contul {{name}}. Salvarea acestei modificări va face ca ea să ruleze cu contul tău.",
       "switchedOff": "Publicarea automată a fost oprită.",
