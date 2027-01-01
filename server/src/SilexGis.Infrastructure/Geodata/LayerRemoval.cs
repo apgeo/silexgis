@@ -155,6 +155,16 @@ public static class LayerRemoval
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(map);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
+
+        // A publication that is replacing the map's file queues here, or this does behind it; the caves the
+        // map draws and the files it has are then read as that publication left them.
+        await GeoreferencedMapSql.LockAsync(db, map.Id, ct);
+        await db.Entry(map).ReloadAsync(ct);
+        if (db.Entry(map).State == EntityState.Detached)
+        {
+            return; // Somebody else deleted it meanwhile, and said all this.
+        }
+
         await KeepWithheldAsync(db, [map], ct);
         await PolymorphicRowCleanup.RemoveRowsPointingAtAsync(db, AttachedEntityType.GeoreferencedMap, [map.Id], ct);
         db.Remove(map);

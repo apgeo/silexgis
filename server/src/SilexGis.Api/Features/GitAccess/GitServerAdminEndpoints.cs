@@ -8,10 +8,12 @@ using SilexGis.Api.Common;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.GitAccess;
+using SilexGis.Domain.Pipelines.Publishing;
 using SilexGis.Infrastructure.GitServer;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines;
 using SilexGis.Infrastructure.Pipelines.Publishing;
+using SilexGis.Infrastructure.Pipelines.Store;
 
 namespace SilexGis.Api.Features.GitAccess;
 
@@ -257,6 +259,14 @@ public static class GitServerAdminEndpoints
             return refusal;
         }
 
+        // Under the row locks a publication, a binding and the removal of a link hold, taken in one order:
+        // what the links wrote is read and written below, and none of them changes it meanwhile.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        foreach (var id in await db.PipelineProjects.Where(p => p.HostedRepository == name).Select(p => p.Id).Order().ToListAsync(ct))
+        {
+            await PipelineStoreSql.LockProjectAsync(db, id, ct);
+        }
+
         // A cave the caller may not place is answered as one that is not in the set. A cave that is
         // gone for good is placed by nobody, and any full administrator may take it out.
         var held = await db.GitHostedRepositoryCaves
@@ -296,7 +306,18 @@ public static class GitServerAdminEndpoints
                 ["caveRemoved"] = caveId.ToString(),
             }),
         });
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException e)
+        {
+            return e.Entries.Any(entry => entry.Entity is GitHostedRepositoryCave)
+                ? ApiProblems.NotFound(GitAccessCodes.RepositoryNotFound)
+                : ApiProblems.Conflict(PublishCodes.ChangedMeanwhile, "Something a link of this repository wrote was deleted meanwhile; try again.");
+        }
+
+        await transaction.CommitAsync(ct);
         await generations.ChangedAsync(name, ct);
         await queue.NowAsync(ct);
         return TypedResults.NoContent();
