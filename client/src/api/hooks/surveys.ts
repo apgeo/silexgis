@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useEffect, useRef } from 'react';
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { QueryClient } from '@tanstack/react-query';
 import { api } from '../client.ts';
@@ -275,45 +274,47 @@ export function useSurveyModelStationSearch(surveyModelId: string | undefined, q
   });
 }
 
+/**
+ * Asks for a cave's survey models, and for what hangs on their readings when one is newly done.
+ *
+ * Reading a line plot records the survey as the cave's own centerline, and it is a background job
+ * that does it — nothing the browser did. So the only sign a page gets is a survey standing in this
+ * list with its reading done that did not stand so in the answer before. Without this the centerline
+ * table beside the list stays as it was found, empty, until somebody reloads the page and wonders
+ * why the reload was needed.
+ *
+ * Told by what is done rather than by work seen to end: a small survey is read before the list is
+ * first asked for after its upload, and is never seen waiting. And told here, where an answer
+ * arrives once, rather than in the components that show the list: a cave's page has several of them,
+ * and each would ask for every figure again.
+ *
+ * With no answer before, nothing is asked: the ordinary visit to a cave whose survey was read weeks
+ * ago finds the centerlines as they are.
+ */
+async function readSurveyModels(queryClient: QueryClient, caveId: string): Promise<SurveyModelInfo[]> {
+  const models = await unwrap(
+    api.GET('/api/v1/caves/{caveId}/survey-models', { params: { path: { caveId } } }),
+  );
+  const before = queryClient.getQueryData<SurveyModelInfo[]>(queryKeys.surveyModels(caveId));
+  if (before) {
+    const done = new Set(before.filter((m) => !surveyModelWorkOutstanding(m)).map((m) => m.id));
+    if (models.some((m) => !surveyModelWorkOutstanding(m) && !done.has(m.id))) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.centerlines(caveId) });
+      invalidateCaveSurveyFigures(queryClient, caveId);
+    }
+  }
+  return models;
+}
+
 export function useSurveyModels(caveId: string | undefined) {
   const queryClient = useQueryClient();
-  const query = useQuery({
+  return useQuery({
     queryKey: queryKeys.surveyModels(caveId ?? ''),
-    queryFn: () =>
-      unwrap(api.GET('/api/v1/caves/{caveId}/survey-models', { params: { path: { caveId: caveId! } } })),
+    queryFn: () => readSurveyModels(queryClient, caveId!),
     enabled: !!caveId,
     staleTime: 5 * 60_000,
     refetchInterval: (query) => surveyModelPollInterval(query.state.data),
   });
-
-  // Reading a line plot records the survey as the cave's own centerline, and it is a background
-  // job that does it — nothing the browser did. So the only sign a page watching this list gets
-  // is a survey standing in it with its reading done that did not stand so before, and this is the
-  // one query that keeps asking. Without this the centerline table beside it stays as it was
-  // found, empty, until somebody reloads the page and wonders why the reload was needed.
-  //
-  // Told by what is done rather than by work seen to end: a small survey is read before the list is
-  // first asked for after its upload, and is never seen waiting. The time of its last change goes
-  // with it, for a second reading as quick as that.
-  //
-  // What the page first finds is only remembered, so the ordinary visit to a cave whose survey was
-  // read weeks ago asks for nothing.
-  const models = query.data;
-  const seen = useRef<{ caveId: string; done: ReadonlySet<string> } | null>(null);
-  useEffect(() => {
-    if (!caveId || !models) return;
-    const done = new Set(
-      models.filter((m) => !surveyModelWorkOutstanding(m)).map((m) => `${m.id} ${m.updatedAt}`),
-    );
-    const before = seen.current;
-    seen.current = { caveId, done };
-    if (before?.caveId === caveId && [...done].some((reading) => !before.done.has(reading))) {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.centerlines(caveId) });
-      invalidateCaveSurveyFigures(queryClient, caveId);
-    }
-  }, [models, caveId, queryClient]);
-
-  return query;
 }
 
 /**
@@ -336,11 +337,11 @@ export function useSurveyModels(caveId: string | undefined) {
  * no surveys when nothing about the cave is known at all.
  */
 export function useSurveyModelsForCaves(caveIds: readonly string[]) {
+  const queryClient = useQueryClient();
   return useQueries({
     queries: caveIds.map((caveId) => ({
       queryKey: queryKeys.surveyModels(caveId),
-      queryFn: () =>
-        unwrap(api.GET('/api/v1/caves/{caveId}/survey-models', { params: { path: { caveId } } })),
+      queryFn: () => readSurveyModels(queryClient, caveId),
       staleTime: 5 * 60_000,
       // Watched while anything on the list is still being read, exactly as the single-cave list
       // is, and for a sharper reason here. The surface this feeds narrows its chooser to the
@@ -427,6 +428,25 @@ function useInvalidateSurveyModels() {
   return (caveId: string) => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.surveyModels(caveId) });
     invalidateCaveSurveyFigures(queryClient, caveId);
+  };
+}
+
+/**
+ * After a request to read a model again: what it answered goes into the list, then the list is asked
+ * for. The answer says the reading is on its way, so one that is over before the list comes back is
+ * still seen to have ended.
+ */
+function useInvalidateReadAgain() {
+  const queryClient = useQueryClient();
+  const invalidate = useInvalidateSurveyModels();
+  return (answer: SurveyModelInfo | undefined, { id, caveId }: { id: string; caveId: string }) => {
+    if (answer) {
+      queryClient.setQueryData<SurveyModelInfo[]>(queryKeys.surveyModels(caveId), (models) =>
+        models?.map((model) => (model.id === id ? answer : model)),
+      );
+    }
+    invalidate(caveId);
+    void queryClient.invalidateQueries({ queryKey: queryKeys.surveyModel(id) });
   };
 }
 
@@ -553,15 +573,11 @@ export function useMakeSurveyModelCurrent() {
  * has just been queued again would go on being described there as unreadable.
  */
 export function useReadSurveyModelAgain() {
-  const queryClient = useQueryClient();
-  const invalidate = useInvalidateSurveyModels();
+  const invalidate = useInvalidateReadAgain();
   return useMutation({
     mutationFn: ({ id }: { id: string; caveId: string }): Promise<SurveyModelInfo> =>
       unwrap(api.POST('/api/v1/survey-models/{id}/reading', { params: { path: { id } } })),
-    onSettled: (_data, _error, { id, caveId }) => {
-      invalidate(caveId);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.surveyModel(id) });
-    },
+    onSettled: (answer, _error, model) => invalidate(answer, model),
   });
 }
 
@@ -573,8 +589,7 @@ export type SurveyModelPlacement = components['schemas']['SurveyModelPlacementRe
  * another reading is, for the same reasons.
  */
 export function useChangeSurveyModelPlacement() {
-  const queryClient = useQueryClient();
-  const invalidate = useInvalidateSurveyModels();
+  const invalidate = useInvalidateReadAgain();
   return useMutation({
     mutationFn: ({
       id,
@@ -590,10 +605,7 @@ export function useChangeSurveyModelPlacement() {
           body: placement,
         }),
       ),
-    onSettled: (_data, _error, { id, caveId }) => {
-      invalidate(caveId);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.surveyModel(id) });
-    },
+    onSettled: (answer, _error, model) => invalidate(answer, model),
   });
 }
 
@@ -605,8 +617,7 @@ export type SurveyModelEstimatedPassages =
  * stored file read again so its mesh is built that way.
  */
 export function useChangeSurveyModelEstimatedPassages() {
-  const queryClient = useQueryClient();
-  const invalidate = useInvalidateSurveyModels();
+  const invalidate = useInvalidateReadAgain();
   return useMutation({
     mutationFn: ({
       id,
@@ -622,10 +633,7 @@ export function useChangeSurveyModelEstimatedPassages() {
           body: estimated,
         }),
       ),
-    onSettled: (_data, _error, { id, caveId }) => {
-      invalidate(caveId);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.surveyModel(id) });
-    },
+    onSettled: (answer, _error, model) => invalidate(answer, model),
   });
 }
 
