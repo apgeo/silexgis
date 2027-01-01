@@ -94,7 +94,7 @@ describe('the publishing mode dialog', () => {
     expect(screen.queryByTestId('publish-mode-sheet-note')).toBeNull();
     fireEvent.click(within(powers).getByText(i18n.t('pipelines.powers.new-map-sheet')));
     expect((await screen.findByTestId('publish-mode-sheet-note')).textContent).toBe(
-      'If a cave of the repository has a protected location, the map sheet is seen only by people allowed to see exactly where every cave of the repository is.',
+      'If a cave of the repository has a protected location, the map sheet is seen only by people allowed to see exactly where every protected cave of the repository is.',
     );
     expect(screen.queryByTestId('publish-mode-layer-note')).toBeNull();
   });

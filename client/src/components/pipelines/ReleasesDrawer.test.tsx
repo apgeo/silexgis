@@ -193,7 +193,7 @@ describe('the releases drawer', () => {
         acknowledged: [],
         caveRecord: [],
         actions: [
-          { targetId: 'main', caveId: 'c1', caveName: null, outputId: 'outline', role: 'vector-layer', outcome: 'withheld', code: 'pipeline_publish.not_georeferenced', entityId: null, changedByHand: false, changedSinceRelease: null, notes: null, stationLinksLost: null, readingFailed: null, notOnCaveDocuments: false, onlyForPlacers: false },
+          { targetId: 'main', caveId: 'c1', caveName: null, outputId: 'outline', role: 'vector-layer', outcome: 'withheld', code: 'pipeline_publish.not_georeferenced', entityId: null, changedByHand: false, changedSinceRelease: null, notes: null, stationLinksLost: null, readingFailed: null, notOnCaveDocuments: false, onlyForPlacers: false, readByFewer: false },
         ],
       },
     ];

@@ -21319,6 +21319,8 @@ export interface components {
             notOnCaveDocuments: boolean;
             /** @default false */
             onlyForPlacers: boolean;
+            /** @default false */
+            readByFewer: boolean;
         };
         PublishedLinkCaveDto: {
             /** Format: uuid */

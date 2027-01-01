@@ -56,6 +56,7 @@ function action(over: Partial<PublishAction> = {}): PublishAction {
     readingFailed: null,
     notOnCaveDocuments: false,
     onlyForPlacers: false,
+    readByFewer: false,
     ...over,
   };
 }
@@ -230,13 +231,22 @@ describe('the publish dialog', () => {
     preview.data = answer({ actions: [action({ outputId: 'plan-pdf', role, outcome: 'create', entityId: null, onlyForPlacers: true })] });
     show();
     expect(screen.getByTestId('publish-action-main-plan-pdf').textContent).toContain(
-      `Only people allowed to see exactly where every cave of this repository is will see ${what}. For everybody else it does not exist.`,
+      `Only people allowed to see exactly where every protected cave of this repository is will see ${what}. For everybody else it does not exist.`,
     );
     expect(confirm().disabled).toBe(false);
     cleanup();
     preview.data = answer({ actions: [action({ outputId: 'plan-pdf', role, outcome: 'create', entityId: null })] });
     show();
     expect(screen.getByTestId('publish-action-main-plan-pdf').textContent).not.toContain('Only people allowed to see exactly');
+  });
+
+  it('says before publishing who will see a layer of a repository with a cave fewer people may read', () => {
+    preview.data = answer({ actions: [action({ outputId: 'outline', role: 'vector-layer', outcome: 'create', entityId: null, readByFewer: true })] });
+    show();
+    const row = screen.getByTestId('publish-action-main-outline').textContent;
+    expect(row).toContain('Only people who may read every cave of this repository will see this layer, whatever audience you give it later.');
+    expect(row).not.toContain('Only people allowed to see exactly');
+    expect(confirm().disabled).toBe(false);
   });
 
   it('shows a refusal and offers no Publish', () => {

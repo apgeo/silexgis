@@ -10271,8 +10271,9 @@
       "column": "Published",
       "notOnCaveDocuments": "Not added to the cave's documents, because the cave's location is protected. People allowed to see where the cave is get it from the repository's card.",
       "onlyForPlacers": "Only people allowed to see exactly where every cave of this repository is will see this layer, whatever audience you give it later. For everybody else it does not exist.",
-      "onlyForPlacersDocument": "Only people allowed to see exactly where every cave of this repository is will see this document, on the cave's page too, whatever audience you give it later. For everybody else it does not exist.",
-      "onlyForPlacersSheet": "Only people allowed to see exactly where every cave of this repository is will see this map sheet, whatever audience you give it later. For everybody else it does not exist."
+      "onlyForPlacersDocument": "Only people allowed to see exactly where every protected cave of this repository is will see this document, on the cave's page too, whatever audience you give it later. For everybody else it does not exist.",
+      "onlyForPlacersSheet": "Only people allowed to see exactly where every protected cave of this repository is will see this map sheet, whatever audience you give it later. For everybody else it does not exist.",
+      "readByFewer": "This repository also covers a cave that fewer people may read, and the layer may draw it too. Only people who may read every cave of this repository will see this layer, whatever audience you give it later. For everybody else it does not exist."
     },
     "mode": {
       "title": "Publishing",
@@ -10286,7 +10287,7 @@
       "paused": "Automatic publishing is paused: {{reason}}",
       "standingLimits": "After its first publication, automatic publishing adds nothing new and takes nothing that somebody else set — those wait for a person.",
       "layerOfProtectedCave": "If a cave of the repository has a protected location, the layer is seen only by people allowed to see exactly where every cave of the repository is.",
-      "sheetOfProtectedCave": "If a cave of the repository has a protected location, the map sheet is seen only by people allowed to see exactly where every cave of the repository is.",
+      "sheetOfProtectedCave": "If a cave of the repository has a protected location, the map sheet is seen only by people allowed to see exactly where every protected cave of the repository is.",
       "willSwitchOff": "Automatic publishing runs as {{name}}. Saving this change will switch it off.",
       "willTakeOver": "Automatic publishing runs as {{name}}. Saving this change will make you the account it runs as.",
       "switchedOff": "Automatic publishing was switched off.",

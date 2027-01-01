@@ -155,6 +155,23 @@ public static class SlotCaves
     }
 
     /// <summary>
+    /// Of these caves, by their audiences alone, whether fewer people may read the first than the second. A
+    /// cave that is gone is read by nobody, and is <see cref="ProtectedAsync"/>'s to answer for; it is false here.
+    /// </summary>
+    public static async Task<Func<Guid, Guid, bool>> ReadByFewerAsync(SilexGisDbContext db, IReadOnlyCollection<Guid> caves, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(caves);
+        var audiences = await db.Features.AsNoTracking().IgnoreQueryFilters()
+            .Where(f => caves.Contains(f.Id))
+            .Select(f => new { f.Id, f.Visibility, f.CavingGroupId })
+            .ToDictionaryAsync(f => f.Id, ct);
+        return (covered, cave) => covered != cave
+            && audiences.TryGetValue(covered, out var of) && audiences.TryGetValue(cave, out var than)
+            && PipelineProjectRules.ReadByFewer(of.Visibility, of.CavingGroupId, than.Visibility, than.CavingGroupId);
+    }
+
+    /// <summary>
     /// Of the things slots name, those that draw a cave the caller may not read or place: for them the thing
     /// does not exist, on the lists of a repository as anywhere else. A model is answered by its cave alone
     /// and is never among them.

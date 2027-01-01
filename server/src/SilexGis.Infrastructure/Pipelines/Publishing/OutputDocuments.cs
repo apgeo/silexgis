@@ -119,14 +119,8 @@ public sealed class OutputDocuments(
             return OutputPrivacy.Protected;
         }
 
-        var audiences = await db.Features.AsNoTracking().IgnoreQueryFilters()
-            .Where(f => drawn.Contains(f.Id))
-            .Select(f => new { f.Id, f.Visibility, f.CavingGroupId })
-            .ToListAsync(ct);
-        return audiences.SingleOrDefault(a => a.Id == caveId) is { } cave
-            && audiences.Any(a => a.Id != caveId && PipelineProjectRules.ReadByFewer(a.Visibility, a.CavingGroupId, cave.Visibility, cave.CavingGroupId))
-                ? OutputPrivacy.ReadByFewer
-                : OutputPrivacy.AsTheCave;
+        var fewer = await SlotCaves.ReadByFewerAsync(db, [.. drawn.Append(caveId).Distinct()], ct);
+        return drawn.Any(c => fewer(c, caveId)) ? OutputPrivacy.ReadByFewer : OutputPrivacy.AsTheCave;
     }
 
     /// <summary>The title a document of this output is proposed with: the repository's name and the output's.</summary>

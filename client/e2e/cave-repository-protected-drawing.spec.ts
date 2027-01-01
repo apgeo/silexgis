@@ -108,9 +108,9 @@ test('publishing a plan that may draw a protected cave says before and after who
 
   const said = {
     document:
-      "Only people allowed to see exactly where every cave of this repository is will see this document, on the cave's page too, whatever audience you give it later. For everybody else it does not exist.",
+      "Only people allowed to see exactly where every protected cave of this repository is will see this document, on the cave's page too, whatever audience you give it later. For everybody else it does not exist.",
     'map-sheet':
-      'Only people allowed to see exactly where every cave of this repository is will see this map sheet, whatever audience you give it later. For everybody else it does not exist.',
+      'Only people allowed to see exactly where every protected cave of this repository is will see this map sheet, whatever audience you give it later. For everybody else it does not exist.',
   };
   await page.reload();
   await card.getByTestId(`pipeline-publish-${projectId}`).click();
@@ -134,6 +134,6 @@ test('publishing a plan that may draw a protected cave says before and after who
   await mode.getByRole('radio', { name: /After an approved change/ }).check();
   await expect(mode.getByTestId('publish-mode-sheet-note')).toHaveCount(0);
   await mode.getByText('add a map sheet').click();
-  await expect(mode.getByTestId('publish-mode-sheet-note')).toContainText('seen only by people allowed to see exactly where every cave of the repository is');
+  await expect(mode.getByTestId('publish-mode-sheet-note')).toContainText('seen only by people allowed to see exactly where every protected cave of the repository is');
   await mode.getByRole('button', { name: 'Cancel' }).click();
 });
