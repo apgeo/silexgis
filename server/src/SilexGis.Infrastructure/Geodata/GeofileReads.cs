@@ -62,9 +62,9 @@ public static class GeofileReads
             return visible;
         }
 
-        var (placeable, open) = await DrawnCaves.JudgeAsync(db, protection, caller, await LayersOf(visible).ToListAsync(ct), ct);
-        Guid[] placed = [.. placeable];
-        Guid[] shown = [.. open];
+        var verdict = await DrawnCaves.JudgeAsync(db, protection, caller, await LayersOf(visible).ToListAsync(ct), ct);
+        Guid[] placed = [.. verdict.Placeable];
+        Guid[] shown = [.. verdict.Open];
 
         // A layer without a cave, or one judged open a moment ago and still of caves the caller places.
         return visible.Where(g => (g.CaveFeatureId == null && g.BuildCaves == null)
@@ -93,7 +93,7 @@ public static class GeofileReads
         var wanted = ids.Distinct().ToList();
         var rows = await db.Geofiles.AsNoTracking().VisibleTo(caller, AccessDomain.Geofiles)
             .Where(g => wanted.Contains(g.Id))
-            .Select(g => new Drawing(g.Id, g.CaveFeatureId, g.BuildCaves))
+            .Select(g => new Drawing(g.Id, g.CaveFeatureId, g.BuildCaves, DrawingKind.Layer))
             .ToListAsync(ct);
         return (await DrawnCaves.JudgeAsync(db, protection, caller, rows, ct)).Open;
     }
@@ -116,7 +116,7 @@ public static class GeofileReads
 
         var wanted = ids.Distinct().ToList();
         var layers = await LayersOf(db.Geofiles.AsNoTracking().Where(g => wanted.Contains(g.Id))).ToListAsync(ct);
-        var (_, open) = await DrawnCaves.JudgeAsync(db, protection, caller, layers, ct);
+        var open = (await DrawnCaves.JudgeAsync(db, protection, caller, layers, ct)).Open;
         return [.. layers.Select(l => l.Id).Where(id => !open.Contains(id))];
     }
 
@@ -161,7 +161,7 @@ public static class GeofileReads
         var tied = await db.Geofiles.AsNoTracking()
             .Where(r => r.OwnerUserId == caller.UserId && (r.CaveFeatureId != null || r.BuildCaves != null))
             .ToListAsync(ct);
-        var (_, open) = await DrawnCaves.JudgeAsync(db, protection, caller, [.. tied.Select(Drawing.Of)], ct);
+        var open = (await DrawnCaves.JudgeAsync(db, protection, caller, [.. tied.Select(Drawing.Of)], ct)).Open;
         return [.. tied.Where(r => !open.Contains(r.Id))];
     }
 
@@ -195,29 +195,38 @@ public static class GeofileReads
 
         var wanted = ids.Distinct().ToList();
         var rows = await db.Geofiles.AsNoTracking().Where(g => wanted.Contains(g.Id)).ToListAsync(ct);
-        var (_, open) = await DrawnCaves.JudgeAsync(db, protection, caller, [.. rows.Select(Drawing.Of)], ct);
+        var open = (await DrawnCaves.JudgeAsync(db, protection, caller, [.. rows.Select(Drawing.Of)], ct)).Open;
         return [.. rows.Where(g => open.Contains(g.Id))];
     }
 
     /// <summary>
-    /// The documents the files of the layers of a cave are kept in, for who decides which of them are
-    /// withheld (<see cref="WithheldDrawings"/>); it says nothing of what the caller is shown.
+    /// Every layer of a cave, as far as its caves go, for who decides which documents are withheld
+    /// (<see cref="WithheldDrawings"/>); it says nothing of what the caller is shown.
     /// </summary>
-    internal static async Task<List<DrawingDocument>> DocumentsAsync(SilexGisDbContext db, CancellationToken ct)
+    internal static async Task<List<Drawing>> DrawingsAsync(SilexGisDbContext db, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(db);
-        return await (
-                from geofile in db.Geofiles.AsNoTracking()
-                where geofile.CaveFeatureId != null || geofile.BuildCaves != null
-                join file in db.StoredFiles.AsNoTracking().IgnoreQueryFilters() on geofile.FileId equals file.Id
-                join version in db.DocumentVersions.AsNoTracking().IgnoreQueryFilters() on file.DocumentVersionId equals version.Id
-                join document in db.Documents.AsNoTracking().IgnoreQueryFilters() on version.DocumentId equals document.Id
-                select new DrawingDocument(
-                    new Drawing(geofile.Id, geofile.CaveFeatureId, geofile.BuildCaves),
-                    document.Id,
-                    document.OwnerUserId,
-                    geofile.BuildCaves != null || db.PipelineSlots.Any(s => s.GeofileId == geofile.Id)))
-            .ToListAsync(ct);
+        return await LayersOf(db.Geofiles.AsNoTracking()).ToListAsync(ct);
+    }
+
+    /// <summary>The documents the files of the layers <paramref name="ids"/> are kept in.</summary>
+    internal static async Task<List<DrawingDocument>> DocumentsAsync(SilexGisDbContext db, IReadOnlyCollection<Guid> ids, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(ids);
+        return ids.Count == 0
+            ? []
+            : await (
+                    from geofile in db.Geofiles.AsNoTracking()
+                    where ids.Contains(geofile.Id)
+                    join file in db.StoredFiles.AsNoTracking().IgnoreQueryFilters() on geofile.FileId equals file.Id
+                    join version in db.DocumentVersions.AsNoTracking().IgnoreQueryFilters() on file.DocumentVersionId equals version.Id
+                    join document in db.Documents.AsNoTracking().IgnoreQueryFilters() on version.DocumentId equals document.Id
+                    select new DrawingDocument(
+                        document.Id,
+                        document.OwnerUserId,
+                        geofile.BuildCaves != null || db.PipelineSlots.Any(s => s.GeofileId == geofile.Id)))
+                .ToListAsync(ct);
     }
 
     /// <summary>
@@ -250,5 +259,5 @@ public static class GeofileReads
     /// <summary>The layers of <paramref name="layers"/> that are drawn of a cave.</summary>
     private static IQueryable<Drawing> LayersOf(IQueryable<Geofile> layers) => layers
         .Where(g => g.CaveFeatureId != null || g.BuildCaves != null)
-        .Select(g => new Drawing(g.Id, g.CaveFeatureId, g.BuildCaves));
+        .Select(g => new Drawing(g.Id, g.CaveFeatureId, g.BuildCaves, DrawingKind.Layer));
 }

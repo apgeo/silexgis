@@ -24,8 +24,8 @@ namespace SilexGis.Infrastructure.Geodata;
 /// <para>
 /// A sheet a linked repository wrote may draw more caves than the one it is tied to: a plan of an open cave
 /// may show a protected neighbour, and nothing in the file says so. So it is shown only to a caller who may
-/// read and place every one of them (<see cref="DrawnCaves"/>): the cave of the tie, the caves kept on the
-/// sheet (<see cref="GeoreferencedMap.BuildCaves"/>) and those the repository is linked to now.
+/// read and place the cave of the tie and each protected one of the others (<see cref="DrawnCaves"/>): the
+/// caves kept on the sheet (<see cref="GeoreferencedMap.BuildCaves"/>) and those the repository is linked to now.
 /// </para>
 /// <para>
 /// The exact-view rule cannot be written into a query, so it is asked of the caves the rows read
@@ -61,15 +61,16 @@ public static class GeoreferencedMapReads
             return visible;
         }
 
-        var (placeable, open) = await DrawnCaves.JudgeAsync(db, protection, caller, await MapsOf(visible).ToListAsync(ct), ct);
-        Guid[] placed = [.. placeable];
-        Guid[] shown = [.. open];
+        var verdict = await DrawnCaves.JudgeAsync(db, protection, caller, await MapsOf(visible).ToListAsync(ct), ct);
+        Guid[] placed = [.. verdict.Placeable];
+        Guid[] passed = [.. verdict.Passed];
+        Guid[] shown = [.. verdict.Open];
 
-        // A map of no cave, or one judged open a moment ago and still of caves the caller places.
+        // A map of no cave, or one judged open a moment ago and still of caves that let the caller see it.
         return visible.Where(m => (m.CaveFeatureId == null && m.BuildCaves == null)
             || (shown.Contains(m.Id)
                 && (m.CaveFeatureId == null || placed.Contains(m.CaveFeatureId.Value))
-                && (m.BuildCaves == null || m.BuildCaves.All(c => placed.Contains(c)))));
+                && (m.BuildCaves == null || m.BuildCaves.All(c => passed.Contains(c)))));
     }
 
     /// <summary>
@@ -91,7 +92,7 @@ public static class GeoreferencedMapReads
         var wanted = ids.Distinct().ToList();
         var rows = await db.GeoreferencedMaps.AsNoTracking().VisibleTo(caller, AccessDomain.GeoreferencedMaps)
             .Where(m => wanted.Contains(m.Id))
-            .Select(m => new Drawing(m.Id, m.CaveFeatureId, m.BuildCaves))
+            .Select(m => new Drawing(m.Id, m.CaveFeatureId, m.BuildCaves, DrawingKind.Sheet))
             .ToListAsync(ct);
         return (await DrawnCaves.JudgeAsync(db, protection, caller, rows, ct)).Open;
     }
@@ -113,7 +114,7 @@ public static class GeoreferencedMapReads
         }
 
         var maps = await MapsOf(db.GeoreferencedMaps.AsNoTracking().Where(m => ids.Contains(m.Id))).ToListAsync(ct);
-        var (_, open) = await DrawnCaves.JudgeAsync(db, protection, caller, maps, ct);
+        var open = (await DrawnCaves.JudgeAsync(db, protection, caller, maps, ct)).Open;
         return [.. maps.Select(m => m.Id).Where(id => !open.Contains(id))];
     }
 
@@ -158,7 +159,7 @@ public static class GeoreferencedMapReads
         var tied = await db.GeoreferencedMaps.AsNoTracking()
             .Where(r => r.OwnerUserId == caller.UserId && (r.CaveFeatureId != null || r.BuildCaves != null))
             .ToListAsync(ct);
-        var (_, open) = await DrawnCaves.JudgeAsync(db, protection, caller, [.. tied.Select(Drawing.Of)], ct);
+        var open = (await DrawnCaves.JudgeAsync(db, protection, caller, [.. tied.Select(Drawing.Of)], ct)).Open;
         return [.. tied.Where(r => !open.Contains(r.Id))];
     }
 
@@ -190,7 +191,7 @@ public static class GeoreferencedMapReads
 
         var wanted = ids.Distinct().ToList();
         var rows = await db.GeoreferencedMaps.AsNoTracking().Where(m => wanted.Contains(m.Id)).ToListAsync(ct);
-        var (_, open) = await DrawnCaves.JudgeAsync(db, protection, caller, [.. rows.Select(Drawing.Of)], ct);
+        var open = (await DrawnCaves.JudgeAsync(db, protection, caller, [.. rows.Select(Drawing.Of)], ct)).Open;
         return [.. rows.Where(m => open.Contains(m.Id))];
     }
 
@@ -209,35 +210,70 @@ public static class GeoreferencedMapReads
     }
 
     /// <summary>
-    /// The documents the files of the maps of a cave are kept in — the upload, the drawn page, the raster
-    /// and the small picture — for who decides which of them are withheld (<see cref="WithheldDrawings"/>);
-    /// it says nothing of what the caller is shown.
+    /// Every map of a cave, as far as its caves go, for who decides which documents are withheld
+    /// (<see cref="WithheldDrawings"/>); it says nothing of what the caller is shown.
     /// </summary>
-    internal static async Task<List<DrawingDocument>> DocumentsAsync(SilexGisDbContext db, CancellationToken ct)
+    internal static async Task<List<Drawing>> DrawingsAsync(SilexGisDbContext db, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(db);
-        var maps = db.GeoreferencedMaps.AsNoTracking().Where(m => m.CaveFeatureId != null || m.BuildCaves != null);
-        var kept = maps.Select(m => new { m.Id, FileId = (Guid?)m.FileId })
-            .Concat(maps.Select(m => new { m.Id, FileId = m.SourceFileId }))
-            .Concat(maps.Select(m => new { m.Id, FileId = m.MasterFileId }))
-            .Concat(maps.Select(m => new { m.Id, FileId = m.PreviewFileId }));
-        return await (
-                from held in kept
-                join file in db.StoredFiles.AsNoTracking().IgnoreQueryFilters() on held.FileId equals (Guid?)file.Id
-                join version in db.DocumentVersions.AsNoTracking().IgnoreQueryFilters() on file.DocumentVersionId equals version.Id
-                select new { held.Id, version.DocumentId })
-            .Distinct()
-            .Join(db.Documents.AsNoTracking().IgnoreQueryFilters(), h => h.DocumentId, d => d.Id, (h, d) => new { h.Id, h.DocumentId, d.OwnerUserId })
-            .Join(maps, h => h.Id, m => m.Id, (h, m) => new DrawingDocument(
-                new Drawing(m.Id, m.CaveFeatureId, m.BuildCaves),
-                h.DocumentId,
-                h.OwnerUserId,
-                m.BuildCaves != null || db.PipelineSlots.Any(s => s.GeoreferencedMapId == m.Id)))
-            .ToListAsync(ct);
+        return await MapsOf(db.GeoreferencedMaps.AsNoTracking()).ToListAsync(ct);
     }
+
+    /// <summary>
+    /// The documents the files of the maps <paramref name="ids"/> are kept in — the upload, the drawn page, the
+    /// raster and the small picture.
+    /// </summary>
+    internal static async Task<List<DrawingDocument>> DocumentsAsync(SilexGisDbContext db, IReadOnlyCollection<Guid> ids, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(ids);
+        return ids.Count == 0
+            ? []
+            : await (
+                    from held in KeptOf(db, db.GeoreferencedMaps.AsNoTracking().Where(m => ids.Contains(m.Id)))
+                    join document in db.Documents.AsNoTracking().IgnoreQueryFilters() on held.DocumentId equals document.Id
+                    select new DrawingDocument(
+                        document.Id,
+                        document.OwnerUserId,
+                        held.BuildCaves != null || db.PipelineSlots.Any(s => s.GeoreferencedMapId == held.MapId)))
+                .ToListAsync(ct);
+    }
+
+    /// <summary>Of the documents <paramref name="documentIds"/>, those that keep a file of a map of a cave, each with that map.</summary>
+    internal static async Task<List<(Guid DocumentId, Drawing Drawing)>> DrawnInAsync(
+        SilexGisDbContext db, IQueryable<Guid> documentIds, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(documentIds);
+        var held = await KeptOf(db, db.GeoreferencedMaps.AsNoTracking().Where(m => m.CaveFeatureId != null || m.BuildCaves != null))
+            .Where(h => documentIds.Contains(h.DocumentId))
+            .ToListAsync(ct);
+        return [.. held.Select(h => (h.DocumentId, new Drawing(h.MapId, h.CaveFeatureId, h.BuildCaves, DrawingKind.Sheet)))];
+    }
+
+    private sealed class Kept
+    {
+        public Guid MapId { get; init; }
+
+        public Guid? CaveFeatureId { get; init; }
+
+        public Guid[]? BuildCaves { get; init; }
+
+        public Guid DocumentId { get; init; }
+    }
+
+    /// <summary>A row for each file a map has and keeps in a document; the same document may be there more than once.</summary>
+    private static IQueryable<Kept> KeptOf(SilexGisDbContext db, IQueryable<GeoreferencedMap> maps) =>
+        from held in maps.Select(m => new { m.Id, m.CaveFeatureId, m.BuildCaves, FileId = (Guid?)m.FileId })
+            .Concat(maps.Select(m => new { m.Id, m.CaveFeatureId, m.BuildCaves, FileId = m.SourceFileId }))
+            .Concat(maps.Select(m => new { m.Id, m.CaveFeatureId, m.BuildCaves, FileId = m.MasterFileId }))
+            .Concat(maps.Select(m => new { m.Id, m.CaveFeatureId, m.BuildCaves, FileId = m.PreviewFileId }))
+        join file in db.StoredFiles.IgnoreQueryFilters() on held.FileId equals (Guid?)file.Id
+        join version in db.DocumentVersions.IgnoreQueryFilters() on file.DocumentVersionId equals version.Id
+        select new Kept { MapId = held.Id, CaveFeatureId = held.CaveFeatureId, BuildCaves = held.BuildCaves, DocumentId = version.DocumentId };
 
     /// <summary>The maps of <paramref name="maps"/> that are drawn of a cave.</summary>
     private static IQueryable<Drawing> MapsOf(IQueryable<GeoreferencedMap> maps) => maps
         .Where(m => m.CaveFeatureId != null || m.BuildCaves != null)
-        .Select(m => new Drawing(m.Id, m.CaveFeatureId, m.BuildCaves));
+        .Select(m => new Drawing(m.Id, m.CaveFeatureId, m.BuildCaves, DrawingKind.Sheet));
 }

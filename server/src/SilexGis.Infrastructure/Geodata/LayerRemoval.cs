@@ -5,6 +5,7 @@ using SilexGis.Domain.Entities;
 using SilexGis.Infrastructure.Documents;
 using SilexGis.Infrastructure.Files;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Pipelines.Publishing;
 
 namespace SilexGis.Infrastructure.Geodata;
 
@@ -99,12 +100,12 @@ public static class LayerRemoval
             var published = map.BuildCaves is not null || await db.PipelineSlots.AsNoTracking().AnyAsync(s => s.GeoreferencedMapId == map.Id, ct);
             foreach (var documentId in documentIds)
             {
-                await KeepWithheldAsync(db, documentId, caves[map.Id], published, ct);
+                await KeepWithheldAsync(db, documentId, map, caves[map.Id], published, ct);
             }
         }
     }
 
-    /// <summary>Says on a document that outlives its layer or map which caves it is judged by, and whether a repository wrote it.</summary>
+    /// <summary>Says on a document that outlives its layer which caves it is judged by, and whether a repository wrote it.</summary>
     private static async Task KeepWithheldAsync(
         SilexGisDbContext db, Guid documentId, IReadOnlyCollection<Guid> caves, bool published, CancellationToken ct)
     {
@@ -118,6 +119,29 @@ public static class LayerRemoval
         if (published)
         {
             kept.BuildCaves = [.. caves.Union(kept.BuildCaves ?? [])];
+        }
+    }
+
+    /// <summary>
+    /// Says on a document that outlives its map what the map said: the cave of the tie, asked as the map's own,
+    /// and, where a repository wrote the map, every cave it may draw, asked as of a document that one wrote.
+    /// </summary>
+    private static async Task KeepWithheldAsync(
+        SilexGisDbContext db, Guid documentId, GeoreferencedMap map, IReadOnlyCollection<Guid> caves, bool published, CancellationToken ct)
+    {
+        if (await db.Documents.IgnoreQueryFilters().FirstOrDefaultAsync(d => d.Id == documentId, ct) is not { } kept)
+        {
+            return;
+        }
+
+        if (map.CaveFeatureId is { } tie)
+        {
+            kept.LayerCaves = [.. (kept.LayerCaves ?? []).Union([tie])];
+        }
+
+        if (published)
+        {
+            SlotCaves.Mark(kept, caves);
         }
     }
 

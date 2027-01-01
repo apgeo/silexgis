@@ -185,7 +185,7 @@ public static class SlotCaves
             db,
             await db.Documents.AsNoTracking().IgnoreQueryFilters()
                 .Where(d => documents.Contains(d.Id) && d.WrittenByRepository)
-                .Select(d => new Drawing(d.Id, null, d.BuildCaves))
+                .Select(d => new Drawing(d.Id, null, d.BuildCaves, DrawingKind.Document))
                 .ToListAsync(ct),
             ct);
         foreach (var (id, of) in (await GeoreferencedMapReads.CavesOfAsync(db, IdsOf(things, PipelineSlotRole.MapSheet), ct))

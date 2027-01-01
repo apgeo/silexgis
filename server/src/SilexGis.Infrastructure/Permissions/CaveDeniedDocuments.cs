@@ -2,6 +2,7 @@
 using Microsoft.EntityFrameworkCore;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
+using SilexGis.Infrastructure.Geodata;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Infrastructure.Permissions;
@@ -159,7 +160,8 @@ internal static class CaveDeniedDocuments
     /// whatever fills the report slot of a trip or a camp — the write-up the application built for
     /// it and a club's own account filed in the same slot alike, since both describe the trip —
     /// and whatever document says of itself that it is such a write-up, on the trip still or not.
-    /// With them, every cave a document saved out of a build, or published by a repository, may draw.
+    /// With them, every cave a document saved out of a build may draw, and each protected one that a document
+    /// a repository published may.
     /// </summary>
     private static IQueryable<Tie> Named(SilexGisDbContext db)
     {
@@ -206,9 +208,14 @@ internal static class CaveDeniedDocuments
             join n in tripNames on m.TripLogId equals n.TripId
             select new Tie { DocumentId = r.DocumentId, FeatureId = n.FeatureId };
 
+        // A drawing a person saved is read by every cave of its build; one a repository publishes by those
+        // it is judged by anywhere else. The cave it is published on is a tie of its own.
+        var asked = DrawnCaves.AskedBeside(db, DrawingKind.Document);
         var drawn = db.Documents.IgnoreQueryFilters()
             .Where(d => d.BuildCaves != null)
-            .SelectMany(d => d.BuildCaves!, (d, cave) => new Tie { DocumentId = d.Id, FeatureId = cave });
+            .SelectMany(d => d.BuildCaves!, (d, cave) => new { d.Id, d.WrittenByRepository, Cave = cave })
+            .Where(d => !d.WrittenByRepository || asked.Any(f => f.Id == d.Cave))
+            .Select(d => new Tie { DocumentId = d.Id, FeatureId = d.Cave });
 
         return onTrips.Concat(onCamps).Concat(drawn);
     }
@@ -246,7 +253,7 @@ internal static class CaveDeniedDocuments
 
         // Hung on a layer or a map sheet: of the cave that one is of, or a tie elsewhere when it
         // is of none. One a repository wrote draws every cave its builds covered, whichever it is
-        // tied to: a row for each of them, and all of them together are one tie.
+        // tied to: a row for each of them that it is judged by, and all of them together are one tie.
         var onLayers =
             from a in attachments
             where a.EntityType == AttachedEntityType.Geofile
@@ -264,11 +271,13 @@ internal static class CaveDeniedDocuments
             where a.EntityType == AttachedEntityType.GeoreferencedMap
             join m in db.GeoreferencedMaps.IgnoreQueryFilters() on a.EntityId equals (Guid?)m.Id
             select new HungTie { DocumentId = a.DocumentId, FeatureId = m.CaveFeatureId, LayerId = m.Id };
+        var askedOfMaps = DrawnCaves.AskedBeside(db, DrawingKind.Sheet);
         var onDrawnCavesOfMaps =
             from a in attachments
             where a.EntityType == AttachedEntityType.GeoreferencedMap
             join m in db.GeoreferencedMaps.IgnoreQueryFilters() on a.EntityId equals (Guid?)m.Id
             from cave in m.BuildCaves!
+            where askedOfMaps.Any(f => f.Id == cave)
             select new HungTie { DocumentId = a.DocumentId, FeatureId = cave, LayerId = m.Id };
 
         // Hung on a phone's recording: of the cave it was made in; on one of its scans, of the

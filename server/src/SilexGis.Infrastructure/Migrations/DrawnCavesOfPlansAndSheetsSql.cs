@@ -19,8 +19,13 @@ namespace SilexGis.Infrastructure.Migrations;
 /// and of the releases these published. A binding whose cave was purged counts as the all-zero id, which
 /// names no cave and so is placed by nobody. Only things a slot names are touched, a document in the bin
 /// among them, and only those that say nothing yet, so running it again changes nothing. A cave a document
-/// was already given is kept. A thing whose link is gone already keeps what it has: nothing is left that
-/// says what else it draws.
+/// was already given is kept.
+/// </para>
+/// <para>
+/// Two kinds of thing are not found, and stay as open as they were. A thing whose link is gone keeps what it
+/// has: nothing is left that says what else it draws. And so does the document of a published sheet that was
+/// deleted: only the bytes of its file say that a repository wrote it, and somebody may have filed the same
+/// bytes as a document of their own, which must not be taken from them.
 /// </para>
 /// </remarks>
 public static class DrawnCavesOfPlansAndSheetsSql

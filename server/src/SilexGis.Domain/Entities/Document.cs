@@ -106,8 +106,8 @@ public class Document : IProtectedEntity, ITimestamped, IAuditable
     /// of them. Null for a document of no build.
     /// <para>
     /// It is the document's own and lasts as long as it does — not the link's, which may be deleted, nor
-    /// the build's — because what it answers is asked for good: whoever may not read or place one of these caves
-    /// does not reach the drawing through the cave it hangs on, and protecting one of them later narrows
+    /// the build's — because what it answers is asked for good: whoever may not place one of these caves that
+    /// is protected does not reach the drawing through the cave it hangs on, and protecting one of them later narrows
     /// the document. A revision from another build adds that build's caves and takes none away: the
     /// earlier revisions still draw them. No foreign key, on purpose: a cave purged for good is placed by
     /// nobody, and its id staying here is what says so.
@@ -122,8 +122,8 @@ public class Document : IProtectedEntity, ITimestamped, IAuditable
     /// One a person saved out of a build is that person's: they decide who reads it, and
     /// <see cref="BuildCaves"/> only keeps it from being reached through the cave it hangs on. This one
     /// is nobody's to open: it takes the audience of its cave, later publications add drawings to it over
-    /// whatever caves they cover, and it is shown only to a person who may read and place every cave in
-    /// <see cref="BuildCaves"/> and every one its repository is linked to, asked at each read.
+    /// whatever caves they cover, and it is shown only to a person who may read and place every protected cave
+    /// among <see cref="BuildCaves"/> and those its repository is linked to, asked at each read.
     /// </para>
     /// </summary>
     public bool WrittenByRepository { get; set; }
@@ -135,7 +135,8 @@ public class Document : IProtectedEntity, ITimestamped, IAuditable
     /// <para>
     /// While the layer or the sheet is there, its document is withheld from whoever is not shown it; this
     /// goes on saying it afterwards: whoever may not read and place each of these caves is refused the
-    /// document. No foreign key, for the reason above.
+    /// document. For a sheet it is the cave somebody tied it to; what a published one may draw beside that
+    /// passes to <see cref="BuildCaves"/>, and is asked as it was of the sheet. No foreign key, for the reason above.
     /// </para>
     /// </summary>
     public Guid[]? LayerCaves { get; set; }

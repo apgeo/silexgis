@@ -196,14 +196,15 @@ public static class PipelineCaves
             return caves;
         }
 
-        // A slot names one thing, in the column of its kind.
+        // A slot names one thing, in the column of its kind; each column is asked by itself, so that its index serves.
         var asked = ids.Distinct().ToArray();
         var links = await (
                 from slot in db.PipelineSlots.AsNoTracking()
-                let thing = slot.GeofileId ?? slot.GeoreferencedMapId ?? slot.DocumentId
-                where thing != null && asked.Contains(thing.Value)
+                where (slot.GeofileId != null && asked.Contains(slot.GeofileId.Value))
+                    || (slot.GeoreferencedMapId != null && asked.Contains(slot.GeoreferencedMapId.Value))
+                    || (slot.DocumentId != null && asked.Contains(slot.DocumentId.Value))
                 join project in db.PipelineProjects.AsNoTracking().IgnoreQueryFilters() on slot.PipelineProjectId equals project.Id
-                select new { ThingId = thing!.Value, project.Id, project.CaveFeatureId, project.HostedRepository })
+                select new { ThingId = (slot.GeofileId ?? slot.GeoreferencedMapId ?? slot.DocumentId)!.Value, project.Id, project.CaveFeatureId, project.HostedRepository })
             .Distinct()
             .ToListAsync(ct);
         if (links.Count == 0)

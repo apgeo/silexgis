@@ -25,7 +25,7 @@ public class GeoreferencedMapReadCoverageTests
     /// <summary>The files that read the set themselves, each with how often and why that is safe.</summary>
     private static readonly IReadOnlyDictionary<string, Listed> ReadsTheSet = new Dictionary<string, Listed>
     {
-        [Reads] = new(10, "the rule itself"),
+        [Reads] = new(12, "the rule itself"),
         ["server/src/SilexGis.Infrastructure/Geodata/CaveTies.cs"] =
             new(1, "the purge's clean-up: removes the sheets a repository wrote for caves being purged; answers nobody"),
         ["server/src/SilexGis.Infrastructure/Geodata/GeoreferencedMapSources.cs"] =

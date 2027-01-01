@@ -89,7 +89,7 @@ public class GeoreferencedMap : IProtectedEntity, ITimestamped, IAuditable
     /// wrote.
     /// <para>
     /// A plan does not say which caves it draws, so the sheet is shown only to a person who may read and
-    /// place every one of them, asked at each read. The next publication adds the caves it covers and takes
+    /// place every protected one of them, asked at each read. The next publication adds the caves it covers and takes
     /// none away: the earlier revisions of the sheet's document still draw them. No foreign key, on
     /// purpose: a cave purged for good is placed by nobody, and its id staying here says so.
     /// </para>
