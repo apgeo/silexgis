@@ -85,8 +85,8 @@ public sealed class PipelinePublishMigrationTests(PostgresFixture postgres) : IA
             """);
 
         // Tables no update since has touched are written through the model; the three this one adds
-        // columns to, the uploads and survey models, which later ones add columns to, and the
-        // documents with their files, above and below, by hand, as they were before it.
+        // columns to, the uploads, survey models and map sheets, which later ones add columns to, and
+        // the documents with their files, above and below, by hand, as they were before it.
         Guid survey, version, model, sheet;
         await using (var db = Context(connectionString))
         {
@@ -102,18 +102,7 @@ public sealed class PipelinePublishMigrationTests(PostgresFixture postgres) : IA
                 VALUES ('{upload}', '{cave}', '{caveSurvey.Id}', '{batch.Id}', {(short)SurveyOrigin.Therion}, 'Invented survey', now(),
                     false, {(short)SurveyUploadStatus.Succeeded}, 0, '{owner}', now() + interval '24 hours', now(), now());
                 """);
-            var map = new GeoreferencedMap
-            {
-                Name = "Invented sheet",
-                FileId = sheetFile,
-                OwnerUserId = owner,
-                CaveFeatureId = cave,
-                Status = RasterStatus.Ready,
-                PlacementSource = PlacementSource.Manual,
-            };
-            db.GeoreferencedMaps.Add(map);
-            await db.SaveChangesAsync();
-            (survey, version, model, sheet) = (caveSurvey.Id, upload, Guid.CreateVersion7(), map.Id);
+            (survey, version, model, sheet) = (caveSurvey.Id, upload, Guid.CreateVersion7(), Guid.CreateVersion7());
         }
 
         await MigrationFixtureSql.ExecuteAsync(connectionString, $"""
@@ -121,6 +110,10 @@ public sealed class PipelinePublishMigrationTests(PostgresFixture postgres) : IA
             INSERT INTO geofiles (id, name, file_id, format, import_status, feature_count, owner_user_id, visibility, created_at, updated_at)
             VALUES ('{geofile}', 'Invented layer', '{layerFile}', {(short)GeofileFormat.Kml}, {(short)GeofileImportStatus.Imported},
                 3, '{owner}', 0, now(), now());
+            INSERT INTO georeferenced_maps (id, name, file_id, owner_user_id, visibility, cave_feature_id, status, placement_source,
+                map_kind, default_opacity, created_at, updated_at)
+            VALUES ('{sheet}', 'Invented sheet', '{sheetFile}', '{owner}', 0, '{cave}', {(short)RasterStatus.Ready},
+                {(short)PlacementSource.Manual}, 0, 1, now(), now());
             UPDATE pipeline_runs SET survey_upload_id = '{version}' WHERE id = '{built}';
             UPDATE pipeline_projects SET cave_survey_id = '{survey}' WHERE id = '{project}';
             """);

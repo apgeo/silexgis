@@ -212,7 +212,9 @@ public sealed class PipelineEndToEndPublishTests(PostgresFixture postgres) : IAs
         fileIds.ShouldAllBe(id => !listed.Contains(id.ToString()));
         listed.ShouldNotContain(documentId.ToString());
         (await placer.Client.GetAsync($"/api/v1/documents/{documentId}")).StatusCode.ShouldBe(HttpStatusCode.OK);
-        (await publisher.Client.GetAsync($"/api/v1/documents/{documentId}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        // Whoever published it does not keep it: others publish into the same document, and this one may
+        // not place the cave.
+        (await publisher.Client.GetAsync($"/api/v1/documents/{documentId}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
     /// <summary>Asks for a publication of release 1 and runs its job as the queue would; answers its number.</summary>

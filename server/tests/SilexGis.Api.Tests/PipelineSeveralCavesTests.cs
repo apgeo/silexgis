@@ -838,11 +838,11 @@ public sealed class PipelineSeveralCavesTests(PostgresFixture postgres) : IAsync
 
     /// <summary>
     /// A target's configuration may draw every cave the repository covers into its own file, so the
-    /// layer is shown only to who may place every one of them. The preview says so before anybody presses
+    /// document and the layer are shown only to who may place every one of them. The preview says so before anybody presses
     /// Publish, whichever cave the target is bound to.
     /// </summary>
     [Fact]
-    public async Task The_preview_says_who_will_see_a_vector_layer_of_a_repository_that_also_covers_a_protected_cave()
+    public async Task The_preview_says_who_will_see_a_document_or_a_layer_of_a_repository_that_also_covers_a_protected_cave()
     {
         var repository = world.Repository();
         var caveA = await world.CreateCaveAsync();
@@ -874,14 +874,14 @@ public sealed class PipelineSeveralCavesTests(PostgresFixture postgres) : IAsync
         layer.GetProperty("onlyForPlacers").GetBoolean().ShouldBeTrue();
         var notes = actions.Single(a => a.GetProperty("outputId").GetString() == "notes");
         notes.GetProperty("outcome").GetString().ShouldBe("create");
-        notes.GetProperty("onlyForPlacers").GetBoolean().ShouldBeFalse("only a layer is said to be");
+        notes.GetProperty("onlyForPlacers").GetBoolean().ShouldBeTrue();
 
-        // The fixture: a release over cave A alone, the target bound away from B, offers the same layer without the note.
+        // The fixture: a release over cave A alone, the target bound away from B, offers the same two without the note.
         (await UnbindAsync(world["owner"].Client, linkId, Second)).StatusCode.ShouldBe(HttpStatusCode.OK);
         await world.DbAsync(async db => await PublishingTestData.ReleaseAsync(db, store, linkId, outputs, [caveA]));
-        var open = (await PreviewAsync(2)).Single(a => a.GetProperty("outputId").GetString() == "outline");
-        open.GetProperty("outcome").GetString().ShouldBe("create");
-        open.GetProperty("onlyForPlacers").GetBoolean().ShouldBeFalse();
+        var open = await PreviewAsync(2);
+        open.Count.ShouldBe(2);
+        open.ShouldAllBe(a => a.GetProperty("outcome").GetString() == "create" && !a.GetProperty("onlyForPlacers").GetBoolean());
     }
 
     // ---- the route table ----
