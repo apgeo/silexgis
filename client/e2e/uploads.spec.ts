@@ -87,14 +87,17 @@ function shelfLabel(page: Page, label: string | RegExp) {
   return page.locator('.ant-tree-title').filter({ hasText: label }).first();
 }
 
-/** Opens a shelf so the shelves under it are drawn. */
+/**
+ * Opens a shelf so the shelves under it are drawn. Waits for the arrow of a shelf that has some:
+ * until the list has come back with them the shelf is drawn without one, and a press there is lost.
+ */
 async function expandShelf(page: Page, label: string | RegExp) {
   await page
     .locator('.ant-tree-treenode')
     .filter({ has: page.locator('.ant-tree-title').filter({ hasText: label }) })
     .first()
-    .locator('.ant-tree-switcher')
-    .click();
+    .locator('.ant-tree-switcher_close')
+    .click({ timeout: 15_000 });
 }
 
 /**
