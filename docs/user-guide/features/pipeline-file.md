@@ -192,6 +192,21 @@ every cave that was added to the repository while the layer was there: to let mo
 left the repository, delete the layer and publish again. The file behind the layer follows the same rule, also for the
 person who published it first.
 
+### Who sees a published plan or map sheet
+
+A document or a map sheet a repository publishes starts with the audience of the cave it is made for, and a document is
+listed on that cave's page (the plan of a cave that is protected itself is not: people allowed to see where the cave is get
+it from the repository's card). One drawing can show every cave of the repository, so the rule is the one of layers: if the
+location of any cave of the repository is [protected](../admin/location-protection.md), the document and the sheet are seen
+only by people allowed to see exactly where every cave of the repository is. For everybody else they do not exist — on the
+cave's page, in a list, on the map, in a search or on a phone — also for the person who published them first. The page says
+so before you publish, and again in what the publication did. The rule is asked each time, so it follows a cave you protect,
+or add to the repository, later; when no cave of the repository is protected, nothing changes for anybody.
+
+They keep the caves of every version published into them, as a layer does: to let more people see the plan after a protected
+cave has left the repository, delete the document or the sheet and publish again. A document you **save** out of a build
+yourself is yours, and you decide who reads it.
+
 ### The template `silexgis/default@1`
 
 The template SilexGIS ships. It builds one Therion configuration, as the card's settings do, with

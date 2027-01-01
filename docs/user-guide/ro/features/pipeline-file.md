@@ -193,6 +193,22 @@ versiunilor publicate în el și pe cele adăugate la depozit cât timp stratul 
 ce o peșteră protejată nu mai ține de depozit, șterge stratul și publică din nou. Fișierul din spatele stratului urmează
 aceeași regulă, și pentru cel care l-a publicat primul.
 
+### Cine vede un plan sau o planșă publicată
+
+Un document sau o planșă publicată de un depozit le văd la început cei care văd peștera pentru care sunt făcute, iar
+documentul apare pe pagina acelei peșteri (planul unei peșteri care este ea însăși protejată nu apare: cei care au voie să
+vadă unde se află îl iau de pe cardul depozitului). Un singur desen poate arăta toate peșterile depozitului, așa că regula este cea a
+straturilor: dacă localizarea vreunei peșteri a depozitului este [protejată](../admin/location-protection.md), documentul și
+planșa le văd doar cei care au voie să vadă exact unde se află fiecare peșteră a depozitului. Pentru toți ceilalți nu există
+— nici pe pagina peșterii, nici în liste, nici pe hartă, nici în căutări, nici pe telefon — și pentru cel care le-a publicat
+primul. Pagina îți spune asta înainte să publici și încă o dată în rezultatul publicării. Regula se verifică la fiecare
+citire, deci ține cont și de o peșteră pe care o protejezi sau o adaugi la depozit mai târziu; când nicio peșteră a
+depozitului nu este protejată, nu se schimbă nimic pentru nimeni.
+
+Ele păstrează peșterile tuturor versiunilor publicate în ele, ca un strat: ca să vadă planul mai mulți oameni după ce o
+peșteră protejată nu mai ține de depozit, șterge documentul sau planșa și publică din nou. Un document pe care îl **salvezi**
+tu dintr-o construire este al tău, iar tu hotărăști cine îl citește.
+
 ### Șablonul `silexgis/default@1`
 
 Șablonul livrat cu SilexGIS. Construiește o configurație Therion, ca setările cardului, cu exporturile

@@ -80,7 +80,8 @@ More that the editor does:
 After saving, the editor waits for the placed map to be ready and offers to show it on the map.
 
 **A sheet linked to a cave tells where that cave is.** The editor warns that sharing the sheet's
-original document shares the cave's location.
+original document shares the cave's location. Until you do, that document is kept from people who may not
+see exactly where the cave is, as the sheet is.
 
 Each raster map carries:
 
