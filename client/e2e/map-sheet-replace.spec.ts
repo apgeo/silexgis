@@ -99,9 +99,14 @@ test('a sheet whose file is replaced keeps its id, name and hand placement', asy
   const replaced = await replacing;
   expect(replaced.status()).toBe(200);
   await expect(page.getByText('The sheet is being drawn from the new file.')).toBeVisible({ timeout: 15_000 });
-  await expect(row.getByText('Ready')).toBeVisible({ timeout: 90_000 });
+  // Waited for where the sheet is kept, not in the row: until the list has been read again the row
+  // still says "Ready" about the old file, and what the new one carries is known only once drawn.
+  const readSheet = async () =>
+    (await apiJson(page, token, 'GET', `/api/v1/georeferenced-maps/${created.id}`)) as SheetDto;
+  await expect.poll(async () => (await readSheet()).status.toLowerCase(), { timeout: 90_000 }).toBe('ready');
+  await expect(row.getByText('Ready')).toBeVisible({ timeout: 30_000 });
 
-  const after = (await apiJson(page, token, 'GET', `/api/v1/georeferenced-maps/${created.id}`)) as SheetDto;
+  const after = await readSheet();
   expect(after.id).toBe(created.id);
   expect(after.name).toBe(SHEET);
   expect(after.sourceFileId).not.toBe(created.sourceFileId);
