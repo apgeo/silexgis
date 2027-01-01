@@ -39,7 +39,9 @@ public sealed class TripListOneMomentTests : IAsyncLifetime, IDisposable, IClass
     public async ValueTask InitializeAsync()
     {
         var email = $"moment-{marker}@t.local";
-        ownerId = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Editor, email);
+        // An account that reads only its own trips: an editor reads everybody's, and the tests of a
+        // class share one database, so the other test's trips would be counted in "overall".
+        ownerId = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Viewer, email);
         owner = await AuthHelper.BearerClientAsync(factory, email);
         await WriteTripAsync();
         await WriteTripAsync();
