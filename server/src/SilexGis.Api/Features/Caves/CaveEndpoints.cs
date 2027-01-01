@@ -684,7 +684,7 @@ public static class CaveEndpoints
         }
 
         // Write-path protection guard: a caller without exact view only ever saw
-        // obfuscated values (null address/registry/notes), so ignore any change they
+        // obfuscated values (null address/registry/notes/altitude), so ignore any change they
         // submit to those fields — a full-replace PUT would otherwise write the
         // obfuscated echo back over the real data.
         if (await UnknownCatalogueIdAsync(db, request, ct) is { } unknown)
@@ -693,7 +693,7 @@ public static class CaveEndpoints
         }
 
         var exact = (await protection.ExactViewIdsAsync(ctx, [feature.Id], ct)).Contains(feature.Id);
-        var preserved = (cave.ClosestAddress, cave.LandRegistryNumber, cave.LocationNotes);
+        var preserved = (cave.ClosestAddress, cave.LandRegistryNumber, cave.LocationNotes, cave.Altitude);
         var storedProperties = feature.Properties;
 
         request.Apply(feature, cave);
@@ -708,7 +708,7 @@ public static class CaveEndpoints
 
         if (!exact)
         {
-            (cave.ClosestAddress, cave.LandRegistryNumber, cave.LocationNotes) = preserved;
+            (cave.ClosestAddress, cave.LandRegistryNumber, cave.LocationNotes, cave.Altitude) = preserved;
         }
 
         try

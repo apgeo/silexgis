@@ -34,6 +34,8 @@ public class HistoryProtectionTests
             ("ClosestAddress", "Str. X 1", "Str. Y 2"),
             ("LandRegistryNumber", "123", "456"),
             ("LocationNotes", "near the spring", "moved"),
+            ("Altitude", "1480", "1487"),
+            ("Depth", "80", "95"),
             ("Geom", "POINT (25 45)", "POINT (26 46)"),
             ("UpdatedAt", "t1", "t2"));
 
@@ -43,9 +45,11 @@ public class HistoryProtectionTests
         result.Changes.ContainsKey("ClosestAddress").ShouldBeFalse();
         result.Changes.ContainsKey("LandRegistryNumber").ShouldBeFalse();
         result.Changes.ContainsKey("LocationNotes").ShouldBeFalse();
+        result.Changes.ContainsKey("Altitude").ShouldBeFalse();
+        result.Changes.ContainsKey("Depth").ShouldBeTrue();      // a size of the cave, not a place
         result.Changes.ContainsKey("Geom").ShouldBeFalse();      // noise-dropped (main-entrance cache)
         result.Changes.ContainsKey("UpdatedAt").ShouldBeFalse(); // noise-dropped
-        result.Redacted.ShouldBe(["ClosestAddress", "LandRegistryNumber", "LocationNotes"], ignoreOrder: true);
+        result.Redacted.ShouldBe(["ClosestAddress", "LandRegistryNumber", "LocationNotes", "Altitude"], ignoreOrder: true);
         result.Changes.ToJsonString().ShouldNotContain("POINT"); // no WKT leaks
     }
 

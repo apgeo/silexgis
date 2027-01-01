@@ -62,7 +62,9 @@ public static class HistoryProtection
     // Coordinate-bearing fields, mirroring the live DTO masking exactly. Named via nameof so a
     // property rename is a compile error here rather than a silent redaction (location) leak.
     private static readonly string[] CaveSensitive =
-        [nameof(Cave.ClosestAddress), nameof(Cave.LandRegistryNumber), nameof(Cave.LocationNotes)];
+        [nameof(Cave.ClosestAddress), nameof(Cave.LandRegistryNumber), nameof(Cave.LocationNotes),
+         // The height of the main entrance: a part of its position, unlike the lengths and depths.
+         nameof(Cave.Altitude)];
     private static readonly string[] EntranceSensitive =
         [nameof(Feature.Geom), nameof(CaveEntrance.Altitude), nameof(CaveEntrance.PositionQuality)];
 

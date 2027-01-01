@@ -150,18 +150,20 @@ public sealed class HistoryTests : IAsyncLifetime, IDisposable, IClassFixture<Po
 
         await UpdateCaveAsync(
             owner, caveId, name: "Protected cave", protectedLocation: true,
-            description: "Owner note", closestAddress: MovedSecretAddress);
+            description: "Owner note", closestAddress: MovedSecretAddress, altitude: 1487m);
         await UpdateEntranceAsync(owner, entranceId, ExactLon + 0.001, ExactLat + 0.001, "moved");
 
         // ---- owner (exact): the timeline carries the entrance WKT and the address verbatim.
         var (ownerBody, _) = await HistoryAsync(owner, "feature", caveId);
         ownerBody.ShouldContain("POINT");
         ownerBody.ShouldContain("Secreta");
+        ownerBody.ShouldContain("1487");
 
         // ---- editor (no exact view): the location-revealing values are removed and named.
         var (editorBody, editorEvents) = await HistoryAsync(editor, "feature", caveId);
         editorBody.ShouldNotContain("POINT");
         editorBody.ShouldNotContain("Secreta");
+        editorBody.ShouldNotContain("1487");
 
         var entranceUpdate = editorEvents.Single(e =>
             EntityId(e) == entranceId && Action(e) == "updated");
@@ -180,6 +182,8 @@ public sealed class HistoryTests : IAsyncLifetime, IDisposable, IClassFixture<Po
             EntityId(e) == caveId && Action(e) == "updated" && HasChange(e, "Description"));
         Redacted(caveEdit).ShouldContain("ClosestAddress");
         HasChange(caveEdit, "ClosestAddress").ShouldBeFalse();
+        Redacted(caveEdit).ShouldContain("Altitude");
+        HasChange(caveEdit, "Altitude").ShouldBeFalse();
 
         // ---- granting ViewExactLocation lifts the redaction retroactively.
         await GrantAsync(caveId, editorId, AccessAction.ViewExactLocation);
@@ -498,7 +502,8 @@ public sealed class HistoryTests : IAsyncLifetime, IDisposable, IClassFixture<Po
         bool protectedLocation,
         string? description = null,
         string? closestAddress = null,
-        string? region = null)
+        string? region = null,
+        decimal? altitude = null)
     {
         var response = await client.PutWithIfMatchAsync($"/api/v1/caves/{caveId}", new
         {
@@ -509,6 +514,7 @@ public sealed class HistoryTests : IAsyncLifetime, IDisposable, IClassFixture<Po
             closestAddress,
             description,
             region,
+            altitude,
             explorationStatus = "Unknown",
             isShowCave = false,
         });

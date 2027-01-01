@@ -442,7 +442,8 @@ public static class FeatureShareEndpoints
         c.PositiveDepth,
         c.NegativeDepth,
         c.PotentialDepth,
-        c.Altitude,
+        // The main entrance's height is part of its position, as it is on the entrance itself.
+        exact ? c.Altitude : null,
         c.Volume,
         c.Area,
         c.RamificationIndex,
