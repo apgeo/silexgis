@@ -9,6 +9,7 @@ using SilexGis.Domain.Pipelines;
 using SilexGis.Domain.Surveys;
 using SilexGis.Infrastructure.Documents;
 using SilexGis.Infrastructure.Files;
+using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines.Store;
 using SilexGis.Infrastructure.Surveys;
@@ -30,7 +31,8 @@ namespace SilexGis.Infrastructure.Pipelines.Publishing;
 /// It holds what the build was made from: the commit's snapshot, when the link covers that one cave
 /// (a repository built into several caves holds them all, and the snapshot filed under one cave would
 /// be read by that cave's writers, who may not place the others), and the compiled configuration and
-/// the compiler's log of each of the cave's targets. It holds <b>no output</b>: what the publication
+/// the compiler's log of each of the cave's targets, unless another cave of the repository has a protected
+/// location: both may name its stations and its fixed points. It holds <b>no output</b>: what the publication
 /// wrote is in the slots, rewritten by the next publication, and a version's output rows are what its
 /// clean-up removes.
 /// </para>
@@ -40,6 +42,7 @@ public sealed class PublishedSurveyVersion(
     DocumentWriteService documents,
     PipelineArtefactStore store,
     SurveyUploadArtefactStore artefacts,
+    FeatureProtection protection,
     TimeProvider clock) : IPublishedVersionWriter
 {
     /// <summary>The options member holding the release's number.</summary>
@@ -140,7 +143,19 @@ public sealed class PublishedSurveyVersion(
 
         if (run is not null)
         {
-            await ArchiveCompilesAsync(release, run, cave, version, targets, sources, ct);
+            // Read by whoever may place the version's own cave, in the cave's lists, on the version's page
+            // and through its public link. Without them, the version still says which compiler made it, and
+            // the log stays with the build, which is held to every cave.
+            var others = (await SlotCaves.DrawnAsync(db, link.Id, [.. release.CoveredCaves, .. publication.CoveredCaves], ct))
+                .Where(id => id != cave.Id).ToList();
+            if ((await SlotCaves.ProtectedAsync(db, protection, others, ct)).Count == 0)
+            {
+                await ArchiveCompilesAsync(release, run, cave, version, targets, sources, ct);
+            }
+            else if (targets.Count > 0)
+            {
+                await SurveyUploadWrites.RecordCompileAsync(db, version.Id, ToolVersionOf(release, targets[0]), logTail: null, ct);
+            }
         }
 
         return new PublishedVersion(survey, version);
