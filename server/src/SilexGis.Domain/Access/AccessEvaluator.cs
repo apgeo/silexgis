@@ -107,11 +107,12 @@ public static class AccessEvaluator
     private static AccessDecision? DecideByLevels(
         AccessContext ctx, AccessDomain domain, AccessAction action, AccessTargetFacts? target)
     {
-        // The file of a layer a repository writes, for a caller who is not shown the layer: refused ahead of
-        // every rule, one written on the document too. No rule decided it, so there is none to name.
+        // A drawing a repository writes, or the file of its layer or sheet, for a caller who may not place every
+        // cave it may draw: refused ahead of every rule, one written on the document too. No rule decided
+        // it, so there is none to name.
         if (domain == AccessDomain.Documents
             && target?.ObjectId is { } published
-            && ctx.DocumentsWithheldWithLayer.Published.Contains(published))
+            && ctx.DocumentsWithheldAsDrawings.Published.Contains(published))
         {
             return new AccessDecision(false, AccessDecisionSource.Entries, AccessLevel.Object, []);
         }
@@ -165,11 +166,11 @@ public static class AccessEvaluator
             (collectionLevel ??= []).AddRange(CaveDenyReach.Deciding(ctx, action));
         }
 
-        // So is the file of an uploaded layer the caller is not shown, at the same level: no rule decided
-        // it, but the cave the layer is tied to, so there is no entry to name.
+        // So is the file of an uploaded layer or map sheet the caller is not shown, at the same level: no rule
+        // decided it, but the cave it is tied to, so there is no entry to name.
         if (domain == AccessDomain.Documents
-            && target?.ObjectId is { } layerDocumentId
-            && ctx.DocumentsWithheldWithLayer.Uploaded.Contains(layerDocumentId))
+            && target?.ObjectId is { } uploadedId
+            && ctx.DocumentsWithheldAsDrawings.Uploaded.Contains(uploadedId))
         {
             return new AccessDecision(false, AccessDecisionSource.Entries, AccessLevel.Collection, []);
         }

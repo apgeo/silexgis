@@ -19,6 +19,7 @@ namespace SilexGis.Infrastructure.Geodata;
 /// <param name="CavingGroupId">The club it is bound to, if any; whether the owner may bind to it is settled before.</param>
 /// <param name="Visibility">Who may read it.</param>
 /// <param name="Supplied">A placement given by whatever made the sheet; ignored for a raster that is not a sheet.</param>
+/// <param name="BuildCaves">Every cave the file may draw, when a repository's build made it; see <see cref="GeoreferencedMap.BuildCaves"/>.</param>
 public sealed record NewMapSource(
     StoredContent Content,
     string Name,
@@ -27,7 +28,8 @@ public sealed record NewMapSource(
     Guid? CaveFeatureId = null,
     Guid? CavingGroupId = null,
     Visibility Visibility = Visibility.Private,
-    MapPlacement? Supplied = null);
+    MapPlacement? Supplied = null,
+    IReadOnlyCollection<Guid>? BuildCaves = null);
 
 /// <summary>A sheet drawn from another file: the row, and the file it is drawn from now.</summary>
 public sealed record MapSourceReplaced(GeoreferencedMap Map, StoredFile File);
@@ -80,6 +82,7 @@ public sealed class GeoreferencedMapSources(SilexGisDbContext db, DocumentWriteS
             SourceFileId = sheet ? stored.Id : null,
             SourcePage = sheet ? 1 : null,
             CaveFeatureId = source.CaveFeatureId,
+            BuildCaves = source.BuildCaves is null ? null : [.. source.BuildCaves],
             CavingGroupId = source.CavingGroupId,
             Visibility = source.Visibility,
         };

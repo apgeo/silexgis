@@ -64,28 +64,74 @@ public static class LayerRemoval
             .Where(f => f.Id == geofile.FileId)
             .Join(db.DocumentVersions.AsNoTracking(), f => f.DocumentVersionId, v => v.Id, (f, v) => v.DocumentId)
             .FirstOrDefaultAsync(ct);
-        if (caves.Count == 0
-            || await db.Documents.IgnoreQueryFilters().FirstOrDefaultAsync(d => d.Id == documentId, ct) is not { } kept)
-        {
-            return [];
-        }
-
-        kept.LayerCaves = [.. caves.Union(kept.LayerCaves ?? [])];
-        if (geofile.BuildCaves is not null || await db.PipelineSlots.AsNoTracking().AnyAsync(s => s.GeofileId == geofile.Id, ct))
-        {
-            kept.BuildCaves = [.. caves.Union(kept.BuildCaves ?? [])];
-        }
-
+        await KeepWithheldAsync(
+            db,
+            documentId,
+            caves,
+            geofile.BuildCaves is not null || await db.PipelineSlots.AsNoTracking().AnyAsync(s => s.GeofileId == geofile.Id, ct),
+            ct);
         return [];
     }
 
+    /// <summary>
+    /// Has the documents of maps being removed go on being withheld as the maps were: a map's files stay
+    /// when it goes, every revision draws its caves, and with the map gone nothing else would say so.
+    /// Tracked, not saved; asked before the maps' slots go.
+    /// </summary>
+    internal static async Task KeepWithheldAsync(SilexGisDbContext db, IReadOnlyCollection<GeoreferencedMap> maps, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(maps);
+        if (maps.Count == 0)
+        {
+            return;
+        }
+
+        var caves = await GeoreferencedMapReads.CavesOfAsync(db, [.. maps.Select(m => m.Id)], ct);
+        foreach (var map in maps.Where(m => caves.ContainsKey(m.Id)))
+        {
+            Guid[] files = [.. new[] { map.FileId, map.SourceFileId, map.MasterFileId, map.PreviewFileId }.OfType<Guid>()];
+            var documentIds = await db.StoredFiles.AsNoTracking().IgnoreQueryFilters()
+                .Where(f => files.Contains(f.Id))
+                .Join(db.DocumentVersions.AsNoTracking().IgnoreQueryFilters(), f => f.DocumentVersionId, v => v.Id, (f, v) => v.DocumentId)
+                .Distinct()
+                .ToListAsync(ct);
+            var published = map.BuildCaves is not null || await db.PipelineSlots.AsNoTracking().AnyAsync(s => s.GeoreferencedMapId == map.Id, ct);
+            foreach (var documentId in documentIds)
+            {
+                await KeepWithheldAsync(db, documentId, caves[map.Id], published, ct);
+            }
+        }
+    }
+
+    /// <summary>Says on a document that outlives its layer or map which caves it is judged by, and whether a repository wrote it.</summary>
+    private static async Task KeepWithheldAsync(
+        SilexGisDbContext db, Guid documentId, IReadOnlyCollection<Guid> caves, bool published, CancellationToken ct)
+    {
+        if (caves.Count == 0
+            || await db.Documents.IgnoreQueryFilters().FirstOrDefaultAsync(d => d.Id == documentId, ct) is not { } kept)
+        {
+            return;
+        }
+
+        kept.LayerCaves = [.. caves.Union(kept.LayerCaves ?? [])];
+        if (published)
+        {
+            kept.BuildCaves = [.. caves.Union(kept.BuildCaves ?? [])];
+        }
+    }
+
     /// <summary>Deletes a map with what points at it by kind and id, in one transaction.</summary>
-    /// <remarks>Stored files (the upload and the raster made of it) are immutable and stay; only the catalogue entry goes.</remarks>
+    /// <remarks>
+    /// Stored files (the upload and the raster made of it) are immutable and stay; only the catalogue entry
+    /// goes. Their document goes on being withheld from whoever may not place a cave the map draws.
+    /// </remarks>
     public static async Task RemoveMapAsync(SilexGisDbContext db, GeoreferencedMap map, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(map);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await KeepWithheldAsync(db, [map], ct);
         await PolymorphicRowCleanup.RemoveRowsPointingAtAsync(db, AttachedEntityType.GeoreferencedMap, [map.Id], ct);
         db.Remove(map);
         await db.SaveChangesAsync(ct);

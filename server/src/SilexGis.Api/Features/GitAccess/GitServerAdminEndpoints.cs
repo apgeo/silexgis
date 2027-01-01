@@ -281,8 +281,8 @@ public static class GitServerAdminEndpoints
         }
 
         // Widens who may clone the repository: the typed act of a full administrator, and audited. The
-        // layers its links published before may draw the cave all the same, and go on being judged by it.
-        await VectorLayerSlotWriter.KeepCavesAsync(
+        // things its links published before may draw the cave all the same, and go on being judged by it.
+        await SlotCaves.KeepAsync(
             db, await db.PipelineProjects.Where(p => p.HostedRepository == name).Select(p => p.Id).ToListAsync(ct), ct);
         db.GitHostedRepositoryCaves.Remove(held);
         db.AuditEntries.Add(new AuditEntry

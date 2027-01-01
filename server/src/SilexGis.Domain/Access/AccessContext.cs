@@ -15,13 +15,13 @@ public sealed class AccessContext(
     IReadOnlyList<Guid> cavingGroupIds,
     IReadOnlyList<AccessEntrySnapshot> entries,
     Func<IReadOnlyDictionary<Guid, AccessAction>>? documentsWithheldByCaveDeny = null,
-    Func<LayerDocuments>? documentsWithheldWithLayer = null)
+    Func<DrawingDocuments>? documentsWithheldAsDrawings = null)
 {
     private readonly Lazy<IReadOnlyDictionary<Guid, AccessAction>>? withheldDocuments =
         documentsWithheldByCaveDeny is null ? null : new(documentsWithheldByCaveDeny);
 
-    private readonly Lazy<LayerDocuments>? withheldLayerDocuments =
-        documentsWithheldWithLayer is null ? null : new(documentsWithheldWithLayer);
+    private readonly Lazy<DrawingDocuments>? withheldDrawings =
+        documentsWithheldAsDrawings is null ? null : new(documentsWithheldAsDrawings);
 
     private readonly ConcurrentDictionary<(AccessDomain Domain, AccessAction Action), AccessFilterSet> filterSets = new();
 
@@ -58,11 +58,12 @@ public sealed class AccessContext(
         DocumentsWithheldByCaveDeny.TryGetValue(documentId, out var withheld) && (withheld & action) != 0;
 
     /// <summary>
-    /// The documents that hold the file of a vector layer the caller is not shown because of the caves it
-    /// draws: withheld for every action, as the layer is. Resolved like the documents a cave deny
+    /// The documents that draw a cave the caller may not read or place: the files of the vector layers and
+    /// map sheets the caller is not shown for that reason, and the drawings a linked repository publishes.
+    /// Withheld for every action, as a layer or a sheet is. Resolved like the documents a cave deny
     /// withholds — by whoever builds the context, once, at the first question about a document.
     /// </summary>
-    public LayerDocuments DocumentsWithheldWithLayer => withheldLayerDocuments?.Value ?? LayerDocuments.None;
+    public DrawingDocuments DocumentsWithheldAsDrawings => withheldDrawings?.Value ?? DrawingDocuments.None;
 
     /// <summary>The flattened (domain, action) slice for the filter twins, cached per
     /// context. <paramref name="action"/> must be a single flag.</summary>
@@ -77,38 +78,39 @@ public sealed class AccessContext(
             }
 
             return key.Domain == AccessDomain.Documents
-                && (DocumentsWithheldByCaveDeny.Count > 0 || !DocumentsWithheldWithLayer.IsEmpty)
+                && (DocumentsWithheldByCaveDeny.Count > 0 || !DocumentsWithheldAsDrawings.IsEmpty)
                 ? set with
                 {
                     // No rule written on such a document opens it, so both filter twins are given none:
                     // the withheld band below then refuses it, whatever else would have admitted it.
-                    AllowObjectIds = [.. set.AllowObjectIds.Where(id => !DocumentsWithheldWithLayer.Published.Contains(id))],
+                    AllowObjectIds = [.. set.AllowObjectIds.Where(id => !DocumentsWithheldAsDrawings.Published.Contains(id))],
                     WithheldObjectIds =
                     [
                         .. DocumentsWithheldByCaveDeny
                             .Where(d => (d.Value & key.Action) != 0)
                             .Select(d => d.Key)
-                            .Union(DocumentsWithheldWithLayer.Uploaded)
-                            .Union(DocumentsWithheldWithLayer.Published),
+                            .Union(DocumentsWithheldAsDrawings.Uploaded)
+                            .Union(DocumentsWithheldAsDrawings.Published),
                     ],
                 }
                 : set;
         });
 }
 
-/// <summary>The documents a caller is refused with the vector layers they are the files of.</summary>
+/// <summary>The documents a caller is refused because of a cave they draw.</summary>
 /// <param name="Uploaded">
-/// Of layers somebody uploaded and tied to a cave, the caller's own left out: a rule written on the
-/// document still decides it, as its owner's wish about their own file.
+/// The files of layers and map sheets somebody uploaded and tied to a cave, the caller's own left out: a
+/// rule written on the document still decides it, as its owner's wish about their own file.
 /// </param>
 /// <param name="Published">
-/// Of layers a linked repository writes, whoever owns them: the owner is only whoever published first,
-/// and later publications, by other people and over other caves, add their files to the same document. So
-/// nothing opens one, neither owning it nor a rule written on it.
+/// What a linked repository writes — the files of its layers and sheets, and its documents — whoever owns
+/// them: the owner is only whoever published first, and later publications, by other people and over other
+/// caves, add their files to the same document. So nothing opens one, neither owning it nor a rule written
+/// on it.
 /// </param>
-public sealed record LayerDocuments(IReadOnlySet<Guid> Uploaded, IReadOnlySet<Guid> Published)
+public sealed record DrawingDocuments(IReadOnlySet<Guid> Uploaded, IReadOnlySet<Guid> Published)
 {
-    public static readonly LayerDocuments None = new(
+    public static readonly DrawingDocuments None = new(
         System.Collections.Frozen.FrozenSet<Guid>.Empty, System.Collections.Frozen.FrozenSet<Guid>.Empty);
 
     public bool IsEmpty => Uploaded.Count == 0 && Published.Count == 0;

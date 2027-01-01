@@ -102,7 +102,8 @@ public class Document : IProtectedEntity, ITimestamped, IAuditable
 
     /// <summary>
     /// The caves a linked repository's build covered, when a person saved this document out of that
-    /// build: its file may draw every one of them. Null for a document of no build.
+    /// build or a publication writes it (<see cref="WrittenByRepository"/>): its file may draw every one
+    /// of them. Null for a document of no build.
     /// <para>
     /// It is the document's own and lasts as long as it does — not the link's, which may be deleted, nor
     /// the build's — because what it answers is asked for good: whoever may not read or place one of these caves
@@ -115,11 +116,25 @@ public class Document : IProtectedEntity, ITimestamped, IAuditable
     public Guid[]? BuildCaves { get; set; }
 
     /// <summary>
-    /// The caves of a removed vector layer whose file this document was, when the document had to be kept
-    /// because something else uses another revision of it. Null for every other document.
+    /// Whether a linked repository's publications write this document, whether or not the repository is
+    /// still linked.
     /// <para>
-    /// While a layer is there, its document is withheld from whoever is not shown the layer; this goes on
-    /// saying it once the layer is gone: whoever may not read and place each of these caves is refused the
+    /// One a person saved out of a build is that person's: they decide who reads it, and
+    /// <see cref="BuildCaves"/> only keeps it from being reached through the cave it hangs on. This one
+    /// is nobody's to open: it takes the audience of its cave, later publications add drawings to it over
+    /// whatever caves they cover, and it is shown only to a person who may read and place every cave in
+    /// <see cref="BuildCaves"/> and every one its repository is linked to, asked at each read.
+    /// </para>
+    /// </summary>
+    public bool WrittenByRepository { get; set; }
+
+    /// <summary>
+    /// The caves of a removed vector layer or map sheet whose file this document was, when the document
+    /// outlives it: a sheet's files stay when it is deleted, and a layer's stay when something else uses
+    /// another revision of them. Null for every other document.
+    /// <para>
+    /// While the layer or the sheet is there, its document is withheld from whoever is not shown it; this
+    /// goes on saying it afterwards: whoever may not read and place each of these caves is refused the
     /// document. No foreign key, for the reason above.
     /// </para>
     /// </summary>

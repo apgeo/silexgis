@@ -8,6 +8,7 @@ using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines.Publishing;
 using SilexGis.Domain.Surveys;
 using SilexGis.Infrastructure.Documents;
+using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Surveys;
 
@@ -31,12 +32,18 @@ namespace SilexGis.Infrastructure.Pipelines.Publishing;
 /// narrows and detaches its slots' documents of a protected cave again, whatever it did to them.
 /// </para>
 /// <para>
+/// A plan of an open cave may draw a protected neighbour the repository covers as well. Its document keeps
+/// the open cave's audience and its place on that cave's page, and every read of it asks each of the
+/// caves it may draw, which are written on it here (<see cref="SlotCaves"/>): a person who may place all of
+/// them finds it where they would look for it, and for anybody else it does not exist.
+/// </para>
+/// <para>
 /// A later publication adds a revision whoever wrote the head — a revision a person added by hand is
 /// replaced, and stays in the history beneath the published one. The document's title is not rewritten:
 /// a person may have renamed it.
 /// </para>
 /// </remarks>
-public sealed class DocumentSlotWriter(SilexGisDbContext db, CaveDocumentMaker maker) : ISlotWriter
+public sealed class DocumentSlotWriter(SilexGisDbContext db, CaveDocumentMaker maker, FeatureProtection protection) : ISlotWriter
 {
     public PipelineSlotRole Role => PipelineSlotRole.Document;
 
@@ -77,10 +84,11 @@ public sealed class DocumentSlotWriter(SilexGisDbContext db, CaveDocumentMaker m
     public async Task<SlotWritten> WriteAsync(SlotWrite write, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(write);
+        var drawn = await SlotCaves.ToWriteAsync(db, protection, write, ct);
         var content = write.Files.Count > 0 ? write.Files[0] : throw new InvalidOperationException("A document is written from one file.");
         return write.Kind switch
         {
-            PublishActionKind.Create => await CreateAsync(write, content, ct),
+            PublishActionKind.Create => await CreateAsync(write, content, drawn, ct),
             PublishActionKind.Update => await UpdateAsync(write, content, ct),
             _ => throw new InvalidOperationException($"A document is not written for a {write.Kind} action."),
         };
@@ -91,12 +99,20 @@ public sealed class DocumentSlotWriter(SilexGisDbContext db, CaveDocumentMaker m
     {
         ArgumentNullException.ThrowIfNull(slot);
         ArgumentNullException.ThrowIfNull(cave);
-        return slot.DocumentId is { } id && cave.IsProtectedEffective
-            ? await SlotDocumentProtection.ApplyAsync(db, id, cave.Id, ct)
-            : new SlotNotes();
+        if (slot.DocumentId is not { } id)
+        {
+            return new SlotNotes();
+        }
+
+        if (await db.Documents.IgnoreQueryFilters().FirstOrDefaultAsync(d => d.Id == id, ct) is { } document)
+        {
+            SlotCaves.Mark(document, await SlotCaves.DrawnAsync(db, slot.PipelineProjectId, [cave.Id, .. coveredCaves], ct));
+        }
+
+        return cave.IsProtectedEffective ? await SlotDocumentProtection.ApplyAsync(db, id, cave.Id, ct) : new SlotNotes();
     }
 
-    private async Task<SlotWritten> CreateAsync(SlotWrite write, StoredContent content, CancellationToken ct)
+    private async Task<SlotWritten> CreateAsync(SlotWrite write, StoredContent content, IReadOnlyList<Guid> drawn, CancellationToken ct)
     {
         var made = await maker.CreateAsync(
             new NewCaveDocument(
@@ -110,6 +126,9 @@ public sealed class DocumentSlotWriter(SilexGisDbContext db, CaveDocumentMaker m
                 NoteOf(write.Release),
                 write.Version.UploadBatchId),
             ct) ?? throw new SlotRefused(PublishCodes.CreateForbidden);
+
+        // In the save that makes it, so that it is at no moment read by its audience alone.
+        SlotCaves.Mark(db.Documents.Local.First(d => d.Id == made.DocumentId), drawn);
         return new SlotWritten(made.DocumentId, made.FileId, new SlotNotes());
     }
 

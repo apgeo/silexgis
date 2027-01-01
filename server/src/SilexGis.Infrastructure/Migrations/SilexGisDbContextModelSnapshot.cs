@@ -2864,6 +2864,10 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("write_up_of_id");
 
+                    b.Property<bool>("WrittenByRepository")
+                        .HasColumnType("boolean")
+                        .HasColumnName("written_by_repository");
+
                     b.HasKey("Id")
                         .HasName("pk_documents");
 
@@ -2906,6 +2910,10 @@ namespace SilexGis.Infrastructure.Migrations
                     b.HasIndex("WriteUpOfId")
                         .HasDatabaseName("ix_documents_write_up_of_id")
                         .HasFilter("write_up_of_id is not null");
+
+                    b.HasIndex("WrittenByRepository")
+                        .HasDatabaseName("ix_documents_written_by_repository")
+                        .HasFilter("written_by_repository");
 
                     b.ToTable("documents", (string)null);
                 });
@@ -4606,6 +4614,10 @@ namespace SilexGis.Infrastructure.Migrations
                     b.Property<Polygon>("Bbox")
                         .HasColumnType("geometry(Polygon, 4326)")
                         .HasColumnName("bbox");
+
+                    b.PrimitiveCollection<Guid[]>("BuildCaves")
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("build_caves");
 
                     b.Property<Guid?>("CaveFeatureId")
                         .HasColumnType("uuid")

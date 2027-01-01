@@ -114,7 +114,7 @@ public sealed class OutputDocuments(
 
     private async Task<OutputPrivacy> PrivacyAsync(IReadOnlyList<Guid> drawn, Guid caveId, CancellationToken ct)
     {
-        if ((await VectorLayerSlotWriter.ProtectedAsync(db, protection, drawn, ct)).Count > 0)
+        if ((await SlotCaves.ProtectedAsync(db, protection, drawn, ct)).Count > 0)
         {
             return OutputPrivacy.Protected;
         }

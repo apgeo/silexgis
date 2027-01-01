@@ -153,9 +153,10 @@ public sealed record PowerAskedDto(string Name, string? TakenFrom, string? Repos
 /// is reach it through the repository.
 /// </param>
 /// <param name="OnlyForPlacers">
-/// A vector layer that may draw a cave whose location is protected: whatever audience it is given, only
-/// people allowed to see exactly where every cave of the repository is are shown it. For everybody else
-/// it does not exist.
+/// A document, a map sheet or a vector layer that may draw a cave whose location is protected: whatever
+/// audience it is given, only people allowed to see exactly where every cave of the repository is are shown
+/// it. For everybody else it does not exist. Not said of a document <paramref name="NotOnCaveDocuments"/>
+/// is said of.
 /// </param>
 public sealed record PublishActionDto(
     string TargetId,

@@ -221,7 +221,7 @@ internal static class PipelineTargetEndpoints
 
             if (wanted != own.Id)
             {
-                await VectorLayerSlotWriter.AddCaveAsync(db, id, wanted, ct);
+                await SlotCaves.AddAsync(db, id, wanted, ct);
             }
 
             // What the target published into the cave it leaves stays there, no longer the link's to tend.

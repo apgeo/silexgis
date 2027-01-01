@@ -223,9 +223,9 @@ public class CaveDenyDocumentReachTests
     {
         AccessContext With(bool fullAdmin, params AccessEntrySnapshot[] entries) => new(
             CallerId, fullAdmin, [], entries,
-            documentsWithheldWithLayer: () => published
-                ? new LayerDocuments(new HashSet<Guid>(), new HashSet<Guid> { DocumentId })
-                : new LayerDocuments(new HashSet<Guid> { DocumentId }, new HashSet<Guid>()));
+            documentsWithheldAsDrawings: () => published
+                ? new DrawingDocuments(new HashSet<Guid>(), new HashSet<Guid> { DocumentId })
+                : new DrawingDocuments(new HashSet<Guid> { DocumentId }, new HashSet<Guid>()));
         AccessTargetFacts theirs = Document with { OwnerUserId = CallerId };
 
         foreach (var action in new[] { AccessAction.Read, AccessAction.Write, AccessAction.Delete })

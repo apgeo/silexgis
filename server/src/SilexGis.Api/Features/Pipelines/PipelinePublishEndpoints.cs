@@ -89,7 +89,7 @@ internal static class PipelinePublishEndpoints
         IReadOnlyDictionary<string, TargetLive> Live,
         bool OlderThanLive,
         IReadOnlySet<string> ProtectedTargets,
-        bool LayersForPlacers,
+        bool DrawsProtected,
         StageRefusal? StageRefusal);
 
     private static async Task<Results<Ok<PublishPreviewDto>, UnauthorizedHttpResult, ProblemHttpResult>> PreviewAsync(
@@ -396,8 +396,8 @@ internal static class PipelinePublishEndpoints
     /// answers it.
     /// </summary>
     /// <param name="asShown">
-    /// For a plan that is shown and not carried out: a layer the caller is not shown does not exist for
-    /// them, so the plan is made as of a link that has made no such layer. A publication is planned on what
+    /// For a plan that is shown and not carried out: a document, a sheet or a layer the caller is not shown
+    /// does not exist for them, so the plan is made as of a link that has made no such thing. A publication is planned on what
     /// is there.
     /// </param>
     private static async Task<(Decision? Decision, ProblemHttpResult? Problem)> PlanAsync(
@@ -453,11 +453,10 @@ internal static class PipelinePublishEndpoints
         var facts = await factsReader.ReadAsync(project, read.Manifest, wanted, ctx, automatic: false, forUpdate: false, ct);
         if (asShown)
         {
-            var hidden = await GeofileReads.WithheldIdsAsync(
-                db, protection, ctx, [.. facts.Slots.Where(s => s.Role == PipelineSlotRole.VectorLayer).Select(s => s.EntityId).OfType<Guid>()], ct);
+            var hidden = await SlotCaves.WithheldIdsAsync(db, protection, ctx, [.. facts.Slots.Select(s => (s.Role, s.EntityId))], ct);
             facts = facts with
             {
-                Slots = [.. facts.Slots.Where(s => s.Role != PipelineSlotRole.VectorLayer || s.EntityId is not { } layer || !hidden.Contains(layer))],
+                Slots = [.. facts.Slots.Where(s => s.EntityId is not { } thing || !hidden.Contains(thing))],
             };
         }
 
@@ -478,11 +477,11 @@ internal static class PipelinePublishEndpoints
         var protectedTargets = facts.Targets.Where(t => t.Protected).Select(t => t.TargetId).ToHashSet(StringComparer.Ordinal);
         var stageRefusal = await ReleaseStages.LiveRefusalAsync(db, release, ct);
 
-        // The caves the publication would be held to, as the publish route records them on its row: a layer
-        // may draw every one of them.
+        // The caves the publication would be held to, as the publish route records them on its row: every
+        // document, sheet and layer it writes may draw every one of them.
         var covered = await PipelineCaves.OfPublicationAsync(db, project, release, wanted, ct);
-        var layersForPlacers = await LayersForPlacersAsync(db, protection, id, covered, ct);
-        return (new Decision(project, release, read, wanted, plan, live, older, protectedTargets, layersForPlacers, stageRefusal), null);
+        var drawsProtected = await DrawsProtectedAsync(db, protection, id, covered, ct);
+        return (new Decision(project, release, read, wanted, plan, live, older, protectedTargets, drawsProtected, stageRefusal), null);
     }
 
     /// <summary>The status a planner's refusal is answered with.</summary>
@@ -524,7 +523,7 @@ internal static class PipelinePublishEndpoints
         var caveIds = plan.Actions.Select(a => a.CaveId).Concat(plan.CaveRecord.Select(c => (Guid?)c.CaveId)).OfType<Guid>().Distinct().ToList();
         var names = await CaveNamesAsync(db, caveIds, ct);
         var protectedCaves = await ProtectedCavesAsync(db, caveIds, ct);
-        var layers = await LayersAsync(db, protection, ctx, result, ct);
+        var drawings = await DrawingsAsync(db, protection, ctx, result, ct);
 
         var actions = new List<PublishActionDto>();
         for (var i = 0; i < result.Actions.Count; i++)
@@ -536,16 +535,16 @@ internal static class PipelinePublishEndpoints
                 && releaseNumbers.TryGetValue(last, out var lastNumber)
                     ? lastNumber
                     : null;
-            actions.Add(ActionOf(result.Actions[i], caveId, names, protectedCaves, decision.LayersForPlacers, layers, since));
+            actions.Add(ActionOf(result.Actions[i], caveId, names, protectedCaves, decision.DrawsProtected, drawings, since));
         }
 
         return (actions, [.. result.CaveRecord.Select(RecordOf)]);
     }
 
     /// <summary>
-    /// What a publication did, from its result, with the caves of the slots its rows name. A layer keeps
-    /// the caves of every publication that wrote it, so a publication may be open to a person whom its
-    /// layer is not shown: what it did to that layer is left out for them.
+    /// What a publication did, from its result, with the caves of the slots its rows name. A document,
+    /// a sheet and a layer keep the caves of every publication that wrote them, so a publication may be open
+    /// to a person whom one of them is not shown: what it did to that one is left out for them.
     /// </summary>
     private static async Task<(IReadOnlyList<PublishActionDto> Actions, IReadOnlyList<CaveRecordChangeDto> Record)?> ResultViewAsync(
         SilexGisDbContext db, FeatureProtection protection, AccessContext ctx, PipelinePublication publication, CancellationToken ct)
@@ -571,17 +570,17 @@ internal static class PipelinePublishEndpoints
         var names = await CaveNamesAsync(
             db, [.. caves.Select(c => c.CaveFeatureId).Concat(result.CaveRecord.Select(c => c.Cave)).Distinct()], ct);
         var protectedCaves = await ProtectedCavesAsync(db, [.. caves.Select(c => c.CaveFeatureId).Distinct()], ct);
-        var layers = await LayersAsync(db, protection, ctx, result, ct);
-        var layersForPlacers = await LayersForPlacersAsync(db, protection, publication.PipelineProjectId, publication.CoveredCaves, ct);
+        var drawings = await DrawingsAsync(db, protection, ctx, result, ct);
+        var drawsProtected = await DrawsProtectedAsync(db, protection, publication.PipelineProjectId, publication.CoveredCaves, ct);
         var actions = result.Actions
-            .Where(a => !(a.EntityId is { } entity && layers.Hidden.Contains(entity)))
+            .Where(a => !(a.EntityId is { } entity && drawings.Hidden.Contains(entity)))
             .Select(a => ActionOf(
                 a,
                 caveOf.GetValueOrDefault((a.Target, a.Output)) ?? caveOfTarget.GetValueOrDefault(a.Target),
                 names,
                 protectedCaves,
-                layersForPlacers,
-                layers,
+                drawsProtected,
+                drawings,
                 since: null))
             .ToList();
         return (actions, [.. result.CaveRecord.Select(RecordOf)]);
@@ -592,9 +591,19 @@ internal static class PipelinePublishEndpoints
         Guid? caveId,
         IReadOnlyDictionary<Guid, string?> names,
         IReadOnlySet<Guid> protectedCaves,
-        bool layersForPlacers,
-        ResultLayers layers,
-        int? since) => new(
+        bool drawsProtected,
+        ResultDrawings drawings,
+        int? since)
+    {
+        // A protected cave's document is never attached to the cave: the publisher is told it is
+        // not among the cave's documents, and where the people who may place the cave find it. That says
+        // who sees it, so what is said of a file that draws a protected cave is not said as well.
+        var written = action.Outcome != PublicationResult.OutcomeName(PipelinePublishOutcome.Withheld);
+        var notOnCaveDocuments = written
+            && action.Role == PublicationResult.RoleName(PipelineSlotRole.Document)
+            && caveId is { } documentCave
+            && protectedCaves.Contains(documentCave);
+        return new(
         action.Target,
         caveId,
         caveId is { } cave ? names.GetValueOrDefault(cave) : null,
@@ -615,46 +624,41 @@ internal static class PipelinePublishEndpoints
             : null,
         action.StationLinksLost,
         action.ReadingFailed,
-        // A protected cave's document is never attached to the cave: the publisher is told it is
-        // not among the cave's documents, and where the people who may place the cave find it.
-        NotOnCaveDocuments: action.Role == PublicationResult.RoleName(PipelineSlotRole.Document)
-            && action.Outcome != PublicationResult.OutcomeName(PipelinePublishOutcome.Withheld)
-            && caveId is { } documentCave
-            && protectedCaves.Contains(documentCave),
-        OnlyForPlacers: (layersForPlacers || (action.EntityId is { } held && layers.ForPlacers.Contains(held)))
-            && action.Role == PublicationResult.RoleName(PipelineSlotRole.VectorLayer)
-            && action.Outcome != PublicationResult.OutcomeName(PipelinePublishOutcome.Withheld));
+        NotOnCaveDocuments: notOnCaveDocuments,
+        OnlyForPlacers: written && !notOnCaveDocuments && DrawingRoles.ContainsKey(action.Role)
+            && (drawsProtected || (action.EntityId is { } held && drawings.OfProtected.Contains(held))));
+    }
+
+    /// <summary>The kinds of thing that may draw every cave of their repository, as a result names them.</summary>
+    private static readonly IReadOnlyDictionary<string, PipelineSlotRole> DrawingRoles =
+        new[] { PipelineSlotRole.Document, PipelineSlotRole.MapSheet, PipelineSlotRole.VectorLayer }
+            .ToDictionary(PublicationResult.RoleName, StringComparer.Ordinal);
 
     /// <summary>
-    /// Whether the location of a cave the link's layers may draw is protected, or that cave is gone for
-    /// good: such a layer is shown only to whoever may place every one of those caves.
+    /// Whether the location of a cave the link's files may draw is protected, or that cave is gone for
+    /// good: such a file is shown only to whoever may place every one of those caves.
     /// </summary>
-    private static async Task<bool> LayersForPlacersAsync(
+    private static async Task<bool> DrawsProtectedAsync(
         SilexGisDbContext db, FeatureProtection protection, Guid projectId, IReadOnlyCollection<Guid> covered, CancellationToken ct) =>
-        (await VectorLayerSlotWriter.ProtectedAsync(
-            db, protection, [.. await VectorLayerSlotWriter.DrawnCavesAsync(db, projectId, covered, ct)], ct)).Count > 0;
+        (await SlotCaves.ProtectedAsync(
+            db, protection, [.. await SlotCaves.DrawnAsync(db, projectId, covered, ct)], ct)).Count > 0;
 
     /// <summary>
-    /// Of the layers a result names: those the caller is not shown, and those that draw a cave whose
+    /// Of the documents, sheets and layers a result names: those the caller is not shown, and those that draw a cave whose
     /// location is protected — of an earlier publication too, whose cave the link covers no more.
     /// </summary>
-    private sealed record ResultLayers(IReadOnlySet<Guid> Hidden, IReadOnlySet<Guid> ForPlacers);
+    private sealed record ResultDrawings(IReadOnlySet<Guid> Hidden, IReadOnlySet<Guid> OfProtected);
 
-    private static async Task<ResultLayers> LayersAsync(
+    private static async Task<ResultDrawings> DrawingsAsync(
         SilexGisDbContext db, FeatureProtection protection, AccessContext ctx, PublicationResult result, CancellationToken ct)
     {
-        var ids = result.Actions
-            .Where(a => a.Role == PublicationResult.RoleName(PipelineSlotRole.VectorLayer))
-            .Select(a => a.EntityId).OfType<Guid>().Distinct().ToList();
-        if (ids.Count == 0)
-        {
-            return new ResultLayers(new HashSet<Guid>(), new HashSet<Guid>());
-        }
-
-        var caves = await GeofileReads.CavesOfAsync(db, ids, ct);
-        var protectedCaves = await VectorLayerSlotWriter.ProtectedAsync(db, protection, [.. caves.Values.SelectMany(c => c).Distinct()], ct);
-        return new ResultLayers(
-            await GeofileReads.WithheldIdsAsync(db, protection, ctx, ids, ct),
+        var things = result.Actions
+            .Where(a => a.EntityId is not null && DrawingRoles.ContainsKey(a.Role))
+            .Select(a => (DrawingRoles[a.Role], a.EntityId)).Distinct().ToList();
+        var caves = await SlotCaves.OfAsync(db, things, ct);
+        var protectedCaves = await SlotCaves.ProtectedAsync(db, protection, [.. caves.Values.SelectMany(c => c).Distinct()], ct);
+        return new ResultDrawings(
+            await SlotCaves.WithheldIdsAsync(db, protection, ctx, things, ct),
             caves.Where(c => c.Value.Overlaps(protectedCaves)).Select(c => c.Key).ToHashSet());
     }
 

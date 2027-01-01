@@ -682,7 +682,7 @@ public static class PipelineEndpoints
         // that name the link, and the members of groups that name it, go with it only when the
         // save sees the row leave. A link another request unlinked first is answered as gone.
         // What it published stays, judged by the caves its link named until now.
-        await VectorLayerSlotWriter.KeepCavesAsync(db, [id], ct);
+        await SlotCaves.KeepAsync(db, [id], ct);
         db.PipelineProjects.Remove(found.Value!);
         try
         {

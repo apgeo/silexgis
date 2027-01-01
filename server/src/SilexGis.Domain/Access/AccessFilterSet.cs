@@ -35,8 +35,8 @@ public sealed record AccessFilterSet
     /// <summary>
     /// Rows withheld at level 2 because they belong only to caves a deny reaching the caller
     /// covers (<see cref="CaveDenyReach"/>) — documents alone, and only for callers a cave deny
-    /// reaches — or because they hold the file of a vector layer the caller is not shown
-    /// (<see cref="AccessContext.DocumentsWithheldWithLayer"/>). Not built from this slice's own entries: the context adds it, since which rows
+    /// reaches — or because they draw a cave the caller may not place
+    /// (<see cref="AccessContext.DocumentsWithheldAsDrawings"/>). Not built from this slice's own entries: the context adds it, since which rows
     /// they are is resolved from storage. A deny band: it stands below the object arms and
     /// before the cabinet band, and a row it names is refused whatever a domain-wide rule or a
     /// built-in would say.

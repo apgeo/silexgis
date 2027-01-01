@@ -724,51 +724,25 @@ public sealed class PipelineShareGate(
             return false;
         }
 
-        if (slot.Role == PipelineSlotRole.VectorLayer)
-        {
-            return facts.EntityId is { } layerId && await ShowsLayerAsync(layerId, confirmation, ct);
-        }
+        return slot.Role == PipelineSlotRole.Model
+            || (facts.EntityId is { } drawing && await ShowsDrawingAsync(slot.Role, drawing, confirmation, ct));
+    }
 
-        if (slot.Role != PipelineSlotRole.MapSheet)
-        {
-            return true;
-        }
-
-        // A sheet is answered through the one reader that withholds a sheet tied to a protected cave:
-        // as nobody may read it, or, for a cave the confirmation named, as the person who gave it may.
-        if (facts.EntityId is not { } mapId)
-        {
-            return false;
-        }
-
-        if (await GeoreferencedMapReads.FindAsync(db, protection, null, mapId, tracked: false, ct) is not null)
+    /// <summary>
+    /// A document, a sheet or a layer is judged by every cave it may draw — an earlier publication's too,
+    /// which nothing else the gate reads names any more: as nobody may be shown it, or, when the
+    /// confirmation named each of them that is protected, as the person who gave it may.
+    /// </summary>
+    private async Task<bool> ShowsDrawingAsync(PipelineSlotRole role, Guid id, ShareConfirmation confirmation, CancellationToken ct)
+    {
+        var caves = (await SlotCaves.OfAsync(db, [(role, id)], ct)).Values.SelectMany(c => c).Distinct().ToList();
+        if ((await CaveTies.PlaceableAsync(protection, null, caves, ct)).IsSupersetOf(caves))
         {
             return true;
         }
 
         return confirmation.Holder is { } holder
-            && await GeoreferencedMapReads.FindAsync(db, protection, holder, mapId, tracked: false, ct) is { CaveFeatureId: { } cave }
-            && confirmation.Caves.Contains(cave);
-    }
-
-    /// <summary>
-    /// A layer is answered as a sheet is, through its own reader, for every cave it may draw: as nobody may
-    /// be shown it, or, when the confirmation named each of them that is protected, as the person who gave it may.
-    /// </summary>
-    private async Task<bool> ShowsLayerAsync(Guid layerId, ShareConfirmation confirmation, CancellationToken ct)
-    {
-        if (await GeofileReads.FindAsync(db, protection, null, layerId, tracked: false, ct) is not null)
-        {
-            return true;
-        }
-
-        if (confirmation.Holder is not { } holder
-            || await GeofileReads.FindAsync(db, protection, holder, layerId, tracked: false, ct) is null)
-        {
-            return false;
-        }
-
-        var caves = (await GeofileReads.CavesOfAsync(db, [layerId], ct)).Values.SelectMany(c => c).Distinct().ToList();
-        return (await VectorLayerSlotWriter.ProtectedAsync(db, protection, caves, ct)).All(confirmation.Caves.Contains);
+            && (await CaveTies.PlaceableAsync(protection, holder, caves, ct)).IsSupersetOf(caves)
+            && (await SlotCaves.ProtectedAsync(db, protection, caves, ct)).All(confirmation.Caves.Contains);
     }
 }

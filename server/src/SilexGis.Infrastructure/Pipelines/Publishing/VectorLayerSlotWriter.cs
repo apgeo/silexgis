@@ -93,12 +93,7 @@ public sealed class VectorLayerSlotWriter(
     public async Task<SlotWritten> WriteAsync(SlotWrite write, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(write);
-        var drawn = await DrawnCavesAsync(
-            db, write.Publication.PipelineProjectId, [write.Cave.Id, .. write.Release.CoveredCaves, .. write.Publication.CoveredCaves], ct);
-        if (await ProtectionLagsAsync(drawn, ct))
-        {
-            throw new SlotRefused(PublishCodes.ChangedMeanwhile, "The protection of a cave the layer draws is being changed.");
-        }
+        var drawn = await SlotCaves.ToWriteAsync(db, protection, write, ct);
 
         if (!Georeferenced(write.Release, write.Output.TargetId))
         {
@@ -139,7 +134,7 @@ public sealed class VectorLayerSlotWriter(
             return new SlotNotes();
         }
 
-        Mark(layer, await DrawnCavesAsync(db, slot.PipelineProjectId, [cave.Id, .. coveredCaves], ct));
+        SlotCaves.Mark(layer, await SlotCaves.DrawnAsync(db, slot.PipelineProjectId, [cave.Id, .. coveredCaves], ct));
         if (layer.CaveFeatureId == cave.Id)
         {
             return new SlotNotes();
@@ -147,71 +142,6 @@ public sealed class VectorLayerSlotWriter(
 
         layer.CaveFeatureId = cave.Id;
         return new SlotNotes(TieRestored: true);
-    }
-
-    /// <summary>
-    /// Every cave a file of a repository may draw: those given — the target's, the release's and the
-    /// publication's — and each the repository is linked to now, in the bin or purged as well.
-    /// </summary>
-    public static async Task<IReadOnlyList<Guid>> DrawnCavesAsync(
-        SilexGisDbContext db, Guid projectId, IEnumerable<Guid> covered, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(db);
-        ArgumentNullException.ThrowIfNull(covered);
-        var project = await db.PipelineProjects.AsNoTracking().FirstAsync(p => p.Id == projectId, ct);
-        return [.. covered.Concat(await PipelineCaves.UnfilteredAsync(db, project, ct)).Distinct()];
-    }
-
-    /// <summary>
-    /// Adds a cave just linked to the repository to those each of its layers is judged by, tracked, not
-    /// saved: linking it says that the repository holds that cave, and the files published before may draw it
-    /// already, so the layers go on being judged by it if the link is taken back.
-    /// </summary>
-    public static async Task AddCaveAsync(SilexGisDbContext db, Guid projectId, Guid caveId, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(db);
-        var layers = await db.Geofiles
-            .Where(g => db.PipelineSlots.Any(s => s.PipelineProjectId == projectId && s.GeofileId == g.Id))
-            .ToListAsync(ct);
-        foreach (var layer in layers)
-        {
-            Mark(layer, [caveId]);
-        }
-    }
-
-    /// <summary>
-    /// Keeps on the layers of the links <paramref name="projectIds"/> every cave they are judged by through
-    /// their link now, tracked, not saved: for a change after which the link says it no more — the link
-    /// goes, or a cave leaves the set of its repository on the installation's own git server, where another
-    /// link may have brought it in after these layers were last published.
-    /// </summary>
-    public static async Task KeepCavesAsync(SilexGisDbContext db, IReadOnlyCollection<Guid> projectIds, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(db);
-        ArgumentNullException.ThrowIfNull(projectIds);
-        if (projectIds.Count == 0)
-        {
-            return;
-        }
-
-        var layers = await db.Geofiles
-            .Where(g => db.PipelineSlots.Any(s => projectIds.Contains(s.PipelineProjectId) && s.GeofileId == g.Id))
-            .ToListAsync(ct);
-        var caves = await PipelineCaves.OfLayersAsync(db, [.. layers.Select(g => g.Id)], ct);
-        foreach (var layer in layers)
-        {
-            Mark(layer, [.. caves[layer.Id]]);
-        }
-    }
-
-    /// <summary>Adds the caves to those the layer is judged by; none is taken away, the earlier revisions of its file draw them.</summary>
-    private static void Mark(Geofile layer, IReadOnlyList<Guid> drawn)
-    {
-        var held = layer.BuildCaves ?? [];
-        if (layer.BuildCaves is null || drawn.Except(held).Any())
-        {
-            layer.BuildCaves = [.. held.Union(drawn)];
-        }
     }
 
     private async Task<SlotWritten> CreateAsync(
@@ -283,41 +213,6 @@ public sealed class VectorLayerSlotWriter(
         ShapefileProblem.NoCoordinateSystem => PublishCodes.ShapefileNoCoordinateSystem,
         _ => PublishCodes.ShapefileNotAccepted,
     };
-
-    /// <summary>Whether a cave is protected by its own flag or by what contains it and its derived column does not say so yet.</summary>
-    private async Task<bool> ProtectionLagsAsync(IReadOnlyCollection<Guid> caves, CancellationToken ct)
-    {
-        var marked = await ProtectedAsync(db, protection, caves, ct);
-        return marked.Count > 0
-            && await db.Features.AsNoTracking().IgnoreQueryFilters().AnyAsync(f => marked.Contains(f.Id) && !f.IsProtectedEffective, ct);
-    }
-
-    /// <summary>
-    /// Of these caves, those that are protected — by its own flag, by an ancestor's, or by the derived
-    /// column, whichever says so: the one reading of protection by which a publisher is told who will see a
-    /// layer, and by which a saved document is made private. A cave that no longer exists, purged for good,
-    /// counts as protected: nobody places it, and the position of a cave somebody removed is still its position.
-    /// </summary>
-    public static async Task<IReadOnlySet<Guid>> ProtectedAsync(
-        SilexGisDbContext db, FeatureProtection protection, IReadOnlyCollection<Guid> caves, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(db);
-        ArgumentNullException.ThrowIfNull(protection);
-        ArgumentNullException.ThrowIfNull(caves);
-        if (caves.Count == 0)
-        {
-            return new HashSet<Guid>();
-        }
-
-        var ids = caves.Distinct().ToList();
-        var rows = await db.Features.AsNoTracking().IgnoreQueryFilters()
-            .Where(f => ids.Contains(f.Id))
-            .Select(f => new { f.Id, f.IsProtectedEffective })
-            .ToListAsync(ct);
-        var open = await protection.UnprotectedByAncestryIdsAsync([.. rows.Select(r => r.Id)], ct);
-        var unprotected = rows.Where(r => !r.IsProtectedEffective && open.Contains(r.Id)).Select(r => r.Id).ToHashSet();
-        return ids.Where(id => !unprotected.Contains(id)).ToHashSet();
-    }
 
     /// <summary>The layer, locked for the caller's transaction when asked; null when it is gone.</summary>
     private async Task<Geofile?> LayerAsync(Guid id, bool forUpdate, CancellationToken ct)

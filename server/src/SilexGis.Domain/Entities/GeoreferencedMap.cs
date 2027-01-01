@@ -83,6 +83,19 @@ public class GeoreferencedMap : IProtectedEntity, ITimestamped, IAuditable
     /// <summary>Optional owning cave (feature id, FK to the cave subtype row) for georeferenced cave maps.</summary>
     public Guid? CaveFeatureId { get; set; }
 
+    /// <summary>
+    /// Every cave a linked repository's publication may have drawn into this sheet: the target's, every
+    /// cave the repository was linked to and every cave its build covered. Null for a map no repository
+    /// wrote.
+    /// <para>
+    /// A plan does not say which caves it draws, so the sheet is shown only to a person who may read and
+    /// place every one of them, asked at each read. The next publication adds the caves it covers and takes
+    /// none away: the earlier revisions of the sheet's document still draw them. No foreign key, on
+    /// purpose: a cave purged for good is placed by nobody, and its id staying here says so.
+    /// </para>
+    /// </summary>
+    public Guid[]? BuildCaves { get; set; }
+
     public Guid OwnerUserId { get; set; }
 
     /// <summary>

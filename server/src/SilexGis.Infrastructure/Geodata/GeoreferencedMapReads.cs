@@ -22,6 +22,12 @@ namespace SilexGis.Infrastructure.Geodata;
 /// made here, before anybody counts or pages, rather than over a page that has already been counted.
 /// </para>
 /// <para>
+/// A sheet a linked repository wrote may draw more caves than the one it is tied to: a plan of an open cave
+/// may show a protected neighbour, and nothing in the file says so. So it is shown only to a caller who may
+/// read and place every one of them (<see cref="DrawnCaves"/>): the cave of the tie, the caves kept on the
+/// sheet (<see cref="GeoreferencedMap.BuildCaves"/>) and those the repository is linked to now.
+/// </para>
+/// <para>
 /// The exact-view rule cannot be written into a query, so it is asked of the caves the rows read
 /// carry, and what goes back into the query is the caves it admits — never the ones it refused, so a
 /// cave map committed or tied between the two reads is left out rather than let through because the
@@ -50,14 +56,20 @@ public static class GeoreferencedMapReads
         ArgumentNullException.ThrowIfNull(caller);
         var visible = db.GeoreferencedMaps.AsNoTracking().VisibleTo(caller, AccessDomain.GeoreferencedMaps);
 
-        var linked = await visible
-            .Where(m => m.CaveFeatureId != null)
-            .Select(m => m.CaveFeatureId!.Value)
-            .Distinct()
-            .ToListAsync(ct);
-        Guid[] exactIds = [.. await CaveTies.PlaceableAsync(protection, caller, linked, ct)];
+        if (caller.IsFullAdmin)
+        {
+            return visible;
+        }
 
-        return visible.Where(m => m.CaveFeatureId == null || exactIds.Contains(m.CaveFeatureId.Value));
+        var (placeable, open) = await DrawnCaves.JudgeAsync(db, protection, caller, await MapsOf(visible).ToListAsync(ct), ct);
+        Guid[] placed = [.. placeable];
+        Guid[] shown = [.. open];
+
+        // A map of no cave, or one judged open a moment ago and still of caves the caller places.
+        return visible.Where(m => (m.CaveFeatureId == null && m.BuildCaves == null)
+            || (shown.Contains(m.Id)
+                && (m.CaveFeatureId == null || placed.Contains(m.CaveFeatureId.Value))
+                && (m.BuildCaves == null || m.BuildCaves.All(c => placed.Contains(c)))));
     }
 
     /// <summary>
@@ -79,24 +91,43 @@ public static class GeoreferencedMapReads
         var wanted = ids.Distinct().ToList();
         var rows = await db.GeoreferencedMaps.AsNoTracking().VisibleTo(caller, AccessDomain.GeoreferencedMaps)
             .Where(m => wanted.Contains(m.Id))
-            .Select(m => new { m.Id, m.CaveFeatureId })
+            .Select(m => new Drawing(m.Id, m.CaveFeatureId, m.BuildCaves))
             .ToListAsync(ct);
-        var placeable = await CaveTies.PlaceableAsync(
-            protection, caller, [.. rows.Where(r => r.CaveFeatureId != null).Select(r => r.CaveFeatureId!.Value)], ct);
-        return [.. rows.Where(r => r.CaveFeatureId is not { } cave || placeable.Contains(cave)).Select(r => r.Id)];
+        return (await DrawnCaves.JudgeAsync(db, protection, caller, rows, ct)).Open;
     }
 
     /// <summary>
-    /// Whether one map must be answered to the caller as not there: it is linked to a cave whose exact
-    /// position the caller lacks. Asks nothing of the caller's rights on the map itself.
+    /// Of <paramref name="ids"/>, the maps that draw a cave the caller may not place — whatever the walk
+    /// says of the map itself. For a caller that decides the rest itself.
+    /// </summary>
+    public static async Task<HashSet<Guid>> WithheldIdsAsync(
+        SilexGisDbContext db, FeatureProtection protection, AccessContext? caller, IReadOnlyCollection<Guid> ids,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(protection);
+        ArgumentNullException.ThrowIfNull(ids);
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        var maps = await MapsOf(db.GeoreferencedMaps.AsNoTracking().Where(m => ids.Contains(m.Id))).ToListAsync(ct);
+        var (_, open) = await DrawnCaves.JudgeAsync(db, protection, caller, maps, ct);
+        return [.. maps.Select(m => m.Id).Where(id => !open.Contains(id))];
+    }
+
+    /// <summary>
+    /// Whether one map must be answered to the caller as not there: it draws a cave whose exact position
+    /// the caller lacks. Asks nothing of the caller's rights on the map itself.
     /// </summary>
     public static async Task<bool> WithheldAsync(
-        FeatureProtection protection, AccessContext? caller, GeoreferencedMap map, CancellationToken ct)
+        SilexGisDbContext db, FeatureProtection protection, AccessContext? caller, GeoreferencedMap map, CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(protection);
         ArgumentNullException.ThrowIfNull(map);
-        return map.CaveFeatureId is { } cave
-            && !(await CaveTies.PlaceableAsync(protection, caller, [cave], ct)).Contains(cave);
+        return !(await DrawnCaves.JudgeAsync(db, protection, caller, [Drawing.Of(map)], ct)).Open.Contains(map.Id);
     }
 
     /// <summary>
@@ -111,7 +142,7 @@ public static class GeoreferencedMapReads
         ArgumentNullException.ThrowIfNull(db);
         var rows = tracked ? db.GeoreferencedMaps : db.GeoreferencedMaps.AsNoTracking();
         var map = await rows.FirstOrDefaultAsync(m => m.Id == id, ct);
-        return map is null || await WithheldAsync(protection, caller, map, ct) ? null : map;
+        return map is null || await WithheldAsync(db, protection, caller, map, ct) ? null : map;
     }
 
     /// <summary>
@@ -125,10 +156,10 @@ public static class GeoreferencedMapReads
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(caller);
         var tied = await db.GeoreferencedMaps.AsNoTracking()
-            .Where(r => r.OwnerUserId == caller.UserId && r.CaveFeatureId != null)
+            .Where(r => r.OwnerUserId == caller.UserId && (r.CaveFeatureId != null || r.BuildCaves != null))
             .ToListAsync(ct);
-        var placeable = await CaveTies.PlaceableAsync(protection, caller, [.. tied.Select(r => r.CaveFeatureId!.Value)], ct);
-        return [.. tied.Where(r => !placeable.Contains(r.CaveFeatureId!.Value))];
+        var (_, open) = await DrawnCaves.JudgeAsync(db, protection, caller, [.. tied.Select(Drawing.Of)], ct);
+        return [.. tied.Where(r => !open.Contains(r.Id))];
     }
 
     /// <summary>One of the rows <see cref="WithheldFromOwnerAsync"/> names, tracked, for its owner to delete; null for any other.</summary>
@@ -138,7 +169,7 @@ public static class GeoreferencedMapReads
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(caller);
         var row = await db.GeoreferencedMaps.FirstOrDefaultAsync(r => r.Id == id && r.OwnerUserId == caller.UserId, ct);
-        return row is not null && await WithheldAsync(protection, caller, row, ct) ? row : null;
+        return row is not null && await WithheldAsync(db, protection, caller, row, ct) ? row : null;
     }
 
     /// <summary>
@@ -159,8 +190,54 @@ public static class GeoreferencedMapReads
 
         var wanted = ids.Distinct().ToList();
         var rows = await db.GeoreferencedMaps.AsNoTracking().Where(m => wanted.Contains(m.Id)).ToListAsync(ct);
-        var placeable = await CaveTies.PlaceableAsync(
-            protection, caller, [.. rows.Where(m => m.CaveFeatureId != null).Select(m => m.CaveFeatureId!.Value)], ct);
-        return [.. rows.Where(m => m.CaveFeatureId is not { } cave || placeable.Contains(cave))];
+        var (_, open) = await DrawnCaves.JudgeAsync(db, protection, caller, [.. rows.Select(Drawing.Of)], ct);
+        return [.. rows.Where(m => open.Contains(m.Id))];
     }
+
+    /// <summary>
+    /// Every cave each of <paramref name="ids"/> may draw: the one it is tied to, those kept on it and those
+    /// its repository is linked to now. A map of no cave, or not there, is left out. For who decides
+    /// something by those caves; it says nothing of what the caller is shown.
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<Guid, HashSet<Guid>>> CavesOfAsync(
+        SilexGisDbContext db, IReadOnlyCollection<Guid> ids, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(ids);
+        return await DrawnCaves.OfAsync(
+            db, await MapsOf(db.GeoreferencedMaps.AsNoTracking().Where(m => ids.Contains(m.Id))).ToListAsync(ct), ct);
+    }
+
+    /// <summary>
+    /// The documents the files of the maps of a cave are kept in — the upload, the drawn page, the raster
+    /// and the small picture — for who decides which of them are withheld (<see cref="WithheldDrawings"/>);
+    /// it says nothing of what the caller is shown.
+    /// </summary>
+    internal static async Task<List<DrawingDocument>> DocumentsAsync(SilexGisDbContext db, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        var maps = db.GeoreferencedMaps.AsNoTracking().Where(m => m.CaveFeatureId != null || m.BuildCaves != null);
+        var kept = maps.Select(m => new { m.Id, FileId = (Guid?)m.FileId })
+            .Concat(maps.Select(m => new { m.Id, FileId = m.SourceFileId }))
+            .Concat(maps.Select(m => new { m.Id, FileId = m.MasterFileId }))
+            .Concat(maps.Select(m => new { m.Id, FileId = m.PreviewFileId }));
+        return await (
+                from held in kept
+                join file in db.StoredFiles.AsNoTracking().IgnoreQueryFilters() on held.FileId equals (Guid?)file.Id
+                join version in db.DocumentVersions.AsNoTracking().IgnoreQueryFilters() on file.DocumentVersionId equals version.Id
+                select new { held.Id, version.DocumentId })
+            .Distinct()
+            .Join(db.Documents.AsNoTracking().IgnoreQueryFilters(), h => h.DocumentId, d => d.Id, (h, d) => new { h.Id, h.DocumentId, d.OwnerUserId })
+            .Join(maps, h => h.Id, m => m.Id, (h, m) => new DrawingDocument(
+                new Drawing(m.Id, m.CaveFeatureId, m.BuildCaves),
+                h.DocumentId,
+                h.OwnerUserId,
+                m.BuildCaves != null || db.PipelineSlots.Any(s => s.GeoreferencedMapId == m.Id)))
+            .ToListAsync(ct);
+    }
+
+    /// <summary>The maps of <paramref name="maps"/> that are drawn of a cave.</summary>
+    private static IQueryable<Drawing> MapsOf(IQueryable<GeoreferencedMap> maps) => maps
+        .Where(m => m.CaveFeatureId != null || m.BuildCaves != null)
+        .Select(m => new Drawing(m.Id, m.CaveFeatureId, m.BuildCaves));
 }

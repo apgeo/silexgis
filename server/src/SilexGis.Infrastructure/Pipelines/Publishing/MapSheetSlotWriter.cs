@@ -7,6 +7,7 @@ using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines.Publishing;
 using SilexGis.Infrastructure.Documents;
 using SilexGis.Infrastructure.Geodata;
+using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Infrastructure.Pipelines.Publishing;
@@ -21,7 +22,10 @@ namespace SilexGis.Infrastructure.Pipelines.Publishing;
 /// A sheet made here belongs to the publisher, is tied to the cave and takes the cave's audience —
 /// a public cave's gives every signed-in account, never visitors — and the cave's club only where the
 /// publisher may bind to it. A sheet tied to a cave whose location is protected is shown to nobody who
-/// may not place the cave exactly, on any route, which is the sheet feature's own rule.
+/// may not place the cave exactly, on any route, which is the sheet feature's own rule. A plan of an open
+/// cave may draw a protected neighbour the repository covers as well, so the same is asked of every cave it
+/// may draw (<see cref="GeoreferencedMap.BuildCaves"/>), written here in the save that makes the sheet and
+/// again at every publication.
 /// </para>
 /// <para>
 /// The tie is set again at every publication. Somebody with Write on the sheet can clear it through the
@@ -29,7 +33,8 @@ namespace SilexGis.Infrastructure.Pipelines.Publishing;
 /// would put it on the map for the sheet's whole audience.
 /// </para>
 /// </remarks>
-public sealed class MapSheetSlotWriter(SilexGisDbContext db, GeoreferencedMapSources sources) : ISlotWriter
+public sealed class MapSheetSlotWriter(
+    SilexGisDbContext db, GeoreferencedMapSources sources, FeatureProtection protection) : ISlotWriter
 {
     /// <summary>What a sheet's name holds; a longer title is cut, as an upload's name is.</summary>
     private const int MaxNameLength = 200;
@@ -65,10 +70,11 @@ public sealed class MapSheetSlotWriter(SilexGisDbContext db, GeoreferencedMapSou
     public async Task<SlotWritten> WriteAsync(SlotWrite write, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(write);
+        var drawn = await SlotCaves.ToWriteAsync(db, protection, write, ct);
         var content = write.Files.Count > 0 ? write.Files[0] : throw new InvalidOperationException("A sheet is written from one file.");
         return write.Kind switch
         {
-            PublishActionKind.Create => await CreateAsync(write, content, ct),
+            PublishActionKind.Create => await CreateAsync(write, content, drawn, ct),
             PublishActionKind.Update => await UpdateAsync(write, content, ct),
             _ => throw new InvalidOperationException($"A sheet is not written for a {write.Kind} action."),
         };
@@ -80,8 +86,13 @@ public sealed class MapSheetSlotWriter(SilexGisDbContext db, GeoreferencedMapSou
         ArgumentNullException.ThrowIfNull(slot);
         ArgumentNullException.ThrowIfNull(cave);
         if (slot.GeoreferencedMapId is not { } id
-            || await db.GeoreferencedMaps.FirstOrDefaultAsync(m => m.Id == id, ct) is not { } map
-            || map.CaveFeatureId == cave.Id)
+            || await db.GeoreferencedMaps.FirstOrDefaultAsync(m => m.Id == id, ct) is not { } map)
+        {
+            return new SlotNotes();
+        }
+
+        SlotCaves.Mark(map, await SlotCaves.DrawnAsync(db, slot.PipelineProjectId, [cave.Id, .. coveredCaves], ct));
+        if (map.CaveFeatureId == cave.Id)
         {
             return new SlotNotes();
         }
@@ -90,7 +101,7 @@ public sealed class MapSheetSlotWriter(SilexGisDbContext db, GeoreferencedMapSou
         return new SlotNotes(TieRestored: true);
     }
 
-    private async Task<SlotWritten> CreateAsync(SlotWrite write, StoredContent content, CancellationToken ct)
+    private async Task<SlotWritten> CreateAsync(SlotWrite write, StoredContent content, IReadOnlyList<Guid> drawn, CancellationToken ct)
     {
         var cave = write.Cave;
         var publisher = write.Publisher;
@@ -115,7 +126,7 @@ public sealed class MapSheetSlotWriter(SilexGisDbContext db, GeoreferencedMapSou
         }
 
         var map = await sources.CreateAsync(
-            new NewMapSource(content, NameOf(write.Output), publisher.UserId, MapKind.CaveMap, cave.Id, club, visibility),
+            new NewMapSource(content, NameOf(write.Output), publisher.UserId, MapKind.CaveMap, cave.Id, club, visibility, BuildCaves: drawn),
             ct);
         return new SlotWritten(map.Id, map.SourceFileId, new SlotNotes());
     }

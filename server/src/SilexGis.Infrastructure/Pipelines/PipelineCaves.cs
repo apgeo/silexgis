@@ -177,31 +177,33 @@ public static class PipelineCaves
     }
 
     /// <summary>
-    /// Of the vector layers <paramref name="layerIds"/>, those a linked repository writes or once wrote,
+    /// Of the vector layers, map sheets and documents <paramref name="ids"/>, those a linked repository writes or once wrote,
     /// each with every cave that repository is linked to now, filtering nothing: its own cave, every
     /// bound cave in the bin or not, <see cref="GoneCave"/> for a binding whose cave was purged, and
     /// every cave its repository on the installation's own git server is held to.
     /// </summary>
     /// <remarks>
-    /// Asked at each read of a layer, so that a cave linked after the layer was made counts at once and
-    /// one unlinked stops counting; what the layer was made over is kept on the layer itself.
+    /// Asked at each read of such a thing, so that a cave linked after it was made counts at once and
+    /// one unlinked stops counting; what it was made over is kept on the thing itself.
     /// </remarks>
-    public static async Task<IReadOnlyDictionary<Guid, HashSet<Guid>>> OfLayersAsync(
-        SilexGisDbContext db, IReadOnlyCollection<Guid> layerIds, CancellationToken ct)
+    public static async Task<IReadOnlyDictionary<Guid, HashSet<Guid>>> OfThingsAsync(
+        SilexGisDbContext db, IReadOnlyCollection<Guid> ids, CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(layerIds);
+        ArgumentNullException.ThrowIfNull(ids);
         var caves = new Dictionary<Guid, HashSet<Guid>>();
-        if (layerIds.Count == 0)
+        if (ids.Count == 0)
         {
             return caves;
         }
 
-        var ids = layerIds.Distinct().ToArray();
+        // A slot names one thing, in the column of its kind.
+        var asked = ids.Distinct().ToArray();
         var links = await (
                 from slot in db.PipelineSlots.AsNoTracking()
-                where slot.GeofileId != null && ids.Contains(slot.GeofileId.Value)
+                let thing = slot.GeofileId ?? slot.GeoreferencedMapId ?? slot.DocumentId
+                where thing != null && asked.Contains(thing.Value)
                 join project in db.PipelineProjects.AsNoTracking().IgnoreQueryFilters() on slot.PipelineProjectId equals project.Id
-                select new { LayerId = slot.GeofileId!.Value, project.Id, project.CaveFeatureId, project.HostedRepository })
+                select new { ThingId = thing!.Value, project.Id, project.CaveFeatureId, project.HostedRepository })
             .Distinct()
             .ToListAsync(ct);
         if (links.Count == 0)
@@ -225,9 +227,9 @@ public static class PipelineCaves
             .ToLookup(c => c.RepositoryName, c => c.CaveFeatureId);
         foreach (var link in links)
         {
-            if (!caves.TryGetValue(link.LayerId, out var of))
+            if (!caves.TryGetValue(link.ThingId, out var of))
             {
-                caves[link.LayerId] = of = [];
+                caves[link.ThingId] = of = [];
             }
 
             of.Add(link.CaveFeatureId);

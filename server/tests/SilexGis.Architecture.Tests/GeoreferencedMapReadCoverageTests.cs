@@ -25,13 +25,15 @@ public class GeoreferencedMapReadCoverageTests
     /// <summary>The files that read the set themselves, each with how often and why that is safe.</summary>
     private static readonly IReadOnlyDictionary<string, Listed> ReadsTheSet = new Dictionary<string, Listed>
     {
-        [Reads] = new(7, "the rule itself"),
+        [Reads] = new(10, "the rule itself"),
         ["server/src/SilexGis.Infrastructure/Geodata/CaveTies.cs"] =
             new(1, "the purge's clean-up: removes the sheets a repository wrote for caves being purged; answers nobody"),
         ["server/src/SilexGis.Infrastructure/Geodata/GeoreferencedMapSources.cs"] =
             new(1, "adds a new map; the replace takes the row its caller already holds"),
         ["server/src/SilexGis.Infrastructure/Pipelines/Publishing/MapSheetSlotWriter.cs"] =
             new(3, "a publication's writer: reads only the sheet its own slot names, to write it, and answers nobody"),
+        ["server/src/SilexGis.Infrastructure/Pipelines/Publishing/SlotCaves.cs"] =
+            new(1, "marks the sheets a repository's slots name with the caves they are judged by; answers nobody"),
         ["server/src/SilexGis.Infrastructure/Jobs/RasterCogHandler.cs"] =
             new(2, "the raster job: reads the map it converts, and answers nobody"),
         ["server/src/SilexGis.Infrastructure/Jobs/MapSheetHandlers.cs"] =
@@ -49,7 +51,7 @@ public class GeoreferencedMapReadCoverageTests
         ["server/src/SilexGis.Infrastructure/Features/FeatureIntegrityVerifier.cs"] =
             new(1, "the nightly check that what attachments name exists; ids, to the administrators' report"),
         ["server/src/SilexGis.Infrastructure/Permissions/CaveDeniedDocuments.cs"] =
-            new(2, "which documents a map's cave withholds from a person the cave is denied to; it only takes away, and answers no map"),
+            new(3, "which documents a map's caves withhold from a person one of them is denied to; it only takes away, and answers no map"),
         ["server/src/SilexGis.Infrastructure/Persistence/SilexGisDbContext.cs"] = new(1, "declares the set"),
         ["server/src/SilexGis.Infrastructure/TestData/TestDataRemoval.cs"] =
             new(1, "which caves generated test data may not remove because a map is tied to them; answers nobody"),

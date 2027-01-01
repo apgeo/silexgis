@@ -115,9 +115,9 @@ public static class AccessContextResolver
     /// The context from the caller's resolved facts: the entries as snapshots, and — when a deny
     /// on a cave reaches the caller — the way to find the documents it withholds from them, asked
     /// on the first question about a document and once, so that every decision, list and search of
-    /// the request asks the same answer and a request about no document asks nothing. The documents of
-    /// the layers the caller is not shown are found the same way, for every caller. A full
-    /// administrator is above every deny and is shown every layer, so there is nothing to find for one.
+    /// the request asks the same answer and a request about no document asks nothing. The documents that
+    /// draw a cave the caller may not place are found the same way, for every caller. A full
+    /// administrator is above every deny and places every cave, so there is nothing to find for one.
     /// </summary>
     /// <remarks>
     /// The finding runs on <paramref name="db"/>, so a context answers about documents only while
@@ -134,7 +134,7 @@ public static class AccessContextResolver
     {
         var snapshots = await SnapshotsAsync(db, entries, ct);
 
-        // Which layers the caller is not shown is asked with the very context being made; the question is
+        // Which caves the caller may place is asked with the very context being made; the question is
         // about caves, never about documents, so it does not come back here.
         AccessContext? context = null;
         context = new AccessContext(
@@ -147,7 +147,7 @@ public static class AccessContextResolver
                 : () => CaveDeniedDocuments.Resolve(db, snapshots),
             isFullAdmin
                 ? null
-                : () => GeofileReads.WithheldDocumentsAsync(
+                : () => WithheldDrawings.ResolveAsync(
                     db, new FeatureProtection(db, new AccessService(db)), context!, CancellationToken.None).GetAwaiter().GetResult());
         return context;
     }

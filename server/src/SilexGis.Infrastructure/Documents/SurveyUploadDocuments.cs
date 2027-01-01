@@ -8,7 +8,7 @@ namespace SilexGis.Infrastructure.Documents;
 
 /// <summary>
 /// The documents that draw a cave's survey — the plan and elevation the compiler draws, the exports
-/// a device sends along, and the drawings a person saved out of a linked repository's build — and
+/// a device sends along, and the drawings a linked repository's build made, saved by a person or published — and
 /// what happens to them when a cave they draw becomes location-protected.
 /// </summary>
 /// <remarks>
@@ -20,7 +20,7 @@ namespace SilexGis.Infrastructure.Documents;
 /// </remarks>
 public static class SurveyUploadDocuments
 {
-    /// <summary>Of some documents, the ones that draw a survey: stored by a survey upload, or saved out of a build.</summary>
+    /// <summary>Of some documents, the ones that draw a survey: stored by a survey upload, or made of a build's file.</summary>
     public static IQueryable<Document> DrawingASurvey(this IQueryable<Document> documents, SilexGisDbContext db)
     {
         ArgumentNullException.ThrowIfNull(documents);
@@ -55,6 +55,11 @@ public static class SurveyUploadDocuments
     /// audience the protection took away. A document's own access entries, given to named people
     /// on purpose, are left as they are.
     /// </para>
+    /// <para>
+    /// One a repository's publications write is not narrowed for a cave it merely may draw: every read
+    /// of it asks each of those caves already, so the protection withholds it at once, and lifting it
+    /// shows it again. It is narrowed, like any other, for the cave it hangs on.
+    /// </para>
     /// </remarks>
     public static async Task<int> NarrowOnProtectionAsync(
         SilexGisDbContext db, IReadOnlyCollection<Guid> newlyProtectedFeatureIds, CancellationToken ct)
@@ -72,7 +77,7 @@ public static class SurveyUploadDocuments
             .Join(db.DocumentVersions, versionId => versionId, v => v.Id, (versionId, v) => v.DocumentId);
         var documents = await db.Documents.IgnoreQueryFilters()
             .DrawingASurvey(db)
-            .Where(d => (hung.Contains(d.Id) || (d.BuildCaves != null && d.BuildCaves.Any(c => newlyProtectedFeatureIds.Contains(c))))
+            .Where(d => (hung.Contains(d.Id) || (d.BuildCaves != null && !d.WrittenByRepository && d.BuildCaves.Any(c => newlyProtectedFeatureIds.Contains(c))))
                 && (d.Visibility != Visibility.Private || d.CavingGroupId != null))
             .ToListAsync(ct);
         foreach (var document in documents)

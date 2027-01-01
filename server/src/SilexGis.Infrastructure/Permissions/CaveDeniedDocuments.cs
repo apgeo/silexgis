@@ -49,7 +49,7 @@ internal static class CaveDeniedDocuments
         public Guid? FeatureId { get; init; }
     }
 
-    /// <summary>A <see cref="Tie"/>, with the layer it goes through when the document hangs on one.</summary>
+    /// <summary>A <see cref="Tie"/>, with the layer or the map sheet it goes through when the document hangs on one.</summary>
     private sealed class HungTie
     {
         public Guid DocumentId { get; init; }
@@ -115,7 +115,7 @@ internal static class CaveDeniedDocuments
                 .ToList();
             foreach (var document in ties.GroupBy(t => t.DocumentId))
             {
-                // A layer is one tie however many caves it draws, and denies what any of them denies.
+                // A layer or a sheet is one tie however many caves it draws, and denies what any of them denies.
                 var layers = document.Where(t => t.LayerId != null).GroupBy(t => t.LayerId)
                     .Select(layer => layer.Aggregate(AccessAction.None, (denied, t) => denied | DeniedOn(t.FeatureId)));
                 var actions = CaveDenyReach.WithheldOverTies(
@@ -159,7 +159,7 @@ internal static class CaveDeniedDocuments
     /// whatever fills the report slot of a trip or a camp — the write-up the application built for
     /// it and a club's own account filed in the same slot alike, since both describe the trip —
     /// and whatever document says of itself that it is such a write-up, on the trip still or not.
-    /// With them, every cave a document saved out of a build may draw.
+    /// With them, every cave a document saved out of a build, or published by a repository, may draw.
     /// </summary>
     private static IQueryable<Tie> Named(SilexGisDbContext db)
     {
@@ -245,7 +245,7 @@ internal static class CaveDeniedDocuments
             select new Tie { DocumentId = a.DocumentId, FeatureId = a.FeatureId };
 
         // Hung on a layer or a map sheet: of the cave that one is of, or a tie elsewhere when it
-        // is of none. A layer a repository wrote draws every cave its builds covered, whichever it is
+        // is of none. One a repository wrote draws every cave its builds covered, whichever it is
         // tied to: a row for each of them, and all of them together are one tie.
         var onLayers =
             from a in attachments
@@ -263,7 +263,13 @@ internal static class CaveDeniedDocuments
             from a in attachments
             where a.EntityType == AttachedEntityType.GeoreferencedMap
             join m in db.GeoreferencedMaps.IgnoreQueryFilters() on a.EntityId equals (Guid?)m.Id
-            select new Tie { DocumentId = a.DocumentId, FeatureId = m.CaveFeatureId };
+            select new HungTie { DocumentId = a.DocumentId, FeatureId = m.CaveFeatureId, LayerId = m.Id };
+        var onDrawnCavesOfMaps =
+            from a in attachments
+            where a.EntityType == AttachedEntityType.GeoreferencedMap
+            join m in db.GeoreferencedMaps.IgnoreQueryFilters() on a.EntityId equals (Guid?)m.Id
+            from cave in m.BuildCaves!
+            select new HungTie { DocumentId = a.DocumentId, FeatureId = cave, LayerId = m.Id };
 
         // Hung on a phone's recording: of the cave it was made in; on one of its scans, of the
         // place scanned, or of the recording's cave when the scan names no place.
@@ -345,7 +351,6 @@ internal static class CaveDeniedDocuments
             select new Tie { DocumentId = v.DocumentId, FeatureId = u.CaveFeatureId };
 
         return attached
-            .Concat(onMaps)
             .Concat(onRecordings)
             .Concat(onScans)
             .Concat(layersAndMaps)
@@ -359,6 +364,8 @@ internal static class CaveDeniedDocuments
             .Concat(artefacts)
             .Select(t => new HungTie { DocumentId = t.DocumentId, FeatureId = t.FeatureId, LayerId = null })
             .Concat(onLayers)
-            .Concat(onDrawnCaves);
+            .Concat(onDrawnCaves)
+            .Concat(onMaps)
+            .Concat(onDrawnCavesOfMaps);
     }
 }

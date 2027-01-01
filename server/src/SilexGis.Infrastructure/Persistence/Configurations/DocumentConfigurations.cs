@@ -60,12 +60,16 @@ public sealed class DocumentConfiguration : IEntityTypeConfiguration<Document>
         // row is null.
         builder.HasIndex(x => x.WriteUpOfId).HasFilter("write_up_of_id is not null");
 
-        // The drawings saved out of a repository's builds, asked by a cave they cover when it becomes
+        // The drawings saved out of a repository's builds or published by one, asked by a cave they cover when it becomes
         // protected and when it is denied to somebody: almost every row is null.
         builder.HasIndex(x => x.BuildCaves).HasMethod("gin").HasFilter("build_caves is not null");
 
-        // The documents kept after the vector layer they were the file of, asked beside the layers'
-        // own at the first question about a document: almost every row is null.
+        // The documents a repository's publications write, asked at the first question about a document
+        // for the caves they draw: nearly no row is one.
+        builder.HasIndex(x => x.WrittenByRepository).HasFilter("written_by_repository");
+
+        // The documents kept after the vector layer or the map sheet they were the file of, asked beside
+        // the layers' and the sheets' own at that same question: almost every row is null.
         builder.HasIndex(x => x.LayerCaves).HasMethod("gin").HasFilter("layer_caves is not null");
 
         // The purge sweep reads by this and nothing else, and almost every row is null: a

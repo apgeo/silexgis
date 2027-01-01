@@ -313,7 +313,7 @@ public static class GeoreferencedMapEndpoints
 
         // The hold read the row again; whether it is there for the caller, and who may change it,
         // is decided on what it holds now — a tie set meanwhile withholds it as it would have before.
-        if (await GeoreferencedMapReads.WithheldAsync(protection, ctx, map, ct))
+        if (await GeoreferencedMapReads.WithheldAsync(db, protection, ctx, map, ct))
         {
             return ApiProblems.NotFound(GeoreferencedMapReads.NotFoundCode);
         }

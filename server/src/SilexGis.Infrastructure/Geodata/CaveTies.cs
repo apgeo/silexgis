@@ -71,7 +71,8 @@ internal static class CaveTies
     /// Run before the caves go: their slots go with them, and with the slots the only record of which
     /// rows a repository wrote. The rows that point at a removed row by kind and id — attachments, tags,
     /// its place in a relation — go with it, as on the rows' own delete routes, and so does the document a
-    /// layer was read from (<see cref="LayerRemoval.RemoveFileAsync"/>). A sheet's stored files stay, as they do there.
+    /// layer was read from (<see cref="LayerRemoval.RemoveFileAsync"/>). A sheet's stored files stay, as they do
+    /// there, and their document goes on being withheld as the sheet was.
     /// </remarks>
     /// <returns>The stored files whose bytes go once the caller has saved and committed.</returns>
     public static async Task<IReadOnlyList<StoredFile>> RemoveWrittenForAsync(
@@ -103,6 +104,7 @@ internal static class CaveTies
                 .Where(g => layerIds.Contains(g.Id) && (g.CaveFeatureId == null || caves.Contains(g.CaveFeatureId.Value)))
                 .ToListAsync(ct);
 
+        await LayerRemoval.KeepWithheldAsync(db, maps, ct);
         await PolymorphicRowCleanup.RemoveRowsPointingAtAsync(db, AttachedEntityType.GeoreferencedMap, [.. maps.Select(m => m.Id)], ct);
         await PolymorphicRowCleanup.RemoveRowsPointingAtAsync(db, AttachedEntityType.Geofile, [.. layers.Select(g => g.Id)], ct);
         db.RemoveRange(maps);

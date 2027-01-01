@@ -42,7 +42,8 @@ public sealed class GeoreferencedMapConfiguration : IEntityTypeConfiguration<Geo
         // The cave a map is tied to has no foreign key, on purpose: a key would clear the tie when the
         // cave is purged for good, and a map untied is shown whole — the cave's ground — to its
         // audience. Left in place, the tie names a cave nobody places, and the map is withheld from all
-        // but full administrators.
+        // but full administrators. The caves a repository's build may have drawn (BuildCaves) are kept
+        // the same way, for the same reason.
         builder.HasIndex(x => x.CaveFeatureId);
         builder.HasIndex(x => x.SourceFileId);
         builder.HasIndex(x => x.MasterFileId);
