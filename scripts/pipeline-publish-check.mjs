@@ -417,7 +417,8 @@ async function main() {
     const db = run('docker', ['run', '-d', '--name', dbName, '-p', `127.0.0.1:${DB_PORT}:5432`,
       '-e', 'POSTGRES_DB=silexgis', '-e', 'POSTGRES_USER=silexgis', '-e', 'POSTGRES_PASSWORD=silexgis', 'postgis/postgis:17-3.5']);
     if (db.status !== 0) throw new Error(`the database did not start: ${db.stderr}`);
-    await waitFor('the database', () => run('docker', ['exec', dbName, 'pg_isready', '-U', 'silexgis']).status === 0, 90);
+    // Over TCP: the temporary server of a database's first start answers on the socket alone.
+    await waitFor('the database', () => run('docker', ['exec', dbName, 'pg_isready', '-h', '127.0.0.1', '-U', 'silexgis']).status === 0, 90);
 
     const up = run('docker', [...compose, 'up', '-d', '--no-build', 'therion'], { env: composeEnv });
     if (up.status !== 0) throw new Error(`the compiler did not start: ${up.stderr.split('\n').slice(-10).join('\n')}`);

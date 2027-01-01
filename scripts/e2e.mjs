@@ -407,8 +407,11 @@ try {
     if (!claimed.id) throw new Error('could not start the database');
     databaseId = claimed.id;
 
+    // Asked over TCP, not over the socket: while the image sets a new database up it runs a
+    // temporary server that answers on the socket alone and is then stopped. Taken for the real one
+    // on a busy disk, it ends the seeding's first connection half-way.
     await waitFor('database', () =>
-      spawnSync('docker', ['exec', DB_NAME, 'pg_isready', '-U', 'silexgis'],
+      spawnSync('docker', ['exec', DB_NAME, 'pg_isready', '-h', '127.0.0.1', '-U', 'silexgis'],
         { stdio: 'ignore' }).status === 0, 60_000);
 
     // The API project and what it references, not the solution: the browser leg runs no test
