@@ -94,22 +94,23 @@ public static class SlotCaves
             return;
         }
 
+        // One deleted since it was read has no caves here; the save then finds its row gone, and says so.
         var written = await WrittenAsync(db, projectIds, ct);
         var caves = await PipelineCaves.OfThingsAsync(
             db, [.. written.Layers.Select(g => g.Id), .. written.Sheets.Select(m => m.Id), .. written.Documents.Select(d => d.Id)], ct);
         foreach (var layer in written.Layers)
         {
-            Mark(layer, caves[layer.Id]);
+            Mark(layer, caves.GetValueOrDefault(layer.Id) ?? []);
         }
 
         foreach (var sheet in written.Sheets)
         {
-            Mark(sheet, caves[sheet.Id]);
+            Mark(sheet, caves.GetValueOrDefault(sheet.Id) ?? []);
         }
 
         foreach (var document in written.Documents)
         {
-            Mark(document, caves[document.Id]);
+            Mark(document, caves.GetValueOrDefault(document.Id) ?? []);
         }
     }
 

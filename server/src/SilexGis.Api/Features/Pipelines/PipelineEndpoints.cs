@@ -688,9 +688,11 @@ public static class PipelineEndpoints
         {
             await db.SaveChangesAsync(ct);
         }
-        catch (DbUpdateConcurrencyException)
+        catch (DbUpdateConcurrencyException e)
         {
-            return ApiProblems.NotFound(PipelineAccess.ProjectNotFoundCode);
+            return e.Entries.Any(entry => entry.Entity is PipelineProject)
+                ? ApiProblems.NotFound(PipelineAccess.ProjectNotFoundCode)
+                : ApiProblems.Conflict(PublishCodes.ChangedMeanwhile, "Something this repository's link wrote was deleted meanwhile; try again.");
         }
 
         await transaction.CommitAsync(ct);

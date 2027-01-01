@@ -249,7 +249,15 @@ internal static class PipelineTargetEndpoints
                     },
                 }),
             });
-            await db.SaveChangesAsync(ct);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // The link itself is held by its lock: what is gone is something it wrote.
+                return ApiProblems.Conflict(PublishCodes.ChangedMeanwhile, "Something this repository's link wrote was deleted meanwhile; try again.");
+            }
 
             // Saved first: whether the caller could publish the link is asked of the caves it covers now.
             change = await autoPublish.OnBindingAsync(project, ctx.UserId, toAnotherCave: wanted != own.Id, ct);
