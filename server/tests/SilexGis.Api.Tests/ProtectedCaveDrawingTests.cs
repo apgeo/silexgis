@@ -17,6 +17,8 @@ using SilexGis.Domain.Messaging;
 using SilexGis.Domain.Pipelines.Publishing;
 using SilexGis.Infrastructure.Features;
 using SilexGis.Infrastructure.Filters;
+using SilexGis.Infrastructure.Geodata;
+using SilexGis.Infrastructure.Jobs;
 using SilexGis.Infrastructure.Notifications;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines;
@@ -45,6 +47,9 @@ public sealed class ProtectedCaveDrawingTests(PostgresFixture postgres) : IAsync
     private const string Places = "read, write, share, viewExactLocation";
     private const string WorldBbox = "-180,-90,180,90";
 
+    /// <summary>The commit every release here is of.</summary>
+    private const string Commit = "0123456789abcdef0123456789abcdef01234567";
+
     private static readonly string[] ShutOut = ["member", "editor", "outsider"];
     private static readonly string[] LetIn = ["publisher", "owner", "placer"];
 
@@ -63,7 +68,9 @@ public sealed class ProtectedCaveDrawingTests(PostgresFixture postgres) : IAsync
     public async ValueTask InitializeAsync()
     {
         world = await PipelineRightsWorld.CreateAsync(
-            postgres.ConnectionString, settings: new Dictionary<string, string?> { ["Pipeline:PublicSharing"] = "true" });
+            postgres.ConnectionString,
+            configure: services => services.PostConfigure<PipelineOptions>(o => o.PublishEveryBuildOffered = true),
+            settings: new Dictionary<string, string?> { ["Pipeline:PublicSharing"] = "true" });
         await world.AddAsync("publisher", GlobalRoles.Editor);
         await world.AddAsync("placer", GlobalRoles.Viewer);
         await world.AddAsync("member", GlobalRoles.Viewer);
@@ -210,7 +217,121 @@ public sealed class ProtectedCaveDrawingTests(PostgresFixture postgres) : IAsync
         (await world.DbAsync(db => db.GeoreferencedMaps.CountAsync(m => m.Name == Hidden))).ShouldBe(0);
     }
 
+    /// <summary>The same of one that is there: it keeps the file it has, and is judged by the cave from then on.</summary>
+    [Theory]
+    [InlineData(Plan)]
+    [InlineData(Sheet)]
+    public async Task None_is_given_a_file_while_the_protection_of_a_cave_that_may_draw_is_being_changed(string kind)
+    {
+        await ReleaseAsync(linkId, kind, Hidden, [openCave]);
+        await PublishAsync(linkId, 1);
+        var id = await ThingAsync(linkId);
+        var before = await KeptAsync(kind, id);
+        await BindAsync();
+        await world.DbAsync(db => db.Features.Where(f => f.Id == hiddenCave).ExecuteUpdateAsync(s => s.SetProperty(f => f.IsProtectedEffective, false)));
+        await ReleaseAsync(linkId, kind, Hidden, [openCave, hiddenCave]);
+
+        var number = await PublishAsync(linkId, 2);
+
+        var action = await world.DbAsync(db => db.PipelinePublicationOutputs.AsNoTracking()
+            .Where(o => db.PipelinePublications.Any(p => p.Id == o.PipelinePublicationId && p.PipelineProjectId == linkId && p.Number == number))
+            .Select(o => new { o.Outcome, o.Code }).SingleAsync());
+        action.Outcome.ShouldBe(PipelinePublishOutcome.Withheld);
+        action.Code.ShouldBe(PublishCodes.ChangedMeanwhile);
+        (await KeptAsync(kind, id)).ShouldBe(before);
+        (await CavesOnItAsync(kind, id)).ShouldNotBeNull().ShouldBe([openCave, hiddenCave], ignoreOrder: true);
+        await ProtectAsync(hiddenCave, true);
+        await ShownToThemAloneAsync(kind, id);
+    }
+
+    /// <summary>Nobody presses anything when a repository publishes each build by itself: what it makes, and what it writes again, is judged all the same.</summary>
+    [Theory]
+    [InlineData(Plan)]
+    [InlineData(Sheet)]
+    public async Task Published_automatically_it_is_shown_to_nobody_else_either(string kind)
+    {
+        await BindAsync();
+        await world.DbAsync(db => db.PipelineProjects.Where(p => p.Id == linkId).ExecuteUpdateAsync(s => s.SetProperty(p => p.LastSeenCommit, Commit)));
+        var mode = await world["publisher"].Client.PutAsJsonAsync(
+            $"/api/v1/pipeline-projects/{linkId}/publish-mode",
+            new { mode = "everyBuild", acknowledge = kind == Sheet ? new[] { PublishPowers.NewMapSheet } : [] });
+        mode.StatusCode.ShouldBe(HttpStatusCode.OK, await mode.Content.ReadAsStringAsync());
+
+        List<Guid> files = [];
+        foreach (var number in new[] { 1, 2 })
+        {
+            var release = await ReleaseAsync(linkId, kind, Hidden, [openCave, hiddenCave]);
+            await using (var scope = world.Factory.Services.CreateAsyncScope())
+            {
+                (await scope.ServiceProvider.GetServices<IProcessingJobHandler>().OfType<ReleaseFollowUpHandler>().Single()
+                    .FollowUpAsync(release.Id, CancellationToken.None)).ShouldBe(ReleaseFollowUpOutcome.Published);
+            }
+
+            await RunPublicationAsync(linkId, number);
+            var id = await ThingAsync(linkId);
+            (await CavesOnItAsync(kind, id)).ShouldNotBeNull().ShouldBe([openCave, hiddenCave], ignoreOrder: true);
+            await ShownToThemAloneAsync(kind, id);
+            files.Add((await KeptAsync(kind, id)).File);
+        }
+
+        files.Distinct().Count().ShouldBe(2, "the second build gave it another file");
+    }
+
     // ---- which caves decide, and what changes afterwards --------------------------------------------
+
+    /// <summary>
+    /// A cave beside its own that only some may read, and whose location is not protected, closes nothing: the
+    /// plan is the open cave's, and is read by whoever reads that one. Nor does a rule that refuses somebody
+    /// the neighbour. Protected, it closes the plan at once.
+    /// </summary>
+    [Theory]
+    [InlineData(Plan)]
+    [InlineData(Sheet)]
+    public async Task A_cave_beside_it_that_is_private_but_not_protected_closes_nothing(string kind)
+    {
+        await MakePrivateAsync(hiddenCave);
+        (await AskedAsync("outsider", $"/api/v1/caves/{hiddenCave}")).ShouldBe(HttpStatusCode.NotFound, "the fixture");
+        await BindAsync();
+        await ReleaseAsync(linkId, kind, Hidden, [openCave, hiddenCave]);
+        (await PreviewAsync("publisher", 1)).GetProperty("onlyForPlacers").GetBoolean().ShouldBeFalse();
+        await PublishAsync(linkId, 1);
+        var id = await ThingAsync(linkId);
+        (await CavesOnItAsync(kind, id)).ShouldNotBeNull().ShouldContain(hiddenCave, "kept, for the day it is protected");
+        await world.GrantOnCaveAsync(hiddenCave,
+            (world["publisher"].Id, Places, "allow"), (world["placer"].Id, Places, "allow"), (world["editor"].Id, "read", "deny"));
+
+        var (document, file) = await KeptAsync(kind, id);
+        foreach (var account in ShutOut.Concat(LetIn))
+        {
+            (await StatusAsync(account, kind, id)).ShouldBe(HttpStatusCode.OK, account);
+            (await world[account].Client.GetStringAsync(ListOf(kind))).ShouldContain(Hidden, customMessage: account);
+        }
+
+        foreach (var address in new[] { $"/api/v1/documents/{document}", $"/api/v1/files/{file}" })
+        {
+            (await AskedAsync("editor", address)).ShouldBe(HttpStatusCode.OK, address);
+        }
+
+        await ProtectAsync(hiddenCave, true);
+        await ShownToThemAloneAsync(kind, id);
+        (await AskedAsync("editor", $"/api/v1/documents/{document}")).ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    /// <summary>The cave a sheet is tied to is its own: nobody is shown the sheet who may not read that one, protected or not.</summary>
+    [Fact]
+    public async Task The_cave_a_sheet_is_tied_to_is_asked_though_it_is_not_protected()
+    {
+        await MakePrivateAsync(hiddenCave);
+        var sheet = (await GeoreferencedMapTestClient.UploadAsync(world["publisher"].Client, $"{Hidden}.pdf", Pdf("by hand"))).GetProperty("id").GetGuid();
+        await DrawAsync();
+        await TieAsync(sheet, openCave);
+        (await StatusAsync("outsider", Sheet, sheet)).ShouldBe(HttpStatusCode.OK);
+
+        await TieAsync(sheet, hiddenCave);
+
+        (await StatusAsync("outsider", Sheet, sheet)).ShouldBe(HttpStatusCode.NotFound);
+        (await StatusAsync("placer", Sheet, sheet)).ShouldBe(HttpStatusCode.OK);
+    }
 
     /// <summary>Placing one of two protected caves is not placing both.</summary>
     [Theory]
@@ -510,6 +631,60 @@ public sealed class ProtectedCaveDrawingTests(PostgresFixture postgres) : IAsync
         (await AskedAsync("admin", $"/api/v1/documents/{document}")).ShouldBe(HttpStatusCode.OK);
     }
 
+    /// <summary>
+    /// What a deleted sheet of a repository leaves asks what the sheet asked: nothing of a neighbour that is
+    /// private and not protected, and everything once it is protected.
+    /// </summary>
+    [Fact]
+    public async Task The_document_a_deleted_sheet_leaves_asks_what_the_sheet_asked()
+    {
+        await MakePrivateAsync(hiddenCave);
+        var sheet = await HiddenThingAsync(Sheet);
+        await world.GrantOnCaveAsync(hiddenCave,
+            (world["publisher"].Id, Places, "allow"), (world["placer"].Id, Places, "allow"), (world["editor"].Id, "read", "deny"));
+        var (document, _) = await KeptInAsync(sheet);
+        (await AskedAsync("editor", $"/api/v1/documents/{document}")).ShouldBe(HttpStatusCode.OK);
+
+        (await world["publisher"].Client.DeleteAsync($"{RouteOf(Sheet)}/{sheet}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await CavesOnItAsync(Plan, document)).ShouldNotBeNull().ShouldBe([openCave, hiddenCave], ignoreOrder: true);
+        (await AskedAsync("editor", $"/api/v1/documents/{document}")).ShouldBe(HttpStatusCode.OK, "no more withheld than the sheet was");
+        await ProtectAsync(hiddenCave, true);
+        (await AskedAsync("editor", $"/api/v1/documents/{document}")).ShouldBe(HttpStatusCode.NotFound);
+        (await AskedAsync("publisher", $"/api/v1/documents/{document}")).ShouldBe(HttpStatusCode.OK);
+    }
+
+    /// <summary>
+    /// A publication that gives the sheet another cave while somebody deletes it: the removal waits for it,
+    /// and the document that is left says that cave too.
+    /// </summary>
+    [Fact]
+    public async Task A_sheet_deleted_while_a_publication_writes_it_leaves_the_caves_that_wrote()
+    {
+        await ReleaseAsync(linkId, Sheet, Hidden, [openCave]);
+        await PublishAsync(linkId, 1);
+        var sheet = await ThingAsync(linkId);
+        var (document, _) = await KeptInAsync(sheet);
+
+        HttpResponseMessage deleted;
+        await using (var scope = world.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            await using var publication = await db.Database.BeginTransactionAsync();
+            await GeoreferencedMapSql.LockAsync(db, sheet);
+            Guid[] caves = [openCave, hiddenCave];
+            await db.GeoreferencedMaps.Where(m => m.Id == sheet).ExecuteUpdateAsync(s => s.SetProperty(m => m.BuildCaves, caves));
+            var asked = world["publisher"].Client.DeleteAsync($"{RouteOf(Sheet)}/{sheet}");
+            await LockWaits.UntilParkedAsync(db, 1, asked, "the removal", behindThisSession: true);
+            await publication.CommitAsync();
+            deleted = await asked;
+        }
+
+        deleted.StatusCode.ShouldBe(HttpStatusCode.NoContent, await deleted.Content.ReadAsStringAsync());
+        (await CavesOnItAsync(Plan, document)).ShouldNotBeNull().ShouldBe([openCave, hiddenCave], ignoreOrder: true);
+        (await AskedAsync("editor", $"/api/v1/documents/{document}")).ShouldBe(HttpStatusCode.NotFound);
+    }
+
     /// <summary>A person a cave is denied to does not get at what hangs on a sheet that draws it, whichever cave the sheet is tied to.</summary>
     [Fact]
     public async Task What_hangs_on_the_sheet_is_kept_from_whom_a_cave_it_draws_is_denied_to()
@@ -532,6 +707,10 @@ public sealed class ProtectedCaveDrawingTests(PostgresFixture postgres) : IAsync
 
         (await AskedAsync("editor", $"/api/v1/files/{notes}")).ShouldBe(HttpStatusCode.NotFound);
         (await AskedAsync("placer", $"/api/v1/files/{notes}")).ShouldBe(HttpStatusCode.OK, "through the sheet");
+
+        // Not protected, the cave closes neither the sheet nor what hangs on it, the rule on it notwithstanding.
+        await ProtectAsync(hiddenCave, false);
+        (await AskedAsync("editor", $"/api/v1/files/{notes}")).ShouldBe(HttpStatusCode.OK);
     }
 
     // ---- every path that could tell of it -----------------------------------------------------------
@@ -810,6 +989,13 @@ public sealed class ProtectedCaveDrawingTests(PostgresFixture postgres) : IAsync
     private Task ProtectAsync(Guid cave, bool on) => world.DbAsync(db => db.Features.Where(f => f.Id == cave)
         .ExecuteUpdateAsync(s => s.SetProperty(f => f.LocationProtected, on).SetProperty(f => f.IsProtectedEffective, on)));
 
+    /// <summary>Has only the cave's owner, and whoever a rule lets in, read it, and protects nothing of it.</summary>
+    private async Task MakePrivateAsync(Guid cave)
+    {
+        await ProtectAsync(cave, false);
+        await world.DbAsync(db => db.Features.Where(f => f.Id == cave).ExecuteUpdateAsync(s => s.SetProperty(f => f.Visibility, Visibility.Private)));
+    }
+
     /// <summary>A plan of its own bytes: what is after a file's end is passed over by whoever draws it.</summary>
     private static byte[] Pdf(string note) => [.. PdfSheetFixtures.PlainPdf(), .. Encoding.ASCII.GetBytes($"\n% {note} {Guid.NewGuid():N}\n")];
 
@@ -827,6 +1013,12 @@ public sealed class ProtectedCaveDrawingTests(PostgresFixture postgres) : IAsync
             $"/api/v1/pipeline-projects/{link}/publications", new { release, rollback, acknowledge = new[] { PublishPowers.NewMapSheet } });
         asked.StatusCode.ShouldBe(HttpStatusCode.Accepted, await asked.Content.ReadAsStringAsync());
         var number = (await asked.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("number").GetInt32();
+        await RunPublicationAsync(link, number, by);
+        return number;
+    }
+
+    private async Task RunPublicationAsync(Guid link, int number, string by = "publisher")
+    {
         var jobId = await world.DbAsync(db => db.PipelinePublications.AsNoTracking()
             .Where(p => p.PipelineProjectId == link && p.Number == number).Select(p => p.JobId).SingleAsync());
         var (end, failure) = await PublishJob.RunAsync(world.Factory.Services, jobId!.Value);
@@ -834,7 +1026,6 @@ public sealed class ProtectedCaveDrawingTests(PostgresFixture postgres) : IAsync
 
         // A sheet still waiting to be drawn takes no other file, so each is drawn as the queue would.
         await DrawAsync(by);
-        return number;
     }
 
     private async Task<JsonElement> PreviewAsync(string account, int release)

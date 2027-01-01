@@ -149,6 +149,43 @@ public sealed class PipelinePublishedVersionTests(PostgresFixture postgres) : IA
         });
     }
 
+    /// <summary>
+    /// The configuration and the log of a repository built into several caves name the stations of all of
+    /// them, and whoever may place the version's own cave reads its files. So they are left with the build when
+    /// the location of another is protected, and the version says only which compiler made it.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_configuration_and_the_log_are_not_filed_when_another_cave_of_the_repository_is_protected(bool neighbourProtected)
+    {
+        var (caveId, projectId) = await CaveAndLinkAsync();
+        var neighbour = await kit.CaveAsync(neighbourProtected);
+        await kit.DbAsync(db => PublishingTestData.BindAsync(db, projectId, "south", neighbour, kit.OwnerId));
+        var release = await ReleaseWithBuildFilesAsync(projectId, caveId, ["main", "south"], Plan("main"), Plan("south"));
+        Guid[] covered = [caveId, neighbour];
+        await kit.DbAsync(db => db.PipelineReleases.Where(r => r.Id == release.Id)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.Tools, """{"main":{"toolVersion":"6.9.9"}}""")
+                .SetProperty(r => r.CoveredCaves, covered)));
+        release = await kit.DbAsync(db => db.PipelineReleases.AsNoTracking().SingleAsync(r => r.Id == release.Id));
+
+        var made = await MakeAsync(projectId, release, caveId);
+
+        await kit.DbAsync(async db =>
+        {
+            var version = await db.SurveyUploads.AsNoTracking().SingleAsync(u => u.Id == made.Version.Id);
+            version.CompilerVersion.ShouldBe("6.9.9");
+            (version.LogTail is null).ShouldBe(neighbourProtected);
+            var roles = await db.SurveyUploadFiles.AsNoTracking().Where(f => f.SurveyUploadId == version.Id).Select(f => f.Role).ToListAsync();
+            SurveyUploadFileRole[] filed = neighbourProtected ? [] : [SurveyUploadFileRole.GeneratedConfig, SurveyUploadFileRole.Log];
+            roles.Order().ToArray().ShouldBe(filed, "of the cave's own target alone, and only while the neighbour is open");
+            (await db.SurveySources.CountAsync(s => s.SurveyUploadId == version.Id)).ShouldBe(roles.Count);
+            (await db.SurveyCompilations.CountAsync(c => db.SurveySources.Any(s => s.Id == c.SurveySourceId && s.CaveFeatureId == caveId)))
+                .ShouldBe(neighbourProtected ? 0 : 1);
+        });
+    }
+
     [Fact]
     public async Task An_archive_only_releases_version_is_made_once()
     {

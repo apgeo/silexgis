@@ -144,6 +144,43 @@ public sealed class ProtectedCaveLayerTests(PostgresFixture postgres) : IAsyncLi
     }
 
     /// <summary>
+    /// A layer is data of every cave in it, so one that may draw a cave fewer people read is shown to those
+    /// few. Whoever publishes it is told, before and after — and not of a cave as many people read, nor, where
+    /// a protected cave says it already, twice.
+    /// </summary>
+    [Fact]
+    public async Task Whoever_publishes_a_layer_is_told_that_a_cave_beside_it_is_read_by_fewer_people()
+    {
+        async Task<(bool ByFewer, bool ForPlacers)> ToldAsync(string of)
+        {
+            var action = (await world["publisher"].Client.GetFromJsonAsync<JsonElement>($"/api/v1/pipeline-projects/{linkId}/{of}"))
+                .GetProperty("actions").EnumerateArray().Single();
+            return (action.GetProperty("readByFewer").GetBoolean(), action.GetProperty("onlyForPlacers").GetBoolean());
+        }
+
+        const string preview = "releases/1/publish-preview?rollback=true";
+        await ProtectAsync(hiddenCave, false);
+        await BindAsync();
+        await ReleaseAsync(linkId, Hidden, [openCave, hiddenCave]);
+        (await ToldAsync(preview)).ShouldBe((false, false), "as many people read either cave");
+
+        await world.DbAsync(db => db.Features.Where(f => f.Id == hiddenCave).ExecuteUpdateAsync(s => s.SetProperty(f => f.Visibility, Visibility.Private)));
+        (await ToldAsync(preview)).ShouldBe((true, false));
+        var number = await AskAsync(linkId, 1);
+        await RunPublicationAsync(linkId, number);
+        await ImportAsync();
+        (await ToldAsync($"publications/{number}")).ShouldBe((true, false));
+
+        // And it is so.
+        var layer = (await LayerAsync(linkId)).Id;
+        (await StatusAsync("outsider", layer)).ShouldBe(HttpStatusCode.NotFound);
+        (await StatusAsync("placer", layer)).ShouldBe(HttpStatusCode.OK);
+
+        await ProtectAsync(hiddenCave, true);
+        (await ToldAsync($"publications/{number}")).ShouldBe((false, true));
+    }
+
+    /// <summary>
     /// The first file of the layer drew the open cave alone, and everybody read it. From the publication
     /// that covers the protected one it is withheld, and going back to the first does not open it: the
     /// earlier files of a layer stay with it.

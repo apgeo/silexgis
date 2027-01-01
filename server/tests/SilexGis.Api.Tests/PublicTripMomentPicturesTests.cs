@@ -291,6 +291,48 @@ public sealed class PublicTripMomentPicturesTests : IAsyncLifetime, IDisposable,
     }
 
     /// <summary>
+    /// A photograph on a moment that may itself draw a guarded cave is not replayed, though no link of it
+    /// names one; the photograph beside it is, and both are once the cave is guarded no more.
+    /// </summary>
+    [Fact]
+    public async Task A_picture_that_may_draw_a_guarded_cave_is_left_out_of_the_replay()
+    {
+        var cave = await PublishedCaveAsync();
+        var then = cave.Then.Trip;
+        var start = Stamp(clock.Now.AddDays(-6));
+        var (plain, drawing) = (await PhotographAsync("plain"), await PhotographAsync("drawing"));
+        foreach (var photograph in new[] { plain, drawing })
+        {
+            await PutInGalleryAsync(photograph.Document);
+        }
+
+        await AttachAsync(then,
+            new { documentId = plain.Document, at = start.AddHours(2), caverId = (Guid?)null, caption = (string?)null },
+            new { documentId = drawing.Document, at = start.AddHours(3), caverId = (Guid?)null, caption = (string?)null });
+        await FinishAsync(then, start, start.AddHours(8));
+        PicturesOf(await ReadAsync(visitorOfPublishing, cave.PastTrip)).Select(p => p.File).ShouldBe([plain.File, drawing.File]);
+
+        var guarded = await CaveAsync(locationProtected: true);
+        using (var scope = switchedOff.Services.CreateScope())
+        {
+            await DrawnCaveRows.AddAsync(
+                scope.ServiceProvider.GetRequiredService<SilexGisDbContext>(), DrawnBy.Publication, drawing.Document, drawing.File, guarded);
+        }
+
+        var replay = await ReadAsync(visitorOfPublishing, cave.PastTrip);
+        PicturesOf(replay).Select(p => p.File).ShouldBe([plain.File]);
+        ShouldNotHold(replay.Body, drawing.File, "replay");
+
+        using (var scope = switchedOff.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<FeatureWriteService>().SetLocationProtectedAsync(guarded, false);
+            await scope.ServiceProvider.GetRequiredService<SilexGisDbContext>().SaveChangesAsync();
+        }
+
+        PicturesOf(await ReadAsync(visitorOfPublishing, cave.PastTrip)).Count.ShouldBe(2);
+    }
+
+    /// <summary>
     /// <b>What an installation that was never told about the setting does.</b> The shipped default
     /// is to carry the photographs: a host given no word about the setting answers a replay byte
     /// for byte as the host told to publish them does, under the same validator, while the host

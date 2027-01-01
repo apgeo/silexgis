@@ -359,10 +359,11 @@ public sealed class PipelineSeveralCavesTests(PostgresFixture postgres) : IAsync
         (await VerdictAsync(placesA.Client, $"/api/v1/pipeline-runs/{built.Run.Id}")).ShouldBe("404");
         (await VerdictAsync(world["admin"].Client, $"/api/v1/pipeline-runs/{built.Run.Id}")).ShouldBe("ok");
 
-        // The link's own cave files no compile of the target that was bound to the purged cave.
+        // The link's own cave files no compile at all: a configuration and a log may name the stations of the
+        // cave that is gone, and are left with the build, which is held to it.
         var publication = await world.DbAsync(db => PublishingTestData.PublicationAsync(db, built.Release, world["owner"].Id));
         var own = await MakeVersionAsync(linkId, built.Release.Id, publication.Id, null, caveA);
-        (await CompiledConfigsOfAsync(own.Version.Id)).ShouldBe(1, "only the link's own target feeds its own cave");
+        (await CompiledConfigsOfAsync(own.Version.Id)).ShouldBe(0);
 
         // Unbound, the target feeds the link's own cave again and the builds made from then on open.
         (await UnbindAsync(world["owner"].Client, linkId, Second)).StatusCode.ShouldBe(HttpStatusCode.OK);

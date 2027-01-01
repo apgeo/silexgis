@@ -7,6 +7,7 @@ using Shouldly;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain;
 using SilexGis.Domain.Entities;
+using SilexGis.Infrastructure.Migrations;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Api.Tests;
@@ -65,6 +66,15 @@ public sealed class PublishedDrawingCavesMigrationTests(PostgresFixture postgres
             sheets[seeded.Uploaded].CaveFeatureId.ShouldBe(seeded.Own);
             plans[seeded.Saved].BuildCaves.ShouldBe([seeded.Own, seeded.Bound]);
             plans.Values.Count(d => d.WrittenByRepository).ShouldBe(2, "neither what a person saved nor what keeps a sheet's file");
+
+            // Run again it finds nothing to do, whatever was published or unlinked since.
+            await using var connection = new NpgsqlConnection(connectionString);
+            await connection.OpenAsync();
+            foreach (var statement in new[] { DrawnCavesOfPlansAndSheetsSql.Documents, DrawnCavesOfPlansAndSheetsSql.Sheets })
+            {
+                await using var again = new NpgsqlCommand(statement, connection);
+                (await again.ExecuteNonQueryAsync()).ShouldBe(0, statement);
+            }
         }
         finally
         {

@@ -11,6 +11,7 @@ using SilexGis.Domain.Entities;
 using SilexGis.Domain.GitAccess;
 using SilexGis.Domain.Pipelines.Publishing;
 using SilexGis.Infrastructure.Permissions;
+using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines;
 using SilexGis.Infrastructure.Pipelines.Publishing;
 using SilexGis.Infrastructure.Pipelines.Store;
@@ -125,31 +126,21 @@ public sealed class HostedRepositoryCavesTests(PostgresFixture postgres) : IAsyn
     }
 
     /// <summary>
-    /// A layer published before another link of the repository brought a cave in is judged by that cave
-    /// through its link alone; taking the cave out of the repository's set does not open the layer.
+    /// A layer, a plan or a map sheet published before another link of the repository brought a cave in is
+    /// judged by that cave through its link alone; taking the cave out of the repository's set does not open it.
     /// </summary>
-    [Fact]
-    public async Task A_layer_published_before_goes_on_being_judged_by_the_cave_that_is_taken_out()
+    [Theory]
+    [InlineData("vector-layer", "geofiles")]
+    [InlineData("document", "documents")]
+    [InlineData("map-sheet", "georeferenced-maps")]
+    public async Task What_was_published_before_goes_on_being_judged_by_the_cave_that_is_taken_out(string kind, string route)
     {
         await world.Rights.AddAsync("reader", GlobalRoles.Viewer);
         var open = await world.Rights.CreateCaveAsync();
         var guarded = await world.Rights.CreateCaveAsync(locationProtected: true, inClub: false);
         var repository = world.Unique("drawn");
-        var first = await world.HostedLinkAsync(open, repository);
-        await world.Rights.GrantOnLinkAsync(first, (world["owner"].Id, "read, share"));
-        await world.DbAsync(db => PublishingTestData.ReleaseAsync(
-            db,
-            world.Factory.Services.GetRequiredService<PipelineArtefactStore>(),
-            first,
-            [new MadeUpOutput("main", "outline", "vector-layer", "<kml><Document/></kml>"u8.ToArray(), "outline.kml")],
-            [open]));
-        var asked = await world["owner"].Client.PostAsJsonAsync(
-            $"/api/v1/pipeline-projects/{first}/publications", new { release = 1, rollback = false, acknowledge = new[] { PublishPowers.NewVectorLayer } });
-        asked.StatusCode.ShouldBe(HttpStatusCode.Accepted, await asked.Content.ReadAsStringAsync());
-        var job = await world.DbAsync(db => db.PipelinePublications.Where(p => p.PipelineProjectId == first).Select(p => p.JobId).SingleAsync());
-        (await PublishJob.RunAsync(world.Factory.Services, job!.Value)).End.ShouldBe(PublishRunEnd.Succeeded);
-        var layer = await world.DbAsync(db => db.PipelineSlots.Where(s => s.PipelineProjectId == first).Select(s => s.GeofileId).SingleAsync());
-        async Task<HttpStatusCode> SeenByAsync(string account) => (await world[account].Client.GetAsync($"/api/v1/geofiles/{layer}")).StatusCode;
+        var (first, thing) = await PublishedAsync(open, repository, kind);
+        async Task<HttpStatusCode> SeenByAsync(string account) => (await world[account].Client.GetAsync($"/api/v1/{route}/{thing}")).StatusCode;
         (await SeenByAsync("reader")).ShouldBe(HttpStatusCode.OK);
 
         var second = await world.HostedLinkAsync(guarded, repository, existing: true);
@@ -164,13 +155,123 @@ public sealed class HostedRepositoryCavesTests(PostgresFixture postgres) : IAsyn
         (await SeenByAsync("owner")).ShouldBe(HttpStatusCode.OK, "who places both caves");
     }
 
+    /// <summary>
+    /// A publication of the repository that writes the sheet while the cave is taken out: taking it out waits
+    /// for the publication, and neither loses what the other put on the sheet.
+    /// </summary>
+    [Fact]
+    public async Task Taking_a_cave_out_keeps_what_a_publication_writes_meanwhile()
+    {
+        var open = await world.Rights.CreateCaveAsync();
+        var guarded = await world.Rights.CreateCaveAsync(locationProtected: true, inClub: false);
+        var third = await world.Rights.CreateCaveAsync(locationProtected: true, inClub: false);
+        var repository = world.Unique("meanwhile");
+        var (first, sheet) = await PublishedAsync(open, repository, "map-sheet");
+        await OnceHeldAsync(guarded, repository);
+
+        HttpResponseMessage answer;
+        await using (var scope = world.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            await using var publication = await db.Database.BeginTransactionAsync();
+            await PipelineStoreSql.LockProjectAsync(db, first, CancellationToken.None);
+            Guid[] caves = [open, third];
+            await db.GeoreferencedMaps.Where(m => m.Id == sheet).ExecuteUpdateAsync(s => s.SetProperty(m => m.BuildCaves, caves));
+            var asked = TakeOutAsync(repository, guarded);
+            await LockWaits.UntilParkedAsync(db, 1, asked, "taking the cave out", behindThisSession: true);
+            await publication.CommitAsync();
+            answer = await asked;
+        }
+
+        answer.StatusCode.ShouldBe(HttpStatusCode.NoContent, await answer.Content.ReadAsStringAsync());
+        (await world.DbAsync(db => db.GeoreferencedMaps.Where(m => m.Id == sheet).Select(m => m.BuildCaves).SingleAsync()))
+            .ShouldNotBeNull().ShouldBe([open, third, guarded], ignoreOrder: true);
+    }
+
+    /// <summary>
+    /// What a link wrote is deleted while the cave is taken out. Held back by the link's own lock, taking it
+    /// out finds the thing gone and goes on; otherwise it says that something changed, and works when asked again.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Something_deleted_while_a_cave_is_taken_out_is_no_failure(bool withTheLinkHeld)
+    {
+        var open = await world.Rights.CreateCaveAsync();
+        var guarded = await world.Rights.CreateCaveAsync(locationProtected: true, inClub: false);
+        var repository = world.Unique("deleted");
+        var (first, sheet) = await PublishedAsync(open, repository, "map-sheet");
+        await OnceHeldAsync(guarded, repository);
+
+        HttpResponseMessage answer;
+        await using (var scope = world.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            await using var removal = await db.Database.BeginTransactionAsync();
+            if (withTheLinkHeld)
+            {
+                await PipelineStoreSql.LockProjectAsync(db, first, CancellationToken.None);
+            }
+
+            (await db.GeoreferencedMaps.Where(m => m.Id == sheet).ExecuteDeleteAsync()).ShouldBe(1);
+            var asked = TakeOutAsync(repository, guarded);
+            await LockWaits.UntilParkedAsync(db, 1, asked, "taking the cave out", behindThisSession: true);
+            await removal.CommitAsync();
+            answer = await asked;
+        }
+
+        if (!withTheLinkHeld)
+        {
+            answer.StatusCode.ShouldBe(HttpStatusCode.Conflict, await answer.Content.ReadAsStringAsync());
+            (await PipelineRightsWorld.CodeAsync(answer)).ShouldBe(PublishCodes.ChangedMeanwhile);
+            (await HostedRepositoryCavesAsync(repository)).ShouldContain(guarded, "nothing of it was done");
+            answer = await TakeOutAsync(repository, guarded);
+        }
+
+        answer.StatusCode.ShouldBe(HttpStatusCode.NoContent, await answer.Content.ReadAsStringAsync());
+        (await HostedRepositoryCavesAsync(repository)).ShouldBe([open]);
+    }
+
+    /// <summary>A thing published over the open cave by the repository's first link.</summary>
+    private async Task<(Guid Link, Guid Thing)> PublishedAsync(Guid open, string repository, string kind)
+    {
+        var link = await world.HostedLinkAsync(open, repository);
+        await world.Rights.GrantOnLinkAsync(link, (world["owner"].Id, "read, share"));
+        var (bytes, name) = kind == "vector-layer" ? ("<kml><Document/></kml>"u8.ToArray(), "outline.kml") : (PdfSheetFixtures.PlainPdf(), "outline.pdf");
+        await world.DbAsync(db => PublishingTestData.ReleaseAsync(
+            db,
+            world.Factory.Services.GetRequiredService<PipelineArtefactStore>(),
+            link,
+            [new MadeUpOutput("main", "outline", kind, bytes, name)],
+            [open]));
+        var asked = await world["owner"].Client.PostAsJsonAsync($"/api/v1/pipeline-projects/{link}/publications", new
+        {
+            release = 1, rollback = false, acknowledge = new[] { PublishPowers.NewVectorLayer, PublishPowers.NewMapSheet },
+        });
+        asked.StatusCode.ShouldBe(HttpStatusCode.Accepted, await asked.Content.ReadAsStringAsync());
+        var job = await world.DbAsync(db => db.PipelinePublications.Where(p => p.PipelineProjectId == link).Select(p => p.JobId).SingleAsync());
+        (await PublishJob.RunAsync(world.Factory.Services, job!.Value)).End.ShouldBe(PublishRunEnd.Succeeded);
+        return (link, await world.DbAsync(db => db.PipelineSlots.Where(s => s.PipelineProjectId == link)
+            .Select(s => (s.GeofileId ?? s.GeoreferencedMapId ?? s.DocumentId)!.Value).SingleAsync()));
+    }
+
+    /// <summary>Has the repository held to a cave that no link of it covers any more.</summary>
+    private async Task OnceHeldAsync(Guid cave, string repository)
+    {
+        var link = await world.HostedLinkAsync(cave, repository, existing: true);
+        (await world["owner"].Client.DeleteAsync($"/api/v1/pipeline-projects/{link}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    private Task<HttpResponseMessage> TakeOutAsync(string repository, Guid cave) => world["admin"].Client.PostAsJsonAsync(
+        $"/api/v1/admin/git-server/repositories/{repository}/caves/{cave}/remove", new { confirm = repository });
+
     private Task<List<Guid>> HostedRepositoryCavesAsync(string repository) =>
         world.DbAsync(db => db.GitHostedRepositoryCaves.Where(c => c.RepositoryName == repository).Select(c => c.CaveFeatureId).ToListAsync());
 
     private async Task<bool> PlacesAsync(string account, Guid caveId)
     {
         await using var scope = world.Factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<SilexGis.Infrastructure.Persistence.SilexGisDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
         var ctx = await AccessContextResolver.ResolveAsync(db, world[account].Id, CancellationToken.None);
         return await scope.ServiceProvider.GetRequiredService<PipelineLinkRights>().PlacesAsync(ctx, caveId, CancellationToken.None);
     }

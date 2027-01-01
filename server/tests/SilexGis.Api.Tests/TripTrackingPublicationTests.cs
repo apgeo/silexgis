@@ -2261,6 +2261,67 @@ public sealed class TripTrackingPublicationTests : IAsyncLifetime, IDisposable, 
     }
 
     /// <summary>
+    /// A map, and a published photograph, that may itself draw a guarded cave is left out with its points
+    /// though nothing its links name is guarded; an unguarded cave fewer people may read leaves nothing out.
+    /// </summary>
+    /// <remarks>
+    /// The page of an open cave is the one place a stranger meets a plan of a repository that holds its
+    /// neighbour too. The file says nothing of what it draws, so the answer is in the rows around it, and
+    /// each way a picture comes by them is asked. The plain sheet and the plain photograph beside them are
+    /// there throughout: what is withheld is withheld by the cave and not by the fixture.
+    /// </remarks>
+    [Theory]
+    [InlineData(DrawnBy.Publication)]
+    [InlineData(DrawnBy.Link)]
+    [InlineData(DrawnBy.SavedOutput)]
+    [InlineData(DrawnBy.SheetTiedByHand)]
+    [InlineData(DrawnBy.PublishedSheet)]
+    [InlineData(DrawnBy.DeletedSheet)]
+    [InlineData(DrawnBy.PhoneMap)]
+    public async Task A_map_or_photograph_that_may_draw_a_guarded_cave_is_left_out(DrawnBy how)
+    {
+        var trip = await TrackedTripAsync("Drawn neighbour", locationProtected: false);
+        var guarded = await CreateCaveAsync(locationProtected: true);
+        var plain = await PhotographAsync("plain-sheet");
+        var drawing = await PhotographAsync("neighbour-sheet");
+        foreach (var (document, file) in new[] { plain, drawing })
+        {
+            await DeclareMapAsync(document, trip.Model);
+            await PinAsync(document, file, trip.Model, "cave.upper.2", 0.3, 0.3);
+            await LinkAsync(trip.Model, "cave.deep.3", document);
+            await PublishPhotographAsync(document);
+        }
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            await DrawnCaveRows.AddAsync(
+                scope.ServiceProvider.GetRequiredService<SilexGisDbContext>(), how, drawing.Document, drawing.File, guarded);
+        }
+
+        var (_, token) = await PublishAsync(trip.Trip);
+        var page = await FollowAsync(token);
+        Maps(page).ShouldHaveSingleItem().GetProperty("imageUrl").GetString()!.ShouldStartWith($"/api/v1/files/{plain.File}/thumbnail?");
+        string[] stations = ["cave.deep.3", "cave.upper.2"];
+        Pictures(page).Select(p => p.GetProperty("stationName").GetString()).ShouldBe(stations, ignoreOrder: true);
+        page.GetRawText().ShouldNotContain(drawing.File.ToString());
+        page.GetRawText().ShouldNotContain(drawing.Document.ToString());
+
+        // The twin: nothing but the protection, lifted, and the cave made one that only its owner reads.
+        await SetLocationProtectedAsync(guarded, false);
+        using (var scope = factory.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<SilexGisDbContext>().Features.Where(f => f.Id == guarded)
+                .ExecuteUpdateAsync(s => s.SetProperty(f => f.Visibility, Visibility.Private));
+        }
+
+        var opened = await FollowAsync(token);
+        var maps = Maps(opened);
+        maps.Count.ShouldBe(2);
+        maps.ShouldAllBe(m => m.GetProperty("points").GetArrayLength() == 1);
+        Pictures(opened).Select(p => p.GetProperty("stationName").GetString()).ShouldBe([.. stations, .. stations], ignoreOrder: true);
+    }
+
+    /// <summary>
     /// Protecting the cave after the link was handed out closes the page, sheets and all — the
     /// refusal is the whole envelope, so there is no answer for a map to ride out on.
     /// </summary>

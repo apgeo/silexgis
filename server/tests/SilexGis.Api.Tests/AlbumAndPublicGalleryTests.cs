@@ -416,6 +416,72 @@ public sealed class AlbumAndPublicGalleryTests : IAsyncLifetime, IDisposable, IC
         ids.ShouldNotContain(readable);
     }
 
+    /// <summary>
+    /// A picture that may draw a cave whose location is protected is neither in the gallery nor in a shared
+    /// album, whoever put it there, and nothing says that one is missing; the picture beside it is in both.
+    /// </summary>
+    [Theory]
+    [InlineData(DrawnBy.Publication)]
+    [InlineData(DrawnBy.Link)]
+    [InlineData(DrawnBy.SavedOutput)]
+    [InlineData(DrawnBy.SheetTiedByHand)]
+    [InlineData(DrawnBy.PublishedSheet)]
+    [InlineData(DrawnBy.DeletedSheet)]
+    [InlineData(DrawnBy.PhoneMap)]
+    public async Task A_picture_that_may_draw_a_protected_cave_is_on_no_public_page(DrawnBy how)
+    {
+        var (plain, drawing) = (await UploadPhotoAsync(owner, "plain.png"), await UploadPhotoAsync(owner, "drawing.png"));
+        var albumId = await CreateAlbumAsync();
+        await AddAsync(albumId, drawing, plain);
+        var token = await ShareAsync(albumId);
+        foreach (var picture in new[] { plain, drawing })
+        {
+            (await admin.PutAsync($"/api/v1/photos/{picture}/public?published=true", null)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        }
+
+        async Task<List<Guid>> InAlbumAsync() =>
+            [.. (await anonymous.GetFromJsonAsync<JsonElement>($"/api/v1/public/albums/{token}")).GetProperty("photos").EnumerateArray()
+                .Select(p => p.GetProperty("documentId").GetGuid())];
+        async Task<int> TotalAsync() =>
+            (await anonymous.GetFromJsonAsync<JsonElement>("/api/v1/public/photos?pageSize=1")).GetProperty("totalItems").GetInt32();
+
+        (await InAlbumAsync()).ShouldBe([drawing, plain]);
+        (await PublicIdsAsync()).ShouldContain(drawing);
+        var before = await TotalAsync();
+
+        var cave = Guid.CreateVersion7();
+        var file = await CurrentFileAsync(drawing);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            var type = await db.CaveTypes.Select(t => t.Id).FirstAsync();
+            db.Features.Add(new Feature
+            {
+                Id = cave, Kind = FeatureKind.Cave, Name = "pestera 1", OwnerUserId = memberId, Visibility = Visibility.Private, AncestorIds = [cave],
+                LocationProtected = true, IsProtectedEffective = true,
+                Cave = new Cave { Id = cave, CaveTypeId = type },
+            });
+            await db.SaveChangesAsync();
+            await DrawnCaveRows.AddAsync(db, how, drawing, file, cave);
+        }
+
+        (await InAlbumAsync()).ShouldBe([plain]);
+        (await PublicIdsAsync()).ShouldNotContain(drawing);
+        (await PublicIdsAsync()).ShouldContain(plain);
+        (await TotalAsync()).ShouldBe(before - 1);
+
+        // The cave goes on being private: it is the protection that leaves the picture out.
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<SilexGisDbContext>().Features.Where(f => f.Id == cave)
+                .ExecuteUpdateAsync(s => s.SetProperty(f => f.LocationProtected, false).SetProperty(f => f.IsProtectedEffective, false));
+        }
+
+        (await InAlbumAsync()).ShouldBe([drawing, plain]);
+        (await PublicIdsAsync()).ShouldContain(drawing);
+        (await TotalAsync()).ShouldBe(before);
+    }
+
     [Fact]
     public async Task Publishing_to_the_internet_takes_more_than_being_able_to_edit()
     {
